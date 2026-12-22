@@ -8,7 +8,7 @@ import {uiWindows,gateWindows,incidentViews,gateTargets,modelFields,publicFields
   checkControlObservation,numericRuleFields,registeredRuleForm,requireRuleControl,ruleControls,ruleControlFixture,
   ruleSavedDisplayPlan,verifyRuleSavedDisplay,integrationMutationSurface,verifyIntegrationMutationSurface,
   verifyEventProjection,resolutionScreens,resolutionDisplay,resolutionDigests,verifyWindow} from '../../scripts/internal/feature_observations.mjs';
-import {observeGeneratedRuleId,observeRuleCategorySummary,observeRuleNumericControls,observeRuleOutputs,
+import {observeGeneratedRuleId,observeRuleInputRecovery,observeRuleCategorySummary,observeRuleNumericControls,observeRuleOutputs,
   observeRuleReferenceReload,observeRuleReferenceWarning,observeRuleSavedDisplay,
   observeIntegrationMutationSurface} from '../../scripts/internal/v390_ui_case_runtime.mjs';
 import {exactRuntimeOracleFor} from '../../scripts/internal/v390_ui_exact_oracle_catalog.mjs';
@@ -433,7 +433,8 @@ test('each observation has a registered action owner or a stabilization gate own
     registry.find(d=>d.id===id).areas.includes('stabilization'));
   for(const [id] of edits)assert.equal(gateWindows.get(id),'rules');
   assert.equal(gateWindows.get('EVT-022'),'role');
-  assert.equal(gateWindows.size,140+1+15+34+42+edits.length);
+  for(const id of ['EVT-001','SRC-024'])assert.equal(gateWindows.get(id),'role');
+  assert.equal(gateWindows.size,140+1+15+34+42+2+edits.length);
   for(const [id,kind] of uiWindows){
     const item=cases.get(id),definition=registry.find(f=>f.id===id);
     assert(definition.areas.includes('actual-ui'));
@@ -897,7 +898,7 @@ test('mutation requires one original request and response, the submitted control
     assert.throws(()=>verifyWindow(id,altered),undefined,reason);
   }
 });
-function witnessedMutation(id,{request,response,readback,before,selection,controls=[],rendered}){
+function witnessedMutation(id,{request,response,readback,before,selection,controls=[],rendered,inputRecovery}){
   const child=observation(id),o=child.observed;
   const item=cases.get(id);
   const action=item.workflow.controlSequence.find(row=>row.actionId===child.actionId);
@@ -910,7 +911,7 @@ function witnessedMutation(id,{request,response,readback,before,selection,contro
   o.featureWindow.writes.push({method,path:endpoint,requestId:'r',correlationId:'c',status,...structuredClone(fields)});
   o.semanticReadback.observation.runtimeMutationReadback={schema:'media-server.v390-ui-runtime-mutation-readback.v1',
     method,endpoint,fixtureId:input.id,observedPresent:readback!==null,changed:true,persistedMutationObserved:true,
-    beforeSha256:hash,observedSha256:'8'.repeat(64),selection,rendered,
+    beforeSha256:hash,observedSha256:'8'.repeat(64),selection,rendered,inputRecovery,
     values:{input:publicFields(input),before:mutationFields(id,before,endpoint,'readback'),
       readback:mutationFields(id,readback,endpoint,'readback'),controls}};
   return child;
@@ -994,7 +995,48 @@ test('server rejection must match the actual readback and priority conflict must
     const changed=structuredClone(conflict);edit(changed);assert.throws(()=>check('RULE-100',issue,changed));
   }
 });
-test('VA edit requires an explicit disable and the registered profile across request, response, readback and screen',()=>{
+test('direction rejection and polygon clear must precede the saved Rule observation',async()=>{
+  const source=fs.readFileSync('src/ingress/product_ui_page_scripts.cpp','utf8');
+  const part=name=>{
+    const start=source.indexOf('      function '+name+'(');
+    assert(start>0);
+    return source.slice(start,source.indexOf('\n      }',start)+8);
+  };
+  const id='RULE-074',fixtureId='3920074',selector='#opsEventRuleLineDirectionSelect';
+  let direction='forward',ignore=false;
+  const browser={
+    snapshot:async s=>{assert.equal(s,selector);return {value:direction};},
+    select:async(s,v)=>{assert.equal(s,selector);if(!ignore)direction=v;},
+    confirmField:async(s,v)=>assert.equal(direction,v,'missing direction selection'),
+    evaluate:async code=>structuredClone(runInNewContext(part('opsRulesValidateEventTemplatePayload')+'\n'+code,{
+      opsRulesReadEventTemplateForm:()=>({id:fixtureId,event:{region:{direction}},
+        scenario:{type:'wrong-direction',allowedDirection:direction}}),
+      opsRulesIsLineEventType:t=>t==='wrong-direction',opsRulesAssertNumberRange(){},
+    })),
+  };
+  const inputRecovery=await observeRuleInputRecovery(browser,id,fixtureId);
+  assert.equal(direction,'forward');
+  const rule={id:fixtureId,event:{type:'wrong-direction',region:{direction}},analysis:{classes:['person']},
+    scenario:{enabled:true,type:'wrong-direction',presetId:'custom',allowedDirection:direction}};
+  const fields={'#opsEventRuleModeSelect':'scenario','#opsEventRuleTypeSelect':'wrong-direction',[selector]:direction};
+  const controls=Object.entries({...fields,'#opsEventRulePresetSelect':'custom',
+    '#opsEventRuleClassChecks input[type="checkbox"][value="person"]':true}).map(([selector,observed])=>({selector,observed}));
+  const rendered={detail:{id:fixtureId,visible:true,viewMode:true,saveComplete:true},
+    list:{id:fixtureId,count:1,visible:true},fields};
+  const verify=recovery=>verifyWindow(id,witnessedMutation(id,{request:rule,response:{rule},readback:rule,
+    before:{id:fixtureId},controls,rendered,inputRecovery:recovery}));
+  verify(inputRecovery);
+  for(const key of ['invalid','restored']){
+    const changed=structuredClone(inputRecovery);
+    changed[key].reason=key==='invalid'?null:'wrong';
+    assert.throws(()=>verify(changed),/wrong-direction rejection/);
+  }
+  assert.throws(()=>verify(undefined),/wrong-direction rejection/);
+  ignore=true;
+  await assert.rejects(observeRuleInputRecovery(browser,id,fixtureId),/missing direction selection/);
+});
+
+test('VA edit requires an explicit disable and the registered profile across request, response, readback and screen',async()=>{
   for(const id of ['RULE-008','RULE-011','RULE-012']){
     const input=cases.get(id).workflow.inputs.find(v=>v.kind==='reversible-fixture-record').actualValue;
     const source={kind:'file',file:'sample_h264.mp4'},profile='9101',name='REVIEW4 '+id;
@@ -1011,6 +1053,23 @@ test('VA edit requires an explicit disable and the registered profile across req
       rendered:{detail:{id:input.id,visible:true,viewMode:true,saveComplete:true},
         list:{id:input.id,count:1,visible:true},fields}};
     const verify=data=>verifyWindow(id,witnessedMutation(id,data));
+    if(id==='RULE-012'){
+      const selector='#opsVaRuleGeometryPointsInput';
+      let value=fields[selector],skip=true;
+      const browser={
+        snapshot:async s=>{assert.equal(s,selector);return {value};},
+        click:async s=>{assert.equal(s,'#opsVaRuleGeometryClearBtn');if(!skip)value='';},
+        evaluate:async code=>code.includes('#opsVaRuleGeometryClearBtn') && value==='',
+        fill:async(s,v)=>{assert.equal(s,selector);value=v;},confirmField:async(s,v)=>assert.equal(v,value),
+      };
+      await assert.rejects(observeRuleInputRecovery(browser,id,input.id),/no empty state/);
+      skip=false;
+      evidence.inputRecovery=await observeRuleInputRecovery(browser,id,input.id);
+      assert.throws(()=>verify({...evidence,inputRecovery:undefined}),/polygon clear/);
+      const bad=structuredClone(evidence);
+      bad.inputRecovery.restored='0,0';
+      assert.throws(()=>verify(bad),/polygon clear/);
+    }
     verify(evidence);
     for(const altered of [undefined,id==='RULE-008'?true:'9999']){
       const copy=structuredClone(evidence);

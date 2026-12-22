@@ -1451,7 +1451,7 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
   });
 
   // 복합 로그도 전체 필드가 검증된 실제 단계만 한 줄에서 공유한다.
-  test('compound observations distinguish login phases and media failure from playback',()=>{
+  test('compound observations distinguish login phases and media failure from playback',async()=>{
     const defs=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features;
     const verify=(id,gateId,row)=>{
       const def=defs.find(d=>d.id===id),file='feature-gates-55-'+gateId+'.log';
@@ -1509,6 +1509,15 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
       const read=patch=>verify(id,'v390-review4-lab-core-api',{...media,observed:{...media.observed,...terms,...patch}});
       read({});
       for(const patch of invalid)assert.throws(()=>read(patch),why);
+    }
+    const {checkMediaCondition}=await import('./current_feature_registry.mjs');
+    for(const kind of ['normal','error']){
+      checkMediaCondition('CLIENT-004',kind,[media]);
+      for(const patch of [{retiredStatus:200},{postedIce:0},{invalidIce:{status:200}}]){
+        const changed=structuredClone(media);
+        Object.assign(changed.observed,patch);
+        assert.throws(()=>checkMediaCondition('CLIENT-004',kind,[changed]),/missing SDP, ICE/);
+      }
     }
     for(const id of ['MEDIA-018','MEDIA-020']){
       const read=row=>verify(id,'v390-review4-lab-core-api',row);
@@ -2572,7 +2581,7 @@ test('development projection retains only registered rule variants and source st
   const file='55-v390-review4-lab-core-api.log';
   for(const edit of [false,true]){
     const key=edit?'LAB-008':'LAB-007',method=edit?'PUT':'POST',url=edit?target:base;
-    const rule={id,name:edit?'review4-updated':'review4-created',enabled:true,event:{type:'presence'},
+    const rule={id,ruleKind:'basic',name:edit?'review4-updated':'review4-created',enabled:true,event:{type:'presence'},
       analysis:{trackingPolicy:{tracker:'lite',reid:'off'}}};
     const denied={...rule,id:edit?id+'-wrong':id,name:edit?'review4-invalid':'review4-duplicate'};
     const list=project('GET',base,200,{rules:[rule,{name:'private',id:'1'}]});
@@ -2582,6 +2591,7 @@ test('development projection retains only registered rule variants and source st
     const consume=r=>compareLabDocument(key,'normal',r,[{file,lines:[1,3]},...(edit?[{file,lines:[8,8]}]:[])]);
     consume(rows);
     for(const change of [r=>delete r[0].request.name,r=>delete r[1].request.name,
+      r=>r[0].request.ruleKind=r[0].observed.rule.ruleKind=r.at(-1).observed.rules[0].ruleKind='scenario',
       r=>r[0].observed.rule.name=edit?'review4-created':'review4-updated',
       r=>delete r.at(-1).observed.rules[0].name]){
       const copy=structuredClone(rows);change(copy);assert.throws(()=>consume(copy),/rule|LAB list/);

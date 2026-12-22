@@ -5858,7 +5858,15 @@
     {
       "id": "SRC-024",
       "sources": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_egress_session.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "frontend/src/client.tsx",
+        "frontend/src/live-cameras.tsx",
+        "frontend/src/live-workspace.css",
+        "frontend/src/ops-live.tsx"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_runtime.cpp",
@@ -5869,17 +5877,23 @@
         "frontend/src/ops.tsx",
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/feature_observations.mjs"
+        "scripts/internal/feature_observations.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "scripts/internal/verify_local_ice_guard.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "test/vms/live_browser.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
         "test/fixtures/v390_ui_native_exact_cases.json",
-        "test/vms/bundle_browser.mjs"
+        "test/vms/bundle_browser.mjs",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
@@ -5934,7 +5948,20 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_egress_session.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "frontend/src/client.tsx",
+        "frontend/src/live-cameras.tsx",
+        "frontend/src/live-workspace.css",
+        "frontend/src/ops-live.tsx",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -9598,7 +9625,8 @@
     {
       "id": "RULE-012",
       "sources": [
-        "src/ingress/product_ui_page_scripts.cpp"
+        "src/ingress/product_ui_page_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp"
       ],
       "consumers": [
         "src/ingress/product_ui_page_scripts.cpp",
@@ -9673,7 +9701,8 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/current_feature_registry.mjs",
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "src/ingress/product_ui_server_pages.cpp"
       ],
       "uiCases": [
         {
@@ -10171,7 +10200,8 @@
       "id": "RULE-018",
       "sources": [
         "src/ingress/webrtc_http_server_detail.h",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_server_pages.cpp"
       ],
       "consumers": [
         "src/ingress/product_ui_page_scripts.cpp",
@@ -10195,11 +10225,18 @@
         "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_ops_rules_roundtrip.mjs"
+        "scripts/internal/verify_ops_rules_roundtrip.mjs",
+        "test/vms/rules_browser.mjs",
+        "test/vms/channels_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/live_browser.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/vms/rules_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs",
@@ -10247,7 +10284,15 @@
         "scripts/internal/current_feature_registry.mjs",
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "src/ingress/product_ui_server_pages.cpp",
+        "test/vms/rules_browser.mjs",
+        "test/vms/channels_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/live_browser.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/rules_cases.json"
       ],
       "uiCases": [
         {
@@ -13894,7 +13939,8 @@
       "id": "RULE-074",
       "sources": [
         "src/ingress/webrtc_http_server_detail.h",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_server_pages.cpp"
       ],
       "consumers": [
         "src/ingress/product_ui_page_scripts.cpp",
@@ -13970,7 +14016,8 @@
         "scripts/internal/current_feature_registry.mjs",
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "src/ingress/product_ui_server_pages.cpp"
       ],
       "uiCases": [
         {
@@ -17037,7 +17084,14 @@
       "id": "EVT-001",
       "sources": [
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_egress_session.cpp",
+        "frontend/src/client.tsx",
+        "frontend/src/live-cameras.tsx",
+        "frontend/src/live-workspace.css",
+        "frontend/src/ops-live.tsx"
       ],
       "consumers": [
         "src/ingress/product_ui_page_scripts.cpp",
@@ -17052,17 +17106,27 @@
         "frontend/src/integrations.tsx",
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/feature_observations.mjs"
+        "scripts/internal/feature_observations.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "scripts/internal/verify_local_ice_guard.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
-        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs"
+        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
+        "test/vms/ops_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
         "test/fixtures/v390_ui_native_exact_cases.json",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "test/vms/ops_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
@@ -17124,7 +17188,23 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_egress_session.cpp",
+        "frontend/src/client.tsx",
+        "frontend/src/live-cameras.tsx",
+        "frontend/src/live-workspace.css",
+        "frontend/src/ops-live.tsx",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/ops_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/ops_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -17215,7 +17295,15 @@
       "id": "EVT-003",
       "sources": [
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_egress_session.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "frontend/src/client.tsx",
+        "frontend/src/live-cameras.tsx",
+        "frontend/src/live-workspace.css",
+        "frontend/src/ops-live.tsx"
       ],
       "consumers": [
         "src/ingress/product_ui_page_scripts.cpp",
@@ -17229,17 +17317,27 @@
         "frontend/src/integrations.tsx",
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/feature_observations.mjs"
+        "scripts/internal/feature_observations.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "scripts/internal/verify_local_ice_guard.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
-        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs"
+        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
+        "test/vms/ops_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
         "test/fixtures/v390_ui_native_exact_cases.json",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "test/vms/ops_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
@@ -17301,7 +17399,24 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_egress_session.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "frontend/src/client.tsx",
+        "frontend/src/live-cameras.tsx",
+        "frontend/src/live-workspace.css",
+        "frontend/src/ops-live.tsx",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/ops_dashboard_browser.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/bundle_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/ops_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -18589,7 +18704,15 @@
     {
       "id": "EVT-026",
       "sources": [
-        "src/ingress/webrtc_http_server.cpp"
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_egress_session.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client.tsx",
+        "frontend/src/live-cameras.tsx",
+        "frontend/src/live-workspace.css",
+        "frontend/src/ops-live.tsx"
       ],
       "consumers": [
         "src/ingress/product_ui_page_scripts.cpp",
@@ -18602,7 +18725,9 @@
         "frontend/src/integrations.css",
         "frontend/src/integrations.tsx",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/feature_observations.mjs"
+        "scripts/internal/feature_observations.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "scripts/internal/verify_local_ice_guard.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_lifecycle.mjs",
@@ -18611,14 +18736,19 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_browser_callback_boundary.mjs",
         "test/vms/ops_dashboard_browser.mjs",
-        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs"
+        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
         "test/fixtures/v390_ui_native_exact_cases.json",
         "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp",
         "test/vms/bundle_browser.mjs",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "test/vms/ops_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_ops_source_lifecycle.mjs",
@@ -18685,7 +18815,21 @@
         "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_egress_session.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client.tsx",
+        "frontend/src/live-cameras.tsx",
+        "frontend/src/live-workspace.css",
+        "frontend/src/ops-live.tsx",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/live_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/ops_dashboard_cases.json",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -19572,7 +19716,13 @@
     {
       "id": "CLIENT-002",
       "sources": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_egress_session.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "frontend/src/live-cameras.tsx",
+        "frontend/src/live-workspace.css",
+        "frontend/src/ops-live.tsx"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_runtime.cpp",
@@ -19584,17 +19734,23 @@
         "frontend/src/client.tsx",
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/feature_observations.mjs"
+        "scripts/internal/feature_observations.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "scripts/internal/verify_local_ice_guard.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
         "test/vms/live_browser.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
         "test/fixtures/v390_ui_native_exact_cases.json",
-        "test/vms/bundle_browser.mjs"
+        "test/vms/bundle_browser.mjs",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
@@ -19654,7 +19810,18 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_egress_session.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "frontend/src/live-cameras.tsx",
+        "frontend/src/live-workspace.css",
+        "frontend/src/ops-live.tsx",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -19676,19 +19843,35 @@
     {
       "id": "CLIENT-004",
       "sources": [
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_egress_session.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "frontend/src/client.tsx",
+        "frontend/src/live-cameras.tsx",
+        "frontend/src/live-workspace.css",
+        "frontend/src/ops-live.tsx"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_runtime.cpp",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/feature_observations.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "scripts/internal/verify_local_ice_guard.mjs",
+        "scripts/internal/verify_webrtc_va_metadata.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_rule_relationships.mjs",
-        "test/vms/live_browser.mjs"
+        "test/vms/live_browser.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
-        "test/vms/bundle_browser.mjs"
+        "test/vms/bundle_browser.mjs",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_ops_rule_relationships.mjs",
@@ -19731,7 +19914,22 @@
         "scripts/internal/duration_observations.py",
         "scripts/internal/verify_v390_server_longrun.mjs",
         "scripts/internal/official_run.py",
-        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs"
+        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_egress_session.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "frontend/src/client.tsx",
+        "frontend/src/live-cameras.tsx",
+        "frontend/src/live-workspace.css",
+        "frontend/src/ops-live.tsx",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/feature_observations.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "scripts/internal/verify_webrtc_va_metadata.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -20985,7 +21183,12 @@
       "sources": [
         "src/ingress/product_ui_client_scripts.cpp",
         "src/ingress/webrtc_http_server.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_egress_session.cpp",
+        "frontend/src/live-cameras.tsx",
+        "frontend/src/live-workspace.css",
+        "frontend/src/ops-live.tsx"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server.cpp",
@@ -20996,17 +21199,23 @@
         "frontend/src/client-presets.tsx",
         "frontend/src/client.tsx",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/feature_observations.mjs"
+        "scripts/internal/feature_observations.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "scripts/internal/verify_local_ice_guard.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_client_ui_smoke.mjs",
         "test/vms/live_browser.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
         "test/fixtures/v390_ui_native_exact_cases.json",
-        "test/vms/bundle_browser.mjs"
+        "test/vms/bundle_browser.mjs",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_ops_client_ui_smoke.mjs",
@@ -21068,7 +21277,17 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_egress_session.cpp",
+        "frontend/src/live-cameras.tsx",
+        "frontend/src/live-workspace.css",
+        "frontend/src/ops-live.tsx",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {
@@ -40683,7 +40902,14 @@
     {
       "id": "MEDIA-017",
       "sources": [
-        "src/ingress/product_ui_client_scripts.cpp"
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_egress_session.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/live-cameras.tsx",
+        "frontend/src/live-workspace.css",
+        "frontend/src/ops-live.tsx"
       ],
       "consumers": [
         "src/ingress/product_ui_client_scripts.cpp",
@@ -40699,17 +40925,23 @@
         "frontend/src/client.tsx",
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/feature_observations.mjs"
+        "scripts/internal/feature_observations.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "scripts/internal/verify_local_ice_guard.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
         "test/vms/live_browser.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
         "test/fixtures/v390_ui_native_exact_cases.json",
-        "test/vms/bundle_browser.mjs"
+        "test/vms/bundle_browser.mjs",
+        "test/vms/live_cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
@@ -40773,7 +41005,19 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_egress_session.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/live-cameras.tsx",
+        "frontend/src/live-workspace.css",
+        "frontend/src/ops-live.tsx",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_acceptance_ui_environment.mjs",
+        "test/vms/product_shutdown.mjs",
+        "test/vms/ui_observation.mjs",
+        "test/vms/live_cases.json"
       ],
       "uiCases": [
         {

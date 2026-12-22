@@ -861,7 +861,7 @@ export function stabilizationProducers(definition){
   if(registryMedia.has(definition.id))ids.add(source);
   if(definition.id==='MEDIA-004')ids.add(lab);
   if(gateWindows.has(definition.id) || projectionContracts.has(definition.id))ids.add(source);
-  if(definition.id==='EVT-059')ids.add(lab);
+  if(['EVT-059','RULE-018'].includes(definition.id))ids.add(lab);
   if(definition.id==='OPS-177')ids.add('v390-conditional-field-ai-decisions');
   if(dispatchOwners.has(definition.id))ids.add('v390-event-post-application-boundary');
   if(mediaOperations.has(definition.id) || ['MEDIA-001','MEDIA-002','MEDIA-003','MEDIA-008','SAFE-006'].includes(definition.id))ids.add(lab);
@@ -1094,17 +1094,22 @@ export function compareDurationScreenCases(id,rows,s,owners){
       const aliases=row.boundary.ownerSessions;
       assert(aliases.length>=3 && aliases.every(x=>hashPattern.test(x.aliasSha256) && hashPattern.test(x.offerKey)),'unknown live sessions');
       for(const x of aliases){
-        assert(!owners.has(x.aliasSha256),'reused live alias');owners.add(x.aliasSha256);
+        assert(!owners.has(x.aliasSha256) && !owners.has(x.offerKey),'reused live alias or offer');
+        owners.add(x.aliasSha256);owners.add(x.offerKey);
       }
       const plays=row.role==='viewer'?[row.normal.frames,row.normal.reconnect,row.boundary.logout.frames]:[...row.normal.frames,row.normal.previewFrames];
-      for(const f of plays)assert(hashPattern.test(f.fileSha256) && f.width>0 && f.height>0 && f.track==='live' && !f.muted &&
+      const returns=row===a?[q,q.detailRelease,q.logout]:[...row.boundary.retired.slice(0,2),row.boundary.retired.at(-1)];
+      assert(plays.length===3 && new Set(plays.map(f=>f.pair.aliasSha256)).size===3,'reused live frames');
+      for(const [i,f] of plays.entries())assert(hashPattern.test(f.fileSha256) && f.width>0 && f.height>0 && f.track==='live' && !f.muted &&
         f.fit==='contain' && f.last>f.first && f.endTime>f.startTime && f.pair.decoded>0 && f.pair.received>0 && f.pair.state==='succeeded' &&
-        aliases.some(x=>x.confirmed && x.deleteObserved && x.path==='/client/api/views/'+f.view+'/webrtc/session' &&
+        returns[i].aliasSha256===f.pair.aliasSha256 && returns[i].deleteRequested===true &&
+        aliases.some(x=>x.confirmed && x.deleteObserved && x.aliasSha256===f.pair.aliasSha256 && x.offerKey===f.pair.offerKey &&
+          x.path==='/client/api/views/'+f.view+'/webrtc/session' &&
           x.wire.some(v=>/^POST answer 20[04]$/.test(v)) && x.wire.includes('GET ice 200')),'missing negotiated frames or returned alias');
       assert(row.boundary.subscription.priorPolls>1 && row.boundary.subscription.afterExit===0 &&
         Object.values(row.boundary.releasedSubscriptions).every(v=>v===0));
       assert.equal(row.boundary.eventSeeds.length,2);
-      for(const [i,seed] of row.boundary.eventSeeds.entries())assert(seed.id==='vms-live-'+s.invocation+'-'+s.iteration+'-'+row.role+'-'+i &&
+      for(const [i,seed] of row.boundary.eventSeeds.entries())assert(seed.id==='vms-live-'+(s.iteration==null?s.invocation:s.invocation+'-'+s.iteration)+'-'+row.role+'-'+i &&
         s.afterSeeds.some(item=>item.id===seed.id && item.sha256===seed.sha256),'foreign cycle event');
     }
     assert(n.analysis.sent>0 && n.analysis.activeAnalysisTaps>0 && n.info.inside && n.info.width>0 && n.info.height>0 &&
@@ -1113,6 +1118,30 @@ export function compareDurationScreenCases(id,rows,s,owners){
       q.logout.whoStatus===401 && q.logout.authenticated===false && q.logout.returned.aliases===0 && q.logout.returned.peers===0 &&
       e.filter(v=>v.status===403).length>=3 && new Set(b.normal.frames.map(f=>f.view)).size===2 &&
       b.boundary.retired.length>=3 && b.boundary.retired.every(r=>r.deleteRequested && r.staleIceStatus===404));
+    const [first,second]=b.normal.frames;
+    const event=(v,owner,i)=>v?.view===b.normal.frames[i].view && v.fixtureEvent===owner.boundary.eventSeeds[i].id &&
+      v.text==='Live camera '+(i+1) && v.visible===true && v.otherEventPresent===false;
+    assert(first.view==='9001' && n.frames.view===first.view && n.frames.fileSha256===first.fileSha256 &&
+      first.fileSha256!==second.fileSha256 && b.normal.frames.every((v,i)=>v.source?.file===
+        ['sample_h264.mp4','va_four_scene_sample.mp4'][i] && v.source.sha256===v.fileSha256 &&
+        v.source.activeTaps>0 && b.normal.viewIds.includes(v.view) && event(b.normal.events[i],b,i)) &&
+      event(n.events,a,0) && event(b.normal.previewEvents,b,1) &&
+      n.detail==='/client/events#'+new URLSearchParams({view:first.view,event:q.eventSeeds[0].id}) &&
+      n.back==='/client/live#view='+first.view,'wrong assigned camera or selected event');
+    const denied='/client/api/views/'+second.view;
+    assert.deepEqual(e,[{route:'/ops/home',status:403},{route:denied+'/events?limit=6',status:403},
+      {method:'POST',route:denied+'/webrtc/session',status:403}],'missing denial for the unassigned view');
+    const after=n.info.after;
+    assert([n.reconnect,q.logout.frames].every(f=>f.view===n.frames.view && f.fileSha256===n.frames.fileSha256) &&
+      b.normal.frames.some(f=>f.view===n.frames.view && f.fileSha256===n.frames.fileSha256) &&
+      b.normal.previewFrames.view===b.normal.frames[1].view && b.normal.previewFrames.fileSha256===b.normal.frames[1].fileSha256,
+      'unexpected live camera change');
+    assert(n.info.hidden===true && message(n.info.title) && after?.pair.aliasSha256===n.frames.pair.aliasSha256 &&
+      after.pair.offerKey===n.frames.pair.offerKey && after.pair.decoded>=n.frames.pair.decoded &&
+      after.fileSha256===n.frames.fileSha256 && after.view===n.frames.view && after.track==='live' &&
+      after.muted===false && after.width>0 && after.height>0 && after.fit==='contain' && after.first>n.frames.last &&
+      after.last>after.first && after.endTime>after.startTime && after.endTime>n.frames.endTime,
+      'missing continuing video after overlay');
     if(id==='MEDIA-017'){
       const t=q.twoViews;
       assert(t?.role==='viewer' && t.active.aliases===2 && t.active.peers===2 && t.accountReturned &&
@@ -1122,11 +1151,21 @@ export function compareDurationScreenCases(id,rows,s,owners){
         t.layout.every((r,i)=>r.right>r.left && r.bottom>r.top && t.layout.slice(i+1).every(b=>r.right<=b.left || b.right<=r.left || r.bottom<=b.top || b.bottom<=r.top)),
         'missing concurrent tiles or retirement');
       assert.equal(t.aliases.length,2);
-      for(const alias of t.aliases){assert(hashPattern.test(alias) && !owners.has(alias));owners.add(alias);}
+      for(const [i,alias] of t.aliases.entries()){
+        const f=t.frames[i],key=f.pair.offerKey,owner=t.owners?.[i];
+        assert(t.owners?.length===2 && owner?.aliasSha256===alias && owner.offerKey===key &&
+          owner.path==='/client/api/views/'+f.view+'/webrtc/session','wrong concurrent camera');
+        assert(hashPattern.test(alias) && !owners.has(alias) && alias===f.pair.aliasSha256 && alias===t.retired[i].aliasSha256 &&
+          hashPattern.test(key) && !owners.has(key) && f.pair.state==='succeeded' &&
+          b.normal.frames.some(r=>r.view===f.view && r.fileSha256===f.fileSha256),'unowned concurrent tile');
+        owners.add(alias);owners.add(key);
+      }
     }
     if(id==='CLIENT-003')assert(a.boundary.ownerSessions.filter(x=>x.confirmed).every(x=>
       x.answers?.empty===400 && x.answers.emptyError==='failed to parse remote SDP answer' && x.answers.accepted===200 && x.answers.ok===true),'missing owned viewer answer');
-    if(id==='CLIENT-004')assert(a.boundary.ownerSessions.some(x=>x.confirmed && x.wire.some(v=>/^POST ice 20[04]$/.test(v))));
+    if(id==='CLIENT-004')assert(a.boundary.ownerSessions.some(x=>
+      [n.frames,n.reconnect,q.logout.frames].some(f=>x.aliasSha256===f.pair.aliasSha256 && x.offerKey===f.pair.offerKey) &&
+      x.wire.some(v=>/^POST ice 20[04]$/.test(v))),'missing viewer POST ice');
   }else if(key==='VMS-CHANNELS' || key==='VMS-RULES'){
     const channel=key==='VMS-CHANNELS',sourceId=channel?n.id:n.sourceId,restoration=channel?q.restoration:q.restoration.channels;
     assert(rows.length===1 && role(a,channel?'REGISTER':'EDIT','admin') && /^\d+$/.test(sourceId) && !owners.has('channel/'+sourceId));
@@ -1208,6 +1247,7 @@ export function compareDurationScreenCases(id,rows,s,owners){
       owners.add(item.id);
     }
   }else if(key==='VMS-OPS-DASHBOARD'){
+    loadOperator('../../test/vms/ops_dashboard_browser.mjs').assertDashboardSamples(rows);
     const limited=b?.boundary?.limited,operator=b?.normal,filters=operator?.filters;
     const counters=(row,fields)=>fields.every(field=>Number.isSafeInteger(row?.[field]) && row[field]>=0);
     assert(b?.route==='/ops/dashboard' && b.control==='#opsDashboardRefresh' &&
@@ -2231,7 +2271,7 @@ function labQueryMeasurements(id,load){
 
 // 기록된 원본에서 화면별 실제 측정 구간을 찾아 발급과 최종 판독에 사용한다.
 function hasOperatorMeasurement(id){
-  return operatorScreens.has(id) || id==='LAB-073' || labQueries.has(id) || identityCases.has(id) || registryRules.has(id);
+  return operatorScreens.has(id) || id==='CLIENT-004' || id==='LAB-073' || labQueries.has(id) || identityCases.has(id) || registryRules.has(id);
 }
 function operatorMeasurements(def,{files,read}){
   const result={normal:[],error:[],boundary:[]},kinds=Object.keys(result);
@@ -2247,6 +2287,18 @@ function operatorMeasurements(def,{files,read}){
     };
     return {lines,add};
   };
+  if(def.id==='CLIENT-004'){
+    const {lines,add}=load('v390-review4-lab-core-api');
+    const select=fn=>{
+      const matches=lines.flatMap((line,i)=>line.startsWith('{') && fn(JSON.parse(line))?[i]:[]);
+      assert.equal(matches.length,1,'ambiguous ICE measurement');
+      return matches[0];
+    };
+    const session=select(r=>r.command==='verify-webrtc-va-metadata');
+    add('normal',session);add('error',session);
+    add('boundary',select(r=>r.durationObservations?.assetProbe));
+    return result;
+  }
   if(registryRules.has(def.id)){
     const {lines,add}=load('ops-source-registry-api');
     const start=lines.findIndex(s=>s.startsWith('[pass] SRC-017 '));
@@ -2553,7 +2605,7 @@ function compareApiWindows(definition,{normal,error,boundary}){
 }
 // 같은 LAB 게이트의 다른 API·다른 전송이나 단순 종료 코드를 미디어 동작으로 읽지 않는다.
 const mediaOperations=new Map([
-  ...['CLIENT-003','MEDIA-005','MEDIA-006','MEDIA-007','MEDIA-015','MEDIA-016','MEDIA-018','MEDIA-019','MEDIA-020',
+  ...['CLIENT-003','CLIENT-004','MEDIA-005','MEDIA-006','MEDIA-007','MEDIA-015','MEDIA-016','MEDIA-018','MEDIA-019','MEDIA-020',
     'SAFE-002','SAFE-009'].map(id=>[id,'verify-webrtc-va-metadata']),
   ['LAB-016','verify-ws-metadata'],['SAFE-004','verify-ws-metadata'],['LAB-014','image'],
   ['SAFE-003','SSE'],['LAB-015','source-SSE'],['LAB-020','SSE'],
@@ -2584,6 +2636,11 @@ export function checkMediaCondition(id,kind,rows){
     assert(valid(pt) && [offer,answer].every(l=>Array.isArray(l) && l.every(valid) &&
       l.includes(pt) && new Set(l).size===l.length),'missing negotiated H264 video payload');
     return [{normal:{offer,videoCodec},error:{offer,answer},boundary:{pt,answer}}[kind]];
+  }
+  if(id==='CLIENT-004'){
+    const v=samples[0].observed;
+    return [kind==='normal'?{posted:v.postedIce,accepted:v.acceptedIce,decoded:v.decodedFrames}:
+      {invalid:v.invalidIce,deleted:v.deleteStatus,retired:v.retiredStatus}];
   }
   if(id==='CLIENT-003'){
     const v=samples[0].observed;
@@ -2747,7 +2804,8 @@ export function compareLabDocument(id,kind,rows,assigned){
   assert(saved.ok===true && saved.status===(phase?'updated':'created'),'wrong LAB action');
   response(negative,method,route,400);
   assert.equal(negative.request?.id,phase?key+'-wrong':key,'wrong LAB negative input');
-  if(field==='rule')assert.equal(negative.request.name,phase?'review4-invalid':'review4-duplicate','wrong rejected rule variant');
+  if(field==='rule')assert(negative.request.ruleKind==='basic' && negative.request.name===(phase?'review4-invalid':'review4-duplicate'),
+    'wrong rejected rule variant');
   const stored=response(reread,'GET',route,200);
   const values=(phase?response(rows[3],'GET',base,200):stored)[collection].filter(x=>x.id===key);
   if(phase)assert.deepEqual(stored[field],values[0],'LAB list differs from the edited document');
@@ -2755,7 +2813,8 @@ export function compareLabDocument(id,kind,rows,assigned){
   for(const v of [action.request,saved[field],values[0]]){
     assert(v?.id===key && v.enabled===true,'wrong LAB identity');
     if(field==='profile')assert(v.fps===(phase?7:5) && v.maxQueue===1,'wrong profile selection');
-    if(field==='rule')assert(v.name===(phase?'review4-updated':'review4-created') && v.event?.type==='presence' && v.analysis?.trackingPolicy?.tracker==='lite' &&
+    if(field==='rule')assert(v.ruleKind==='basic' && v.name===(phase?'review4-updated':'review4-created') && v.event?.type==='presence' &&
+      !v.scenario && v.analysis?.trackingPolicy?.tracker==='lite' &&
       v.analysis.trackingPolicy.reid==='off','wrong rule selection');
     if(field==='vaRule')assert(v.priority===(phase?20:10) && v.templateStart?.ruleId==='7'+key.slice(1) &&
       v.analysis?.profileId==='6'+key.slice(1),'wrong VA reference or priority');
@@ -3555,6 +3614,14 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
         const actual=roleResponse(observations.roleSources,readBytes,definition,kind);
         assert([...assigned].some(s=>isDeepStrictEqual(s,actual)),'unrelated role observation: '+kind);
         facts.push(actual);
+        if(kind==='normal' && definition.id==='RULE-018'){
+          // 별도 사용자 동작은 기본 템플릿의 중복 거부·재조회와 같은 #55 원본을 참조한다.
+          const sources=check.sources.filter(s=>assigned.has(s) && s.file.endsWith('-v390-review4-lab-core-api.log'));
+          assert.equal(sources.length,1,'missing basic template creation');
+          const rows=gateRecords(check.sources,measured,new Set(sources));
+          compareLabDocument('LAB-007',kind,rows,sources);
+          facts.push(...rows);
+        }
         if(kind==='normal' && incidentViews.get(definition.id)==='unifiedResolutionWorkspace'){
           const link=resolutionSource(actual,readBytes);
           assert([...assigned].some(s=>isDeepStrictEqual(s,link)),'missing resolution write coordinates');
@@ -4750,7 +4817,38 @@ export function verifyIntakeCollection(f,r,producer,observations,readFile) {
   });
 }
 
-export function verifyLiveShutdown(receipt,readFile) {
+export function verifyDashboardSupport(id,stage,support,readFile){
+  const receipt=support?.receipt;
+  assert(stage.id===id && support?.focused && receipt.id==='VMS-OPS-DASHBOARD','missing reviewed dashboard');
+  compareUiExecution(stage,receipt,true);
+  const prefix='VMS-BUNDLE/'+receipt.invocationId+'/',file='ops_dashboard-before-cleanup.json';
+  const settings=readFile(prefix+'configuration.json');
+  assert.equal(digest(settings),receipt.configuration);
+  const config=JSON.parse(settings),raw=readFile(prefix+file),first=JSON.parse(raw);
+  assert(config.auth==='auto' && config.serverPid>1 && config.selection==='--ops-dashboard' &&
+    config.ids.length===1 && config.ids[0]===receipt.id && config.observationInputs[file]===digest(raw) &&
+    first.cleanupPending && first.source.commit===receipt.commit && first.source.tree===receipt.tree,
+    'wrong dashboard input');
+  assert.deepEqual(first.cases,receipt.cases,'dashboard changed after cleanup');
+  compareDurationScreenCases(receipt.id,receipt.cases,{},new Set());
+  const [admin,operator]=receipt.cases;
+  const {initial,preview,after,direct,links}=admin.normal,{homeFiles,files}=admin.boundary;
+  const steps=[{initial,preview,after,homeFiles,operator:[operator.boundary.limited,operator.normal.direct,operator.normal.refreshed]},
+    {direct,files,recovery:admin.error.recovery,links}];
+  for(const [i,expected] of steps.entries()){
+    const name='ops_dashboard-step-'+i+'.json',bytes=readFile(prefix+name);
+    assert.equal(digest(bytes),config.observationInputs[name],'dashboard step digest differs');
+    assert.deepEqual(JSON.parse(bytes),expected,'dashboard step differs');
+  }
+}
+
+export function verifyLiveSupport(id,stage,support,readFile){
+  assert(stage.id===id && support?.focused && support.receipt.id==='VMS-LIVE','missing reviewed Live playback');
+  compareUiExecution(stage,support.receipt,true);
+  verifyLiveShutdown(support.receipt,readFile,id);
+}
+
+export function verifyLiveShutdown(receipt,readFile,feature) {
   const prefix='VMS-BUNDLE/'+receipt.invocationId+'/';
   const bytes=readFile(prefix+'configuration.json');
   assert.equal(digest(bytes),receipt.configuration);
@@ -4765,11 +4863,7 @@ export function verifyLiveShutdown(receipt,readFile) {
     const first=JSON.parse(payload);
     assert(first.cleanupPending && first.source.commit===receipt.commit && first.source.tree===receipt.tree);
     live=first.cases;
-    for(const c of live){
-      const matches=receipt.cases.filter(r=>r.id===c.id && r.role===c.role);
-      assert(matches.length===1);
-      assert.deepEqual(c.boundary,matches[0].boundary);
-    }
+    assert.deepEqual(live,receipt.cases,'Live cases differ from pre-cleanup observations');
   }else assert(receipt.id==='RULE-035' && config.selection==='--rule-effects');
   const name='shutdown-before-cleanup.json',raw=readFile(prefix+name);
   assert.equal(digest(raw),config.observationInputs[name]);
@@ -4781,7 +4875,12 @@ export function verifyLiveShutdown(receipt,readFile) {
   }
   const {verifyProductShutdown,verifyEventDrain}=loadOperator('../../test/vms/product_shutdown.mjs');
   verifyProductShutdown(cleanup);
-  return verifyEventDrain(first.eventDrain,first.shutdown,receipt.invocationId,live);
+  const count=verifyEventDrain(first.eventDrain,first.shutdown,receipt.invocationId,live);
+  if(feature){
+    assert(live && screenDurationOwner(feature)==='VMS-LIVE');
+    compareDurationScreenCases(feature,live,{invocation:receipt.invocationId,afterSeeds:first.eventDrain.ledger},new Set());
+  }
+  return count;
 }
 
 export function verifyStoredCases(receipt,observations,readFile) {
@@ -4931,6 +5030,9 @@ export function verifyOperatorObservation(id,primary,support,row,readFile) {
 export const relatedUiActions = new Map([
   ...Object.entries(operatorActions).map(([id,items])=>[id,items.slice(0,2)]),
   ['UI-010',['VMS-OPS-DASHBOARD','VMS-OPS-DASHBOARD-OPERATOR']],
+  ['EVT-001',['VMS-OPS-DASHBOARD','VMS-OPS-DASHBOARD-OPERATOR']],
+  ['SRC-024',['VMS-LIVE','VMS-LIVE-VIEWER']],
+  ['RULE-018',['VMS-RULES','VMS-RULES-EDIT']],
   ['UI-015',['VMS-LIVE','VMS-LIVE-VIEWER']],
   ['AUTH-016',['VMS-LIVE','VMS-LIVE-VIEWER']],
   ['AUTH-024',['VMS-USERS','VMS-USERS-ROLE']],
@@ -4998,7 +5100,29 @@ export function verifyRelatedUiAction(id, primary, support, readFile) {
     file:feature+'/actual-ui.json',sha256,observations:receipt.observations,
     action,valueSha256:digest(JSON.stringify(row)),
   }],'supporting receipt or observation differs');
-  if (Object.hasOwn(operatorActions,id)) {
+  if(id==='SRC-024'){
+    verifyLiveSupport(id,primary.receipt,support,readFile);
+  }else if(id==='EVT-001'){
+    verifyDashboardSupport(id,primary.receipt,support,readFile);
+  }else if(id==='RULE-018'){
+    // 공식 시나리오 신규 작성과 격리된 운영자 기본 템플릿 신규 작성을 각각 재조회한다.
+    compareUiExecution(primary.receipt,receipt,true);
+    const oracle='test/vms/rules_browser.mjs';
+    assert(hashPattern.test(primary.receipt.files[oracle]) && receipt.files[oracle]===primary.receipt.files[oracle],
+      'wrong basic template producer');
+    const prefix='VMS-BUNDLE/'+receipt.invocationId+'/',config=readFile(prefix+'configuration.json');
+    assert.equal(digest(config),receipt.configuration);
+    const settings=JSON.parse(config),raw=readFile(prefix+'operator-writes.json');
+    assert(settings.selection==='--rules' && settings.auth==='auto' &&
+      settings.observationInputs['operator-writes.json']===digest(raw),'unbound template writes');
+    const bundle=JSON.parse(raw);
+    assert(bundle.invocationId===receipt.invocationId && bundle.parent===action && bundle.commit===receipt.commit &&
+      bundle.tree===receipt.tree && row.role==='admin' && row.route==='/ops/rules','wrong template owner');
+    assert.deepEqual(bundle.measurement,row.boundary.operatorWrites);
+    const api=loadOperator('../../test/vms/rules_browser.mjs');
+    api.assertOperatorRules(bundle.measurement);
+    api.assertBasicTemplate(bundle.measurement);
+  }else if (Object.hasOwn(operatorActions,id)) {
     verifyOperatorObservation(id,primary,support,row,readFile);
   } else if (['AUTH-021','AUTH-023','UI-013'].includes(id)) {
     assert(row.role==='admin' && row.route==='/ops/users');
@@ -5631,6 +5755,20 @@ export function attachMeasurementReferences(draft,definition,area,inputs){
       if(!roleAnchor(definition,kind) || screenConditions(definition,area).includes(kind) || check.sources)continue;
       const source=roleResponse(references.roleSources,inputs.sealed.read,definition,kind);
       const sources=[source];
+      if(kind==='normal' && definition.id==='RULE-018'){
+        const files=inputs.sealed.files;
+        const matches=[...files.keys()].filter(f=>f.endsWith('-v390-review4-lab-core-api.log'));
+        assert.equal(matches.length,1,'missing basic template source');
+        const [file]=matches;
+        const lines=inputs.sealed.read(file).toString('utf8').split(/\r?\n/);
+        const found=lines.flatMap((s,i)=>{
+          if(!s.startsWith('{'))return [];
+          const r=JSON.parse(s);
+          return r.method==='POST' && r.route==='/lab/analysis/rules' && r.status===201?[i+1]:[];
+        });
+        assert.equal(found.length,1,'ambiguous basic template creation');
+        sources.push({file,sha256:files.get(file),lines:[found[0],found[0]+2]});
+      }
       if(kind==='normal' && incidentViews.get(definition.id)==='unifiedResolutionWorkspace')
         sources.push(resolutionSource(source,inputs.sealed.read));
       const observed=JSON.stringify(sources.map(s=>readMeasurement(inputs.sealed.read,s)));
@@ -6194,6 +6332,21 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
       assert(primary && primary.receipt.commit===collection.commit && primary.receipt.tree===collection.tree);
       verifyScreenLinks(definition,qualified);
     }catch(error){reject(id+'/stabilization:'+error.message.split('\n')[0],false);}
+  }
+  // 역할별 공식 화면과 독립적인 Live 재생·권한·ICE·종료는 같은 후보의 격리 실행을 공유한다.
+  if(requireCampaign)for(const id of ['CLIENT-002','CLIENT-004','CLIENT-021','MEDIA-017','SRC-024']){
+    const key=id+'/stabilization',stage=qualified.get(key);
+    if(!stage)continue;
+    try{
+      verifyLiveSupport(id,stage.receipt,qualified.get('VMS-LIVE/actual-ui'),file=>bytes(fs.realpathSync(evidenceRoot),file));
+    }catch(error){reject(key+':'+error.message.split('\n')[0],false);}
+  }
+  if(requireCampaign)for(const id of ['EVT-001','EVT-003','EVT-026']){
+    const key=id+'/stabilization',stage=qualified.get(key);
+    if(!stage)continue;
+    try{
+      verifyDashboardSupport(id,stage.receipt,qualified.get('VMS-OPS-DASHBOARD/actual-ui'),file=>bytes(fs.realpathSync(evidenceRoot),file));
+    }catch(error){reject(key+':'+error.message.split('\n')[0],false);}
   }
   if(requireCampaign)for(const id of ['EVT-038','EVT-048']){
     const key=id+'/stabilization',stage=qualified.get(key);

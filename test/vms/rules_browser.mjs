@@ -850,6 +850,15 @@ export function assertOperatorRules(value) {
   return value;
 }
 
+// 템플릿 종류는 요청과 서버 응답, 권위 저장본에서 각각 읽는다.
+export function assertBasicTemplate(measurement){
+  const rows=measurement.actions.filter(x=>x.kind==='template' && x.action==='create');
+  assert.equal(rows.length,1);
+  const {write,readback}=rows[0];
+  assert(write.submittedKind==='basic' && write.returnedKind==='basic' && readback.ruleKind==='basic',
+    'missing fresh basic template');
+}
+
 export async function checkOperatorRules(browser,{runtime},feature,isolateContext,localIcePort,dir) {
   const base = runtime.httpBase;
   const {context,blocked} = await roleContext(browser,runtime,'operator',isolateContext);
@@ -866,6 +875,7 @@ export async function checkOperatorRules(browser,{runtime},feature,isolateContex
     const code = response.status();
     const {body,receipt} = await operatorHttpResponse(response,'GET',route,expectedStatus ?? ([200,404].includes(code) ? code : 200),record);
     return {method:'GET',path:route,status:code,responseSha256:receipt.responseSha256,
+      ...(code===200 && kind==='template' && {ruleKind:body.rule.ruleKind}),
       value:code === 404 ? null : ruleProjection(body[operatorRuleDefinitions[kind].key],kind)};
   };
   const matchRegistry = async (route,key,field,id) => {
@@ -987,7 +997,8 @@ export async function checkOperatorRules(browser,{runtime},feature,isolateContex
           const returned = ruleProjection(response[spec.key],kind);
           assert.equal(returned.id,ids[kind]);
           if (action === 'create') ownedRules.add(kind);
-          return {submitted:ruleProjection(submitted,kind),returned};
+          return {submitted:ruleProjection(submitted,kind),returned,
+            ...(kind==='template' && {submittedKind:submitted.ruleKind,returnedKind:response[spec.key].ruleKind})};
         });
       if (kind === 'va' && action !== 'update') {
         const [write] = await binding.read(linkStart,[['PUT',views + '/' + ownedView,200]],(submitted,response) => {

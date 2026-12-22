@@ -17,13 +17,16 @@ export function validateDashboardCases(feature){assert.deepEqual(feature.definit
 
 async function metric(page,id,expected){
   assert(Number.isSafeInteger(expected) && expected>=0,id+' requires a real count');
-  assert.equal((await page.locator('#'+id).innerText()).trim(),String(expected),id);
-  return expected;
+  const displayed=(await page.locator('#'+id).innerText()).trim();
+  assert.equal(displayed,String(expected),id);
+  return Number(displayed);
 }
 async function unavailable(page,id,denied=false){
   assert.match((await page.locator('#'+id).innerText()).trim(),denied?/^(권한 없음|Access denied)$/:/^(확인 불가|Unavailable)$/);
 }
-async function snapshot(page,isHome,action,phase='ready',failed=''){
+// 응답의 집계 입력과 DOM 숫자를 따로 보존한다. 개별 사건·계정·원본 경로는 포함하지 않는다.
+export async function snapshot(page,isHome,action,phase='ready',failed=''){
+  const start=process.hrtime.bigint().toString();
   const routes=isHome?[runtimePath,api+'sources',api+'rules/catalog',api+'users']:[runtimePath,health,events,api+'rules/catalog'];
   const received=await Promise.all([...routes.map(url=>page.waitForResponse(r=>pathname(r)===url &&
     (url!==events || new URL(r.url()).searchParams.get('limit')==='5'))),action()]);
@@ -66,7 +69,76 @@ async function snapshot(page,isHome,action,phase='ready',failed=''){
     for(const target of ['#ops-root-cause','#ops-incident-timeline'])
       assert.equal(await page.locator(target).isVisible(),!failed,target);
   }
+  const r=values[runtimePath],sm=r?.sessionManager;
+  actual.sample={start,end:process.hrtime.bigint().toString(),failed,
+    responses:routes.map((route,i)=>({route,status:received[i].status(),...(values[route] && {sha256:hash(JSON.stringify(values[route]))})})),
+    ...(r && {runtime:{sessions:sm.activeSessions,registry:sm.registryActiveStreams,resources:sm.resourceActiveStreams,
+      taps:sm.activeAnalysisTaps,fallback:r.analysisMatching?.activeTapCount,
+      ...(isHome?{ages:r.analysisMatching.activeTaps.map(t=>t.lastUsedAgeMs)}:{published:r.webrtcHttp.publishSources.length})}}),
+    ...(isHome?{channels:values[api+'sources'].sources.length,rules:values[api+'rules/catalog'].rules.length,
+      va:values[api+'rules/catalog'].vaRules.length,users:values[api+'users']?.users.length}:
+      {states:values[health].sourceHealth.map(s=>s.status),eventCount:values[events]?.records.records.length,
+       badge:(await page.locator('#dashHealthBadges dd').first().innerText()).trim()})};
   return actual;
+}
+
+// 수명주기 표본과 집중 화면 모두에서 실제 응답의 필드 우선순위·권한·실패 후 복원을 재판독한다.
+export function assertDashboardSamples(rows){
+  const [admin,operator,viewer]=rows;
+  assert.deepEqual(viewer.error.denied,[home,dashboard,'/ops/events',runtimePath,health,events+'?limit=5&includeArchives=1']
+    .map(route=>({route,status:403})),'wrong viewer denial route');
+  const owners=new Map();
+  let last=0n;
+  const sample=(row,isHome,failed='')=>{
+    const p=row?.sample,r=p?.runtime;
+    assert(p && p.failed===failed && /^\d+$/.test(p.start) && /^\d+$/.test(p.end) &&
+      BigInt(p.start)>last && BigInt(p.end)>BigInt(p.start),'missing or reordered dashboard refresh');
+    last=BigInt(p.end);
+    const routes=isHome?[runtimePath,api+'sources',api+'rules/catalog',api+'users']:[runtimePath,health,events,api+'rules/catalog'];
+    assert.deepEqual(p.responses.map(x=>x.route),routes,'wrong dashboard endpoint');
+    for(const x of p.responses)assert(x.route===failed?x.status===(isHome?403:503) && !x.sha256:
+      x.status===200 && /^[a-f0-9]{64}$/.test(x.sha256),'wrong dashboard response');
+    for(const response of p.responses){
+      if(response.route===failed)continue;
+      const prior=owners.get(response.sha256);
+      assert(!prior || prior===response.route,'response belongs to another dashboard endpoint');
+      owners.set(response.sha256,response.route);
+    }
+    const number=(key,n)=>assert(Number.isSafeInteger(n) && n>=0 && row[key]===n,'dashboard count differs: '+key);
+    if(failed===runtimePath){
+      assert(!r && ['sessions','streams','taps','published'].every(k=>!Object.hasOwn(row,k)),'stale runtime displayed');
+    }else{
+      number('sessions',r.sessions);number('streams',r.registry??r.resources);number('taps',r.taps??r.fallback);
+      if(isHome)number('stale',r.ages.filter(n=>n>5000).length);
+      else number('published',r.published);
+    }
+    if(isHome){
+      for(const k of ['channels','va','rules'])number(k,p[k]);
+      if(failed)assert(!Object.hasOwn(row,'users') && p.users===undefined,'forbidden user count');
+      else number('users',p.users);
+    }else{
+      assert(Array.isArray(p.states) && p.states.every(s=>typeof s==='string' && s.length),'missing source health');
+      for(const key of ['live','offline','stale'])number(key,p.states.filter(s=>s===key).length);
+      number('sources',p.states.length);
+      assert.equal(p.badge,row.live+'/'+row.sources,'health badge differs');
+      if(failed===events)assert(!Object.hasOwn(row,'events') && p.eventCount===undefined,'stale events displayed');
+      else number('events',p.eventCount);
+    }
+  };
+  // 수집은 operator, viewer, admin 순서다. 영수증에서는 등록 순서로 재배치한다.
+  sample(operator.boundary.limited,true,api+'users');
+  sample(operator.normal.direct,false);sample(operator.normal.refreshed,false);
+  const a=admin.normal,recovery=admin.error.recovery;
+  for(const home of [a.initial,a.preview.during,a.after])sample(home,true);
+  sample(a.direct,false);
+  sample(recovery.injectedEmpty,false);sample(recovery.injectedZero,false);
+  assert(recovery.injectedEmpty.events===0 && recovery.injectedEmpty.sources===0 &&
+    recovery.injectedZero.streams===0 && recovery.injectedZero.taps===0 &&
+    recovery.injectedZero.sample.runtime.resources===4 && recovery.injectedZero.sample.runtime.fallback===3,
+    'missing dashboard zero controls');
+  for(const path of [events,runtimePath,api+'rules/catalog'])sample(recovery.injected503[path],false,path);
+  sample(recovery.latest,false);
+  assert.match(recovery.superseded,/^released$|request is already canceled/i);
 }
 
 async function monitor(page,context,runtime,port){
@@ -342,7 +414,8 @@ export async function checkDashboard(browser,handle,feature,isolateContext,local
         const preview=await monitor(page,context,runtime,localIcePort);
         const after=await snapshot(page,true,()=>page.click('#opsHomeRefresh'));
         assert.equal(after.sessions,0);
-        save('step-0',{initial,preview,after,homeFiles});
+        const operator=results.find(r=>r.role==='operator');
+        save('step-0',{initial,preview,after,homeFiles,operator:[operator.boundary.limited,operator.normal.direct,operator.normal.refreshed]});
         const direct=await snapshot(page,false,()=>page.locator(summary+' a[href="/ops/dashboard"]').click());
         const files=await layouts(page,dir,'dashboard');
         const recovery=await interruptions(page,base);

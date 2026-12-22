@@ -247,7 +247,10 @@ function signalingGuard(context, base, localIcePort, errors, flow) {
           const mediaCount = body.offer.match(/^m=/gm)?.length;
           requireIce(mediaCount && body.sessionId && !flow.offers.has(key), 'missing or duplicate offer');
           const offer = {key, mediaCount, endpoints, pathname};
-          flow.sessions.set(pathname + '/' + encodeURIComponent(body.sessionId), offer);
+          const route=pathname + '/' + encodeURIComponent(body.sessionId);
+          requireIce(!flow.sessions.has(route),'reused Live session alias');
+          offer.aliasSha256=digest(route);
+          flow.sessions.set(route, offer);
           flow.offers.set(key, offer);
           if (flow.afterCreate) await flow.afterCreate(pathname, body.sessionId);
         }
@@ -335,7 +338,7 @@ export async function selectedPair(video, deadline, view) {
       const result = confirmedPair(pair, server, offer.endpoints);
       if (result) {
         offer.confirmed = server;
-        return result;
+        return {...result,offerKey:key,aliasSha256:offer.aliasSha256};
       }
       state = JSON.stringify({state:pair.state,local:pair.localType,remote:pair.remoteType,
         serverObserved:Boolean(server),advertised:offer.endpoints.length,received:pair.received});
@@ -544,7 +547,14 @@ async function overlay(surface, camera) {
   assert.equal(bounds.title, camera.name);
   await surface.locator('label.live-info-toggle').click();
   await panel.waitFor({state:'hidden'});
-  return bounds;
+  assert.equal(await toggle.isChecked(),false);
+  // 같은 타일의 꺼짐 이후에도 협상된 영상이 유지되는지 확인한다.
+  const next=await playing(surface,camera);
+  return {...bounds,hidden:await panel.isHidden(),after:next};
+}
+
+async function releasedLive(context,base,session){
+  return {...await released(context,base,session),aliasSha256:digest(session)};
 }
 
 async function viewer(page, context, admin, base, test, cameras) {
@@ -635,9 +645,11 @@ async function viewer(page, context, admin, base, test, cameras) {
     displays.push({...geometry,mediaTime:advancing.endTime,workspace});
   }
   const info = await overlay(page, first);
+  assert.equal(info.after.pair.aliasSha256,digest(session));
+  assert.equal(info.after.pair.offerKey,frames.pair.offerKey);
   const tracks = await page.locator(tile + ' video').evaluateHandle(el => el.srcObject.getVideoTracks());
   await page.locator(tile + ' [data-action="stop"]').click();
-  const cleanup = await released(context, base, session);
+  const cleanup = await releasedLive(context, base, session);
   const ended = await tracks.evaluate(list => list.map(track => track.readyState));
   await tracks.dispose();
   assert(ended.length && ended.every(state => state === 'ended'));
@@ -656,7 +668,7 @@ async function viewer(page, context, admin, base, test, cameras) {
   const detail = '/client/events#' + new URLSearchParams({view:first.view,event:first.event.eventId});
   await eventLink.and(page.locator('[href="' + detail + '"]')).press('Enter');
   await page.waitForURL(base + detail);
-  const detailRelease = await released(context,base,detailSession);
+  const detailRelease = await releasedLive(context,base,detailSession);
   const current = page.locator('[data-client-event][aria-current="true"]');
   await current.waitFor();
   assert.equal(await current.getAttribute('data-client-event'),first.event.eventId);
@@ -698,7 +710,7 @@ async function logoutPlaying(page,context,admin,base,camera,control) {
       life.resourceActiveSessions,life.activeAnalysisTaps].every(value=>value===0) &&
       {aliases:life.clientSessionAliases,peers:life.httpEgressSessions};
   },'viewer logout retained live resources');
-  return {frames,active,status:logout.status(),whoStatus:who.status(),authenticated:false,deleteRequested:true,returned,
+  return {frames,active,aliasSha256:digest(session),status:logout.status(),whoStatus:who.status(),authenticated:false,deleteRequested:true,returned,
     subscriptions:await releasedSubscriptions(admin,base)};
 }
 
@@ -720,12 +732,12 @@ async function monitor(page, context, admin, base, test, cameras, flow) {
     await embed.locator('body.vms-embedded-monitor').waitFor();
     frames.push({...await playing(embed, camera),source:await playingSource(admin,base,camera)});
     events.push(await selectedEvents(embed, context, base, camera, cameras[1-index]));
-    if (sessions.length) retired.push(await released(context, base, sessions.at(-1)));
+    if (sessions.length) retired.push(await releasedLive(context, base, sessions.at(-1)));
     sessions.push(session);
   }
   await page.locator('[data-vms-ops-live] .vms-monitor-head button').click();
   await page.locator(frameSelector).waitFor({state:'detached'});
-  retired.push(await released(context, base, sessions.at(-1)));
+  retired.push(await releasedLive(context, base, sessions.at(-1)));
   const afterClose = await resources(admin, base);
   assert.deepEqual(afterClose,{aliases:0,peers:0});
   // 실제 서버의 신규 세션 응답만 보류해 상위 메뉴가 늦은 ID의 반환까지 기다리는지 판독한다.
@@ -755,7 +767,7 @@ async function monitor(page, context, admin, base, test, cameras, flow) {
     release.resolve();
   }
   await page.waitForURL(base + direct);
-  retired.push(await released(context,base,lastSession));
+  retired.push(await releasedLive(context,base,lastSession));
   assert.deepEqual(await resources(admin,base),{aliases:0,peers:0});
   assert.equal(await page.locator('body').getAttribute('data-client-preview'), 'true');
   await page.locator('[data-source-view="' + preview.view + '"][aria-selected="true"]').waitFor();
@@ -764,7 +776,7 @@ async function monitor(page, context, admin, base, test, cameras, flow) {
   const previewEvents = await selectedEvents(page,context,base,preview,cameras[0]);
   await page.locator('.account-menu .account-shortcut').click();
   await page.waitForURL(base + '/ops/home');
-  retired.push(await released(context, base, third));
+  retired.push(await releasedLive(context, base, third));
   const error = await denied(context,base,'/client/api/views/vms-no-such-view/events?limit=6',404);
   return {normal:{viewIds,frames,events,previewFrames,previewEvents},error:[error],boundary:{afterClose,retired}};
 }
@@ -830,7 +842,7 @@ async function durationTiles(browser,runtime,admin,isolate,localIcePort,cameras)
     const {context,blocked}=role;
     const visible=await context.request.get(base+'/client/api/views',{maxRedirects:0});
     assert.equal(visible.status(),200);assert.deepEqual((await visible.json()).views.map(v=>v.viewId).sort(),cameras.map(c=>c.view).sort());
-    await observeLocalMedia(context,runtime,localIcePort,blocked);
+    const media=await observeLocalMedia(context,runtime,localIcePort,blocked);
     const page=await context.newPage();
     await page.goto(base+'/client/live');await page.locator('#liveGridSize').selectOption('4');
     const sessions=[];
@@ -846,9 +858,14 @@ async function durationTiles(browser,runtime,admin,isolate,localIcePort,cameras)
     assert.equal(layout.length,4);assert(layout.every(r=>r.right>r.left && r.bottom>r.top));
     assert.deepEqual(await resources(admin,base),active);
     await page.locator('nav.image-nav-tabs a[href="/client/dashboard"]').click();
-    const retired=await Promise.all(sessions.map(session=>released(context,base,session)));
+    const retired=await Promise.all(sessions.map(session=>releasedLive(context,base,session)));
     assert.deepEqual(await resources(admin,base),{aliases:0,peers:0});assert.deepEqual(blocked,[]);
-    proof={role:'viewer',active,frames,layout,aliases:sessions.map(digest),retired};
+    const owners=sessions.map(route=>{
+      const offer=media.sessions.get(route);
+      assert(offer?.confirmed && offer.aliasSha256===digest(route));
+      return {path:offer.pathname,aliasSha256:offer.aliasSha256,offerKey:offer.key};
+    });
+    proof={role:'viewer',active,frames,layout,aliases:sessions.map(digest),owners,retired};
   }finally{
     try{await role?.context.close();}
     finally{if(acquired)await change('disable');}
@@ -878,7 +895,7 @@ export async function checkLive(browser, handle, feature, isolateContext, localI
         const flow = await observeLocalMedia(context,runtime,localIcePort,blocked);
         flow.durationAnswers=runtime.durationIteration && role==='viewer';
         const wire=new Map();
-        if(runtime.durationIteration)context.on('response',r=>{
+        context.on('response',r=>{
           const u=new URL(r.url()),match=/^(.*\/webrtc\/session\/[^/]+)\/(answer|ice)$/.exec(u.pathname);
           if(u.origin!==base || !match)return;
           const rows=wire.get(match[1]) ?? new Set();
@@ -916,7 +933,8 @@ export async function checkLive(browser, handle, feature, isolateContext, localI
         observation.boundary.releasedSubscriptions = await releasedSubscriptions(admin.request,base);
         observation.boundary.subscription = {priorPolls:sampled, afterExit:polls.length - sampled, before, after};
         if (role === 'viewer') {
-          if(runtime.durationIteration)observation.boundary.twoViews=await durationTiles(browser,runtime,admin.request,isolateContext,localIcePort,cameras);
+          const scoped=runtime.durationTileViewer?runtime:{...runtime,durationTileViewer:{created:false,password}};
+          observation.boundary.twoViews=await durationTiles(browser,scoped,admin.request,isolateContext,localIcePort,cameras);
           observation.boundary.logout = await logoutPlaying(page,context,admin.request,base,cameras[0],test.control);
           const retained = await roleContext(browser,runtime,'viewer',isolateContext);
           try {
@@ -931,12 +949,11 @@ export async function checkLive(browser, handle, feature, isolateContext, localI
           if (offer.confirmed) assert.deepEqual(serverPair(log, offer.key), offer.confirmed);
         }
         observation.boundary.iceSignaling = flow.ice;
-        if(runtime.durationIteration){
-          observation.boundary.ownerSessions=[...flow.sessions].map(([route,offer])=>({
-            path:offer.pathname,aliasSha256:digest(route),offerKey:offer.key,
-            ...(offer.answers && {answers:offer.answers}),confirmed:Boolean(offer.confirmed),deleteObserved:observedDeletes.get(context).has(route),wire:[...(wire.get(route) ?? [])],
-          }));
-        }
+        observation.boundary.ownerSessions=[...flow.sessions].map(([route,offer])=>({
+          path:offer.pathname,aliasSha256:offer.aliasSha256,offerKey:offer.key,
+          ...(offer.answers && {answers:offer.answers}),confirmed:Boolean(offer.confirmed),
+          deleteObserved:observedDeletes.get(context).has(route),wire:[...(wire.get(route) ?? [])],
+        }));
         results.push({...test,role,result:'PASS',oracleSha256:feature.files[test.oracle],...observation});
       } finally { await context.close(); }
     }

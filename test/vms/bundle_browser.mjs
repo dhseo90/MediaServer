@@ -1060,6 +1060,7 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
     'runtime-before-actions.json',...(ids.includes(liveId)?['live-before-cleanup.json']:[]),...(plans[0]?.operator?['operator-writes.json']:[]),
     ...(channelRunner || rulesRunner ? ['operator-http.jsonl'] : []),...(rulesRunner ? ['rule-validation-matrix.json',...reviewScreens] : []),
     ...(effects ? ['rule-effects.jsonl'] : []),
+    ...(dashboardRunner?['ops_dashboard-before-cleanup.json','ops_dashboard-step-0.json','ops_dashboard-step-1.json']:[]),
     ...(option==='--events'?['events-before-cleanup.json','conflict-snapshot.json','conflict-clip.json']:[]),
     ...(option==='--evidence'?['evidence-before-cleanup.json','evidence-http.jsonl']:[]),
     ...(option==='--timeline'?['timeline-before-cleanup.json']:[]),

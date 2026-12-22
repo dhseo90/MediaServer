@@ -114,7 +114,7 @@ import {qualifiesProfileWrite,qualifiesReviewWrite} from '../../scripts/internal
 import {
   assertOperatorChannels, createOperatorFixture, disableOperatorFixture, operatorFixturePreflight, operatorWriteTraffic,
 } from './channels_browser.mjs';
-import {assertOperatorRules} from './rules_browser.mjs';
+import {assertOperatorRules,assertBasicTemplate} from './rules_browser.mjs';
 import {assertOperatorEvents,assertMediaConflicts} from './events_browser.mjs';
 import {assertRoleChange,assertPasswordReset} from './users_browser.mjs';
 import {assertReviewedMutationOutcome} from '../../scripts/internal/v390_ui_case_runtime.mjs';
@@ -276,6 +276,16 @@ test('owned operators require request, response, independent readback, audit and
         before:action==='create'?null:projection(kind,deleting?1:0,false),after:deleting?null:projection(kind,index,false)}};
   });
   assert.equal(assertOperatorRules(rules),rules);
+  const basic=structuredClone(rules);
+  const template=basic.actions[2];
+  template.write.submittedKind=template.write.returnedKind=template.readback.ruleKind='basic';
+  assertBasicTemplate(basic);
+  for(const field of ['submittedKind','returnedKind','ruleKind']){
+    const record=field==='ruleKind'?template.readback:template.write;
+    record[field]='scenario';
+    assert.throws(()=>assertBasicTemplate(basic),/missing fresh basic template/);
+    record[field]='basic';
+  }
   let rejected = 0;
   for (const [validate, object, edits] of [
     [assertOperatorChannels,channels,[

@@ -30,3 +30,37 @@ test('explicit zero survives fallback, and only ages over five seconds are stale
   data.analysisMatching.activeTaps=[4999,5000,5001].map(lastUsedAgeMs=>({lastUsedAgeMs}));
   assert.deepEqual(project('runtime',data),{sessions:2,streams:4,taps:3,stale:1,published:0});
 });
+
+test('operator refresh preserves independent response counts and rejects DOM drift',async()=>{
+  const {snapshot}=await import('./ops_dashboard_browser.mjs');
+  const replies={
+    'runtime/status':{sessionManager:{activeSessions:2,registryActiveStreams:0,resourceActiveStreams:3,activeAnalysisTaps:1},
+      analysisMatching:{activeTapCount:4},webrtcHttp:{publishSources:[]}},
+    'source-health':{sourceHealth:[{status:'live'},{status:'offline'}]},
+    'events/status':{records:{records:[{}]}},'rules/catalog':{},
+  };
+  const dom={'#dashActiveSessions':'2','#dashActiveStreams':'0','#dashActiveTaps':'1',
+    '#dashPublishSources':'0','#dashRecentEvents':'1','#dashOfflineSources':'1','#dashStaleSources':'0',
+    '#dashHealthBadges dd':'1/2','#dashRuntimeTrendBaseline':'latest 2/0/1 '};
+  const page={
+    waitForResponse:async predicate=>{
+      for(const [path,data] of Object.entries(replies)){
+        const r={url:()=>'http://localhost/ops/api/'+path+'?limit=5',status:()=>200,json:async()=>data};
+        if(predicate(r))return r;
+      }
+      assert.fail('unexpected endpoint');
+    },
+    locator:key=>({innerText:async()=>dom[key],first(){return this;},isVisible:async()=>true,
+      waitFor:async()=>{},getAttribute:async k=>key==='#dashHealthBadges' && k==='data-event-semantic-source-health-count'?'2':null}),
+  };
+  const take=()=>snapshot(page,false,async()=>{});
+  const row=await take();
+  assert.deepEqual(row.sample.states,['live','offline']);
+  assert.equal(row.sample.runtime.resources,3);
+  assert.equal(row.streams,0);
+  for(const [key,bad] of [['#dashActiveStreams','3'],['#dashRecentEvents','0'],['#dashOfflineSources','2']]){
+    const old=dom[key];dom[key]=bad;
+    await assert.rejects(take(),new RegExp(key.slice(1)));
+    dom[key]=old;
+  }
+});

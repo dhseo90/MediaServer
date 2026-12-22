@@ -22,6 +22,7 @@ import {
   exactOracleRuntimeBindings,
   orderedChannelWrites,
   observeGeneratedRuleId,
+  observeRuleInputRecovery,
   observeRuleCategorySummary,
   observeRuleNumericControls,
   observeRuleOutputs,
@@ -4189,6 +4190,8 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
         }
       }
     }
+    if(item.caseId==="RULE-012" || item.caseId==="RULE-074")
+      caseContext.ruleInputRecovery=await observeRuleInputRecovery(browser,item.caseId,fixtureId);
     caseContext.selectedControls=[];
     for(const [selector,want] of fields){
       await browser.confirmField(selector,want);

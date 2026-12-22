@@ -6083,6 +6083,7 @@ export function createV390UiCaseRuntime({
         controls:context.selectedControls??[],
       }}),
       ...(context.mutationSelection && {selection:context.mutationSelection}),
+      ...(context.ruleInputRecovery && {inputRecovery:context.ruleInputRecovery}),
       ...(reviewChain && {reviewChain}),
       ...(profileChain && {profileChain}),
       ...(ruleReference && {ruleReference}),
@@ -6830,6 +6831,40 @@ export async function observeGeneratedRuleId(browser,item){
   });
   checkControlObservation(item.caseId,controlObservation);
   return controlObservation;
+}
+
+// 저장 요청 전 실제 편집기의 초기화·유효성 검사와 원래 선택 복원을 관측한다.
+export async function observeRuleInputRecovery(browser,id,fixtureId) {
+  if(id==="RULE-012"){
+    const selector="#opsVaRuleGeometryPointsInput";
+    const before=(await browser.snapshot(selector)).value;
+    assert(before,"polygon is absent before clear");
+    await browser.click("#opsVaRuleGeometryClearBtn");
+    const cleared=(await browser.snapshot(selector)).value;
+    assert(cleared==="" && await browser.evaluate("document.querySelector('#opsVaRuleGeometryClearBtn').disabled"),
+      "geometry clear produced no empty state");
+    await browser.fill(selector,before);
+    await browser.confirmField(selector,before);
+    return {before,cleared,restored:(await browser.snapshot(selector)).value};
+  }
+  assert(id==="RULE-074","unexpected Rule input check");
+  const selector="#opsEventRuleLineDirectionSelect";
+  const before=(await browser.snapshot(selector)).value;
+  // 양방향 옵션은 일반 라인과 공유한다. 역방향 시나리오에서는 실제 저장 전 검사로 배제한다.
+  const validate=async value=>{
+    await browser.select(selector,value);
+    await browser.confirmField(selector,value);
+    return browser.evaluate("(() => {"+
+      "const p=opsRulesReadEventTemplateForm(); let reason=null;"+
+      "try{opsRulesValidateEventTemplatePayload(p);}catch(e){reason=e.message;}"+
+      "return {id:p.id,type:p.scenario?.type,allowed:p.scenario?.allowedDirection,direction:p.event?.region?.direction,reason};})()");
+  };
+  const invalid=await validate("any");
+  assert(invalid.id===fixtureId && invalid.reason==="역방향 이동은 allowed direction을 forward 또는 reverse로 선택해야 합니다.",
+    "wrong-direction did not reject any");
+  const restored=await validate(before);
+  assert(restored.id===fixtureId && restored.reason===null,"wrong-direction failed after restoration");
+  return {before,invalid,restored};
 }
 
 export async function observeRuleCategorySummary(browser,item,fixtureId,desired,classes,fields){

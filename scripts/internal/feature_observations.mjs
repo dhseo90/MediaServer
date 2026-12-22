@@ -295,7 +295,7 @@ export const gateWindows=index({
     AUTH-007 AUTH-016 AUTH-018 AUTH-019 AUTH-020 AUTH-021 AUTH-022 AUTH-023 AUTH-024 AUTH-028
     AUTH-029 AUTH-034 AUTH-035 AUTH-036 AUTH-037 AUTH-038 AUTH-039 AUTH-040 AUTH-006 AUTH-014
     AUTH-015 AUTH-012 AUTH-013 AUTH-025 AUTH-027`,
-  role:`SRC-008 SRC-010 SRC-019 SRC-025 SRC-026 SRC-030 SRC-031 SRC-032 EVT-003 EVT-004 EVT-007 EVT-016
+  role:`SRC-008 SRC-010 SRC-019 SRC-024 EVT-001 SRC-025 SRC-026 SRC-030 SRC-031 SRC-032 EVT-003 EVT-004 EVT-007 EVT-016
     EVT-017 EVT-019 EVT-020 EVT-021 EVT-024 EVT-025 EVT-026 CLIENT-006 CLIENT-007
     UI-014 UI-035 UI-037 UI-061 UI-091 EVT-022 UI-011 UI-012 UI-013 UI-047 UI-049 UI-016 UI-017 UI-022 UI-024 UI-025
     UI-026 UI-027 UI-028 UI-030 UI-031 UI-032 UI-033 UI-034 UI-041 UI-043
@@ -318,7 +318,7 @@ export const gateWindows=index({
 // 문자열은 제품의 분류·선택지와 이 격리 fixture의 공개 식별자만 읽는다.
 // 제외한 값은 없다고 해석하지 않도록 별도로 표시한다. 자유 문구·위치·인증 자료는 복제하지 않는다.
 const scoreTerms=new Map([['rule',35],['scenario',25],['source',20],['event-status',8],['incident-status',8],['action-target',4]]);
-const closedField=/^(?:schema|role|kind|status|state|mode|type|operation|eventType|eventMode|direction|allowedDirection|preset|presetId|tracker|reid|detector|reEntryMode|classes|trackingClasses|className|reviewStatus|approvalState|validationState|action|level|result|reason|severity|phase|overlayMode|allowedOverlayModes|evidenceIntakeStatus|sourceHealthStatus|readinessState|suggestionType|engine|language|providerType|format)$/;
+const closedField=/^(?:schema|role|kind|status|state|mode|type|operation|eventType|eventMode|ruleKind|direction|allowedDirection|preset|presetId|tracker|reid|detector|reEntryMode|classes|trackingClasses|className|reviewStatus|approvalState|validationState|action|level|result|reason|severity|phase|overlayMode|allowedOverlayModes|evidenceIntakeStatus|sourceHealthStatus|readinessState|suggestionType|engine|language|providerType|format)$/;
 const identifiers=/^(?:id|sourceId|ruleId|baseEventId|viewId|vaRuleId|profileId|defaultRuleId|eventId|zoneId|targetZoneIds|restrictedZoneIds|reEntryZoneIds|allowedRuleIds|lineId)$/;
 // 공개 투영과 계측 모두 비공개 컨테이너에 진입하기 전에 같은 키 정책을 적용한다.
 function privateField(key) {
@@ -1659,6 +1659,21 @@ function verifyRuleSave(item, adapter, input, mutation, row, fixtureId) {
   }
   for(const [name,record] of Object.entries({request,response,readback})){
     assertRegisteredRuleFields(adapter,input,record,item.caseId+' '+name);
+  }
+  if(item.caseId==='RULE-012'){
+    const shape=input.polygon.map(pair=>pair.join(',')).join('\n');
+    assert.deepEqual(mutation.inputRecovery,{before:shape,cleared:'',restored:shape},'missing polygon clear and restore');
+  }
+  if(item.caseId==='RULE-074'){
+    const direction=(allowed,reason)=>({id:fixtureId,type:'wrong-direction',allowed,direction:allowed,reason});
+    assert(['forward','reverse'].includes(input.direction),'invalid direction seed');
+    assert.deepEqual(mutation.inputRecovery,{before:input.direction,
+      invalid:direction('any','역방향 이동은 allowed direction을 forward 또는 reverse로 선택해야 합니다.'),
+      restored:direction(input.direction,null)},'missing wrong-direction rejection or restoration');
+  }
+  if(item.caseId==='RULE-018'){
+    assert([request,response,readback].every(r=>r.ruleKind==='scenario' && r.scenario?.type==='intrusion-dwell' && r.scenario.enabled===true &&
+      r.scenario.presetId==='default'),'missing new scenario template');
   }
   verifyRuleSavedDisplay(item.caseId,adapter,fixtureId,readback,mutation.rendered);
 }

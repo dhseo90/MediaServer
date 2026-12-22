@@ -127,6 +127,8 @@ export function observeResponse(method, route, status, bytes, {mime, role, reque
     if (typeof value !== 'string') return value;
     if (/^(?:candidateId|planId|diffId|readinessId|auditTargets?|affectedClientRefs)$/.test(key) &&
         /^[A-Za-z0-9_.-]+(?::[A-Za-z0-9_.-]+)*$/.test(value) && value.length <= 128) return value;
+    if(key==='ruleKind' && role==='development-off' && /^\/lab\/analysis\/rules(?:\/\d+)?$/.test(route))
+      return ['basic','scenario'].includes(value)?value:undefined;
     // 제품 이름은 수집하지 않고 격리된 규칙의 네 고정 입력만 구별한다.
     if (key === 'name' && role === 'development-off' && /^\/lab\/analysis\/rules(?:\/\d+)?$/.test(route) &&
         /^review4-(?:created|duplicate|updated|invalid)$/.test(value)) return value;
