@@ -171,7 +171,7 @@ async function exact(page, batch, index, input) {
   assert.equal(answer.timeBasis, 'verified-native-file-presentation');
   assert(Math.abs(answer.frameDurationSeconds - 1/30) < 0.00001 && Math.abs(answer.targetSeconds - expected) <= 1/30);
   assert.equal(transfer.status(), 206);
-  assert.match(transfer.headers()['content-range'], /^bytes \d+-\d+\/\d+$/);
+  assertSearchRange(transfer.headers()['content-range']);
   assert.equal(transfer.headers()['cache-control'], 'no-store');
   await page.locator('[data-playback-state="exact"]').waitFor();
   const video = page.locator(player);
@@ -454,6 +454,32 @@ async function evictedSelection(page, test, input, record) {
   return {logout,expiry:{snapshotId:batch.snapshot,hitId:hit.id,issued,valid,elapsedMs,...wire,...state,...recovery}};
 }
 
+// 206의 범위 끝은 마지막 유효 바이트 이하다. 범위는 실제 응답에서 읽는다.
+export function assertSearchRange(value) {
+  const range=/^bytes (\d+)-(\d+)\/(\d+)$/.exec(value);
+  assert(range && BigInt(range[1])<=BigInt(range[2]) && BigInt(range[2])<BigInt(range[3]),'wrong search byte range');
+}
+
+export function assertDetailBounds(bounds,width) {
+  assert(bounds && Number.isFinite(bounds.scroll),'missing detail bounds');
+  for (const key of ['header','panel','selected','heading','close','video']) {
+    const box=bounds[key];
+    assert(box && [box.top,box.bottom,box.left,box.right].every(Number.isFinite) &&
+      box.right>box.left && box.bottom>box.top,'invalid detail bounds');
+  }
+  assert(bounds.width === width && bounds.scroll <= width + 1);
+  for (const box of [bounds.panel,bounds.video,bounds.selected]) {
+    assert(box.right > box.left && box.bottom > box.top && box.left >= -1 && box.right <= width + 1);
+  }
+  for (const box of [bounds.heading,bounds.close]) {
+    assert(box.top >= Math.max(0,bounds.header.bottom) - 1 && box.bottom <= 1001, 'sticky header covers detail controls');
+  }
+  const {panel:box,selected:button} = bounds;
+  if (width === 1600) assert(button.right <= box.left + 1, 'wide layout must show results beside detail');
+  else assert(button.right <= box.left + 1 || button.bottom <= box.top + 1);
+  assert(bounds.video.top >= 0 && bounds.video.bottom <= 1001, 'capture must include the player');
+}
+
 async function layout(page, batch, width, language, theme, index, dir) {
   await page.setViewportSize({width,height:1000});
   const header = page.locator('header.app-chrome');
@@ -484,17 +510,7 @@ async function layout(page, batch, width, language, theme, index, dir) {
   const bytes = await page.screenshot({animations:'disabled'});
   fs.writeFileSync(path.join(dir,file), bytes, {flag:'wx',mode:0o600});
   fs.writeFileSync(path.join(dir,file + '.json'), JSON.stringify(bounds), {flag:'wx',mode:0o600});
-  assert(bounds.width === width && bounds.scroll <= width + 1);
-  for (const box of [bounds.panel,bounds.video,bounds.selected]) {
-    assert(box.right > box.left && box.bottom > box.top && box.left >= -1 && box.right <= width + 1);
-  }
-  for (const box of [bounds.heading,bounds.close]) {
-    assert(box.top >= Math.max(0,bounds.header.bottom) - 1 && box.bottom <= 1001, 'sticky header covers detail controls');
-  }
-  const {panel:box,selected:button} = bounds;
-  if (width === 1600) assert(button.right <= box.left + 1, 'wide layout must show results beside detail');
-  else assert(button.right <= box.left + 1 || button.bottom <= box.top + 1);
-  assert(bounds.video.top >= 0 && bounds.video.bottom <= 1001, 'capture must include the player');
+  assertDetailBounds(bounds,width);
   return {width,language,theme,bounds,file,sha256:hash(bytes)};
 }
 

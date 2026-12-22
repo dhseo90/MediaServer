@@ -692,7 +692,7 @@ export async function openDurationScreens(invocationId,localIcePort,primary,stun
       args:live.liveChromeArgs(ownedUiChromeArgs(runtime.httpPort)),env:secretStrippedProcessEnv()});
     assert.equal(browser.version(),dep.browserVersion);
     const identity={invocation:invocationId,pid:runtime.serverPid,httpPort:runtime.httpPort,rtspPort:runtime.rtspPort,
-      binarySha256:hash(binary),recordingSha256:input.sha256,localIcePort};
+      binarySha256:hash(binary),recordingSha256:input.sha256,segment:input.segment,anchor:input.anchor,localIcePort};
     // 로그아웃이 실제 서버 세션을 폐기한 경우에만 같은 소유 계정의 저장 상태를 갱신한다.
     async function adminSession(){
       const stateFile=runtime.auth.storageStatePaths.admin;
@@ -739,6 +739,8 @@ export async function openDurationScreens(invocationId,localIcePort,primary,stun
         const artifacts=path.join(dir,id);fs.mkdirSync(artifacts,{mode:0o700});
         const args=type==='dashboard'?[artifacts]:[type==='media'?localIcePort:type==='review'?reviewInput:type==='events'?eventInput:input,artifacts];
         const rows=await check(browser,scoped,features[index],restrictNetwork,...args);
+        // 장시간 감독이 회차별로 보존하는 화면 원본에 같은 선택의 만료·복구 기록도 남긴다.
+        if(id==='VMS-SEARCH-DETAIL')rows[0].error.expiryLog=fs.readFileSync(path.join(artifacts,'search-detail-expiry.jsonl'),'utf8');
         if(id==='VMS-EVIDENCE')for(const item of [rows[0].normal.structured,rows[0].normal.scene])packages.push({id:item.id});
         assert.deepEqual(rows.map(r=>r.id),features[index].definition.uiCases.map(r=>r.id));
         const finishNs=process.hrtime.bigint().toString();
@@ -1061,6 +1063,9 @@ async function runBrowser(binary, commit, dir, invocationId, option) {
     ...(option==='--events'?['events-before-cleanup.json','conflict-snapshot.json','conflict-clip.json']:[]),
     ...(option==='--evidence'?['evidence-before-cleanup.json','evidence-http.jsonl']:[]),
     ...(option==='--timeline'?['timeline-before-cleanup.json']:[]),
+    ...(option==='--search'?['search-before-cleanup.json','detail-before-cleanup.json','search-step-0.json','search-step-1.json',
+      'search-detail-expiry.jsonl']:[]),
+    ...(option==='--search-detail'?['search-before-cleanup.json','search-detail-expiry.jsonl']:[]),
     ...(supplement?['supplement-operator.json','supplement-event-post.json','supplement-event-post-wire.jsonl','supplement-event-post-resources.json',
       'supplement-event-post-dispatch-before.json','supplement-event-post-dispatch-after.json',
       'supplement-event-post-metadata-before.json','supplement-event-post-metadata-after.json',

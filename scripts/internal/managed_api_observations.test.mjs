@@ -141,7 +141,35 @@ test('해결과 재개는 같은 격리 사건에 순서대로 기록하고 응�
           eventPostPayloadChanged:false,viewerClientExposureAdded:false}}};
   }
   let current=record('open','unreviewed','none','',0,0);
+  function inbox(){
+    const queue=['1','900000','999999'].map(sourceId=>{
+      const id='source-proof-'+sourceId;
+      const state=sourceId==='1'?current:record('open','unreviewed','none','',0,0);
+      const {resolutionStatus,resolutionReason,resolutionTransition,resolution}=state;
+      const closed=resolutionStatus==='resolved',open=resolutionStatus==='open';
+      const reviewStatus=open?'new':'reviewing',queueStatus=open?'needs-resolution':closed?'closed':'reopened';
+      const sourceHealthStatus=sourceId==='999999'?'not-registered':'offline';
+      return {eventId:id,sourceId,resolutionState:resolution,operatorResolutionFlow:{
+        assignmentTarget:'operator-triage',assignmentFlowStatus:'triage-lane',operatorNotePresent:false,
+        resolutionNotePresent:!open,resolutionStatus,resolutionReason,resolutionTransition,
+        closeActionAvailable:!closed,reopenActionAvailable:!open,auditTrailRequired:true},
+        resolutionSearchMetrics:{eventId:id,sourceId,eventType:'intrusion-dwell',ruleId:'not-available',
+          reviewStatus,queueStatus,resolutionStatus,resolutionReason,eventTimeMs:800,sourceHealthStatus,
+          readyForApproval:false,sourceRecheckRequired:true,reviewRequired:true,
+          classification:'unclassified',evidenceConfidence:'low',aiQualityBadge:'uncertain',actionReadinessStatus:'needs-evidence-bundle',
+          filterTokens:['event:intrusion-dwell','source:'+sourceId,'rule:not-available','queue:'+queueStatus,
+            'resolution:'+resolutionStatus,'reason:'+resolutionReason,'review:'+reviewStatus,'classification:unclassified',
+            'evidence:low','source-health:'+sourceHealthStatus,'ai-quality:uncertain','action-readiness:needs-evidence-bundle'],
+          savedViewMatches:closed?['source-recheck','review-required']:['open-resolution','source-recheck','review-required'],
+          savedViewWritePerformed:false,eventPostPayloadChanged:false,viewerClientExposureAdded:false}};
+    });
+    const closed=current.resolutionStatus==='resolved';
+    return {unifiedResolutionWorkspace:{resolutionQueue:queue,itemCount:3,selectedDetail:queue[0],resolutionTimeline:[queue[0]],
+      resolutionSearchMetricsSummary:{itemCount:3,operationsMetricSummary:{matchedQueueCount:3,
+        openResolutionCount:closed?2:3,closedResolutionCount:closed?1:0,metricWritePerformed:false}}}};
+  }
   const request=async(method,route,input)=>{
+    if(route==='/ops/api/events/reviews'){assert.equal(method,'GET');return inbox();}
     assert.equal(route,'/ops/api/events/reviews/source-proof-1');
     requests.push(method);
     if(method==='GET')return {records:[{event:{eventId},review:structuredClone(current)}]};
@@ -169,7 +197,8 @@ test('해결과 재개는 같은 격리 사건에 순서대로 기록하고 응�
     if(original===undefined)delete process.env.MEDIA_SERVER_API_OBSERVATIONS;
     else process.env.MEDIA_SERVER_API_OBSERVATIONS=original;
   }
-  const calls=logOutput.mock.calls.map(c=>JSON.parse(c.arguments[0]));
+  const messages=logOutput.mock.calls.map(c=>JSON.parse(c.arguments[0]));
+  const calls=messages.filter(row=>row.route===result.route);
   for(const [i,step] of result.steps.entries()){
     const write=calls[2*i+1],read=calls[2*i+2];
     assert.deepEqual(write.request,step.input);
@@ -193,19 +222,21 @@ test('해결과 재개는 같은 격리 사건에 순서대로 기록하고 응�
     })};
     const ref=(first,last=first,file=source)=>({file,lines:[first,last],sha256:map.get(file)});
     const fact=(...sources)=>({sources,observed:JSON.stringify(sources.map(s=>readMeasurement(get,s)))});
-    const checks={normal:fact(ref(1),ref(2,7),ref(1,transcript.toString().trimEnd().split('\n').length,contract)),error:fact(ref(kind==='wrong'?3:2)),boundary:fact(ref(7))};
+    const checks={normal:fact(ref(1),ref(2,10),ref(1,transcript.toString().trimEnd().split('\n').length,contract)),error:fact(ref(kind==='wrong'?3:2)),boundary:fact(ref(10))};
     compareChecks(get,map,{featureId:def.id,checks},{area:'stabilization',raw:JSON.stringify({stages:[stage]})},def);
   };
-  compare(calls);
-  assert.throws(()=>compare(calls,'missing'),/incident assertions differ/);
-  assert.throws(()=>compare(calls,'wrong'),/wrong resolution condition/);
+  compare(messages);
+  assert.throws(()=>compare(messages,'missing'),/incident assertions differ/);
+  assert.throws(()=>compare(messages,'wrong'),/wrong resolution condition/);
   for(const [change,error] of [
-    [r=>r[3].role='viewer',/wrong resolution call/],
-    [r=>r[1].request.resolutionReason='manual-reopen',/different resolution input/],
-    [r=>r[4].observed.records[0].review.resolutionStatus='resolved',/different review response/],
-    [r=>r.splice(2,1,r[1]),/incomplete review readback/],
+    [r=>r[5].role='viewer',/wrong resolution call/],
+    [r=>r[2].request.resolutionReason='manual-reopen',/different resolution input/],
+    [r=>r[6].observed.records[0].review.resolutionStatus='resolved',/different review response/],
+    [r=>r.splice(3,1,r[2]),/incomplete review readback/],
+    [r=>r[4]=r[1],/wrong resolution list observation/],
+    [r=>r[7].observed.unifiedResolutionWorkspace.resolutionQueue[1].sourceId='1',/wrong resolution list projection/],
   ]){
-    const bad=structuredClone(calls);
+    const bad=structuredClone(messages);
     change(bad);
     assert.throws(()=>compare(bad),error);
   }
@@ -218,6 +249,13 @@ test('해결과 재개는 같은 격리 사건에 순서대로 기록하고 응�
     [m=>m.steps[1].response.resolutionReason='operator-confirmed',/response differs/],
     [m=>m.steps[1].eventSha256='0'.repeat(64),/event store changed/],
     [m=>m.steps.pop(),/missing actual resolution/],
+    [m=>m.windows.pop(),/missing resolution lists/],
+    [m=>m.windows[1].rows[1].filters=m.windows[1].rows[0].filters,/wrong search filters/],
+    [m=>m.windows[1].rows[2].assigned=digest('wrong'),/assignment changed/],
+    [m=>m.windows[1].rows[1].eventTimeMs++,/other incident changed/],
+    [m=>m.windows[2].totals[3]--,/wrong resolution totals/],
+    [m=>m.windows[2].rows[0].views=m.windows[1].rows[0].views,/wrong resolution saved views/],
+    [m=>m.windows[2].rows[0].writes[0]=true,/unexpected resolution effect/],
   ]){
     const broken=structuredClone(result);
     change(broken);
@@ -225,4 +263,24 @@ test('해결과 재개는 같은 격리 사건에 순서대로 기록하고 응�
   }
   await assert.rejects(observeResolution({eventFile,request}),/review fixture already used/);
   assert.equal(requests.length,5);
+  // 바꾸지 않은 사건의 값과 그 값에서 나온 검색 토큰을 함께 잘못 바꾸는 경우.
+  const other=fs.mkdtempSync(path.join(directory,'other-'));
+  const fixture=prepareSourceRegistryFixture(other,['1','900000','999999']);
+  current=record('open','unreviewed','none','',0,0);
+  await assert.rejects(observeResolution({eventFile:fixture.eventFile,request:async(method,route,input)=>{
+    if(method==='PUT'){
+      current=input.resolutionStatus==='resolved'?record('resolved','operator-confirmed','close','fixture-close',111,0):
+        record('reopened','manual-reopen','reopen','fixture-reopen',111,222);
+      fs.appendFileSync(path.join(other,'.media_server.event_reviews.jsonl'),JSON.stringify(current)+'\n');
+      return {persistent:true,review:current};
+    }
+    if(route.endsWith('/'+eventId))return {records:[{event:{eventId},review:current}]};
+    const reply=inbox();
+    if(current.resolutionStatus==='resolved'){
+      const m=reply.unifiedResolutionWorkspace.resolutionQueue[1].resolutionSearchMetrics;
+      m.classification='true-positive';
+      m.filterTokens[7]='classification:true-positive';
+    }
+    return reply;
+  }}),/wrong search classification/);
 });

@@ -172,6 +172,22 @@ async function pixels(page,bytes,boxes) {
   },{png:bytes.toString('base64'),boxes});
 }
 
+// 실제 캡처와 종료 후 판독은 같은 화면 배치와 명암 기준을 적용한다.
+export function assertSearchCapture({view,contrast},id,source,width,settle,required) {
+  assert.equal(view.id,id,'wrong visible search hit');
+  assert.equal(view.video,source,'wrong visible search hit');
+  assert(view.ready>=2 && [view.row,view.heading].every(box=>/\b9001\b/.test(box.text)),'wrong search caption');
+  if (required) assert(view[required].clear===true,required+' obscured at '+width);
+  assert.equal(contrast.length,2,'missing search contrast');
+  for (const [index,box] of [view.row,view.heading].entries()) {
+    const value=contrast[index];
+    if (!box.clear) { assert.equal(value,null); continue; }
+    assert([box.x,box.y,box.w,box.h].every(Number.isFinite) && box.w>0 && box.h>0 &&
+      box.x>=0 && box.x+box.w<=width+1 && box.y>=0 && box.y+box.h<=1001,'invalid visible search bounds');
+    assert(Number.isFinite(value) && value>=0 && value<=255 && (!settle || value>=45),'blank search text');
+  }
+}
+
 async function capture(page,dir,visual) {
   const files=[],panel=page.locator(prefix(visual)+'Rows');
   const id=await panel.locator('[data-hit-id][aria-pressed="true"]').getAttribute('data-hit-id');
@@ -192,11 +208,7 @@ async function capture(page,dir,visual) {
       const record={file,language,theme,view,contrast,sha256:createHash('sha256').update(bytes).digest('hex')};
       fs.writeFileSync(path.join(dir,file+'.json'),JSON.stringify(record),{flag:'wx',mode:0o600});
       files.push(record);
-      assert.equal(view.id,id);
-      assert.equal(view.video,source);
-      assert(view.ready>=2 && view.row.text.includes('9001') && view.heading.text.includes('9001'));
-      if (required) assert(view[required].clear,required+' obscured at '+width);
-      if (settle) for (const value of contrast) if (value!==null) assert(value>=45,'blank text in '+file);
+      assertSearchCapture(record,id,source,width,settle,required);
     };
     await page.locator(prefix(visual)+'Form').evaluate(el=>el.scrollIntoView({block:'center'}));
     await save('Form',false);
@@ -239,7 +251,11 @@ async function pages(page,input,dir) {
   assert(!back.query.has('cursor'));
   assert.deepEqual(back.body.items.map(i=>i.observationId),expected.slice(0,20));
   assert(await old.evaluate(v=>!v.isConnected && v.paused && !v.getAttribute('src')));
-  return {normal:{expected,decoded},error,boundary:{files,sameSnapshot:true,previous:true}};
+  // 다음 페이지는 같은 snapshot을 이어가고 첫 페이지 복귀는 다시 조회한다.
+  const pages=[first,last,back].map(({body,query,applied})=>({
+    snapshot:body.snapshotId,cursor:query.get('cursor'),nextCursor:body.nextCursor,applied,
+    hits:body.items.map(item=>item.observationId)}));
+  return {normal:{expected,decoded},error,boundary:{files,pages,sameSnapshot:true,previous:true}};
 }
 
 async function scenes(page,input,dir) {
@@ -290,7 +306,9 @@ async function scenes(page,input,dir) {
   await page.locator('#opsVisualSubmit:enabled').waitFor();
   assert.equal(await page.locator('#opsVisualUsedIndex').innerText(),used);
   const files=await capture(page,dir,true);
-  return {normal:{decoded,applied,used},error:{...error,invalidRange:true,refreshFailureRecovered:true},boundary:{files,count:body.items.length}};
+  const hits=body.items.map(({id,timeNs,kind,score,channelId})=>({id,timeNs,kind,score,channelId}));
+  return {normal:{decoded,applied,used,index:body.index.instanceId,hits},
+    error:{...error,invalidRange:true,refreshFailureRecovered:true},boundary:{files,count:body.items.length}};
 }
 
 export async function checkWorkspace(browser,handle,feature,isolate,input,dir) {

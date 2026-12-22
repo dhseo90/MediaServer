@@ -1213,25 +1213,144 @@ export function compareDurationScreenCases(id,rows,s,owners){
       /^bytes \d+-\d+\/\d+$/.test(n.range) && Math.abs(n.frame.pts-1)<0.001 && Math.abs(n.frame.time-1)<0.001 &&
       n.frame.width===640 && n.frame.height===360 && n.uncertaintyNs==='2001000' && e.endExcluded && e.gap.reason==='timeline-gap' &&
       e.fractional.status===400 && e.stale.cancelled && e.opened===0 && q.eventsWithoutClock && q.switched.file.paused,'wrong timeline selection');
-  }else if(key==='VMS-SEARCH'){
-    assert(rows.length===2 && role(a,'PAGES','admin') && role(b,'SCENE','admin') && n.expected.length===21 &&
-      new Set(n.expected).size===21 && q.sameSnapshot && q.previous && b.error.invalidRange && b.error.refreshFailureRecovered && b.boundary.count>0);
-    for(const {normal,error} of rows){
-      const {expected,seen,sha256}=normal.decoded;
-      assert(sha256===s.recordingSha256 && seen.url.startsWith('http://127.0.0.1:'+s.httpPort+'/ops/api/recordings/media/') &&
-        Math.abs(seen.time-expected)<=1/30 && seen.decoded.some(t=>Math.abs(t-expected)<=1/30) &&
-        error.cancelled && error.injectedStatus===503,'wrong search selection or recovery');
-    }
-  }else if(key==='VMS-SEARCH-DETAIL'){
-    assert(rows.length===2 && role(a,'PLAY','admin') && role(b,'DENY','viewer') && denied(b) && n.sha256===s.recordingSha256 &&
-      e.logout===401 && e.expiry.status===410 && e.expiry.error==='search-snapshot-expired' && e.expiry.state==='expired' &&
-      e.expiry.issued.length===8 && e.expiry.plays===0 && e.expiry.media.length===0 && q.closed.removed && q.closed.paused && q.closed.noSource);
-    for(const [i,play] of [n.first,n.second].entries())assert(play.sample===[30,60][i] && Math.abs(play.before.time-play.sample/30)<=1/30 &&
-      play.before.frames>0 && play.before.width===640 && play.before.height===360 && play.advanced>play.before.time,'wrong decoded hit');
-    for(const snapshot of [e.expiry.snapshotId,...e.expiry.issued,e.expiry.nextSnapshotId]){
-      assert(/^[a-f0-9]{32}$/.test(snapshot) && !owners.has(snapshot),'reused search snapshot');owners.add(snapshot);
-    }
+  }else if(key==='VMS-SEARCH' || key==='VMS-SEARCH-DETAIL'){
+    const page=key==='VMS-SEARCH';
+    assert(rows.length===2 && role(a,page?'PAGES':'PLAY','admin') &&
+      role(b,page?'SCENE':'DENY',page?'admin':'viewer'),'wrong search roles');
+    verifySearchPlayback(key,rows,s,owners);
   }else assert.fail('unknown duration screen');
+}
+
+// 집중과 장시간 모두 같은 녹화 Fixture를 사용한다. 검색 응답을 시간·대상 정답으로 쓰지 않는다.
+function verifySearchPlayback(key,rows,s,owners){
+  const [admin,other]=rows,{normal:n,error:e,boundary:q}=admin;
+  const origin='http://127.0.0.1:'+s.httpPort,route='/ops/api/recordings/search';
+  const media='/ops/api/recordings/media/'+s.segment;
+  const frame=i=>'search-frame-'+i,hit=i=>'or:'+frame(i).length+':'+frame(i);
+  const clock={channelIds:'9001',startTimeMs:String(s.anchor),endTimeMs:String(s.anchor+60000)};
+  assert(Number.isSafeInteger(s.anchor) && s.anchor>0 && /^[\w.:-]+$/.test(s.segment) && hashPattern.test(s.recordingSha256),'wrong recording owner');
+  function snapshot(value){
+    assert(/^[a-f0-9]{32}$/.test(value) && !owners.has(value),'reused search snapshot');
+    owners.add(value);
+  }
+  function query(text,extra){
+    const params=new URLSearchParams(text);
+    assert.equal(params.size,new Set(params.keys()).size,'duplicate search key');
+    assert(!params.has('cursor'),'foreign search page');
+    for(const [k,v] of Object.entries({...clock,...extra}))assert.equal(params.get(k),v,'wrong search '+k);
+    return params;
+  }
+  if(key==='VMS-SEARCH'){
+    const expected=Array.from({length:23},(_,i)=>69-3*i).filter(i=>i!==30 && i!==60).map(frame);
+    assert.deepEqual(n.expected,expected,'wrong page order');
+    const [first,last,back]=q.pages;
+    assert(q.pages.length===3 && q.sameSnapshot && q.previous && first.nextCursor && last.cursor===first.nextCursor &&
+      !first.cursor && !back.cursor && !last.nextCursor && last.snapshot===first.snapshot && first.applied.includes('track-pages'),'wrong search navigation');
+    snapshot(first.snapshot);snapshot(back.snapshot);
+    for(const [i,stage] of q.pages.entries()){
+      assert.deepEqual(stage.hits,i===1?expected.slice(20):expected.slice(0,20),'wrong visible search page');
+      assert(stage.applied.includes('track-pages') && stage.applied.includes('9001') && [s.anchor,s.anchor+60000].every(t=>stage.applied.includes(new Date(t).toISOString())),'wrong applied search');
+    }
+    const scene=other.normal;
+    assert(scene.applied.includes('A moving ball') && scene.index && scene.used.includes(scene.index) &&
+      other.boundary.count===4 && other.error.invalidRange && other.error.refreshFailureRecovered,'wrong visual search');
+    const offsets=scene.hits.map(item=>{
+      const offset=BigInt(item.timeNs)-BigInt(s.anchor)*1000000n;
+      assert(item.id==='frame:'+s.segment.length+':'+s.segment+':'+offset && item.channelId==='9001' &&
+        item.kind==='representative-frame' && Number.isFinite(item.score),'foreign scene result');
+      return Number(offset)/1e9;
+    });
+    assert.deepEqual([...offsets].sort(),[0,1,2,3],'wrong scene samples');
+    const index=offsets.findIndex(t=>t>0);
+    for(const [i,{normal,error,boundary}] of rows.entries()){
+      const {expected,seen,sha256}=normal.decoded;
+      const selected=i?scene.hits[index].id:hit(3);
+      assert(expected===(i?offsets[index]:0.1) && sha256===s.recordingSha256 && seen.url===origin+media &&
+        Math.abs(seen.time-expected)<=1/30 && seen.decoded.some(t=>Math.abs(t-expected)<=1/30) &&
+        error.cancelled===true && error.injectedStatus===503,'wrong search selection or recovery');
+      const endpoint=i?'visual-search':'search';
+      const files=[[1600,'ko','light'],[1180,'en','dark'],[760,'ko','dark'],[390,'en','light'],[320,'en','dark']]
+        .flatMap(([width,lang,theme])=>['Form','Rows','Settled','Selected','Detail'].map(name=>['search-'+endpoint+'-'+width+'-'+name+'.png',lang,theme]));
+      assert.deepEqual(boundary.files.map(f=>[f.file,f.language,f.theme]),files,'wrong search viewport');
+      const {assertSearchCapture}=loadOperator('../../test/vms/search_browser.mjs');
+      for(const [index,capture] of boundary.files.entries()){
+        assert(hashPattern.test(capture.sha256),'missing search image');
+        const step=index%5,width=Number(files[index][0].split('-').at(-2));
+        assertSearchCapture(capture,selected,origin+media,width,step>=2,step===3?'row':step===4?'heading':undefined);
+        if(step===2){
+          const prior=boundary.files[index-1].view;
+          assert.deepEqual([capture.view.scrollY,capture.view.listScroll],[prior.scrollY,prior.listScroll],'search layout shifted');
+        }
+      }
+    }
+    return;
+  }
+  const {assertSearchRange,assertDetailBounds}=loadOperator('../../test/vms/search_detail_browser.mjs');
+  const {first,second}=n,{missing,restored,expiry:x,recovery}=e;
+  assert.equal(n.sha256,s.recordingSha256,'foreign search media');
+  const initial=new URL(first.seekUrl).searchParams.get('snapshotId');
+  for(const id of [initial,x.snapshotId,...x.issued,x.nextSnapshotId])snapshot(id);
+  const checkPlay=(play,sample,id)=>{
+    const {before:v}=play,t=sample/30,url=new URL(play.seekUrl);
+    assert(url.origin===origin && url.pathname===route+'/seek' && !url.hash,'wrong seek origin');
+    const params=query(url.search,{track:'track-ui',object:'ball',snapshotId:id,hitId:hit(sample),originalOnly:'1'});
+    assert(play.sample===sample && v.url===origin+media && v.paused && v.controls && v.loaded && v.seeked &&
+      Math.abs(v.time-t)<=1/30 && v.mediaTimes.some(value=>Math.abs(value-t)<=1/30) &&
+      v.frames>0 && v.width===640 && v.height===360 && play.advanced>=v.time+0.1,'wrong decoded hit');
+    assertSearchRange(play.range);
+    for(const k of ['hitId','snapshotId','originalOnly'])params.delete(k);
+    return params.toString();
+  };
+  const filter=checkPlay(first,30,initial);
+  assert.equal(checkPlay(second,60,initial),filter,'changed selection filter');
+  assert.equal(checkPlay(restored,30,initial),filter);
+  assert.equal(checkPlay(x.valid,30,x.snapshotId),filter);
+  assert(restored.seekUrl===first.seekUrl && missing.snapshotId===initial && missing.hitId===hit(30) &&
+    missing.query===new URL(first.seekUrl).search && missing.derived!==media && /^\/ops\/api\/recordings\/media\/[\w.:-]+$/.test(missing.derived) &&
+    missing.derivedStatus===200 && hashPattern.test(missing.derivedSha256) && missing.derivedSha256!==n.sha256 &&
+    missing.derivedTimeBasis==='verified-derived-file-presentation' && missing.status===200 && missing.playable===false &&
+    missing.seekAvailable===false && missing.playbackUrl==='' && missing.reason==='media-unavailable' &&
+    missing.state==='unavailable' && missing.requested.length===0,'wrong missing original or replacement');
+  assert(x.issued.length===8 && x.elapsedMs>=0 && x.elapsedMs<300000 && x.request===x.valid.seekUrl && x.method==='GET' &&
+    x.hitId===hit(30) && x.status===410 && x.error==='search-snapshot-expired' && x.state==='expired' &&
+    x.message==='These results expired. Run the search again.' && x.plays===0 && x.media.length===0,'wrong search eviction');
+  assert(e.logout===401 && recovery.href==='/ops/search' && recovery.label==='Reopen with current permissions' &&
+    /Access changed or could not be verified/.test(recovery.warning) && /^en(?:-|$)/.test(recovery.language),'wrong search logout');
+  assert(q.stale.aborted && q.stale.lateMediaRequests===0 && q.left.paused && q.left.noSource,'stale search media');
+  for(const released of [q.closed,q.switched,q.filtered,x.returned])
+    assert.deepEqual(released,{removed:true,paused:true,noSource:true},'unreleased search video');
+  assert.deepEqual(q.captures.map(r=>[r.width,r.language,r.theme]),[[1600,'ko','light'],[320,'ko','dark'],
+    [390,'en','light'],[760,'ko','light'],[1180,'en','dark'],[1600,'en','dark']],'wrong search layouts');
+  assert(q.captures.every(r=>hashPattern.test(r.sha256) && r.file===['search',r.width,r.language,r.theme].join('-')+'.png'));
+  for(const capture of q.captures)assertDetailBounds(capture.bounds,capture.width);
+  assert(other.normal.role==='viewer' && other.normal.routeStatus===403 && other.boundary.noPlayer && other.boundary.noSearchData);
+  assert.deepEqual(other.error,[route,route+'/seek',media].map(path=>({path,status:403})),'wrong viewer refusal');
+  verifySearchExpiry(s.expiryLog,e,filter);
+}
+
+function verifySearchExpiry(raw,{expiry:x,logout,recovery},filter){
+  assert(raw?.length && String(raw).endsWith('\n'),'missing expiry transcript');
+  const events=String(raw).trimEnd().split('\n').map(line=>JSON.parse(line)),seen=new Map();
+  for(const {stage,at,...record} of events){
+    assert(!seen.has(stage) && Number.isFinite(Date.parse(at)),'duplicate or undated search phase');
+    seen.set(stage,record);
+  }
+  // DOM·요소 반환과 HTTP 본문 완료는 서로 독립이지만 재검색은 둘 다 끝난 뒤다.
+  const stages=[...seen.keys()];
+  assert(stages[0]==='boundary' && stages.indexOf('response')<stages.indexOf('body'),'wrong expiry order');
+  assert.deepEqual(stages.slice(1,5).sort(),['body','dom','response','returned']);
+  assert.deepEqual(stages.slice(5),['requery','replacement-requests','replacement-playback','logout','logout-seek','logout-dom']);
+  const take=(stage,fields)=>assert.deepEqual(seen.get(stage),fields,'wrong search '+stage);
+  const {snapshotId,hitId,issued,valid,request,method,status,elapsedMs,bodySha256}=x;
+  take('boundary',{snapshotId,hitId,issued,valid});take('response',{request,method,status,elapsedMs});
+  const {base64}=seen.get('body'),body=Buffer.from(base64,'base64');
+  take('body',{state:'received',transport:'finished',bodySha256,base64:body.toString('base64')});
+  assert.equal(digest(body),bodySha256,'wrong expiry bytes');
+  assert.deepEqual(JSON.parse(body),{error:x.error},'wrong expiry reason');
+  take('dom',{phase:x.state,message:x.message,selected:hitId,videos:0});take('returned',x.returned);
+  take('requery',{query:filter,snapshotId:x.nextSnapshotId,hitId,details:0});
+  take('replacement-requests',{seeks:[valid.seekUrl],media:[]});take('replacement-playback',{plays:0});
+  take('logout',{status:302});take('logout-seek',{status:logout});take('logout-dom',{...recovery,restricted:0,leaksSegment:false});
 }
 
 function readDurationScreen(id,c,summary,previous,owners,read,files){
@@ -1255,7 +1374,9 @@ function readDurationScreen(id,c,summary,previous,owners,read,files){
   assert.deepEqual(s.afterSeeds.slice(0,s.beforeSeeds.length),s.beforeSeeds);
   assert([feature.startNs,feature.finishNs].every(t=>/^[1-9]\d*$/.test(t)) && BigInt(feature.finishNs)>BigInt(feature.startNs) &&
     BigInt(feature.startNs)>BigInt(previous?.screen?.finishNs??0),'screen time overlap');
-  compareDurationScreenCases(id,JSON.parse(raw),{...s,primaryHttpPort:c.port,primaryRtspPort:summary.ports.rtsp},owners);
+  const rows=JSON.parse(raw);
+  const expiryLog=key==='VMS-SEARCH-DETAIL'?rows[0].error.expiryLog:undefined;
+  compareDurationScreenCases(id,rows,{...s,expiryLog,primaryHttpPort:c.port,primaryRtspPort:summary.ports.rtsp},owners);
   return {afterSeeds:s.afterSeeds,startNs:previous?.screen?.startNs??feature.startNs,finishNs:feature.finishNs};
 }
 
@@ -2561,6 +2682,46 @@ function incidentContracts(def,check,measured,assigned,gates,readBytes){
   }
 }
 
+// 역할별 읽기 직후의 격리 사건 변경은 같은 원본의 연속된 요청과 연결한다.
+function resolutionSource(source,readBytes){
+  const lines=readBytes(source.file).toString('utf8').split(/\r?\n/);
+  const indexes=lines.flatMap((text,i)=>text.startsWith('{"resolutionLifecycle":')?[i+1]:[]);
+  assert(indexes.length===1 && indexes[0]-8>source.lines[1],'missing resolution operation window');
+  return {...source,lines:[indexes[0]-8,indexes[0]]};
+}
+
+function verifyResolutionCalls(rows){
+  const actual=rows.filter(r=>r.resolutionLifecycle);
+  assert(actual.length===1,'missing actual close and reopen');
+  const proof=actual[0].resolutionLifecycle;
+  loadOperator('./managed_api_observations.mjs').checkResolution(proof);
+  const calls=rows.filter(r=>r.route===proof.route);
+  assert.deepEqual(calls.map(r=>r.method),['GET','PUT','GET','PUT','GET'],'incomplete review readback');
+  for(const [i,r] of calls.entries()){
+    assert(r.role==='admin' && r.status===200 && hashPattern.test(r.sha256),'wrong resolution call');
+    const step=i && proof.steps[(i-1)>>1];
+    if(i%2)assert.deepEqual(r.request,step.input,'different resolution input');
+    const review=i%2?r.observed.review:r.observed.records.find(row=>row.event.eventId===proof.eventId)?.review;
+    const expected=!i?proof.open:i%2?step.response:step.readback;
+    for(const key of ['present','eventId','resolutionStatus','resolutionReason','resolutionTransition',
+      'resolutionNote','resolutionClosedAtMs','resolutionReopenedAtMs'])
+      assert.equal(review[key],expected[key],'different review response: '+key);
+  }
+  const span=rows.slice(rows.indexOf(actual[0])-8,rows.indexOf(actual[0]));
+  const route='/ops/api/events/reviews';
+  assert.deepEqual(span.map(r=>r.route),[proof.route,route,proof.route,proof.route,route,proof.route,proof.route,route],
+    'wrong resolution list order');
+  for(const [i,n] of [1,4,7].entries()){
+    const r=span[n],window=proof.windows[i];
+    assert(r.method==='GET' && r.role==='admin' && r.status===200 && hashPattern.test(r.sha256) &&
+      r.resolutionSha256===window.sha256,'wrong resolution list observation');
+    const model=r.observed.unifiedResolutionWorkspace;
+    assert.deepEqual(model.resolutionQueue.map(item=>[item.eventId,item.sourceId,item.resolutionSearchMetrics.queueStatus,
+      item.resolutionSearchMetrics.eventTimeMs]),window.rows.map(item=>[item.eventId,item.sourceId,item.queueStatus,item.eventTimeMs]),
+      'wrong resolution list projection');
+  }
+}
+
 function verifyOperationalPart(def,check,rows,assigned){
   const id=def.id;
   const target=supportingScreen.get(id)??directActions.get(id)?.[0];
@@ -2580,22 +2741,7 @@ function verifyOperationalPart(def,check,rows,assigned){
       r.status===200).map(r=>r.observed?.unifiedResolutionWorkspace?.selectedDetail?.resolutionState);
     assert(states.some(s=>s?.schema==='media-server.ops.resolution-state.v1' && message(s.reason) &&
       s.status==='open' && !s.closedAtMs),'missing actual open resolution');
-    const actual=rows.filter(r=>r.resolutionLifecycle);
-    assert(actual.length===1,'missing actual close and reopen');
-    const proof=actual[0].resolutionLifecycle;
-    loadOperator('./managed_api_observations.mjs').checkResolution(proof);
-    const calls=rows.filter(r=>r.route===proof.route);
-    assert.deepEqual(calls.map(r=>r.method),['GET','PUT','GET','PUT','GET'],'incomplete review readback');
-    for(const [i,r] of calls.entries()){
-      assert(r.role==='admin' && r.status===200 && hashPattern.test(r.sha256),'wrong resolution call');
-      const step=i && proof.steps[(i-1)>>1];
-      if(i%2)assert.deepEqual(r.request,step.input,'different resolution input');
-      const review=i%2?r.observed.review:r.observed.records.find(row=>row.event.eventId===proof.eventId)?.review;
-      const expected=!i?proof.open:i%2?step.response:step.readback;
-      for(const key of ['present','eventId','resolutionStatus','resolutionReason','resolutionTransition',
-        'resolutionNote','resolutionClosedAtMs','resolutionReopenedAtMs'])
-        assert.equal(review[key],expected[key],'different review response: '+key);
-    }
+    verifyResolutionCalls(rows);
     return;
   }
   const base='/ops/api/vlm/profiles';
@@ -3001,6 +3147,12 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
         const actual=roleResponse(observations.roleSources,readBytes,definition,kind);
         assert([...assigned].some(s=>isDeepStrictEqual(s,actual)),'unrelated role observation: '+kind);
         facts.push(actual);
+        if(kind==='normal' && incidentViews.get(definition.id)==='unifiedResolutionWorkspace'){
+          const link=resolutionSource(actual,readBytes);
+          assert([...assigned].some(s=>isDeepStrictEqual(s,link)),'missing resolution write coordinates');
+          verifyResolutionCalls(product);
+          facts.push(link);
+        }
       }
       let authMeasured=false,whepMeasured=false;
       for(const source of assigned){
@@ -3093,7 +3245,7 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
         const sources=check.sources.filter(s=>assigned.has(s) && s.file.endsWith(name));
         if(kind==='normal'){
           const proof=sources.filter(s=>measured[check.sources.indexOf(s)].includes('{"resolutionLifecycle":'));
-          assert(proof.length===1 && proof[0].lines?.[1]-proof[0].lines[0]===5,
+          assert(proof.length===1 && proof[0].lines?.[1]-proof[0].lines[0]===8,
             'missing consecutive review calls');
           apiWindows.review=proof[0];
         }else{
@@ -4237,19 +4389,26 @@ export function verifyLiveShutdown(receipt,readFile) {
 }
 
 export function verifyStoredCases(receipt,observations,readFile) {
-  const group={'VMS-EVENTS':'events','VMS-EVIDENCE':'evidence','VMS-TIMELINE':'timeline'}[receipt.id];
+  const group={'VMS-EVENTS':'events','VMS-EVIDENCE':'evidence','VMS-TIMELINE':'timeline',
+    'VMS-SEARCH':'search','VMS-SEARCH-DETAIL':'detail'}[receipt.id];
   const prefix='VMS-BUNDLE/'+receipt.invocationId+'/';
   const settings=readFile(prefix+'configuration.json');
   assert.equal(digest(settings),receipt.configuration);
   const config=JSON.parse(settings);
-  assert(group && config.selection==='--'+group && config.auth==='auto' && config.serverPid>1);
-  assert.deepEqual(config.ids,[receipt.id]);
+  assert(group && config.auth==='auto' && config.serverPid>1);
+  const search=group==='detail' || group==='search';
+  const separate=group==='detail' && config.selection==='--search-detail';
+  if(separate)assert.deepEqual(config.ids,['VMS-BUNDLE','VMS-SHELL','VMS-AUTH','VMS-LIVE','VMS-SEARCH-DETAIL']);
+  else{
+    assert.equal(config.selection,search?'--search':'--'+group);
+    assert.deepEqual(config.ids,search?['VMS-SEARCH','VMS-SEARCH-DETAIL']:[receipt.id]);
+  }
   const read=name=>{
     const raw=readFile(prefix+name);
     assert.equal(digest(raw),config.observationInputs[name]);
     return raw;
   };
-  const before=JSON.parse(read(group+'-before-cleanup.json'));
+  const before=JSON.parse(read((separate?'search':group)+'-before-cleanup.json'));
   assert.deepEqual(before,{source:{commit:receipt.commit,tree:receipt.tree},cleanupPending:true,cases:receipt.cases});
   for (const kind of ['normal','error','boundary']) {
     const rows=before.cases.map(row=>({id:row.id,observed:row[kind]}));
@@ -4257,6 +4416,19 @@ export function verifyStoredCases(receipt,observations,readFile) {
     assert.deepEqual(JSON.parse(observations.checks[kind].observed),rows);
   }
   const row=before.cases[0];
+  if(search){
+    const input=JSON.parse(read('recording-before-start.json'));
+    assert.deepEqual(input,config.recordingInput);
+    const expiryLog=group==='detail'?read('search-detail-expiry.jsonl'):undefined;
+    compareDurationScreenCases(receipt.id,before.cases,{httpPort:config.httpPort,recordingSha256:input.sha256,
+      segment:input.segment,anchor:input.anchor,expiryLog},new Set());
+    if(group==='search')for(const [i,{normal,error,boundary}] of before.cases.entries())
+      assert.deepEqual(JSON.parse(read('search-step-'+i+'.json')),{normal,error,boundary},'search step differs');
+    for(const capture of group==='search'?before.cases.flatMap(r=>r.boundary.files):row.boundary.captures){
+      assert.equal(digest(readFile(prefix+capture.file)),capture.sha256,'search capture differs');
+      assert.deepEqual(JSON.parse(readFile(prefix+capture.file+'.json')),group==='search'?capture:capture.bounds,'search layout differs');
+    }
+  }
   if (group==='events') {
     assert(row.id==='VMS-EVENTS-REVIEW' && row.role==='admin' && row.route==='/ops/events');
     const {assertMediaConflicts,assertLedgerMedia}=loadOperator('../../test/vms/events_browser.mjs');
@@ -4971,9 +5143,12 @@ export function attachMeasurementReferences(draft,definition,area,inputs){
     for(const [kind,check] of Object.entries(result.checks)){
       if(!roleAnchor(definition,kind) || screenConditions(definition,area).includes(kind) || check.sources)continue;
       const source=roleResponse(references.roleSources,inputs.sealed.read,definition,kind);
-      const observed=JSON.stringify([readMeasurement(inputs.sealed.read,source)]);
+      const sources=[source];
+      if(kind==='normal' && incidentViews.get(definition.id)==='unifiedResolutionWorkspace')
+        sources.push(resolutionSource(source,inputs.sealed.read));
+      const observed=JSON.stringify(sources.map(s=>readMeasurement(inputs.sealed.read,s)));
       if(Object.hasOwn(check,'observed'))assert.equal(check.observed,observed);
-      Object.assign(check,{sources:[source],observed});
+      Object.assign(check,{sources,observed});
     }
   }
   for(const [kind,entry] of Object.entries(supplements??{}))for(const link of [entry].flat()){
@@ -5457,7 +5632,7 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
             const actions=verifyIntakeCollection({id:f.id,definition:def,files:executionFiles},r,producer,observations,focusedRead);
             if(actions)transportActions.set(f.id,actions);
           }
-          if (focused && ['VMS-EVENTS','VMS-EVIDENCE','VMS-TIMELINE'].includes(f.id)) {
+          if (focused && ['VMS-EVENTS','VMS-EVIDENCE','VMS-TIMELINE','VMS-SEARCH','VMS-SEARCH-DETAIL'].includes(f.id)) {
             verifyStoredCases(r,observations,focusedRead);
           }
           if (f.id==='VMS-LIVE' && focused) {

@@ -179,6 +179,9 @@ export function observeResponse(method, route, status, bytes, {mime, role, reque
     metadata:method==='SSE' && parsed ? metadataShape(parsed) : undefined,
     stream:method==='SSE' && typeof parsed?.streamId==='string'
       ? createHash('sha256').update(parsed.streamId).digest('hex') : undefined,
+    // 필터 토큰과 담당자 원문은 저장하지 않는다. 바로 뒤의 생명주기 표본과 연결한다.
+    resolutionSha256:role==='admin' && method==='GET' && route==='/ops/api/events/reviews' &&
+      parsed?.unifiedResolutionWorkspace ? resolutionDigest(parsed.unifiedResolutionWorkspace) : undefined,
     request:project(input),length:Buffer.byteLength(bytes),
     sha256:createHash('sha256').update(bytes).digest('hex'),observed:project(parsed)}));
 }
@@ -330,6 +333,75 @@ export async function stopOwnedApi(child, ports, timeoutMs) {
   console.log(JSON.stringify({releasedLoopbackPorts:ports}));
 }
 
+const resolutionDigest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+
+// 특정 사건 GET은 다른 채널을 포함하지 않는다. 같은 단계의 목록 GET에서만
+// 검색 파생값·담당·총계 및 변경하지 않은 두 사건의 상태를 읽는다.
+function resolutionWindow({unifiedResolutionWorkspace:w}){
+  const {resolutionQueue,selectedDetail,resolutionTimeline,resolutionSearchMetricsSummary:summary}=w;
+  assert(isDeepStrictEqual(selectedDetail,resolutionQueue[0]) && isDeepStrictEqual(resolutionTimeline,[selectedDetail]),
+    'different resolution list selection');
+  const rows=resolutionQueue.map(item=>{
+    const {eventId,sourceId,resolutionState:r,operatorResolutionFlow:f,resolutionSearchMetrics:m}=item;
+    const {queueStatus,eventTimeMs,sourceRecheckRequired,reviewRequired,readyForApproval,sourceHealthStatus}=m;
+    return {eventId,sourceId,status:r.status,closed:r.closedAtMs,reopened:r.reopenedAtMs,
+      assigned:resolutionDigest([f.assignmentTarget,f.assignmentFlowStatus,f.operatorNotePresent]),
+      actions:[f.closeActionAvailable,f.reopenActionAvailable,f.resolutionNotePresent,f.auditTrailRequired],
+      flow:resolutionDigest([f.resolutionStatus,f.resolutionReason,f.resolutionTransition]),
+      owner:resolutionDigest([m.eventId,m.sourceId,m.ruleId,m.eventType,m.reviewStatus]),
+      condition:resolutionDigest([m.resolutionStatus,m.resolutionReason]),queueStatus,eventTimeMs,sourceHealthStatus,
+      readyForApproval,sourceRecheckRequired,reviewRequired,views:resolutionDigest(m.savedViewMatches),
+      classification:resolutionDigest([m.classification,m.evidenceConfidence,m.aiQualityBadge,m.actionReadinessStatus]),
+      filters:resolutionDigest(m.filterTokens),derived:resolutionDigest([r,f,m]),
+      writes:[m.savedViewWritePerformed,m.eventPostPayloadChanged,m.viewerClientExposureAdded]};
+  });
+  const {matchedQueueCount,openResolutionCount,closedResolutionCount,metricWritePerformed}=summary.operationsMetricSummary;
+  return {sha256:resolutionDigest(w),rows,totals:[w.itemCount,summary.itemCount,matchedQueueCount,
+    openResolutionCount,closedResolutionCount,metricWritePerformed]};
+}
+
+function checkResolutionWindows(windows,open,steps){
+  assert(windows?.length===3,'missing resolution lists');
+  const target=[open,...steps.map(step=>step.readback)];
+  const originals=new Map();
+  for(const [i,{sha256,rows,totals}] of windows.entries()){
+    assert(/^[a-f0-9]{64}$/.test(sha256) && rows.length===3,'missing resolution channels');
+    const closed=Number(i===1);
+    assert.deepEqual(totals,[3,3,3,3-closed,closed,false],'wrong resolution totals');
+    for(const channel of ['1','900000','999999']){
+      const id='source-proof-'+channel,row=rows.find(r=>r.eventId===id);
+      const state=channel==='1'?target[i]:open;
+      const {resolutionStatus:status,resolutionReason:reason,resolutionTransition:transition}=state;
+      const queue=status==='resolved'?'closed':status==='reopened'?'reopened':'needs-resolution';
+      assert(row?.sourceId===channel && row.status===status && row.queueStatus===queue &&
+        row.closed===state.resolutionClosedAtMs && row.reopened===state.resolutionReopenedAtMs &&
+        Number.isSafeInteger(row.eventTimeMs) && row.eventTimeMs>0,'wrong resolution channel or state');
+      assert.equal(row.assigned,resolutionDigest(['operator-triage','triage-lane',false]),'assignment changed');
+      assert.deepEqual(row.actions,[status!=='resolved',status!=='open',status!=='open',true],'wrong transition actions');
+      assert.equal(row.flow,resolutionDigest([status,reason,transition]),'wrong operator transition');
+      const review=status==='open'?'new':'reviewing';
+      assert.equal(row.owner,resolutionDigest([id,channel,'not-available','intrusion-dwell',review]),'wrong search owner');
+      assert.equal(row.condition,resolutionDigest([status,reason]),'wrong resolution search');
+      assert.equal(row.classification,resolutionDigest(['unclassified','low','uncertain','needs-evidence-bundle']),
+        'wrong search classification');
+      assert.equal(row.filters,resolutionDigest(['event:intrusion-dwell','source:'+channel,'rule:not-available',
+        'queue:'+queue,'resolution:'+status,'reason:'+reason,'review:'+review,'classification:unclassified',
+        'evidence:low','source-health:'+row.sourceHealthStatus,'ai-quality:uncertain','action-readiness:needs-evidence-bundle']),
+        'wrong search filters');
+      assert((channel==='1'?['live','offline']:channel==='900000'?['offline']:['not-registered']).includes(row.sourceHealthStatus) &&
+        /^[a-f0-9]{64}$/.test(row.derived),'wrong incident health or projection');
+      assert(row.readyForApproval===false && row.reviewRequired===true && typeof row.sourceRecheckRequired==='boolean' &&
+        (row.sourceHealthStatus==='live' || row.sourceRecheckRequired===true),'wrong resolution readiness');
+      assert.equal(row.views,resolutionDigest([...(status==='resolved'?[]:['open-resolution']),
+        ...(row.sourceRecheckRequired?['source-recheck']:[]),'review-required']),'wrong resolution saved views');
+      assert.deepEqual(row.writes,[false,false,false],'unexpected resolution effect');
+      if(!i)originals.set(channel,row);
+      else if(channel!=='1')assert.deepEqual(row,originals.get(channel),'other incident changed');
+      else assert.equal(row.eventTimeMs,originals.get(channel).eventTimeMs,'event time changed');
+    }
+  }
+}
+
 // 격리된 세 사건 중 하나만 조작한다. 본문과 파일에서 이 시나리오의 필드만 남긴다.
 export async function observeResolution({eventFile,request}){
   const eventId='source-proof-1';
@@ -345,10 +417,12 @@ export async function observeResolution({eventFile,request}){
     return {schema,present,eventId,resolutionStatus,resolutionReason,resolutionTransition,resolutionNote,
       resolutionClosedAtMs,resolutionReopenedAtMs,resolution};
   };
+  const windows=[];
   async function read(){
     const body=await request('GET',route);
     const rows=body.records.filter(r=>r.event.eventId===eventId);
     assert.equal(rows.length,1,'wrong resolution readback');
+    windows.push(resolutionWindow(await request('GET','/ops/api/events/reviews')));
     return pick(rows[0].review);
   }
   const before=hash(),open=await read(),steps=[];
@@ -363,12 +437,12 @@ export async function observeResolution({eventFile,request}){
     steps.push({input,response:pick(reply.review),persistent:reply.persistent,disk,readback,eventSha256:hash()});
     prior=current;
   }
-  const observed={eventId,route,before,open,steps};
+  const observed={eventId,route,before,open,steps,windows};
   checkResolution(observed);
   return observed;
 }
 
-export function checkResolution({eventId,route,before,open,steps}){
+export function checkResolution({eventId,route,before,open,steps,windows}){
   assert(eventId==='source-proof-1' && route==='/ops/api/events/reviews/'+eventId &&
     /^[a-f0-9]{64}$/.test(before) && steps?.length===2,'missing actual resolution lifecycle');
   const valid=t=>Number.isSafeInteger(t) && t>0;
@@ -399,4 +473,5 @@ export function checkResolution({eventId,route,before,open,steps}){
     assert.deepEqual(step.readback,step.disk,'readback differs from review file');
     state(step.disk,...expected,resolutionNote,closedAt,i?reopenedAt:0);
   }
+  checkResolutionWindows(windows,open,steps);
 }

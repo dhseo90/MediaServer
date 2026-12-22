@@ -31,6 +31,65 @@ const canonical=JSON.parse(fs.readFileSync(path.join(projectRoot,policyFile))).c
 const fixtureOwner='fixture-implementer',reviewer='fixture-reviewer';
 // 합성 로그의 명령은 실제 문서 예제가 아니다. 런처와 인수를 로그 작성 시 결합한다.
 const fixtureCommand=name=>['./server.sh',name].join(' ');
+function searchSamples(key,tag,recordingSha256){
+  const anchor=1800000000000,segment='seed',httpPort=10100,origin='http://127.0.0.1:'+httpPort;
+  const route='/ops/api/recordings/search',media='/ops/api/recordings/media/'+segment;
+  const scope={httpPort,segment,anchor,recordingSha256};
+  const row=(suffix,normal,error,boundary)=>({id:key+'-'+suffix,role:suffix==='DENY'?'viewer':'admin',
+    result:'PASS',oracleSha256:digest('offline'),normal,error,boundary});
+  const ids=Array.from({length:11},(_,i)=>digest(tag+'/'+key+'/'+i).slice(0,32));
+  const body=Buffer.from('{"error":"search-snapshot-expired"}');
+  if(key==='VMS-SEARCH'){
+    const expected=[69,66,63,57,54,51,48,45,42,39,36,33,27,24,21,18,15,12,9,6,3].map(i=>'search-frame-'+i);
+    const hits=[3,1,0,2].map(t=>({id:'frame:4:seed:'+t*1e9,timeNs:String(BigInt(anchor+t*1000)*1000000n),
+      kind:'representative-frame',score:1,channelId:'9001'}));
+    const pages=[0,1,2].map(i=>({snapshot:ids[i===2?1:0],cursor:i===1?'more':null,nextCursor:i===1?null:'more',
+      applied:'9001 track-pages '+new Date(anchor).toISOString()+' '+new Date(anchor+60000).toISOString(),
+      hits:i===1?expected.slice(20):expected.slice(0,20)}));
+    const files=(endpoint,id)=>[[1600,'ko','light'],[1180,'en','dark'],[760,'ko','dark'],[390,'en','light'],[320,'en','dark']]
+      .flatMap(([width,language,theme])=>['Form','Rows','Settled','Selected','Detail'].map(label=>{
+        const file='search-'+endpoint+'-'+width+'-'+label+'.png';
+        const box={x:10,y:90,w:80,h:20,text:'9001',clear:true};
+        return {file,language,theme,sha256:digest(file),contrast:[87,101],
+          view:{id,video:origin+media,row:box,heading:{...box,y:160},scrollY:0,listScroll:0,ready:2}};
+      }));
+    const decoded=t=>({expected:t,seen:{time:t,decoded:[t],url:origin+media},sha256:recordingSha256});
+    const error={cancelled:true,injectedStatus:503};
+    return {scope,rows:[row('PAGES',{expected,decoded:decoded(0.1)},error,
+      {pages,files:files('search','or:14:search-frame-3'),sameSnapshot:true,previous:true}),
+      row('SCENE',{hits,decoded:decoded(3),index:'seed-index',used:'Instance seed-index',applied:'A moving ball'},
+        {...error,invalidRange:true,refreshFailureRecovered:true},{count:4,files:files('visual-search',hits[0].id)})]};
+  }
+  const query='channelIds=9001&startTimeMs='+anchor+'&endTimeMs='+(anchor+60000)+'&track=track-ui&object=ball&limit=20';
+  const play=(sample,id)=>({sample,before:{time:sample/30,mediaTimes:[sample/30],url:origin+media,frames:3,
+    width:640,height:360,loaded:true,seeked:true,paused:true,controls:true},advanced:sample/30+1,range:'bytes 1-49/50',
+    seekUrl:origin+route+'/seek?'+query+'&snapshotId='+id+'&hitId=or%3A15%3Asearch-frame-'+sample+'&originalOnly=1'});
+  const first=play(30,ids[0]),second=play(60,ids[0]),returned={removed:true,paused:true,noSource:true};
+  const missing={snapshotId:ids[0],hitId:'or:15:search-frame-30',query:new URL(first.seekUrl).search,
+    derived:'/ops/api/recordings/media/clip',derivedStatus:200,derivedSha256:digest('clip'),derivedTimeBasis:'verified-derived-file-presentation',
+    status:200,playable:false,seekAvailable:false,playbackUrl:'',reason:'media-unavailable',state:'unavailable',requested:[]};
+  const boundary={snapshotId:ids[1],hitId:missing.hitId,issued:ids.slice(2,10),valid:play(30,ids[1])};
+  const response={request:boundary.valid.seekUrl,method:'GET',status:410,elapsedMs:700};
+  const recovery={href:'/ops/search',label:'Reopen with current permissions',warning:'Access changed or could not be verified',language:'en'};
+  const expiry={...boundary,...response,state:'expired',error:'search-snapshot-expired',bodySha256:digest(body),
+    message:'These results expired. Run the search again.',returned,nextSnapshotId:ids[10],plays:0,media:[]};
+  const records={boundary,response,dom:{phase:'expired',message:expiry.message,selected:missing.hitId,videos:0},returned,
+    body:{transport:'finished',state:'received',base64:body.toString('base64'),bodySha256:digest(body)},
+    requery:{query,snapshotId:ids[10],hitId:missing.hitId,details:0},'replacement-requests':{seeks:[response.request],media:[]},
+    'replacement-playback':{plays:0},logout:{status:302},'logout-seek':{status:401},'logout-dom':{...recovery,restricted:0,leaksSegment:false}};
+  scope.expiryLog=Object.entries(records).map(([stage,data])=>JSON.stringify({stage,at:new Date(anchor).toISOString(),...data})+'\n').join('');
+  const captures=[[1600,'ko','light'],[320,'ko','dark'],[390,'en','light'],[760,'ko','light'],[1180,'en','dark'],[1600,'en','dark']]
+    .map(([width,language,theme])=>{
+      const file=['search',width,language,theme].join('-')+'.png';
+      const rect=(left,top)=>({left,top,right:left+50,bottom:top+20});
+      return {width,language,theme,file,sha256:digest(file),bounds:{width,scroll:width,header:rect(0,0),
+        panel:rect(100,70),heading:rect(100,70),close:rect(155,70),video:rect(100,115),selected:rect(0,30)}};
+    });
+  return {scope,rows:[row('PLAY',{first,second,sha256:recordingSha256},{missing,restored:play(30,ids[0]),expiry,logout:401,recovery},
+    {captures,stale:{aborted:true,lateMediaRequests:0},switched:returned,closed:returned,filtered:returned,left:{paused:true,noSource:true}}),
+    row('DENY',{role:'viewer',routeStatus:403},[route,route+'/seek',media].map(path=>({path,status:403})),{noPlayer:true,noSearchData:true})]};
+}
+
 const scenarios=new Map();
 function scenario(id,run) {scenarios.set(id,run);}
 function write(root,file,data) {
@@ -1483,7 +1542,7 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
     assert.throws(()=>view('RULE-039'),/appearance observations/);
   });
 
-  test('duration screen samples require the returned upstream and the decoded selected search hits',async()=>{
+  test('duration screen samples require the returned upstream',async()=>{
     const {compareDurationScreenCases:compare}=await import('./current_feature_registry.mjs');
     const h=digest('offline'),scope={invocation:'offline',iteration:1,primaryHttpPort:18001,primaryRtspPort:18554,recordingSha256:h};
     const locator=digest('duration-offline-1');
@@ -1496,22 +1555,80 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
         locatorSha256:locator,primaryHttp:'http://127.0.0.1:18001',primaryRtsp:18554,retirement:[{status:200,alias:h}],
         video:{observed:{frames:10,width:320,height:180},pair:{decoded:10,received:30},sessionStatus:200,health:{sourceId:'91',status:'live'},
           created:1,returned:{status:200,staleIceStatus:404},av:true},publisher:pub}};
-    const play=sample=>({sample,before:{time:sample/30,frames:3,width:640,height:360},advanced:sample/30+1});
-    const snaps=Array.from({length:10},(_,i)=>String(i+1).padStart(32,'0'));
-    const admin={id:'VMS-SEARCH-DETAIL-PLAY',role:'admin',result:'PASS',oracleSha256:h,
-      normal:{first:play(30),second:play(60),sha256:h},error:{logout:401,expiry:{status:410,error:'search-snapshot-expired',
-        state:'expired',issued:snaps.slice(1,-1),snapshotId:snaps[0],nextSnapshotId:snaps.at(-1),plays:0,media:[]}},
-      boundary:{closed:{removed:true,paused:true,noSource:true}}};
-    const viewer={id:'VMS-SEARCH-DETAIL-DENY',role:'viewer',result:'PASS',oracleSha256:h,
-      normal:{routeStatus:403},error:[{status:403}],boundary:{noPlayer:true}};
     for(const id of ['SRC-005','MEDIA-004','MEDIA-009']){
       const seen=new Set();compare(id,[input],scope,seen);assert.throws(()=>compare(id,[input],scope,seen));
       const changed=structuredClone(input);changed.normal.video.health.sourceId='other';assert.throws(()=>compare(id,[changed],scope,new Set()));
       changed.normal.video.health.sourceId='91';changed.normal.publisher.returned.tracks.pop();assert.throws(()=>compare(id,[changed],scope,new Set()));
     }
-    const search=()=>compare('VMS-SEARCH-DETAIL',[admin,viewer],scope,new Set());search();
-    admin.normal.second.before.time=1;assert.throws(search,/decoded hit/);admin.normal.second.before.time=2;
-    admin.error.expiry.issued[1]=snaps[0];assert.throws(search,/reused search snapshot/);
+  });
+
+  test('search steps, eviction response and playback must resolve to the selected recording',async()=>{
+    const {verifyStoredCases,compareDurationScreenCases:compare}=await import('./current_feature_registry.mjs');
+    for(const key of ['VMS-SEARCH','VMS-SEARCH-DETAIL']){
+      const page=key==='VMS-SEARCH';
+      const {scope,rows}=searchSamples(key,'offline',digest('recording'));
+      const check=({scope,rows})=>{
+        const files=new Map(),raws={},prefix='VMS-BUNDLE/invocation/';
+        function add(name,value,bind=true){
+          const raw=Buffer.from(typeof value==='string'?value:JSON.stringify(value));
+          files.set(prefix+name,raw);
+          if(bind)raws[name]=digest(raw);
+        }
+        const source={commit:'offline',tree:'offline'};
+        const input={anchor:scope.anchor,segment:scope.segment,sha256:scope.recordingSha256};
+        add('recording-before-start.json',input);
+        add((page?'search':'detail')+'-before-cleanup.json',{source,cleanupPending:true,cases:rows});
+        if(page)for(const [i,{normal,error,boundary}] of rows.entries())add('search-step-'+i+'.json',{normal,error,boundary});
+        else add('search-detail-expiry.jsonl',scope.expiryLog);
+        for(const file of page?rows.flatMap(r=>r.boundary.files):rows[0].boundary.captures){
+          add(file.file,file.file,false);
+          if(page || file.bounds)add(file.file+'.json',page?file:file.bounds,false);
+        }
+        add('configuration.json',{selection:'--search',auth:'auto',serverPid:100,ids:['VMS-SEARCH','VMS-SEARCH-DETAIL'],
+          observationInputs:raws,httpPort:scope.httpPort,recordingInput:input},false);
+        const receipt={...source,id:key,cases:rows,configuration:digest(files.get(prefix+'configuration.json')),invocationId:'invocation'};
+        const checks=Object.fromEntries(['normal','error','boundary'].map(k=>[k,{observed:JSON.stringify(rows.map(r=>({id:r.id,observed:r[k]})))}]));
+        verifyStoredCases(receipt,{checks},f=>files.get(f));
+      };
+      check({rows,scope});compare(key,rows,scope,new Set());
+      const changes=page?[
+        [a=>a.boundary.files[3].view.row.clear=false,/row obscured/],
+        [a=>a.boundary.files[4].view.heading.text='9002',/search caption/],
+        [a=>a.boundary.files[2].contrast[0]=0,/blank search text/],
+        [a=>a.boundary.pages[1].nextCursor='unrelated',/navigation/],
+        [a=>a.boundary.pages[1].applied=a.boundary.pages[1].applied.replace('track-pages','track-ui'),/applied search/],
+        [a=>a.normal.expected.reverse(),/page order/],
+        [a=>a.boundary.pages[1].snapshot=a.boundary.pages[2].snapshot,/navigation/],
+        [a=>a.boundary.pages[2].hits.shift(),/visible search page/],
+        [a=>a.error.injectedStatus=200,/selection or recovery/],
+        [(_,b)=>b.normal.hits[0].id='foreign',/scene result/],
+        [(_,b)=>b.normal.decoded.expected=b.normal.decoded.seen.time=1,/selection or recovery/],
+        [(_,b)=>b.boundary.files[2].view.id='other',/visible search hit/],
+      ]:[
+        [a=>delete a.boundary.captures[0].bounds,/missing detail bounds/],
+        [a=>a.boundary.captures[0].bounds.video.bottom=1200,/include the player/],
+        [a=>a.normal.second.range='bytes 200-1/50',/byte range/],
+        [a=>a.normal.second.before.time=1,/decoded hit/],
+        [a=>a.error.expiry.issued[1]=a.error.expiry.snapshotId,/reused search snapshot/],
+        [a=>a.error.missing.playable=true,/missing original/],
+        [a=>a.error.missing.requested.push(a.error.missing.derived),/replacement/],
+        [a=>a.error.restored.before.frames=0,/decoded hit/],
+        [a=>a.boundary.filtered.noSource=false,/unreleased search/],
+        [a=>a.error.expiry.elapsedMs=300000,/eviction/],
+        [a=>a.error.logout=403,/logout/],
+        [(_,b)=>b.error.pop(),/viewer refusal/],
+        [(_,b)=>b.role='admin',/search roles/],
+        [(_,b,s)=>s.expiryLog=s.expiryLog.replace('finished','failed'),/wrong search body/],
+        [(_,b,s)=>s.expiryLog=s.expiryLog.replace('"status":410','"status":200'),/wrong search response/],
+        [(_,b,s)=>s.expiryLog=s.expiryLog.replace('"plays":0','"plays":1'),/replacement-playback/]
+      ];
+      for(const [change,reason] of changes){
+        const x=structuredClone({rows,scope});
+        change(...x.rows,x.scope);
+        assert.throws(()=>check(x),reason);
+        assert.throws(()=>compare(key,x.rows,x.scope,new Set()),reason);
+      }
+    }
   });
 
   test('duration POST recovery binds admitted events and actual video across a failed endpoint',async()=>{
