@@ -8,7 +8,7 @@ import {assertOwnedSession,assertClipSeries,assertStorageSeries,validateCleanupM
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {ledgerInputReviewer,validateProductReviewPolicy} from './feature_semantic_evidence_lib.mjs';
+import {ledgerInputReviewer,publicationOwners,validateProductReviewPolicy} from './feature_semantic_evidence_lib.mjs';
 import {fileURLToPath} from 'node:url';
 
 export const projectRoot = fileURLToPath(new URL('../../', import.meta.url));
@@ -444,7 +444,7 @@ function contextId(value) {
 // 게시 전에는 부모·Tree·raw diff를 동결한다. 게시 뒤에는 단일 부모와 후보를 추가 대조한다.
 // 기존 수신 행을 유지하므로 과거 전이 조회도 같은 원본을 읽는다.
 const compactSchema='media-server.independent-feature-review.v3';
-export function reviewReceipts(raw,candidate,original) {
+function receiptRows(raw,candidate,original) {
   const report=JSON.parse(raw);
   assert.equal(report.schema,compactSchema);
   for(const {link} of report.transitions??[]){
@@ -474,6 +474,65 @@ export function reviewReceipts(raw,candidate,original) {
   return [...index(report.features,'review result').keys()].map(id=>({
     id,review:digest(raw),reviewer,implementationContext,reviewContext,delivery,target:{...target,candidate},
   }));
+}
+
+// 원문을 쓰기 전 실제 게시 후보 위에 승인행만 합성한다. 동결 소유자와
+// 구간 판독은 최종 원장과 공유하고, 입력이 달라지면 이 호출의 비교를 폐기한다.
+export function reviewReceipts(raw,candidate,original,root=projectRoot) {
+  const rows=receiptRows(raw,candidate,original);
+  root=fs.realpathSync(root);
+  const live=inputSnapshot(root);
+  let at=live.head, priorPin;
+  if(original!==undefined){
+    priorPin=digest(original);
+    const path='test/fixtures/feature-reviews/'+priorPin+'.json';
+    const posts=live.git('rev-list','--first-parent',live.head,'--',path).toString().trim().split('\n');
+    assert(posts.length===1 && posts[0] && live.tree(posts[0]).get(path)?.mode==='100644' &&
+      live.blobHash(live.tree(posts[0]).get(path).blob)===priorPin,'unpublished reason original');
+    at=posts[0];
+  }else assert.equal(candidate,at,'review delivery outside current candidate');
+  const snapshot=publishedSnapshot(live,at);
+  const history=ledgerHistory(root), ledger=snapshot.originalLedger();
+  const {git,tree,defs,reviewBytes}=snapshot, next=defs(candidate), base=snapshot.parentOf(candidate);
+  const affected=new Set(rows.map(r=>r.id));
+  const paths=def=>[...def.changedPaths,...groups.flatMap(g=>def[g])];
+  const changed=new Set(git('diff','--name-only','--no-renames',base,candidate,'--').toString().trim().split('\n'));
+  const before=index(defs(base),'prior consumer'),after=index(next,'current consumer');
+  for(const id of new Set([...before.keys(),...after.keys()])){
+    const prior=before.has(id)?paths(before.get(id)):[], current=after.has(id)?paths(after.get(id)):[];
+    if(affected.has(id) || !isDeepStrictEqual(prior,current))for(const file of [...prior,...current])changed.add(file);
+  }
+  const files=[...changed].filter(file=>{
+    if(file===inventoryFile || !Object.hasOwn(ledger,file))return false;
+    const entry=tree(candidate).get(file);
+    return !entry || !history.unchanged(file,snapshot.blobHash(entry.blob),entry.mode);
+  });
+  const trust=JSON.parse(reviewBytes(attestationsFile));
+  const active=index(trust.decisions,'published decision');
+  for(const row of rows){
+    assert(after.has(row.id),'unknown review consumer: '+row.id);
+    if(priorPin){
+      const published=active.get(row.id);
+      assert(published?.review===priorPin && isDeepStrictEqual(published.target,row.target),
+        'unpublished original consumer: '+row.id);
+    }
+    active.set(row.id,row);
+  }
+  const draft=Buffer.from(JSON.stringify({...trust,decisions:[...active.values()]}));
+  const name='test/fixtures/feature-reviews/'+digest(raw)+'.json';
+  snapshot.reviewBytes=file=>file===attestationsFile?draft:file===name?Buffer.from(raw):reviewBytes(file);
+  snapshot.proposal=true;
+  registered(root,snapshot);
+  const check=files.length && legacyReviewer(root,publicationOwners(root),snapshot);
+  const incomplete=files.filter(file=>{
+    const entry=tree(candidate).get(file), value=snapshot.source(file);
+    if(!entry)return value!==null || !check(file,null);
+    return value?.blob!==entry.blob || value.mode!==entry.mode || !check(file,value.hash);
+  });
+  assert(!incomplete.length,'incomplete consumer transition before publication: '+incomplete.join(', '));
+  history.assertHead();
+  snapshot.assertCurrent();
+  return rows;
 }
 
 function expandDecision(report,item,def,files) {
@@ -694,7 +753,10 @@ function registered(root,snapshot) {
 // 986개 역할을 제품 착수 Tree에 대조한다. 현행 표가 비어 있어도 배정 누락을 찾아야 한다.
 export function currentRegistry(root=projectRoot) {
   root=fs.realpathSync(root);
-  return structuredClone(registered(root,snapshotFor(root)));
+  const snapshot=snapshotFor(root);
+  const result=registered(root,snapshot);
+  checkClosingInputs(root,snapshot);
+  return structuredClone(result);
 }
 
 function readRegistry(root,snapshot) {
@@ -6617,6 +6679,67 @@ export function matchesInputOwner(feature,file,hash,parent,required) {
     link.required.length===required.length && required.every(owner=>link.required.includes(owner)));
 }
 
+// 기존 신뢰 정책으로 보호되는 단 한 번의 독립 반환이다. 두 구간 외에는
+// 정정 권한이 없으며 당시 판정·정의·실행 자료를 다시 쓰지 않는다.
+const consumerCorrectionDigest = '353e9f55dd6ffb4843f9da471943dce1fd3ef7703efcdf38d487bc390454a3f8';
+function publishedConsumerCorrection(snapshot) {
+  if(snapshot.consumerCorrection)return snapshot.consumerCorrection;
+  const {git,tree,head,ancestor}=snapshot;
+  const name='test/fixtures/feature-reviews/'+consumerCorrectionDigest+'.json';
+  const history=git('rev-list','--first-parent',head,'--',name).toString().trim().split('\n');
+  assert(history.length===1 && history[0],'missing or replaced consumer correction');
+  const [publication]=history;
+  const raw=git('show',publication+':'+name);
+  assert(tree(publication).get(name)?.mode==='100644' && digest(raw)===consumerCorrectionDigest &&
+    snapshot.reviewBytes(name).equals(raw),'consumer correction digest differs');
+  const report=JSON.parse(raw);
+  keys(report,['schema','origin','reviewer','implementationContext','reviewContext','delivery','decision','base','corrections']);
+  assert(report.schema===compactSchema && report.origin==='separate-read-only-context' && report.decision==='approved' &&
+    [report.reviewer,report.reviewContext,report.implementationContext,report.delivery].every(contextId) &&
+    report.reviewContext!==report.implementationContext,'missing independent correction review');
+  assert.equal(git('show','-s','--format=%P',publication).toString().trim(),report.base,'wrong correction publication parent');
+  assert.equal(git('diff','--name-only',report.base,publication,'--').toString().trim(),name,'mixed correction publication');
+  ancestor(publication,head);
+  return snapshot.consumerCorrection={publication,report};
+}
+
+// 누락 인덱스만 별도로 읽는다. 원래 기능별 판정과 첫 변경의 필수 소유자 검사는
+// 그대로 통과해야 한다. 이 함수는 과거 실행 판정이나 영수증 발급에 쓰지 않는다.
+function correctedConsumers(snapshot,file,change,end,prior,required) {
+  const missing=[...prior].filter(([,row])=>!Object.hasOwn(row.sharedInputs??{},file));
+  if(!missing.length || !snapshot.tree(snapshot.head).has('test/fixtures/feature-reviews/'+consumerCorrectionDigest+'.json'))return;
+  const {publication,report}=publishedConsumerCorrection(snapshot);
+  const entries=report.corrections.filter(x=>x.file===file && x.change===change && x.end===end);
+  assert.equal(entries.length,1,'unapproved consumer correction interval');
+  const [entry]=entries;
+  keys(entry,['file','change','end','review','transition','uses']);
+  snapshot.ancestor(end,report.base);
+  const source=snapshot.priorReviews.get(end).historical.reports.get(entry.review);
+  const original=source?.report, slot=entry.transition;
+  assert(original?.schema===compactSchema && original.delivery!==report.delivery &&
+    Number.isSafeInteger(slot) && original.transitions[slot]?.file===file &&
+    original.transitions.filter(t=>t.file===file).length===1,'wrong original consumer transition');
+  const name='test/fixtures/feature-reviews/'+entry.review+'.json';
+  const blob=snapshot.tree(end).get(name);
+  assert(blob?.mode==='100644' && snapshot.blobHash(blob.blob)===entry.review &&
+    snapshot.source(name)?.hash===entry.review,'original consumer review changed');
+  const link=original.transitions[slot].link;
+  assert(link.sourceCommit && required.every(id=>{
+    const item=source.items.get(id);
+    return item?.decision==='approved' && item.transitions?.[file]===slot;
+  }),'missing original required owner');
+  const uses=index(entry.uses,'consumer correction');
+  assert.equal(uses.size,missing.length,'consumer correction scope differs');
+  for(const [id,row] of missing){
+    const item=source.items.get(id),use=uses.get(id);
+    assert(use && message(use.reason) && !required.includes(id) && row.reviewed && row.review===entry.review &&
+      item?.decision==='approved' && item.implementer!==report.reviewer && !Object.hasOwn(item.transitions??{},file) &&
+      !Object.keys(item.evidence).length && !row.executionTarget,'ineligible consumer correction: '+id);
+    keys(use,['id','reason']);
+  }
+  return {uses,link,publication};
+}
+
 function reviewedInputSequence(root, snapshot, features, file, actual, anchor) {
   const {git,tree,head,defs,parentOf,ancestor} = snapshot;
   const original = snapshot.originalLedger()[file];
@@ -6661,6 +6784,7 @@ function reviewedInputSequence(root, snapshot, features, file, actual, anchor) {
     start = enrolled+1;
     if (start===changes.length) return required; // 동결 입력 자체는 기존 추가 소비자 검사로 넘긴다.
   }
+  let correction;
   for (let i=start;i<changes.length;i++) {
     const change=changes[i], parent=parentOf(change);
     const last=i===changes.length-1, end=last?head:parentOf(changes[i+1]);
@@ -6678,9 +6802,26 @@ function reviewedInputSequence(root, snapshot, features, file, actual, anchor) {
     }
     const hash=hashAt(change);
     const prior=last?null:priorInputReviews(root,snapshot,end,declared);
+    // 정정 다음 구간의 개별 판정에서만 게시된 전달을 명시적으로 적용한다.
+    const application=correction;
+    correction=prior && correctedConsumers(snapshot,file,change,end,prior,required);
+    const publishedRows=last && application && !snapshot.proposal ?
+      priorInputReviews(root,snapshot,head,defs(head).filter(uses)) : null;
+    const confirmed=new Set();
     for (const id of ids) {
-      const f=(prior || features).get(id), link=f?.sharedInputs?.[file];
+      const row=(prior || features).get(id);
+      const f=correction?.uses.has(id) ? {...row,sharedInputs:{...row.sharedInputs,[file]:correction.link}} : row;
+      const link=f?.sharedInputs?.[file];
       if (!matchesInputOwner(f,file,hash,parent,required)) return false;
+      if (application?.uses.has(id)) {
+        if(link.consumerReview!==consumerCorrectionDigest || link.consumerCommit!==application.publication)return false;
+        ancestor(link.consumerCommit,f.reviewTarget.base);
+        if(publishedRows){
+          const applied=publishedRows.get(id);
+          if(!applied?.reviewed || !isDeepStrictEqual(applied.reviewTarget,f.reviewTarget) ||
+            !isDeepStrictEqual(applied.sharedInputs[file],link))return false;
+        }
+      } else if(Object.hasOwn(link,'consumerReview') || Object.hasOwn(link,'consumerCommit'))return false;
       ancestor(change,f.reviewTarget.candidate);
       ancestor(f.reviewTarget.candidate,end);
       // 뒤 기능의 검토 범위가 변경 이후에 시작하면 그 전이를 실제로 다룬 게시 원문을 연결한다.
@@ -6692,6 +6833,13 @@ function reviewedInputSequence(root, snapshot, features, file, actual, anchor) {
         const commit=link.sourceCommit;
         if (!/^[0-9a-f]{40}$/.test(commit)) return false;
         ancestor(commit,f.reviewTarget.base);
+        const proof=JSON.stringify([commit,link.reasonCommit,link.reasonReview]);
+        if(supplement){
+          if(!hashPattern.test(link.reasonReview) || !/^[0-9a-f]{40}$/.test(link.reasonCommit))return false;
+          ancestor(link.reasonCommit,f.reviewTarget.base);
+        }
+        // 구간·파일·필수 집합이 같은 원문만 공유한다. 소비자별 승인과 선후관계는 위에서 각각 대조한다.
+        if(confirmed.has(proof))continue;
         const earlier=priorInputReviews(root,snapshot,commit,defs(commit).filter(uses));
         // 후속 근거는 그 게시 이후의 검토부터 적용한다. 최초 승인 시점의 기능·파일·소유자를 바꾸지 않는다.
         let reasons,originalPin;
@@ -6710,7 +6858,7 @@ function reviewedInputSequence(root, snapshot, features, file, actual, anchor) {
             const original=git('show',commit+':test/fixtures/feature-reviews/'+originalPin+'.json');
             const raw=git('show',at+':'+name);
             if(digest(original)!==originalPin || digest(raw)!==pin)return false;
-            const receipts=index(reviewReceipts(raw,source.reviewTarget.candidate,original),'corrected approval');
+            const receipts=index(receiptRows(raw,source.reviewTarget.candidate,original),'corrected approval');
             const current=priorInputReviews(root,snapshot,at,defs(at).filter(uses));
             const active=snapshot.priorReviews.get(at).decisions;
             let publishedCorrection=false;
@@ -6745,6 +6893,7 @@ function reviewedInputSequence(root, snapshot, features, file, actual, anchor) {
           ancestor(change,source.reviewTarget.candidate);
           ancestor(source.reviewTarget.candidate,commit);
         }
+        confirmed.add(proof);
       }
     }
     required=ids;
@@ -6753,18 +6902,41 @@ function reviewedInputSequence(root, snapshot, features, file, actual, anchor) {
 }
 
 // 직전 판정은 당시 Git 원본으로 읽는다. 현재 작업 트리의 파일이나 새 전달 원문으로 바꾸지 않는다.
+function publishedSnapshot(snapshot,commit){
+  const entries=snapshot.tree(commit);
+  return {...snapshot,head:commit,registry:undefined,reports:new Map(),
+    reviewBytes:file=>snapshot.git('show',commit+':'+file),source(file){
+      const entry=entries.get(file);
+      if(!entry)return null;
+      assert(['100644','100755'].includes(entry.mode),'invalid prior input mode');
+      return {...entry,hash:snapshot.blobHash(entry.blob)};
+    }};
+}
+
+// 다음 변경을 커밋하기 전 현재 게시 구간을 먼저 닫을 수 있어야 한다.
+// 작업 트리의 변경 후 승인안은 직전 구간의 결손을 메우는 데 쓸 수 없다.
+function checkClosingInputs(root,snapshot) {
+  const {git,head}=snapshot;
+  const paths=new Set([false,true].flatMap(staged=>git('diff',...(staged?['--cached']:[]),
+    '--no-renames','--name-only','-z',head,'--').toString().split('\0').filter(Boolean)));
+  if(!paths.size)return;
+  const ledger=snapshot.originalLedger();
+  const changed=[...paths].filter(p=>p!==inventoryFile && Object.hasOwn(ledger,p) &&
+    git('rev-list','-1','--first-parent',productBase+'..'+head,'--',p).length);
+  if(!changed.length)return;
+  const frozen=publishedSnapshot(snapshot,head);
+  const check=legacyReviewer(root,publicationOwners(root),frozen);
+  for(const file of changed)assert(check(file,frozen.source(file)?.hash??null),
+    'incomplete consumer transition before next change: '+file);
+  assert.equal(git('rev-parse','HEAD').toString().trim(),head,'ledger history changed during validation');
+}
+
 function priorInputReviews(root,snapshot,commit,definitions) {
   const {git,tree,priorReviews}=snapshot;
   snapshot.originalPaths ??= new Map(JSON.parse(snapshot.reviewBytes(manifestFile)).items.map(item=>[item.id,historicalPaths(item)]));
   if (!priorReviews.has(commit)) {
-    const entries=tree(commit);
     const readAt=path=>git('show',commit+':'+path);
-    const historical={...snapshot,reports:new Map(),reviewBytes:readAt,source(path) {
-      const entry=entries.get(path);
-      if (!entry) return null;
-      assert(['100644','100755'].includes(entry.mode),'invalid prior input mode');
-      return {...entry,hash:snapshot.blobHash(entry.blob)};
-    }};
+    const historical=publishedSnapshot(snapshot,commit);
     const scopes=index(splitInventory(readAt(inventoryFile)).scopes,'prior scope');
     const decisions=index(JSON.parse(readAt(attestationsFile)).decisions,'prior decision');
     priorReviews.set(commit,{historical,scopes,decisions,results:new Map()});
@@ -6790,13 +6962,15 @@ function priorInputReviews(root,snapshot,commit,definitions) {
 // 비제품 원장의 일반 runner·oracle도 개별 이전 역할과 새 검토가 모두 있어야 한다.
 // 별도 독립 정책에서 고정한 입력 목록은 후보가 바꿀 수 없는 제품 착수 Git 객체에서 읽는다.
 export function createLegacyInputReviewer(root, independentOwners = () => []) {
-  root=fs.realpathSync(root);
-  let features, owners, protectedFiles, registrySnapshot;
+  return legacyReviewer(fs.realpathSync(root),independentOwners);
+}
+function legacyReviewer(root,independentOwners,registrySnapshot) {
+  let features, owners, protectedFiles;
   function review(file,actualHash) {
     if (!/^(?:src|include|scripts\/internal|test\/fixtures)\//.test(file) ||
         (actualHash!==null && !hashPattern.test(actualHash))) return false;
     if (!features) {
-      registrySnapshot=snapshotFor(root);
+      registrySnapshot??=snapshotFor(root);
       features=new Map(registered(root,registrySnapshot).map(f=>[f.id,f]));
       owners=new Map();
       for (const item of JSON.parse(registrySnapshot.reviewBytes(manifestFile)).items) {

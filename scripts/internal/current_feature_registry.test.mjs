@@ -178,7 +178,8 @@ function compactReceipt(root,att,edit=()=>{}) {
   edit(report,item);
   const raw=JSON.stringify(report);
   write(root,dir+digest(raw)+'.json',raw);
-  return reviewReceipts(raw,att.target.candidate)[0];
+  // 판독 거부를 시험할 불완전한 원문도 생성한다. 실제 발행 검사는 아래 별도 시나리오에서 호출한다.
+  return {...att,review:digest(raw),target:{...report.target,candidate:att.target.candidate}};
 }
 // 새 범위가 다른 표 변경보다 먼저 독립 판정을 받은 경우만 과거 판정과 연결한다.
 scenario('appended-scope-history',({root,registry})=>{
@@ -524,8 +525,76 @@ scenario('ledger-successive-inputs',({root,registry,legacy})=>{
   // 게시하지 않은 독립 결정을 다음 변경의 선행 승인으로 사용할 수 없다.
   const skipped=git(root,'rev-parse','HEAD');
   write(root,file,'fourth');
+  assert.throws(()=>bind([a,b],skipped,[a.id,b.id]),/incomplete consumer transition before next change|reviewed inputs changed/);
+  assert(!reviewed(digest('fourth')));
+  // 사전 거부를 거치지 않은 과거 이력의 최종 판독 반례도 보존한다.
+  git(root,'add',file);git(root,'commit','-qm','Skip publication in fixture');
   bind([a,b],skipped,[a.id,b.id]);
   assert.throws(()=>reviewed(digest('fourth')),/reviewed inputs changed/);
+});
+scenario('ledger-additional-consumers',({root,registry,legacy})=>{
+  const file='src/recording/recording_read_service.cpp',original=digest(fs.readFileSync(path.join(root,file)));
+  const head=()=>git(root,'rev-parse','HEAD'),predecessor=head();
+  const a=proposed('TEST-FIRST'),b=proposed('TEST-SECOND'),both=[a,b];
+  for(const d of both){d.sources.push(file);d.changedPaths=[file];}
+  const name=pin=>'test/fixtures/feature-reviews/'+pin+'.json';
+  const read=row=>fs.readFileSync(path.join(root,name(row.review)));
+
+  function publish(defs,rows){
+    store(root,defs,defs.map(d=>scope(d)),rows);
+    git(root,'add',attestationsFile,...rows.map(r=>name(r.review)));
+    git(root,'commit','-qm','Publish ledger fixture');
+    return head();
+  }
+  function delivery(defs,base,link){
+    store(root,defs);
+    const source=approve(root,registry(root)[0],{},undefined,base);
+    return compactReceipt(root,source,(report,item)=>{
+      report.transitions=[{file,link}];item.transitions={[file]:0};
+      for(const def of defs.slice(1))report.features.push({...item,id:def.id,
+        definitionSha256:digest(JSON.stringify({scope:scope(def),definition:def}))});
+    });
+  }
+  const issue=raw=>reviewReceipts(raw,head(),undefined,root);
+  const direct={predecessor,required:[a.id],reason:'First owner reads the recording'};
+  write(root,file,'initial observed contents');
+  const first=delivery([a],predecessor,direct);
+  const sourceCommit=publish([a],issue(read(first)));
+  const extra=delivery(both,sourceCommit,{...direct,sourceCommit});
+  assert.equal(issue(read(extra)).length,2);
+  const unregistered=JSON.parse(read(extra));
+  unregistered.features[1].id='TEST-OUTSIDE';
+  assert.throws(()=>issue(JSON.stringify(unregistered)),/unknown review consumer/);
+  const partial=JSON.parse(read(extra));partial.features.pop();
+  store(root,both,both.map(d=>scope(d)),[{...extra,id:b.id}]);
+  assert.throws(()=>issue(JSON.stringify(partial)),/incomplete consumer transition/);
+  const missing=JSON.parse(read(extra));delete missing.features[1].transitions;
+  assert.throws(()=>issue(JSON.stringify(missing)),/incomplete consumer transition/);
+  for(const change of [
+    (l,r)=>{r.features[1].transitions[file]=42;},
+    l=>{l.required=[b.id];},l=>{l.predecessor=sourceCommit;},l=>{l.reason='';},
+    l=>{l.sourceCommit=predecessor;},(l,r)=>{r.files[file]=digest('another file');},
+    (l,r)=>{r.features[1].definitionSha256=digest('other consumer');},
+    (l,r)=>{r.features[1].decision='held';},(l,r)=>{r.features[0].decision='rejected';},
+  ]){
+    const bad=JSON.parse(read(extra));change(bad.transitions[0].link,bad);
+    assert.throws(()=>issue(JSON.stringify(bad)),/consumer transition|transition reference|transition reason|inputs changed|definition differs/);
+  }
+  // 과거 결함 원문을 격리 이력에 넣어 다음 변경의 승인 발행도 막히는지 확인한다.
+  const raw=JSON.stringify(missing),review=digest(raw);
+  write(root,name(review),raw);
+  const end=publish(both,both.map(d=>({...extra,id:d.id,review})));
+  store(root,both); // 새 검토 초안이므로 작업 트리에는 변경 전 승인행이 없다.
+  write(root,file,'next change');
+  assert.throws(()=>registry(root),/incomplete consumer transition before next change/);
+  git(root,'add',file);
+  assert.throws(()=>registry(root),/incomplete consumer transition before next change/);
+  // 등록 단계까지 생략한 이력도 승인 발행 시 다시 거부한다.
+  git(root,'add',attestationsFile);
+  git(root,'commit','-qm','Unreviewed interval fixture');
+  const next=delivery(both,end,{...direct,predecessor:end,required:both.map(d=>d.id)});
+  assert.throws(()=>issue(read(next)),/incomplete consumer transition/);
+  assert(!legacy(root,()=>({original,features:[]}))(file,digest('next change')));
 });
 scenario('ledger-reason-publication',({root,registry,legacy})=>{
   const file='src/recording/recording_read_service.cpp',original=digest(fs.readFileSync(path.join(root,file)));
@@ -549,6 +618,8 @@ scenario('ledger-reason-publication',({root,registry,legacy})=>{
   };
   assert.throws(()=>compactReceipt(root,first,(report,item)=>{
     assign(report,item,{predecessor,required});historical=JSON.stringify(report);
+    write(root,'test/fixtures/feature-reviews/'+digest(historical)+'.json',historical);
+    reviewReceipts(historical,first.target.candidate,undefined,root);
   }),/missing transition reason/);
   const sourceCommit=publish(required.map(id=>({...first,id,review:digest(historical)})));
   assert(!check());
@@ -560,12 +631,14 @@ scenario('ledger-reason-publication',({root,registry,legacy})=>{
     const wrong=structuredClone(correction);change(wrong);
     assert.throws(()=>reviewReceipts(JSON.stringify(wrong),first.target.candidate,historical));
   }
+  const invented=JSON.parse(historical);invented.delivery='not-published';
+  assert.throws(()=>reviewReceipts(JSON.stringify(correction),first.target.candidate,JSON.stringify(invented),root),/unpublished reason original/);
   const partial=JSON.stringify({...correction,delivery:'incomplete-followup'});
   write(root,'test/fixtures/feature-reviews/'+digest(partial)+'.json',partial);
-  const partialCommit=publish(reviewReceipts(partial,first.target.candidate,historical).slice(0,1));
+  const partialCommit=publish(reviewReceipts(partial,first.target.candidate,historical,root).slice(0,1));
   const raw=JSON.stringify(correction),reasonReview=digest(raw);
   write(root,'test/fixtures/feature-reviews/'+reasonReview+'.json',raw);
-  const reasonCommit=publish(reviewReceipts(raw,first.target.candidate,historical));
+  const reasonCommit=publish(reviewReceipts(raw,first.target.candidate,historical,root));
   write(root,'tests/runner','later reviewed runner');
   store(root,defs);
   const later=approve(root,registry(root)[0],{},()=>{},reasonCommit);
@@ -1088,6 +1161,8 @@ for (const [name,run] of scenarios) test('P1-4 '+name,async()=>{
       copy(root,'scripts/internal/'+lib+'.mjs');
     }
     copy(root,'scripts/internal/v390_full_suite_eligibility_lib.mjs');
+    const policy=fs.readFileSync(path.join(root,'scripts/internal/feature_semantic_evidence_lib.mjs'),'utf8');
+    copy(root,'test/fixtures/feature-reviews/'+policy.match(/const successorDigest = '([0-9a-f]{64})'/)[1]+'.json');
     git(root,'init','-q');
     // 격리 Git은 실제 기준 Tree만 읽고 검토 후보·원장·결정은 자체 이력에서 작성한다.
     write(root,'.git/objects/info/alternates',git(projectRoot,'rev-parse','--path-format=absolute','--git-path','objects')+'\n');
@@ -1096,7 +1171,7 @@ for (const [name,run] of scenarios) test('P1-4 '+name,async()=>{
     const originalPolicy=git(projectRoot,'show',productBase+':scripts/internal/feature_semantic_evidence_lib.mjs');
     const ledger=JSON.parse(originalPolicy.match(/^const currentLedgerRegistration = (\{[\s\S]*?^\});$/m)[1]).files;
     git(root,'restore','--source='+productBase,'--staged','--worktree','--',...new Set([...baselinePaths,...originals,...Object.keys(ledger)]));
-    store(root,[]);git(root,'add',inventoryFile,definitionsFile,attestationsFile);
+    store(root,[]);git(root,'add',inventoryFile,definitionsFile,attestationsFile,manifestFile,policyFile,'test/fixtures/feature_registration_base_blobs.json');
     git(root,'commit','-qm','Fixture predecessor inputs');
     store(root,[]);
     for(const file of ['product/owner','product/reader','tests/runner','tests/fixture','tests/oracle'])write(root,file,'synthetic input '+file);

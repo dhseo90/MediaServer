@@ -556,17 +556,30 @@ export function matchesReleaseInventorySuccessor(content, expected) {
   return sha256(historical) === expected;
 }
 
+function ownerAnchor(owners,file) {
+  if (!Object.hasOwn(currentLedgerRegistration.files, file)) return [];
+  const impact = owners[file];
+  const original = currentLedgerRegistration.files[file];
+  if (!impact) return {original,features:[]};
+  if (impact.previous !== original || typeof impact.rationale !== 'string' || !impact.rationale.trim()) return [];
+  return {original,current:impact.current,features:impact.features};
+}
+
+// 게시 초안은 직전 독립 결정에 고정된 소유자로 대조한다. 새 코드의 최종 승인과는 구분한다.
+export function publicationOwners(root) {
+  const raw=readCi296BoundFile(root,'test/fixtures/feature-reviews/'+successorDigest+'.json');
+  requireCi296(sha256(raw)===successorDigest,'publication ledger owner digest differs');
+  const decision=JSON.parse(raw);
+  requireCi296(decision.decision==='approved','publication ledger owners not reviewed');
+  return file=>ownerAnchor(decision.ledgerOwners??{},file);
+}
+
 // 원장 단독 파일의 영향 집합은 구현자가 제출한 기능 목록과 독립적으로 결속한다.
 export function ledgerInputReviewer(root) {
   let reviewedOwners;
   const review = createLegacyInputReviewer(root, (file, actualHash) => {
-    if (!Object.hasOwn(currentLedgerRegistration.files, file)) return [];
     if (!reviewedOwners) reviewedOwners = validateProductReviewPolicy(root).current.ledgerOwners ?? {};
-    const impact = reviewedOwners[file];
-    const original = currentLedgerRegistration.files[file];
-    if (!impact) return {original,features:[]};
-    if (impact.previous !== original || typeof impact.rationale !== 'string' || !impact.rationale.trim()) return [];
-    return {original,current:impact.current,features:impact.features};
+    return ownerAnchor(reviewedOwners,file);
   });
   const assertRegistry = review.assertCurrent;
   review.assertCurrent = () => {
@@ -582,13 +595,22 @@ export function withLegacySourceReviews(root, validate) {
   if (batchReviewers.has(root)) throw new Error('nested source review batch');
   const first = ledgerInputReviewer(root);
   const history = ledgerHistory(root);
-  const used = new Map();
+  const used = new Map(), rejected = new Map();
   const review = (file, hash) => {
+    // 같은 동기 검사에서 이미 거부한 파일은 뒤 행에서도 실패를 유지한다.
+    if (rejected.has(file)) {
+      const failure = rejected.get(file);
+      if (failure) throw failure;
+      return false;
+    }
     // 같은 묶음의 같은 파일·해시에 성공한 이력만 재사용한다.
     // 누락(null)도 하나의 입력이며 변경된 해시로 이전 결정을 덮어쓰지 않는다.
     if (used.has(file)) return used.get(file) === hash;
-    const approved = first(file, hash);
+    let approved;
+    try { approved = first(file, hash); }
+    catch (error) { rejected.set(file, error); throw error; }
     if (approved) used.set(file, hash);
+    else rejected.set(file, null);
     return approved;
   };
   const batch = {review,history,assertCurrent:first.assertCurrent};
