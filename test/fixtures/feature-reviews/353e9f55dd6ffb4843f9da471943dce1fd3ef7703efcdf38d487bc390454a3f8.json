@@ -1,0 +1,670 @@
+{
+  "schema": "media-server.independent-feature-review.v3",
+  "origin": "separate-read-only-context",
+  "reviewer": "DEV-review-trust",
+  "implementationContext": "Main-U7-close",
+  "reviewContext": "close_review",
+  "delivery": "U7-close-01",
+  "decision": "approved",
+  "base": "3c9402fbab73892dc60a86457117ff4c348da835",
+  "corrections": [
+    {
+      "file": "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+      "change": "3b491642f454d1489602b7497f179bded97722a8",
+      "end": "515e30c72b504480b2bc1b2465f0387aff96428e",
+      "review": "809553928e779dc303514151717b30964e297e879634f2d66fbe66509a96afbb",
+      "transition": 11,
+      "uses": [
+        {
+          "id": "AUTH-004",
+          "reason": "auth mode session 지정 조작 anonymous AUTH-004 /login의 form-submit 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "AUTH-005",
+          "reason": "users file 없음 또는 admin passwordHash 없음 시 setup 유도 지정 조작 anonymous AUTH-005 /setup의 form-submit 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "AUTH-014",
+          "reason": "tokenHash API/UI 비노출 지정 조작 admin AUTH-014 /ops/users의 form-submit 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "AUTH-015",
+          "reason": "invite tokenHash API/UI 비노출 지정 조작 admin AUTH-015 /ops/users의 form-submit 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "AUTH-016",
+          "reason": "session cookie 로그인 지정 조작 admin AUTH-016 /ops/users의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "AUTH-020",
+          "reason": "사용자 삭제 또는 비활성화 지정 조작 admin AUTH-020 /ops/users의 hidden-disabled 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "AUTH-021",
+          "reason": "사용자 활성화 지정 조작 admin AUTH-021 /ops/users의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "AUTH-022",
+          "reason": "사용자 비밀번호 초기화 지정 조작 admin AUTH-022 /ops/users의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "AUTH-023",
+          "reason": "마지막 admin 비활성화 방지 지정 조작 admin AUTH-023 /ops/users의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "AUTH-024",
+          "reason": "role: admin 지정 조작 admin AUTH-024 /ops/users의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "AUTH-025",
+          "reason": "role: operator 지정 조작 admin AUTH-025 /ops/users의 hidden-disabled 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "AUTH-026",
+          "reason": "role: viewer 지정 조작 admin AUTH-026 /ops/users의 hidden-disabled 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "AUTH-027",
+          "reason": "role: integrator 지정 조작 admin AUTH-027 /ops/users의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "AUTH-028",
+          "reason": "scope: ops 읽기 지정 조작 admin AUTH-028 /ops/users의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "AUTH-029",
+          "reason": "scope: source/rule 쓰기 지정 조작 admin AUTH-029 /ops/users의 hidden-disabled 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "AUTH-030",
+          "reason": "scope: client/view 접근 지정 조작 admin AUTH-030 /ops/users의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "AUTH-033",
+          "reason": "초대 생성 지정 조작 admin AUTH-033 /ops/users의 form-submit 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "AUTH-034",
+          "reason": "초대 수락 지정 조작 anonymous AUTH-034 /invite/setup의 form-submit 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "AUTH-038",
+          "reason": "client 접근 요청 거절 지정 조작 admin AUTH-038 /ops/users의 persisted-mutation 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "AUTH-039",
+          "reason": "승인 전 client self-signup scope 미부여 지정 조작 anonymous AUTH-039 /client/request-access의 persisted-mutation 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "AUTH-040",
+          "reason": "route guard 지정 조작 admin AUTH-040 /ops/users의 hidden-disabled 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "CLIENT-001",
+          "reason": "viewer live view 목록 조회 지정 조작 viewer CLIENT-001 /client/live의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "CLIENT-002",
+          "reason": "viewer live WebRTC session 생성 지정 조작 viewer CLIENT-002 /client/live의 actionable 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "CLIENT-005",
+          "reason": "viewer live session 종료 지정 조작 viewer CLIENT-005 /client/live의 actionable 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "CLIENT-006",
+          "reason": "viewer dashboard 조회 지정 조작 viewer CLIENT-006 /client/dashboard의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "CLIENT-007",
+          "reason": "viewer events 조회 지정 조작 viewer CLIENT-007 /client/events의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "CLIENT-009",
+          "reason": "live layout preference 저장 지정 조작 viewer CLIENT-009 /client/live의 persisted-mutation 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "CLIENT-010",
+          "reason": "live layout preference 조회 지정 조작 viewer CLIENT-010 /client/live의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "CLIENT-011",
+          "reason": "viewer 권한 없는 view 숨김 지정 조작 viewer CLIENT-011 /client/live의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "CLIENT-012",
+          "reason": "viewer에게 Ops navigation 숨김 지정 조작 viewer CLIENT-012 /client/live의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "CLIENT-013",
+          "reason": "viewer에게 Lab navigation 숨김 지정 조작 viewer CLIENT-013 /client/live의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "CLIENT-014",
+          "reason": "viewer에게 raw JSON 비노출 지정 조작 viewer CLIENT-014 /client/live의 hidden-disabled 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "CLIENT-015",
+          "reason": "viewer에게 debugCounters 비노출 지정 조작 viewer CLIENT-015 /client/live의 hidden-disabled 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "CLIENT-016",
+          "reason": "viewer에게 BBox diagnostics 비노출 지정 조작 viewer CLIENT-016 /client/live의 hidden-disabled 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "CLIENT-017",
+          "reason": "viewer에게 rule/profile editor 비노출 지정 조작 viewer CLIENT-017 /client/live의 hidden-disabled 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "CLIENT-018",
+          "reason": "admin client preview 표시 지정 조작 admin CLIENT-018 /client/live의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "CLIENT-019",
+          "reason": "video viewport 표시 지정 조작 viewer CLIENT-019 /client/live의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "CLIENT-020",
+          "reason": "video control 표시 지정 조작 viewer CLIENT-020 /client/live의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "CLIENT-021",
+          "reason": "VA overlay 표시 지정 조작 viewer CLIENT-021 /client/live의 actionable 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "CLIENT-022",
+          "reason": "status/caption 표시 지정 조작 viewer CLIENT-022 /client/live의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "CLIENT-024",
+          "reason": "Client-safe follow-up digest API/UI 지정 조작 viewer CLIENT-024 /client/live의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "CLIENT-025",
+          "reason": "V310-S04 Client-safe event digest API/UI 지정 조작 viewer CLIENT-025 /client/events의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "CLIENT-027",
+          "reason": "V320 Step 9 Client-safe resolution digest API/UI 지정 조작 viewer CLIENT-027 /client/live의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "CLIENT-028",
+          "reason": "V330 Step 7 Client-safe source status digest API/UI 지정 조작 viewer CLIENT-028 /client/live의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "EVT-001",
+          "reason": "ops runtime status 조회 지정 조작 operator EVT-001 /ops/dashboard의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "EVT-003",
+          "reason": "ops source health 표시 지정 조작 operator EVT-003 /ops/dashboard의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "EVT-016",
+          "reason": "ops events status 지정 조작 operator EVT-016 /ops/events의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "EVT-017",
+          "reason": "alert deliveries 조회 지정 조작 operator EVT-017 /ops/events의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "EVT-019",
+          "reason": "Operator event review 목록 지정 조작 operator EVT-019 /ops/events의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "EVT-022",
+          "reason": "audit log 조회 지정 조작 operator EVT-022 /ops/events의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "EVT-025",
+          "reason": "dashboard source/channel 요약 지정 조작 operator EVT-025 /ops/dashboard의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "EVT-031",
+          "reason": "VLM explanation/hint review state 지정 조작 operator EVT-031 /ops/events의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "EVT-061",
+          "reason": "V310-S06 operator feature correction state 지정 조작 operator EVT-061 /ops/events의 persisted-mutation 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "MEDIA-016",
+          "reason": "H.264 sample playback 지정 조작 viewer MEDIA-016 /client/live의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "MEDIA-017",
+          "reason": "multi-channel playback 지정 조작 viewer MEDIA-017 /client/live의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-001",
+          "reason": "/ops/rules VA rule/channel analysis setting 목록 지정 조작 operator RULE-001 /ops/rules의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-002",
+          "reason": "/ops/rules event template 목록 지정 조작 operator RULE-002 /ops/rules의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-003",
+          "reason": "/ops/rules analysis profile 목록 지정 조작 operator RULE-003 /ops/rules의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-008",
+          "reason": "channel analysis setting apply/active 상태 지정 조작 operator RULE-008 /ops/rules의 persisted-mutation 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-009",
+          "reason": "channel analysis setting source 선택 지정 조작 operator RULE-009 /ops/rules의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-010",
+          "reason": "channel analysis setting event template 연결 지정 조작 operator RULE-010 /ops/rules의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-011",
+          "reason": "channel analysis setting analysis profile 연결 지정 조작 operator RULE-011 /ops/rules의 persisted-mutation 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-013",
+          "reason": "channel analysis setting line geometry 설정 지정 조작 operator RULE-013 /ops/rules의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-021",
+          "reason": "event template 상세 보기 지정 조작 operator RULE-021 /ops/rules의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-035",
+          "reason": "tracker lite 지정 조작 operator RULE-035 /ops/rules의 persisted-mutation 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-036",
+          "reason": "tracker kalman-lite 지정 조작 operator RULE-036 /ops/rules의 persisted-mutation 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-037",
+          "reason": "tracker bytetrack 지정 조작 operator RULE-037 /ops/rules의 persisted-mutation 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-038",
+          "reason": "Re-ID off 지정 조작 operator RULE-038 /ops/rules의 persisted-mutation 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-039",
+          "reason": "Re-ID assist 지정 조작 operator RULE-039 /ops/rules의 persisted-mutation 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-041",
+          "reason": "basic event: presence 지정 조작 operator RULE-041 /ops/rules의 persisted-mutation 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-042",
+          "reason": "basic event: enter 지정 조작 operator RULE-042 /ops/rules의 persisted-mutation 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-043",
+          "reason": "basic event: exit 지정 조작 operator RULE-043 /ops/rules의 persisted-mutation 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-044",
+          "reason": "basic event: line-crossing 지정 조작 operator RULE-044 /ops/rules의 persisted-mutation 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-045",
+          "reason": "line direction: any 지정 조작 operator RULE-045 /ops/rules의 persisted-mutation 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-046",
+          "reason": "line direction: forward 지정 조작 operator RULE-046 /ops/rules의 persisted-mutation 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-047",
+          "reason": "line direction: reverse 지정 조작 operator RULE-047 /ops/rules의 persisted-mutation 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-048",
+          "reason": "scenario: intrusion-dwell 지정 조작 operator RULE-048 /ops/rules의 persisted-mutation 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-049",
+          "reason": "scenario: re-entry 지정 조작 operator RULE-049 /ops/rules의 persisted-mutation 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-050",
+          "reason": "scenario: wrong-direction 지정 조작 operator RULE-050 /ops/rules의 persisted-mutation 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-051",
+          "reason": "scenario: intrusion-after-line-crossing 지정 조작 operator RULE-051 /ops/rules의 persisted-mutation 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-052",
+          "reason": "scenario: loitering 지정 조작 operator RULE-052 /ops/rules의 persisted-mutation 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-053",
+          "reason": "scenario: zone-occupancy 지정 조작 operator RULE-053 /ops/rules의 persisted-mutation 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-077",
+          "reason": "intrusion-after-line-crossing crossing direction 설정 지정 조작 operator RULE-077 /ops/rules의 persisted-mutation 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-092",
+          "reason": "duplicate id 검증 지정 조작 operator RULE-092 /ops/rules의 actionable 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-093",
+          "reason": "missing template/profile 검증 지정 조작 operator RULE-093 /ops/rules의 actionable 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-094",
+          "reason": "inactive template/profile 검증 지정 조작 operator RULE-094 /ops/rules의 actionable 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-095",
+          "reason": "source mismatch 검증 지정 조작 operator RULE-095 /ops/rules의 actionable 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-096",
+          "reason": "inactive channel/View 검증 지정 조작 operator RULE-096 /ops/rules의 actionable 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-097",
+          "reason": "client view 권한 없음 검증 지정 조작 viewer RULE-097 /client/live의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-098",
+          "reason": "va-rule not allowed 검증 지정 조작 operator RULE-098 /ops/rules의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-100",
+          "reason": "same channel/priority conflict 검증 지정 조작 operator RULE-100 /ops/rules의 actionable 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-101",
+          "reason": "class mismatch 검증 지정 조작 operator RULE-101 /ops/rules의 actionable 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-102",
+          "reason": "Rule/Scenario 저장 전 review loop 지정 조작 operator RULE-102 /ops/rules의 actionable 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "RULE-103",
+          "reason": "re-entry cross-zone A→B 후보 지정 조작 operator RULE-103 /ops/rules의 actionable 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "SAFE-018",
+          "reason": "client/viewer debug 정보 비노출 지정 조작 viewer SAFE-018 /client/live의 hidden-disabled 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "SAFE-041",
+          "reason": "V240-S02 EventRecord/Event POST incident workflow boundary 지정 조작 admin SAFE-041 /ops/users의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "SAFE-106",
+          "reason": "V320 Step 5 source reliability boundary 지정 조작 operator SAFE-106 /ops의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "SAFE-129",
+          "reason": "연속성 훈련 패키지·검증 상태와 상태 차이를 읽기 전용으로 대조한다. 지정 조작 operator SAFE-129 /ops/sources의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "SRC-007",
+          "reason": "상세를 열고 해시로 재진입해 선택한 입력의 위치·녹화 설정과 연결을 대조한다. 지정 조작 operator SRC-007 /ops/sources의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "SRC-021",
+          "reason": "입력 상세에서 실제 연결된 공개 뷰를 열어 영상 원본을 대조한다. 지정 조작 operator SRC-021 /ops/sources의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "SRC-022",
+          "reason": "허용 규칙을 저장하고 공개 목록·상세의 ID와 세션·메타데이터 적용을 대조한다. 지정 조작 operator SRC-022 /ops/sources의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "SRC-023",
+          "reason": "View별 viewer 접근 범위 지정 조작 operator SRC-023 /ops/sources의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "SRC-024",
+          "reason": "View별 WebRTC client wrapper 지정 조작 operator SRC-024 /ops/sources의 actionable 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "SRC-025",
+          "reason": "View별 dashboard 지정 조작 operator SRC-025 /ops/sources의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "SRC-026",
+          "reason": "View별 events 지정 조작 operator SRC-026 /ops/sources의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "SRC-028",
+          "reason": "Client preview as admin 표시 지정 조작 operator SRC-028 /ops/sources의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "SRC-029",
+          "reason": "viewer에게 source URL 비노출 지정 조작 operator SRC-029 /ops/sources의 hidden-disabled 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "SRC-036",
+          "reason": "V330 Step 5 Incident-to-Source Correlation source context 지정 조작 operator SRC-036 /ops/events의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "SRC-037",
+          "reason": "V330 Step 6 Operator Recheck and Recovery source context 지정 조작 operator SRC-037 /ops/events의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "SRC-065",
+          "reason": "V390 Step 11 ONVIF provider readiness status summary 지정 조작 operator SRC-065 /ops/sources의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "UI-002",
+          "reason": "/setup 최초 관리자 설정 화면 지정 조작 anonymous UI-002 /setup의 form-submit 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "UI-003",
+          "reason": "/login 로그인 화면 지정 조작 anonymous UI-003 /login의 form-submit 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "UI-004",
+          "reason": "/password/change 비밀번호 변경 화면 지정 조작 operator UI-004 /password/change의 form-submit 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "UI-005",
+          "reason": "/logout 세션 종료 지정 조작 operator UI-005 /ops/home의 form-submit 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "UI-007",
+          "reason": "/invite/setup 초대 기반 계정 설정 지정 조작 anonymous UI-007 /invite/setup의 form-submit 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "UI-014",
+          "reason": "/ops/events Operator Event Review Inbox 지정 조작 operator UI-014 /ops/events의 actionable 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "UI-015",
+          "reason": "/client/live 시청자 Live 지정 조작 viewer UI-015 /client/live의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "UI-018",
+          "reason": "/lab, /lab/rules, /lab/import, /webrtc/test 제품 UI 미제공 / 404 지정 조작 operator UI-018 /lab의 negative-route 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "UI-035",
+          "reason": "/ops/events VLM review action workflow 지정 조작 operator UI-035 /ops/events의 actionable 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "UI-037",
+          "reason": "/ops/events Event Action and Incident Workflow 지정 조작 operator UI-037 /ops/events의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "UI-061",
+          "reason": "/ops/events V310 Operator Feature Correction 지정 조작 operator UI-061 /ops/events의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "UI-064",
+          "reason": "V320 Step 5 Source Reliability Context UI 지정 조작 operator UI-064 /ops/events의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "UI-070",
+          "reason": "V330 Step 5 Incident-to-Source Correlation UI 지정 조작 operator UI-070 /ops/events의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "UI-071",
+          "reason": "V330 Step 6 Operator Recheck and Recovery Queue UI 지정 조작 operator UI-071 /ops/events의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "UI-076",
+          "reason": "승인 대기 복구 목록의 메모·모의 결과와 감사 링크를 대조한다. 지정 조작 operator UI-076 /ops/sources의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "UI-078",
+          "reason": "보존 대상과 정리 후보, 민감 자료 검사 목록을 응답과 대조한다. 지정 조작 operator UI-078 /ops/sources의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "UI-079",
+          "reason": "ONVIF·외부 WHEP/TURN·클라우드와 VLM의 실행 조건을 대조한다. 지정 조작 operator UI-079 /ops/sources의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "UI-108",
+          "reason": "ONVIF 입력을 열어 기본 제공자와 메모리 대체 경로, 영속 저장 상태를 확인한다. 지정 조작 operator UI-108 /ops/sources의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "UI-112",
+          "reason": "스테이징 복원 점검표와 결과물 계약을 인계 응답과 대조한다. 지정 조작 operator UI-112 /ops/sources의 read-only-state 처리에 runActualCaseChild가 executeCase를 호출해 해당 caseId와 featureId로 추적 원본을 기록한다."
+        },
+        {
+          "id": "VMS-AUTH",
+          "reason": "인증 화면에서 자격을 입력하고 서버 판정 뒤 오류를 수정하거나 역할별 제품 화면으로 이동한다. VMS-AUTH-SETUP anonymous /setup, VMS-AUTH-LOGIN viewer /login, VMS-AUTH-INVITE anonymous /invite/setup, VMS-AUTH-REQUEST anonymous /client/request-access, VMS-AUTH-PASSWORD operator /password/change, VMS-AUTH-DENIED viewer /ops/recordings 조작의 담당은 auth_browser.mjs이다. 등록이 공유하는 공식 UI 수집 단계는 verify_v390_test_acceptance_bundle에서 server.sh의 run-v390-ui-native-exact-cases를 호출해 공식 자식 원본을 만든다. 이 전이는 같은 캠페인의 공통 실행 입력에 적용한다."
+        },
+        {
+          "id": "VMS-BUNDLE",
+          "reason": "역할별 제품 화면을 열고 빌드 자산 요청과 키보드 이동을 확인한다. VMS-BUNDLE-OPS operator /ops/home, VMS-BUNDLE-CLIENT viewer /client/live 조작의 담당은 bundle_browser.mjs이다. 등록이 공유하는 공식 UI 수집 단계는 verify_v390_test_acceptance_bundle에서 server.sh의 run-v390-ui-native-exact-cases를 호출해 공식 자식 원본을 만든다. 이 전이는 같은 캠페인의 공통 실행 입력에 적용한다."
+        },
+        {
+          "id": "VMS-CHANNELS",
+          "reason": "파일 채널을 등록하고 부분 저장을 재조회해 누락된 공개 연결만 복구한 뒤 실제 시청, 세션 반환과 분석 설정 이동을 확인한다. VMS-CHANNELS-REGISTER admin /ops/sources 조작의 담당은 channels_browser.mjs이다. 등록이 공유하는 공식 UI 수집 단계는 verify_v390_test_acceptance_bundle에서 server.sh의 run-v390-ui-native-exact-cases를 호출해 공식 자식 원본을 만든다. 이 전이는 같은 캠페인의 공통 실행 입력에 적용한다."
+        },
+        {
+          "id": "VMS-CLIENT-DASHBOARD",
+          "reason": "viewer가 /client/dashboard에서 허용 채널을 비교하고 기존 이벤트와 라이브로 이동하거나 접근을 요청한다. 관리자는 Preview로 확인한다. VMS-CLIENT-DASHBOARD-VIEWER viewer /client/dashboard, VMS-CLIENT-DASHBOARD-REQUEST viewer /client/request-access, VMS-CLIENT-DASHBOARD-PREVIEW admin /client/dashboard 조작의 담당은 client_dashboard_browser.mjs이다. 등록이 공유하는 공식 UI 수집 단계는 verify_v390_test_acceptance_bundle에서 server.sh의 run-v390-ui-native-exact-cases를 호출해 공식 자식 원본을 만든다. 이 전이는 같은 캠페인의 공통 실행 입력에 적용한다."
+        },
+        {
+          "id": "VMS-EVENTS",
+          "reason": "운영자가 /ops/events에서 #eventFilter로 목록을 좁혀 상세와 기존 검토를 열고 사진·클립·연결 원본을 확인한다. VMS-EVENTS-REVIEW admin /ops/events, VMS-EVENTS-WITHDRAW operator /ops/events, VMS-EVENTS-DENY viewer /ops/events 조작의 담당은 events_browser.mjs이다. 등록이 공유하는 공식 UI 수집 단계는 verify_v390_test_acceptance_bundle에서 server.sh의 run-v390-ui-native-exact-cases를 호출해 공식 자식 원본을 만든다. 이 전이는 같은 캠페인의 공통 실행 입력에 적용한다."
+        },
+        {
+          "id": "VMS-EVIDENCE",
+          "reason": "운영자가 /ops/search에서 구조화·장면 결과를 보존하고 /ops/events에서도 같은 채널의 목록·상세·출처와 자료를 다시 연다. VMS-EVIDENCE-PRESERVE admin /ops/search, VMS-EVIDENCE-DENY viewer /ops/search 조작의 담당은 evidence_browser.mjs이다. 등록이 공유하는 공식 UI 수집 단계는 verify_v390_test_acceptance_bundle에서 server.sh의 run-v390-ui-native-exact-cases를 호출해 공식 자식 원본을 만든다. 이 전이는 같은 캠페인의 공통 실행 입력에 적용한다."
+        },
+        {
+          "id": "VMS-INTEGRATIONS",
+          "reason": "운영자가 /ops/vlm에서 후보 조건과 저장 프로필을 관리하고 /ops/events에서 알림 대상과 모의 전송 이력을 확인한다. VMS-INTEGRATIONS-VLM admin /ops/vlm, VMS-INTEGRATIONS-ALERT operator /ops/events, VMS-INTEGRATIONS-ACCESS viewer /client/dashboard 조작의 담당은 integrations_browser.mjs이다. 등록이 공유하는 공식 UI 수집 단계는 verify_v390_test_acceptance_bundle에서 server.sh의 run-v390-ui-native-exact-cases를 호출해 공식 자식 원본을 만든다. 이 전이는 같은 캠페인의 공통 실행 입력에 적용한다."
+        },
+        {
+          "id": "VMS-LIVE",
+          "reason": "운영 모니터와 시청자의 허용 채널 목록에서 실제 영상·정보 오버레이·선택 이벤트를 열고 연결을 반환한다. VMS-LIVE-VIEWER viewer /client/live, VMS-LIVE-PREVIEW admin /ops/home 조작의 담당은 live_browser.mjs이다. 등록이 공유하는 공식 UI 수집 단계는 verify_v390_test_acceptance_bundle에서 server.sh의 run-v390-ui-native-exact-cases를 호출해 공식 자식 원본을 만든다. 이 전이는 같은 캠페인의 공통 실행 입력에 적용한다."
+        },
+        {
+          "id": "VMS-OPS-DASHBOARD",
+          "reason": "운영자가 /ops/home에서 구성과 시청 상태를 확인하고 /ops/dashboard에서 소스·이벤트 요약과 원인·인시던트·이벤트 진단으로 이동한다. VMS-OPS-DASHBOARD-SUMMARY admin /ops/home, VMS-OPS-DASHBOARD-OPERATOR operator /ops/dashboard, VMS-OPS-DASHBOARD-DENY viewer /ops/home 조작의 담당은 ops_dashboard_browser.mjs이다. 등록이 공유하는 공식 UI 수집 단계는 verify_v390_test_acceptance_bundle에서 server.sh의 run-v390-ui-native-exact-cases를 호출해 공식 자식 원본을 만든다. 이 전이는 같은 캠페인의 공통 실행 입력에 적용한다."
+        },
+        {
+          "id": "VMS-REVIEW",
+          "reason": "운영자가 /ops/events와 /ops/search에서 A 기록의 대상과 표본을 확인하고 명세 확인 뒤 실행, 취소 및 결과 재조회를 수행한다. VMS-REVIEW-CONFIRM admin /ops/events, VMS-REVIEW-DENY viewer /ops/search 조작의 담당은 review_browser.mjs이다. 등록이 공유하는 공식 UI 수집 단계는 verify_v390_test_acceptance_bundle에서 server.sh의 run-v390-ui-native-exact-cases를 호출해 공식 자식 원본을 만든다. 이 전이는 같은 캠페인의 공통 실행 입력에 적용한다."
+        },
+        {
+          "id": "VMS-RULES",
+          "reason": "운영자가 프로파일과 이벤트 템플릿을 정하고 영상 좌표를 편집해 채널 분석 설정을 연결한다. VMS-RULES-EDIT admin /ops/rules 조작의 담당은 rules_browser.mjs이다. 등록이 공유하는 공식 UI 수집 단계는 verify_v390_test_acceptance_bundle에서 server.sh의 run-v390-ui-native-exact-cases를 호출해 공식 자식 원본을 만든다. 이 전이는 같은 캠페인의 공통 실행 입력에 적용한다."
+        },
+        {
+          "id": "VMS-SCENARIOS",
+          "reason": "운영자가 대상과 현장 조건을 선택해 시나리오 템플릿을 저장하고 채널에 적용한다. VMS-SCENARIOS-APPLY admin /ops/rules 조작의 담당은 scenarios_browser.mjs이다. 등록이 공유하는 공식 UI 수집 단계는 verify_v390_test_acceptance_bundle에서 server.sh의 run-v390-ui-native-exact-cases를 호출해 공식 자식 원본을 만든다. 이 전이는 같은 캠페인의 공통 실행 입력에 적용한다."
+        },
+        {
+          "id": "VMS-SEARCH",
+          "reason": "운영자가 /ops/search에서 구조화 조건과 장면 범위를 적용하고 페이지·취소·재시도·상세 원본을 확인한다. VMS-SEARCH-PAGES admin /ops/search, VMS-SEARCH-SCENE admin /ops/search 조작의 담당은 search_browser.mjs이다. 등록이 공유하는 공식 UI 수집 단계는 verify_v390_test_acceptance_bundle에서 server.sh의 run-v390-ui-native-exact-cases를 호출해 공식 자식 원본을 만든다. 이 전이는 같은 캠페인의 공통 실행 입력에 적용한다."
+        },
+        {
+          "id": "VMS-SEARCH-DETAIL",
+          "reason": "운영 검색 결과의 출처와 현재 가용성을 확인하고 선택한 원본을 재생한다. VMS-SEARCH-DETAIL-PLAY admin /ops/search, VMS-SEARCH-DETAIL-DENY viewer /ops/search 조작의 담당은 search_detail_browser.mjs이다. 등록이 공유하는 공식 UI 수집 단계는 verify_v390_test_acceptance_bundle에서 server.sh의 run-v390-ui-native-exact-cases를 호출해 공식 자식 원본을 만든다. 이 전이는 같은 캠페인의 공통 실행 입력에 적용한다."
+        },
+        {
+          "id": "VMS-SHELL",
+          "reason": "역할별 탐색 메뉴로 업무 화면을 전환하고 동일 권한으로 직접 진입한다. VMS-SHELL-ADMIN admin /ops/home, VMS-SHELL-OPERATOR operator /ops/recordings, VMS-SHELL-VIEWER viewer /client/live 조작의 담당은 shell_browser.mjs이다. 등록이 공유하는 공식 UI 수집 단계는 verify_v390_test_acceptance_bundle에서 server.sh의 run-v390-ui-native-exact-cases를 호출해 공식 자식 원본을 만든다. 이 전이는 같은 캠페인의 공통 실행 입력에 적용한다."
+        },
+        {
+          "id": "VMS-TIMELINE",
+          "reason": "운영자가 채널과 기간의 원본·이벤트 구간을 보고 UTC를 선택해 검증한 원본 위치로 이동한다. VMS-TIMELINE-SEEK admin /ops/recordings, VMS-TIMELINE-DENY viewer /ops/recordings 조작의 담당은 timeline_browser.mjs이다. 등록이 공유하는 공식 UI 수집 단계는 verify_v390_test_acceptance_bundle에서 server.sh의 run-v390-ui-native-exact-cases를 호출해 공식 자식 원본을 만든다. 이 전이는 같은 캠페인의 공통 실행 입력에 적용한다."
+        },
+        {
+          "id": "VMS-USERS",
+          "reason": "관리자가 접근 요청을 검토하고 초대와 계정의 역할·배정·활성 상태를 관리한다. VMS-USERS-ACCESS admin /ops/users, VMS-USERS-ROLE admin /ops/users 조작의 담당은 users_browser.mjs이다. 등록이 공유하는 공식 UI 수집 단계는 verify_v390_test_acceptance_bundle에서 server.sh의 run-v390-ui-native-exact-cases를 호출해 공식 자식 원본을 만든다. 이 전이는 같은 캠페인의 공통 실행 입력에 적용한다."
+        }
+      ]
+    },
+    {
+      "file": "scripts/internal/v390_ui_case_runtime.mjs",
+      "change": "2786ce57a3e3046cfcb99f59ae4b2487d30ee0c0",
+      "end": "4e3c27b1f000719990f836f2b0e5d96a9ab4fa9e",
+      "review": "15319b63b0e42eb821ecd3ef6beebbac32080b8cd250a5fe2c6da0570ff2ac7a",
+      "transition": 10,
+      "uses": [
+        {
+          "id": "CLIENT-012",
+          "reason": "viewer에게 Ops navigation 숨김 viewer CLIENT-012 /client/live의 read-only-state 처리의 공식 자식이 같은 runtime의 상태·관측 경로를 사용한다. client_dashboard_browser의 seedEventRecordFixture 호출이 같은 실행의 사건 저장소에 viewer 요약용 입력을 공급한다."
+        },
+        {
+          "id": "CLIENT-013",
+          "reason": "viewer에게 Lab navigation 숨김 viewer CLIENT-013 /client/live의 read-only-state 처리의 공식 자식이 같은 runtime의 상태·관측 경로를 사용한다. client_dashboard_browser의 seedEventRecordFixture 호출이 같은 실행의 사건 저장소에 viewer 요약용 입력을 공급한다."
+        },
+        {
+          "id": "CLIENT-014",
+          "reason": "viewer에게 raw JSON 비노출 viewer CLIENT-014 /client/live의 hidden-disabled 처리의 공식 자식이 같은 runtime의 상태·관측 경로를 사용한다. client_dashboard_browser의 seedEventRecordFixture 호출이 같은 실행의 사건 저장소에 viewer 요약용 입력을 공급한다."
+        },
+        {
+          "id": "CLIENT-015",
+          "reason": "viewer에게 debugCounters 비노출 viewer CLIENT-015 /client/live의 hidden-disabled 처리의 공식 자식이 같은 runtime의 상태·관측 경로를 사용한다. client_dashboard_browser의 seedEventRecordFixture 호출이 같은 실행의 사건 저장소에 viewer 요약용 입력을 공급한다."
+        },
+        {
+          "id": "CLIENT-016",
+          "reason": "viewer에게 BBox diagnostics 비노출 viewer CLIENT-016 /client/live의 hidden-disabled 처리의 공식 자식이 같은 runtime의 상태·관측 경로를 사용한다. client_dashboard_browser의 seedEventRecordFixture 호출이 같은 실행의 사건 저장소에 viewer 요약용 입력을 공급한다."
+        },
+        {
+          "id": "CLIENT-017",
+          "reason": "viewer에게 rule/profile editor 비노출 viewer CLIENT-017 /client/live의 hidden-disabled 처리의 공식 자식이 같은 runtime의 상태·관측 경로를 사용한다. client_dashboard_browser의 seedEventRecordFixture 호출이 같은 실행의 사건 저장소에 viewer 요약용 입력을 공급한다."
+        },
+        {
+          "id": "CLIENT-024",
+          "reason": "Client-safe follow-up digest API/UI viewer CLIENT-024 /client/live의 read-only-state 처리의 공식 자식이 같은 runtime의 상태·관측 경로를 사용한다. client_dashboard_browser의 seedEventRecordFixture 호출이 같은 실행의 사건 저장소에 viewer 요약용 입력을 공급한다."
+        },
+        {
+          "id": "CLIENT-025",
+          "reason": "V310-S04 Client-safe event digest API/UI viewer CLIENT-025 /client/events의 read-only-state 처리의 공식 자식이 같은 runtime의 상태·관측 경로를 사용한다. client_dashboard_browser의 seedEventRecordFixture 호출이 같은 실행의 사건 저장소에 viewer 요약용 입력을 공급한다."
+        },
+        {
+          "id": "CLIENT-027",
+          "reason": "V320 Step 9 Client-safe resolution digest API/UI viewer CLIENT-027 /client/live의 read-only-state 처리의 공식 자식이 같은 runtime의 상태·관측 경로를 사용한다. client_dashboard_browser의 seedEventRecordFixture 호출이 같은 실행의 사건 저장소에 viewer 요약용 입력을 공급한다."
+        },
+        {
+          "id": "CLIENT-028",
+          "reason": "V330 Step 7 Client-safe source status digest API/UI viewer CLIENT-028 /client/live의 read-only-state 처리의 공식 자식이 같은 runtime의 상태·관측 경로를 사용한다. client_dashboard_browser의 seedEventRecordFixture 호출이 같은 실행의 사건 저장소에 viewer 요약용 입력을 공급한다."
+        },
+        {
+          "id": "OPS-098",
+          "reason": "V340 Step 8 Client-safe Maintenance Digest 게이트의 지정 검사 verify_v340_client_safe_maintenance_digest.mjs과 등록된 Client Dashboard 역할 관측을 대조했다. client_dashboard_browser의 seedEventRecordFixture 호출이 같은 실행의 사건 저장소에 viewer 요약용 입력을 공급한다. 여기서는 안정화 입력의 소비 관계를 결속한다."
+        },
+        {
+          "id": "SAFE-096",
+          "reason": "V310-S04 client-safe event digest boundary의 지정 검사 verify_v310_client_safe_event_digest.mjs과 등록된 Client Dashboard 역할 관측을 대조했다. client_dashboard_browser의 seedEventRecordFixture 호출이 같은 실행의 사건 저장소에 viewer 요약용 입력을 공급한다. 여기서는 안정화 입력의 소비 관계를 결속한다."
+        },
+        {
+          "id": "SAFE-190",
+          "reason": "V380 Step 11 Client-safe Action Notice Preview redaction boundary의 지정 검사 verify_v380_client_safe_action_notice_preview.mjs과 등록된 Client Dashboard 역할 관측을 대조했다. client_dashboard_browser의 seedEventRecordFixture 호출이 같은 실행의 사건 저장소에 viewer 요약용 입력을 공급한다. 여기서는 안정화 입력의 소비 관계를 결속한다."
+        },
+        {
+          "id": "SRC-029",
+          "reason": "viewer에게 source URL 비노출 operator SRC-029 /ops/sources의 hidden-disabled 처리의 공식 자식이 같은 runtime의 상태·관측 경로를 사용한다. client_dashboard_browser의 seedEventRecordFixture 호출이 같은 실행의 사건 저장소에 viewer 요약용 입력을 공급한다."
+        }
+      ]
+    }
+  ]
+}
