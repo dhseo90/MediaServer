@@ -749,7 +749,7 @@ const policyReviewFile = 'test/fixtures/v460_product_review_policy_decision.json
 const policyReviewDigest = 'ed6b530ebed60c05b9495c4ba76833d95e0e8a5a2ae34d55434cddfa68c932b1';
 const successorFile = 'test/fixtures/v460_product_review_successor.json';
 const firstSuccessorDigest = 'b64579ab47fec3a0dadfe63797ea7ccdc96cb25aaff3fc7b2b325c297ef268c9';
-const successorDigest = 'f3f381e843a194615506aa4b163158da3313047e951fe2851fce5330f41eca66';
+const successorDigest = '9997ded378bf638b9d4cb2209fa26daa3e30db76251a7b8be1929ae34ddc9a9c';
 
 // 최초 반환 원본과 이후 내용 지문으로 저장한 독립 결정을 같은 선행 관계로 확인한다.
 export function validateProductReviewPolicy(rootDir) {
