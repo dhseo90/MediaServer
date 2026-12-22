@@ -1286,6 +1286,11 @@ test('masked selection keeps the original owner, sequence and sampled times',()=
   const sample={measurement:bodyMeasurement(body),fields:assertionFields(body,[{path}])};
   const read=items=>verifyMeasuredSelection({...sample,fields:assertionFields({runtimeEvidenceWindow:{items}},[{path}])});
   verifyMeasuredSelection(sample);
+  for(const key of ['scenarioPhase','note','token']){
+    const extra=structuredClone(sample);
+    extra.fields[0].selected[0][0][key]='absent';
+    assert.throws(()=>verifyMeasuredSelection(extra),/outside measured projection/);
+  }
   read([item(40000)]);
   for(const items of [[item(52000)],[item(40000),item(21000)],[item(21000),item(21000)],
     [item(21000+86400000),item(40000+86400000)]])assert.throws(()=>read(items),/selected field differs/);
@@ -1355,9 +1360,10 @@ test('flattened assertions retain the first selected row at the independent 32-v
         const fields=assertionFields({records},[{path}]);
         fields[0].selected[2]=replacement;
         const replay=()=>verifyMeasuredSelection({measurement,fields});
-        assert.throws(replay,/selected scalar differs/);
+        const reason=replacement==='false'?/selected field outside measured projection/:/selected scalar differs/;
+        assert.throws(replay,reason);
         fields[0].selected.fill(replacement);
-        assert.throws(replay,/selected scalar differs/);
+        assert.throws(replay,reason);
       }
     }
   }

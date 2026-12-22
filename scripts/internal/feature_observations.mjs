@@ -840,6 +840,11 @@ export function verifyMeasuredSelection({measurement,fields}){
   for(const {path,selected,rowCount,truncated,omitted} of fields){
     const parts=path.replaceAll('[]','').split('.');
     const owner=parts.at(-1),parent=parts.at(-2)??'root';
+    // 측정 대상에서 제외된 필드를 판독 직전에 다시 끼워 넣을 수 없다.
+    if(selected?.length){
+      const projected=publicFields(selected,owner,384);
+      assert.deepEqual(projected.selected,selected,'selected field outside measured projection: '+path);
+    }
     const same=f=>indexed?generic(f.at)===path:f.owner===parent && f.key===owner;
     const headers=full.flatMap((f,i)=>same(f) && Number.isInteger(f.count)?[i]:[]);
     // []는 필터가 아닌 순서 보존 펼침이다. 본문(384)과 선택(32) 중

@@ -1354,6 +1354,53 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
     }
   });
 
+  test('session identity and view metadata bind denials to the original principal and sibling view',()=>{
+    const script=fs.readFileSync(path.join(projectRoot,'scripts/internal/verify_auth_workflow.sh'),'utf8');
+    const run=(name,...args)=>{
+      const code=script.split('assert_'+name+'() {')[1].split("<<'PY'\n")[1].split('\nPY\n')[0];
+      const result=spawnSync('python3',['-IB','-c',code,...args],{encoding:'utf8'});
+      if(result.status!==0){assert.match(result.stderr,/AssertionError/);throw new Error('producer rejected the response');}
+      return JSON.parse(result.stdout);
+    };
+    const who=(username='',role='',...scopes)=>JSON.stringify({username,role,scopes,authenticated:!!role,isAuthenticated:!!role});
+    const a=who('viewer-smoke','viewer','view:read:1','metadata:read:1','dashboard:read:1','event:read:1');
+    const b=who('operator-readonly','operator','ops:read');
+    const deny='HTTP/1.1 401 Unauthorized\r\nCache-Control: no-store\r\n\r\n'+who();
+    const cross='HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\n\r\ncross-origin requests are not allowed';
+    const session=(body=deny,header=cross,after=a)=>run('identity_boundaries','session',a,body,header,after);
+    for(const negative of [()=>session(deny.replace(who(),a)),()=>session(deny,cross.replace('Content-Type','Set-Cookie')),
+      ()=>session(deny,cross,b),()=>run('viewer_whoami_exact_runtime',a,a,b)])assert.throws(negative,/producer rejected/);
+    const view=JSON.stringify({ok:true,view:{viewId:'1',sourceId:'9',sourceKind:'file',sourceTags:[],ownerGroup:'',
+      displayName:'View 1',sourceDisplayName:'Camera',showDashboard:true,showEvents:true,showMetadataSummary:true},
+      metadata:{schema:'media-server.client.metadata-summary.v1',status:'unavailable',provided:false,ageMs:null,
+        trackCount:null,timestampMs:null,activeEventCount:null,scenarioCount:null}});
+    const refused='{"ok":false,"error":"metadata:read scope required"}\n403';
+    const meta=(raw=view,other=refused,after=view)=>run('view_metadata_scope','9',raw,other,after);
+    for(const negative of [()=>meta(view.replace('"1"','"2"')),()=>meta(view,view+'\n200'),
+      ()=>meta(view,refused,view.replace('Camera','rtsp://camera'))])assert.throws(negative,/producer rejected/);
+    const rows=[session(),run('viewer_whoami_exact_runtime',a,who(),b),meta()];
+    const defs=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features;
+    const file='feature-gates-100-auth-routes.log';
+    const gate={logPath:file,id:'auth-routes',command:fixtureCommand('verify-auth-routes'),status:'PASS',actualExitCode:0,exitCode:0};
+    const supervision={area:'stabilization',raw:JSON.stringify({stages:[{id:'feature-gates',checks:[gate]}]})};
+    for(const id of ['AUTH-017','UI-006','CLIENT-008','SRC-027']){
+      const def=defs.find(x=>x.id===id);
+      const verify=values=>{
+        const bytes=Buffer.from(values.map(v=>JSON.stringify(v)).join('\n'));
+        const read=()=>bytes,files=new Map([[file,digest(bytes)]]);
+        const checks=Object.fromEntries(['normal','error','boundary'].map(k=>[k,{expected:def.expect[k]}]));
+        const issued=attachMeasurementReferences({featureId:id,area:'stabilization',checks},def,'stabilization',{sealed:{files,read}});
+        compareChecks(read,files,issued,supervision,def);
+      };
+      verify(rows);
+      const copy=structuredClone(rows);
+      if(['AUTH-017','UI-006'].includes(id))copy[1].values[2][1]='viewer-smoke';
+      else copy[2].values[3]='200';
+      assert.throws(()=>verify(copy),/missing authentication effect/);
+      assert.throws(()=>verify(rows.slice(1,-1)),/missing operator measurement/);
+    }
+  });
+
   test('authentication producer and reader reject wrong target, success and setup-only rows',()=>{
     const script=fs.readFileSync(path.join(projectRoot,'scripts/internal/verify_auth_workflow.sh'),'utf8');
     const dir=fs.mkdtempSync(path.join(os.tmpdir(),'invitation-readback-'));
@@ -2169,11 +2216,13 @@ for iteration in (1,2):
     const defs=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features;
     const gate={id:'script-inventory',command:fixtureCommand('verify-script-inventory'),status:'PASS',
       actualExitCode:0,exitCode:0,logPath:'/example/child.json'};
-    const def=defs.find(d=>d.id==='UI-006');
-    const checks=Object.fromEntries(['normal','error','boundary'].map((kind,i)=>
-      [kind,{expected:def.expect[kind],sources:[source(['focus','count','denied'][i])],observed:['["main"]','[0]','[401]'][i]}]));
-    assert.throws(()=>compareChecks(read,files,{featureId:def.id,area:'stabilization',checks},
-      {area:'stabilization',raw:JSON.stringify({stages:[{id:'feature-gates',checks:[gate]}]})},def),/assigned completed gate/);
+    for(const [id,reason] of [['UI-006',/missing or ambiguous operator gate auth-routes/],['AUTH-008',/assigned completed gate/]]){
+      const def=defs.find(d=>d.id===id);
+      const checks=Object.fromEntries(['normal','error','boundary'].map((kind,i)=>
+        [kind,{expected:def.expect[kind],sources:[source(['focus','count','denied'][i])],observed:['["main"]','[0]','[401]'][i]}]));
+      assert.throws(()=>compareChecks(read,files,{featureId:def.id,area:'stabilization',checks},
+        {area:'stabilization',raw:JSON.stringify({stages:[{id:'feature-gates',checks:[gate]}]})},def),reason);
+    }
     for(const def of defs)for(const area of def.areas.filter(a=>a!=='actual-ui')){
       const checks=Object.fromEntries(Object.entries(expectationsForArea(def,area)).map(([kind,expected])=>
         [kind,{expected,observed:'[0]',sources:[source('count')]}]));

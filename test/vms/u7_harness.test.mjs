@@ -120,13 +120,16 @@ test('reject unowned provider, missing candidates, remote address and mismatched
 });
 
 import fs from 'node:fs';
-import {verifyEventPages} from '../../scripts/internal/v390_ui_exact_oracle_runtime.mjs';
+import {verifyHistoryReadback} from '../../scripts/internal/current_feature_registry.mjs';
+import {verifyEventPages,stableDigest} from '../../scripts/internal/v390_ui_exact_oracle_runtime.mjs';
 import {buildRequestNavigationLifecyclePlan} from '../../scripts/internal/v390_ui_request_navigation_lifecycle.mjs';
 
 test('event pagination calls the predeclared document step exactly once and rejects stale fields',async()=>{
   const byId=JSON.parse(fs.readFileSync('test/fixtures/v390_ui_native_exact_cases.json')).cases;
   const plan=buildRequestNavigationLifecyclePlan(byId.find(c=>c.caseId==='EVT-007'));
-  const records=Array.from({length:26},(_,i)=>({eventId:i?'owner-state-'+i:'owner',status:i?'archived':'active'}));
+  const owner='evt-007-review4-fixture';
+  const records=Array.from({length:26},(_,i)=>({eventId:i?owner+'-state-1'+(i===1?'':'-page-'+(i-2)):owner,
+    status:i?'archived':'active'}));
   const run=async(stale,status)=>{
     let checked=false,offset=0,reentered=false;
     const browser={
@@ -146,13 +149,26 @@ test('event pagination calls the predeclared document step exactly once and reje
       async evaluate(code){
         if(!code.includes('performance.getEntries'))return checked;
         const rows=records.slice(offset,checked?offset+25:1).map(x=>x.eventId);
-        return {checked,rows,fields:rows.map(id=>[id,[stale&&reentered?'wrong':'rule']]),filter:'snapshot',
-          query:'?evidence=snapshot&offset='+offset+(checked?'&includeArchives=1':''),
+        return {checked,rows,fields:rows.map(id=>[id,[stale&&reentered?'wrong':'v390-ui-exact-fixture-rule'],
+          'review4-exact','snapshot+clip']),filter:'snapshot',
+          query:'?limit=25&offset='+offset+'&evidence=snapshot'+(checked?'&includeArchives=1':''),
           prev:!offset,next:!checked||!!offset};
       }};
     const history=await verifyEventPages(browser,{records:{records}},'history');
     assert(reentered);
     assert.deepEqual(history.map(x=>x.count),[1,25,1,25,1,25]);
+    const verify=pages=>verifyHistoryReadback({seed:{kind:'active-and-archived-event-records'}},{
+      caseId:'EVT-007',interaction:{history:pages},responses:[{assertionEvidence:[
+        {path:'status',valueDigest:stableDigest('ops-events')},{path:'records.matchedRecords',valueDigest:stableDigest(records.length)},
+      ]}],
+    });
+    verify(history);
+    for(const [i,key] of ['archives','count','offset','query','rows','fields'].entries()){
+      const changed=structuredClone(history);
+      changed[i][key]=history[i===2?1:2][key];
+      if(key==='rows')changed[i][key]=history[1][key];
+      assert.throws(()=>verify(changed),/wrong event page/);
+    }
   };
   await run(false,200);
   await assert.rejects(run(true,200),/changed/);

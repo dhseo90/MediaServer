@@ -301,7 +301,7 @@ async function observeViewerScope(tapRoute) {
   if (runtimeSourceMaterialExposed(visible) || runtimeSourceUrlExposed(visible) || runtimeCredentialMaterialExposed(visible)) {
     throw new Error("private viewer material");
   }
-  const routes = ["/lab/files","/lab/analysis/image","/lab/analysis/metadata/stream","/ws/va-metadata","/lab/runtime/status","/lab/analysis/capabilities","/lab/analysis/profiles",
+  const routes = ["/lab/files","/lab/reports","/lab/reports/content","/lab/analysis/metadata","/lab/analysis/image","/lab/analysis/metadata/stream","/ws/va-metadata","/lab/runtime/status","/lab/analysis/capabilities","/lab/analysis/profiles",
     "/lab/analysis/bbox-diagnostics","/lab/analysis/state-dump","/lab/analysis/metrics-dump",
     "/lab/analysis/rules","/lab/analysis/va-rules","/lab/analysis/taps","/lab/analysis/events/records",
     "/lab/analysis/event-post/status","/lab/analysis/event-storage/status","/ops/api/vlm/profiles",

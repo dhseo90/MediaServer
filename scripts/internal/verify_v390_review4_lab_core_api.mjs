@@ -61,7 +61,8 @@ let managedWorkDir = "";
 const managedLogs = [];
 
 try {
-  fs.writeFileSync(reportPath, JSON.stringify({schema:"media-server.review4-lab-report.v1", marker:reportMarker}), {mode:0o600,flag:"wx"});
+  const reportBytes = Buffer.from(JSON.stringify({schema:"media-server.review4-lab-report.v1", marker:reportMarker}));
+  fs.writeFileSync(reportPath, reportBytes, {mode:0o600,flag:"wx"});
   reportCreated = true;
   fs.writeFileSync(unlisted, JSON.stringify({marker:reportMarker}), {mode:0o600,flag:"wx"});
   const reportResolvedPath = fs.realpathSync(reportPath);
@@ -196,6 +197,21 @@ try {
   const reportContent = (await request("GET", `/lab/reports/content?path=${encodeURIComponent(reportPath)}`, undefined, 200)).json;
   const rejectedReportPath = await request("GET", `/lab/reports/content?path=${encodeURIComponent(unlisted)}`, undefined, 400);
   assert(reportContent.path === reportResolvedPath && String(reportContent.content || "").includes(reportMarker) && rejectedReportPath.status === 400, "LAB-034 lab report content/path guard readback failed");
+
+  if (managedServer && process.env.MEDIA_SERVER_API_OBSERVATIONS === "1") {
+    // 임시 경로와 본문 대신 서버가 실제로 나열하고 읽은 소유 파일의 지문만 남긴다.
+    const row = labReports.reports.find(item => item.path === reportResolvedPath);
+    const hash = data => crypto.createHash("sha256").update(data).digest("hex");
+    const original = fs.readFileSync(reportResolvedPath);
+    assert(original.equals(reportBytes), "owned report changed during readback");
+    assert(row.kind === "artifact" && reportContent.kind === row.kind && labReports.reports.filter(item =>
+      item.path === reportResolvedPath).length === 1, "wrong report kind or duplicate fixture");
+    const reportReadback = {fixture:hash(reportResolvedPath),listed:hash(row.path),index:labReports.reports.indexOf(row),body:hash(reportContent.path),
+      bytes:row.sizeBytes,expected:hash(original),actual:hash(reportContent.content),outside:hash(unlisted)};
+    assert(row.sizeBytes === original.length && reportReadback.actual === reportReadback.expected,
+      "returned report differs from the owned fixture");
+    console.log(JSON.stringify({reportReadback}));
+  }
 
   const dryRun = (await request("GET", "/ops/api/vlm/install-connection/dry-run?hardwareClass=local-standard&privacyMode=local-only&cloudOptIn=not-acknowledged&runtimeReadiness=ready", undefined, 200)).json;
   assert(dryRun.sourceRecommendation?.schema === "media-server.vlm-recommendation.v1" && dryRun.pcCapability?.hardwareClass === "local-standard" && dryRun.decision?.status === "ready-for-user-selection" && dryRun.options.some(item => item?.selectable === true && item?.impact?.resourceEstimate), "LAB-036 VLM recommendation decision/resource readback failed");

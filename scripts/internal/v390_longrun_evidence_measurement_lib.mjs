@@ -567,14 +567,27 @@ function unique(values) {
 
 // 통합 실행과 회차 원본은 같은 인코딩 단언을 사용한다. 독립 작업별 manifest는 별도로 판독한다.
 export function assertClipSeries(eventClip,owned=false) {
+  checkClipSeries(eventClip,owned,42,14);
+}
+
+// 저장 응용은 장시간의 짧은 회차와 입력 크기만 다르다. 실패한 출력·재시도·각 manifest의 대조는 공유한다.
+export function assertStorageSeries(series) {
+  checkClipSeries(series,true,440,15);
+  assert(series.counts.quality85Encodes===1 && series.counts.retryBytes===series.attempts.retry.bytes,
+    "mismatched storage encode or retry size");
+  for (const row of series.events) for (const key of ["eventFrame","temporalContext","evidenceManifest"])
+    assert.deepEqual(row.references[key],{available:true,exists:true});
+}
+
+function checkClipSeries(eventClip,owned,count,frameCount) {
   const sha = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
-  assert(eventClip?.events?.length===42,"missing clip series");
+  assert(eventClip?.events?.length===count,"missing clip series");
   if(owned)assert(["binarySha256","sourceSha256","archiveSha256"].every(k=>sha(eventClip[k])) &&
     eventClip.counts.limit===16777216 && eventClip.counts.remainingAtLimit===1,"wrong encoding input or capacity");
   const absent = ["manifest.json","encoded/event-clip.webm","encoded/encoded-manifest.json"];
   assert(sha(eventClip.eventLogSha256) && JSON.stringify(eventClip.failureAbsent) === JSON.stringify(absent) &&
-    eventClip.counts.frameEncodes === 14 && eventClip.counts.webmEncodes === 1 &&
-    eventClip.counts.enqueued === 42 && eventClip.counts.stored === 42 && eventClip.counts.retryBytes > 0 &&
+    eventClip.counts.frameEncodes === frameCount && eventClip.counts.webmEncodes === 1 &&
+    eventClip.counts.enqueued === count && eventClip.counts.stored === count && eventClip.counts.retryBytes > 0 &&
     ["queue","failed","dropped","snapshotFailures","clipFailures","reversedMatch","replacedMatch",
       "blockedWrite","mixedWrite","retainedAfterFailure"].every(key=>eventClip.counts[key] === 0),
     "missing failure observations");
@@ -600,20 +613,22 @@ export function assertClipSeries(eventClip,owned=false) {
   }
   const seen=new Set();
   for (const [i,row] of eventClip.events.entries()) {
-    checkClip(row.evidence,200,14,row.webm?.sha256);
+    checkClip(row.evidence,200,frameCount,row.webm?.sha256);
     if(owned){
       assert(new RegExp("^queued-"+i+"-[0-9]+$").test(row.job) && sha(row.manifestSha256) &&
         !seen.has(row.manifestSha256),"different or repeated clip identity");
+      assert.equal(row.manifestSha256,row.evidence.manifestDigests["encoded/encoded-manifest.json"],
+        "encoded manifest differs from clip observation");
       seen.add(row.manifestSha256);
-      assert(row.frames.length===14 && row.frames.every((f,j)=>f.index===j && f.ptsMs===100*(j+1) &&
+      assert(row.frames.length===frameCount && row.frames.every((f,j)=>f.index===j && f.ptsMs===100*(j+1) &&
         f.relativeToEventMs===f.ptsMs-200 && Number.isSafeInteger(f.sequence)) &&
-        new Set(row.frames.map(f=>f.sequence)).size===14,"invalid shared frame order");
+        new Set(row.frames.map(f=>f.sequence)).size===frameCount,"invalid shared frame order");
       assert.deepEqual(row.frames,eventClip.events[0].frames,"different shared input");
       assert.deepEqual(row.webm,eventClip.events[0].webm,"lost encoded output reuse");
     }
     assert(row.eventMs === 200 && row.snapshot?.ptsMs === 200 && row.snapshot.bytes > 0 &&
       sha(row.snapshot.sha256) && sha(row.snapshot.sidecarSha256),"invalid snapshot readback");
-    assert(row.event === "queued-"+i && row.frames?.length === 14 && row.webm?.bytes > 0 &&
+    assert(row.event === "queued-"+i && row.frames?.length === frameCount && row.webm?.bytes > 0 &&
       /^[a-f0-9]{64}$/.test(row.webm.sha256) && row.frames.every(frame =>
         frame.bytes > 0 && /^[a-f0-9]{64}$/.test(frame.sha256)), "invalid event media observations");
   }

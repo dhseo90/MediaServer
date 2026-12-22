@@ -530,15 +530,113 @@ walk(payload)
 PY
 }
 
+# 각 거부 응답과 같은 세션의 정상 재조회를 분리한다. 헤더·쿠키·본문은 로그에 기록하지 않는다.
+assert_identity_boundaries() {
+  local mode="$1" principal="$2" initial="$3"
+  local recovered denied cross
+  local -a access
+  if [[ "$mode" == session ]]; then
+    access=(-b "$principal")
+  else
+    access=(-H "Authorization: Bearer $principal")
+  fi
+  denied="$(curl -sS -i "${BASE}/auth/whoami")"
+  cross="$(curl -sS -i "${access[@]}" -H 'Origin: http://evil.example' "${BASE}/auth/whoami")"
+  recovered="$(curl -fsS "${access[@]}" "${BASE}/auth/whoami")"
+  assert_auth_redacted_material_absent "$recovered"
+  python3 - "$mode" "$initial" "$denied" "$cross" "$recovered" <<'PY'
+import json
+import sys
+from email.parser import Parser
+
+def parse(raw, code):
+    headers, body = raw.split("\r\n\r\n", 1)
+    status, other = headers.split("\r\n", 1)
+    observed = int(status.split()[1])
+    assert observed == code, "wrong identity response"
+    fields = Parser().parsestr(other)
+    assert "set-cookie" not in fields and "access-control-allow-origin" not in fields, "identity grant on denial"
+    return observed, body
+
+mode = sys.argv[1]
+before, after = json.loads(sys.argv[2]), json.loads(sys.argv[5])
+anonymous, raw = parse(sys.argv[3], 401)
+unknown = json.loads(raw)
+assert unknown["authenticated"] is False and unknown["isAuthenticated"] is False
+assert unknown["username"] == unknown["role"] == "" and unknown["scopes"] == []
+assert not any(k in raw for k in ("passwordHash", "passwordHistory", "tokenHash", "sessionId", "credential"))
+refusal, text = parse(sys.argv[4], 403)
+assert text == "cross-origin requests are not allowed", "unexpected denied Origin response"
+assert before == after and after["authenticated"] is True and after["isAuthenticated"] is True
+name, role = ("viewer-smoke", "viewer") if mode == "session" else ("operator-smoke", "operator")
+assert after["username"] == name and after["role"] == role
+print(json.dumps({"authCheck":"identity_"+mode, "target":None,
+    "values":[anonymous, unknown["authenticated"], unknown["scopes"], refusal, after["username"], after["role"],
+              before == after]}))
+PY
+}
+
+# 동일한 소스에 연결된 두 뷰에서 세션의 읽기 범위를 검증한다. 경로와 임의 본문은 보존하지 않는다.
+assert_view_metadata_scope() {
+  local viewer_first sibling viewer_next
+  viewer_first="$(curl -fsS -b "${VIEWER_COOKIE}" "${BASE}/client/api/views/1/metadata")"
+  sibling="$(curl -sS -b "${VIEWER_COOKIE}" -w $'\n%{http_code}' "${BASE}/client/api/views/2/metadata")"
+  viewer_next="$(curl -fsS -b "${VIEWER_COOKIE}" "${BASE}/client/api/views/1/metadata")"
+  python3 - "$1" "$viewer_first" "$sibling" "$viewer_next" <<'PY'
+import json
+import re
+import sys
+
+def read(raw):
+    item = json.loads(raw)
+    assert set(item) == {"ok", "view", "metadata"} and item["ok"] is True
+    view = item["view"]
+    assert set(view) == {"viewId","sourceId","sourceKind","sourceTags","ownerGroup","displayName",
+                         "sourceDisplayName","showDashboard","showEvents","showMetadataSummary"}
+    assert view["viewId"] == "1" and view["sourceId"] == sys.argv[1] and view["showMetadataSummary"] is True
+    meta = item["metadata"]
+    counts = ["timestampMs","ageMs","trackCount","activeEventCount","scenarioCount"]
+    assert set(meta) == {"schema","provided","status",*counts}
+    assert meta["schema"] == "media-server.client.metadata-summary.v1"
+    assert meta["provided"] is (meta["status"] in ("fresh", "stale"))
+    assert meta["status"] in ("fresh","stale","unavailable")
+    assert all(meta[key] is None or type(meta[key]) is int for key in counts)
+    assert not re.search(r"(?:rtsp|https?|webrtc)://|debugCounters|bbox|rawJson|passwordHash|tokenHash|sessionId", json.dumps(item), re.I)
+    return view, meta["schema"]
+
+before, schema = read(sys.argv[2])
+raw, status = sys.argv[3].rsplit("\n", 1)
+denied = json.loads(raw)
+assert status == "403" and denied == {"ok":False,"error":"metadata:read scope required"}
+after, _ = read(sys.argv[4])
+assert before == after
+print(json.dumps({"authCheck":"metadata_scope","target":None,"values":[before["viewId"],schema,"2",status,
+                  sorted(denied),before == after,before["sourceId"] == sys.argv[1]]}))
+PY
+}
+
 assert_viewer_whoami_exact_runtime() {
   local payload_json="$1"
-  python3 - "${payload_json}" <<'PY'
+  python3 - "${payload_json}" "$2" "$3" <<'PY'
 import json
 import sys
 
 whoami = json.loads(sys.argv[1])
 scopes = whoami.get("scopes") or []
 assert (whoami.get("username") == "viewer-smoke" and whoami.get("role") == "viewer" and "view:read:1" in scopes and all(scope != "view:read:2" for scope in scopes)), "scopes exact username/role/view:read:1 session whoami readback failed"
+
+# 발급한 두 세션과 로그아웃한 세션의 허용 범위를 각각 기록한다. 쿠키·전체 응답은 남기지 않는다.
+def identity(row):
+    assert row["isAuthenticated"] is row["authenticated"]
+    return [row["authenticated"], row["username"], row["role"], sorted(row["scopes"])]
+
+actual = [identity(whoami), identity(json.loads(sys.argv[2])), identity(json.loads(sys.argv[3]))]
+assert actual == [
+    [True, "viewer-smoke", "viewer", ["dashboard:read:1", "event:read:1", "metadata:read:1", "view:read:1"]],
+    [False, "", "", []],
+    [True, "operator-readonly", "operator", ["ops:read"]]
+], "session whoami identity or scope differs"
+print(json.dumps({"authCheck":"session_identity","target":None,"values":actual}))
 PY
 }
 
@@ -1962,13 +2060,21 @@ run_routes() {
   local viewer_whoami_json
   viewer_whoami_json="$(curl -fsS -b "${VIEWER_COOKIE}" "${BASE}/auth/whoami")"
   assert_auth_redacted_material_absent "${viewer_whoami_json}"
-  assert_viewer_whoami_exact_runtime "${viewer_whoami_json}"
+  assert_identity_boundaries session "${VIEWER_COOKIE}" "${viewer_whoami_json}"
+  local readonly_identity logged_out_identity
+  readonly_identity="$(curl -fsS -b "${OP_READONLY_COOKIE}" "${BASE}/auth/whoami")"
+  assert_auth_redacted_material_absent "${readonly_identity}"
   local integrator_landing
   integrator_landing="$(login_landing "${INTEGRATOR_COOKIE}" "integrator-smoke" "${TEST_PASSWORD}")"
   expect_eq "${integrator_landing}" "302:/auth/whoami" "integrator login keeps API-only landing"
   local viewer_logout_code viewer_logged_out_whoami_code viewer_relogin_landing
   viewer_logout_code="$(http_code -b "${VIEWER_COOKIE}" -c "${VIEWER_COOKIE}" -X POST "${BASE}/logout")"
-  viewer_logged_out_whoami_code="$(http_code -b "${VIEWER_COOKIE}" "${BASE}/auth/whoami")"
+  logged_out_identity="$(curl -sS -b "${VIEWER_COOKIE}" -w $'\n%{http_code}' "${BASE}/auth/whoami")"
+  viewer_logged_out_whoami_code="${logged_out_identity##*$'\n'}"
+  expect_eq "${viewer_logged_out_whoami_code}" "401" "logged-out identity status"
+  logged_out_identity="${logged_out_identity%$'\n'*}"
+  assert_auth_redacted_material_absent "${logged_out_identity}"
+  assert_viewer_whoami_exact_runtime "${viewer_whoami_json}" "${logged_out_identity}" "${readonly_identity}"
   viewer_relogin_landing="$(login_landing "${VIEWER_COOKIE}" "viewer-smoke" "${TEST_PASSWORD}")"
   assert_session_role_landings_authoritative_runtime \
     "${op_landing}" "${viewer_landing}" "${integrator_landing}" "${viewer_logout_code}" \
@@ -2229,6 +2335,7 @@ run_routes() {
   expect_eq "$(http_code -b "${VIEWER_COOKIE}" -H 'Content-Type: application/json' \
     -X PUT --data '{"schema":"media-server.client-live-layout.v1","workspaceLayout":{"gridSize":1,"density":"comfortable","dockSide":"left"},"filters":{"eventFeed":"selected-tile"},"overlayDefaults":{"infoOverlayEnabled":false},"sourceUrl":"rtsp://192.0.2.10/live"}' \
     "${BASE}/client/api/preferences/live-layout")" "400" "viewer client live layout preference rejects source URL material"
+  assert_view_metadata_scope "${source_id}"
   expect_eq "$(http_code -b "${VIEWER_COOKIE}" "${BASE}/client/api/views/2/dashboard")" "403" "viewer cross-view dashboard denied"
   expect_eq "$(http_code -b "${VIEWER_COOKIE}" -H 'Content-Type: application/json' \
     -X POST --data '{"overlayMode":"raw"}' "${BASE}/client/api/views/2/webrtc/session")" "403" "viewer cross-view WebRTC wrapper denied"
@@ -2420,6 +2527,7 @@ PY
   expect_eq "${token_unauth_code}" "401" "token mode unauthenticated request denied"
   token_mutated_code="$(http_code -H "Authorization: Bearer ${token_seed_raw}x" "${BASE}/auth/whoami")"
   token_whoami_json="$(curl -fsS -H "Authorization: Bearer ${token_seed_raw}" "${BASE}/auth/whoami")"
+  assert_identity_boundaries token "${token_seed_raw}" "${token_whoami_json}"
   token_sources_code="$(http_code -H "Authorization: Bearer ${token_seed_raw}" "${BASE}/ops/api/sources")"
   token_rules_code="$(http_code -H "Authorization: Bearer ${token_seed_raw}" "${BASE}/ops/api/rules/catalog")"
   token_users_code="$(http_code -H "Authorization: Bearer ${token_seed_raw}" "${BASE}/ops/api/users")"
