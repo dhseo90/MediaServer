@@ -4,7 +4,7 @@
 import { generatedIdFields, gateWindows, gateTargets, readGateWindow, publicFields, modelFields } from "./feature_observations.mjs";
 import { activeInvocation } from "./official_run_binding.mjs";
 import { isDeepStrictEqual } from "node:util";
-import { prepareSourceRegistryFixture, retainedPostPath, observeBundleAssets, observeResponse, captureOwnedOutput, finishOwnedApi } from "./managed_api_observations.mjs";
+import { prepareSourceRegistryFixture, observeResolution, retainedPostPath, observeBundleAssets, observeResponse, captureOwnedOutput, finishOwnedApi } from "./managed_api_observations.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -245,6 +245,9 @@ async function runSourceRegistryContract() {
   if (observeIncidents) {
     await observeRoleWindows();
     await observeIncidentRecovery();
+    const resolutionLifecycle=await observeResolution({eventFile,request:(method,route,body)=>
+      method==='GET'?opsJson(route):requestJson(route,{method,headers:opsJsonHeaders(),body:JSON.stringify(body)})});
+    console.log(JSON.stringify({resolutionLifecycle}));
     const {observeManagedPost} = await import("./managed_post_observations.mjs");
     await observeManagedPost({base:httpBase,headers:opsHeaders(),eventFile,stateDir,
       originalFile:managedPostOriginal,

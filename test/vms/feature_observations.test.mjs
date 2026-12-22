@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs';
 import {runInNewContext} from 'node:vm';
-import {uiWindows,gateWindows,gateTargets,modelFields,publicFields,verifyRetainedEventFields,verifyMeasuredSelection,verifyViewerProjection,assertionFields,bodyMeasurement,
+import {uiWindows,gateWindows,incidentViews,gateTargets,modelFields,publicFields,verifyRetainedEventFields,verifyMeasuredSelection,verifyViewerProjection,assertionFields,bodyMeasurement,
   fixtureViewerScopes,mutationFields,mutationSourceWitness,mutationTextDigest,renderedFields,screenMeasurement,
   checkControlObservation,numericRuleFields,registeredRuleForm,requireRuleControl,ruleControls,ruleControlFixture,
   ruleSavedDisplayPlan,verifyRuleSavedDisplay,integrationMutationSurface,verifyIntegrationMutationSurface,
@@ -433,7 +433,7 @@ test('each observation has a registered action owner or a stabilization gate own
     registry.find(d=>d.id===id).areas.includes('stabilization'));
   for(const [id] of edits)assert.equal(gateWindows.get(id),'rules');
   assert.equal(gateWindows.get('EVT-022'),'role');
-  assert.equal(gateWindows.size,140+1+15+34+edits.length);
+  assert.equal(gateWindows.size,140+1+15+34+42+edits.length);
   for(const [id,kind] of uiWindows){
     const item=cases.get(id),definition=registry.find(f=>f.id===id);
     assert(definition.areas.includes('actual-ui'));
@@ -475,6 +475,113 @@ test('excluded secrets, missing values, truncation and absent screen values rema
   assert(publicFields(payload,'',1).omitted>0);
 });
 
+function reviewInbox(contract){
+  const nodes=[],edges=[],briefs=[];
+  const stages=['source-state','event-record','operator-action','alert-dry-run','close-state'];
+  for(const n of ['1','900000','999999']){
+    const eventId='source-proof-'+n;
+    const ids=stages.map(s=>'incident-timeline:'+eventId+':'+s);
+    stages.forEach((stage,i)=>{
+      nodes.push({id:ids[i],stage});
+      if(i)edges.push({from:ids[i-1],to:ids[i],label:stages[i-1]+'->'+stage});
+    });
+    const slot=(key,value,evidence)=>({key,value,evidence});
+    briefs.push({eventId,actionSlot:slot('action','operator-triage','review action target or event type'),
+      objectSlot:slot('object','tracked object','redacted EventRecord object/category'),
+      contextSlot:slot('context','source '+n+' rule unmapped-rule status active','source/rule/status identifiers only'),
+      environmentSlot:slot('environment','local EventRecord/review state only; VLM enrichment default-off','provider-free local brief')});
+  }
+  const model=(kind,body)=>({schema:'media-server.ops.'+kind+'.v1',status:'ops-'+kind,...body});
+  const shared={eventPostPayloadChanged:false,viewerClientExposureAdded:false};
+  const owners=briefs.map(({eventId},i)=>({eventId,sourceId:eventId.slice(13),i}));
+  const rows=fn=>owners.map(({eventId,sourceId,i})=>({eventId,sourceId,...fn(eventId,sourceId,i)}));
+  const counts={
+    'operator-outcome-memory':{aggregateOutcomeCounts:{acceptedCount:0,dismissedCount:0,reviewNeededCount:0,notReviewedCount:3}},
+    'incident-action-readiness-queue':{readinessCounts:{ready:0,blocked:0,fieldSmokeNeeded:0,notRun:3}},
+    'approval-gated-rule-draft-readiness':{readinessCounts:{readyForApproval:0,blocked:3,notRun:0}},
+    'evidence-intake-field-readiness':{readinessCounts:{passed:0,failed:0,blocked:3,notRun:6}},
+    'runtime-evidence-window':{windowCounts:{bounded:3,blocked:0,notRun:0}},
+  };
+  const items=(kind,fn)=>model(kind,{contract,itemCount:3,items:rows(fn),...counts[kind]});
+  const health=n=>n==='999999'?'not-registered':'offline';
+  const eventType='intrusion-dwell',eventTimeMs=31000;
+  const lifecycle={status:'open',reason:'unreviewed',closedAtMs:0,reopenedAtMs:0,
+    closeReopenLifecycle:{canClose:true,canReopen:false,reasonRequired:true}};
+  const queue=rows((eventId,sourceId)=>{
+    const sourceHealthStatus=health(sourceId);
+    return {eventType,resolutionState:lifecycle,closeReopenLifecycle:lifecycle,
+      evidenceQuality:{eventFramePresent:false,encodedClipPresent:false,evidenceManifestPresent:false,
+        frameBundlePresent:false,bboxCropPresent:false,vlmEvidenceRefsPresent:false,completenessScore:0,
+        confidenceScore:20,opsOnly:true,fullReplayEngineExecuted:false},
+      sourceReliability:{sourceId,sourceHealthStatus,sourceHealthPresent:sourceId!=='999999',sourceRegistryWritePerformed:false,warnings:[]},
+      detailSections:[{status:'new'},{status:'open'}],timelineMarkers:[{status:'new'},{status:'open'}],
+      incidentSourceCorrelation:{eventId,sourceId,sourceHealthStatus,sourceRecheckRequired:true,
+        resolutionDetailAttached:true,sourceHealthAuditLinked:true,sourceReliabilityContextReused:true},
+      operatorRecheckRecoveryQueue:{eventId,sourceId,failedOnlyRecheck:true,retryCandidateAvailable:true,
+        operatorNotePresent:false,persistentRecoveryQueueCreated:false,autoRecoveryApplied:false},
+      aiReviewQuality:{qualityScore:35,reviewStatus:'new',correctedFeatureLabelPresent:false,
+        reanalysisRequested:false,runtimeProviderCallPerformed:false},
+      operatorResolutionFlow:{closeActionAvailable:true,reopenActionAvailable:false,operatorNotePresent:false,
+        resolutionNotePresent:false,auditTrailRequired:true},
+      actionReadinessChecklist:{evidenceBundleReady:false,notificationReady:false,ruleDraftReady:false,
+        autoActionApplied:false,notificationSent:false},
+      resolutionSearchMetrics:{eventId,sourceId,eventTimeMs,eventType,sourceHealthStatus,reviewStatus:'new',
+        sourceRecheckRequired:true,readyForApproval:false,reviewRequired:true},
+      incidentCommandHandoff:{eventId,sourceId,boundaries:{commandPlanExecuted:false,sourceRecheckExecuted:false,
+        recoveryExecuted:false,clientNoticeSent:false,readOnly:true,draftOnly:true}}};
+  });
+  return {
+    records:owners.map(({eventId,i})=>({event:{eventId,eventType,trackId:i+1,status:'active',startTime:30000,
+      updateTime:eventTimeMs,endTime:0},review:{present:false},vlmReview:{eventRecordPresent:true},
+      incidentRuleSuggestionReview:{schema:'media-server.ops.incident-rule-suggestion-review.v1',eventId,observationQueryOk:true}})),
+    timelineGraph:model('incident-timeline-graph',{...shared,graphCount:3,nodeCount:15,edgeCount:12,edges,
+      auditLinkage:{separateFromEventPostPayload:true},
+      nodes:nodes.map((row,i)=>({...row,timeMs:0,status:['scoped','active','new','pending','new'][i%5]}))}),
+    incidentBrief:model('explainable-incident-brief',{...shared,briefs,briefCount:3,
+      defaultVlmEnrichmentEnabled:false,modelProviderDependency:false}),
+    similarIncidents:model('similar-incident-lookup',{...shared,deterministicScoring:true,modelProviderDependency:false,
+      scoreWeights:{rule:35,scenario:25,source:20},
+      candidateCount:3,groupCount:3,groups:owners.map(({eventId:baseEventId})=>({baseEventId,
+        related:owners.filter(r=>r.eventId!==baseEventId).map(({eventId,sourceId})=>({eventId,sourceId,score:41,
+          explanationTerms:['scenario','event-status','incident-status']}))}))}),
+    incidentTriageBoard:model('incident-triage-board',{contract,cardCount:3,cards:rows(()=>({
+      priorityRank:55,priorityReasons:['lane:needs-triage'],eventTimeMs,reviewUpdatedAtMs:0}))}),
+    incidentDecisionScorecard:model('incident-decision-scorecard',{contract,scorecardCount:3,
+      scorecards:rows((id,sourceId,i)=>({eventRecordBasis:{eventType,eventTimeMs,status:'active'},
+        sourceHealthBasis:{sourceId,status:health(sourceId)},similarIncidentBasis:{score:41},
+        scoreRank:i+1,score:76,operatorReviewAgeMs:-1,vlmSummaryCandidateCount:0}))}),
+    operationalActionPack:items('operational-action-pack',(eventId,sourceId)=>({actions:{
+      releaseSafeEvidenceBundle:{available:false,rawEvidenceIncluded:false,releaseSafe:true,bundlePayload:{eventId}},
+      ruleDraftRoute:{available:true,mode:'manual-draft-only',ruleRegistryWritePerformed:false},
+      alertDryRunRoute:{available:true,externalDeliveryPerformed:false},
+      sourceHealthRecheck:{available:true,sourceId,dryRunOnly:true,sourceHealthWritePerformed:false}}})),
+    ruleWhatIfPreview:items('rule-what-if-preview',(eventId,sourceId)=>({preview:{eventId,sourceId,
+      matchingRuleSuggestionPresent:false,draftOnly:true,manualSaveRequired:true,ruleRegistryWritePerformed:false,
+      autoRuleApplied:false,conditionPreview:{eventType,classes:['person'],minConfidence:null,minDurationMs:null}}})),
+    operatorOutcomeMemory:items('operator-outcome-memory',()=>({
+      reviewStateBasis:{reviewStatus:'new',updatedAtMs:0,operatorNoteIncluded:false},
+      outcomeCounts:{acceptedCount:0,dismissedCount:0,reviewNeededCount:0,notReviewedCount:1},
+      auditActionRefs:{rawAuditBodyIncluded:false}})),
+    incidentActionReadinessQueue:items('incident-action-readiness-queue',()=>({
+      reviewStatus:'new',manualApprovalRequired:true,autoActionWritePerformed:false,externalDeliveryPerformed:false,
+      followUps:['release-safe-evidence-bundle','manual-rule-draft','alert-dry-run','source-health-recheck'].map((type,i)=>({
+        type,status:i?'ready':'blocked',operatorApprovalRequired:true,externalDeliveryPerformed:false,autoActionWritePerformed:false}))})),
+    approvalGatedRuleDraftReadiness:items('approval-gated-rule-draft-readiness',()=>({
+      approvalState:'blocked',validationState:'blocked',noAutoSave:true,noAutoApply:true,ruleRegistryWritePerformed:false,
+      profileRegistryWritePerformed:false,validationSummary:{status:'blocked',matchingRuleSuggestionPresent:false,issues:['rule-suggestion-candidate-missing']}})),
+    evidenceIntakeFieldReadiness:items('evidence-intake-field-readiness',()=>({
+      evidenceIntakeStatus:'blocked',endpointCredentialRequired:false,releaseSafeEvidenceIntake:{
+        rawEvidenceIncluded:false,credentialMaterialExposed:false,sourceUrlMaterialExposed:false},
+      preconditions:['redacted-evidence-intake','source-health-recheck','field-smoke-precondition'].map((type,i)=>({
+        type,status:i?'not-run':'blocked',operatorFollowUpRequired:i!==2}))})),
+    runtimeEvidenceWindow:items('runtime-evidence-window',()=>({runtimeEvidencePacket:{eventRecordPresent:true,
+      eventWindowMs:15000,eventTimeMs,windowStartMs:16000,windowEndMs:46000,boundedLocalBuffer:true,pageSessionOnly:true,
+      persistentArchiveCreated:false,longrunSubstitute:false,thirtyMinutePassClaimed:false,oneHundredTwentyMinutePassClaimed:false}})),
+    unifiedResolutionWorkspace:model('v320-unified-events-workspace',{opsOnly:true,...shared,resolutionQueue:queue,
+      selectedDetail:structuredClone(queue[0]),resolutionTimeline:[structuredClone(queue[0])]}),
+  };
+}
+
 function roleLog(){
   const definitions=registry.filter(d=>gateWindows.has(d.id));
   const requests=new Map(definitions.flatMap(d=>gateTargets(d).map(r=>[r.join(' '),r])));
@@ -483,24 +590,25 @@ function roleLog(){
   for(const [role,route] of requests.values()){
     const denied=role==='viewer' && (/^\/(ops\/api|lab)\//.test(route)||route.endsWith('/search'));
     const auth=role==='anonymous' && (route==='/auth/whoami'||route.endsWith('/search'));
-    const eventId='source-proof-1',schema='media-server.ops.fixture.v1';
-    const contract={opsOnly:true,viewerClientExposureAdded:false,ruleRegistryWritePerformed:false,
+    const schema='media-server.ops.fixture.v1';
+    const contract={eventPostPayloadChanged:false,opsOnly:true,viewerClientExposureAdded:false,ruleRegistryWritePerformed:false,
       externalDeliveryPerformed:false,operatorOutcomeMemoryPersistentWrite:false,
+      autoActionApplied:false,autoLearningApplied:false,autoActionWritePerformed:false,manualApprovalRequired:true,
+      eventRecordSchemaChanged:false,webrtcDataChannelSchemaChanged:false,sseMetadataSchemaChanged:false,
+      wsMetadataSchemaChanged:false,sourceHealthWritePerformed:false,profileRegistryWritePerformed:false,
+      draftOnly:true,stagedOnly:true,noAutoSave:true,noAutoApply:true,autoRuleApplied:false,autoProfileApplied:false,
+      fullReplayEngineExecuted:false,credentialMaterialExposed:false,sourceUrlMaterialExposed:false,
+      rawEvidenceMaterialExposed:false,debugMaterialExposed:false,providerMaterialExposed:false,
+      releaseSafeEvidenceIntake:true,rawJsonExposed:false,sourceUrlExposed:false,
+      boundedLocalBuffer:true,pageSessionOnly:true,persistentArchiveCreated:false,longrunSubstitute:false,
+      thirtyMinutePassClaimed:false,oneHundredTwentyMinutePassClaimed:false,
       runtimeVlmCallPerformed:false,cloudProviderApiCalled:false,manualSaveRequired:true};
-    const action={schema,contract,items:[{eventId}]};
     const digest={schema:'media-server.client.fixture.v1',viewerSafe:true,previewOnly:true,
       clientNoticeSent:false,actionExecutionPerformed:false};
     const body={role,authenticated:!auth,schema,ok:true,profiles:[],sourceCandidateReport:{},defaultOff:true,
       viewerSafeClientNoticePreview:true,viewerSafeClientNoticeBySiteViewGroup:true,clientNoticeDraftQueue:{contractOnly:true},
       reliabilityTimeline:[],events:{maintenanceDigest:digest,clientOperationsNotice:digest,clientActionNoticePreview:digest},
-      records:[{event:{eventId},incidentRuleSuggestionReview:{schema:'media-server.ops.incident-rule-suggestion-review.v1',
-        eventId,observationQueryOk:true},vlmReview:{eventRecordPresent:true}}],
-      similarIncidents:{schema,deterministicScoring:true,modelProviderDependency:false,groupCount:1,
-        groups:[{baseEventId:eventId,related:[{eventId:'source-proof-2',score:35,explanationTerms:['rule']}]}]},
-      incidentBrief:{schema,briefs:[{eventId}],defaultVlmEnrichmentEnabled:false,viewerClientExposureAdded:false},
-      incidentTriageBoard:{schema,contract,cards:[{eventId}]},incidentDecisionScorecard:{schema,contract,scorecards:[{eventId}]},
-      operationalActionPack:action,ruleWhatIfPreview:action,operatorOutcomeMemory:action,
-      unifiedResolutionWorkspace:{schema,opsOnly:true,viewerClientExposureAdded:false,eventPostPayloadChanged:false,resolutionQueue:[{eventId}]},
+      ...(route==='/ops/api/events/reviews' && !denied && reviewInbox(contract)),
       memorySearch:{schema,documentCount:1,modelProviderDependency:false,viewerClientExposureAdded:false,hits:[]}};
     if(role==='viewer' && ['/client/api/views/1/dashboard','/client/api/views/1/events'].includes(route))
       Object.assign(body,{ok:true,view:{viewId:'1',sourceId:'1',showDashboard:true,showEvents:true},
@@ -512,11 +620,62 @@ function roleLog(){
       schema:'media-server.integrator.scoped-event-search.v1',integratorOnly:true,publishedViewScoped:true});
     rows.push({roleWindow:'response',sample:{role,route,method:'GET',status:auth?401:denied?403:200,
       ...(role==='operator' && route==='/ops/rules' && {generatedId:{count:1,labels:1,hidden:true,generated:true}}),
-      type:'application/json',bytes:53,sha256:hash,exposed:false,data:publicFields(body),models:modelFields(route,body)}});
+      type:'application/json',bytes:53,sha256:hash,exposed:false,data:publicFields(body,"",2048),models:modelFields(route,body)}});
   }
   rows.push({roleWindow:'after',sample:structuredClone(measured)});
   return {rows,definitions};
 }
+test('incident detail and timeline use the complete first queue item before projection',()=>{
+  const body=reviewInbox({}),workspace=body.unifiedResolutionWorkspace;
+  const observe=()=>modelFields('/ops/api/events/reviews',body);
+  observe();
+  workspace.selectedDetail.privateNote='unexpected';
+  assert.throws(observe,/different selected incident/);
+  workspace.selectedDetail=structuredClone(workspace.resolutionQueue[0]);
+  workspace.resolutionTimeline[0].aiReviewQuality.qualityScore++;
+  assert.throws(observe,/different incident timeline/);
+});
+
+test('role log binds each incident projection to its own operation, source and state',()=>{
+  const {rows,definitions}=roleLog();
+  const edits={
+    timelineGraph:m=>m.links.edges[0].reverse(),
+    incidentBrief:m=>m.slots[2].reverse(),
+    similarIncidents:m=>m.selected.groups[0].related[1].score++,
+    incidentTriageBoard:m=>m.selected.cards[2].priorityReasons=['default-watch'],
+    incidentDecisionScorecard:m=>m.selected.scorecards[1].score++,
+    operationalActionPack:m=>m.selected.items[1].actions.sourceHealthRecheck.sourceHealthWritePerformed=true,
+    ruleWhatIfPreview:m=>m.selected.items[0].preview.autoRuleApplied=true,
+    operatorOutcomeMemory:m=>m.selected.items[0].outcomeCounts.acceptedCount++,
+    incidentActionReadinessQueue:m=>m.selected.items[1].followUps[2].externalDeliveryPerformed=true,
+    approvalGatedRuleDraftReadiness:m=>m.selected.items[0].validationSummary.issues=['event-id-missing'],
+    evidenceIntakeFieldReadiness:m=>m.selected.items[2].preconditions.pop(),
+    runtimeEvidenceWindow:m=>m.selected.items[0].runtimeEvidencePacket.eventTimeMs++,
+    unifiedResolutionWorkspace:m=>m.selected.resolutionQueue[0].resolutionState.status='resolved',
+  };
+  assert.deepEqual(new Set(incidentViews.values()),new Set(Object.keys(edits)));
+  for(const [id,name] of incidentViews){
+    const changed=structuredClone(rows);
+    const {models,data}=changed.find(r=>r.sample.role==='operator' && r.sample.route==='/ops/api/events/reviews').sample;
+    edits[name](models[name]??{selected:data.selected[name]});
+    const bytes=Buffer.from(changed.map(r=>JSON.stringify(r)).join('\n'));
+    assert.throws(()=>roleCoordinates('gates.log',digest(bytes),bytes,[definitions.find(d=>d.id===id)]),
+      {name:'AssertionError'},id);
+  }
+  for(const change of [m=>m.selectedDetail.resolutionState.status='resolved',
+    m=>m.selectedDetail.sourceReliability.warnings.push({excluded:true}),
+    m=>m.selectedDetail.detailSections[1].status='resolved',
+    m=>m.resolutionTimeline[0].timelineMarkers.reverse(),
+    m=>m.resolutionTimeline[0].aiReviewQuality.qualityScore++,
+    m=>{m.selectedDetail=m.resolutionQueue[1];m.resolutionTimeline=[m.selectedDetail];}]){
+    const altered=structuredClone(rows);
+    change(altered.find(r=>r.sample.role==='operator' && r.sample.route==='/ops/api/events/reviews')
+      .sample.models.unifiedResolutionWorkspace.selected);
+    const bytes=Buffer.from(altered.map(r=>JSON.stringify(r)).join('\n'));
+    assert.throws(()=>roleCoordinates('gates.log',digest(bytes),bytes,definitions),/wrong selected resolution/);
+  }
+});
+
 test('sealed shared gate lines retain per-role ownership and unchanged side effects',()=>{
   const {rows,definitions}=roleLog();
   const read=(entries,forced)=>{
@@ -552,6 +711,12 @@ test('sealed shared gate lines retain per-role ownership and unchanged side effe
     assert.throws(()=>read(altered));
   }
   for(const edit of [x=>{delete x.similarIncidents;},x=>{x.similarIncidents.selected.groups[0].related[0].score=0;},
+    x=>{x.operatorOutcomeMemory.selected.aggregateOutcomeCounts.notReviewedCount++;},
+    x=>{x.approvalGatedRuleDraftReadiness.selected.readinessCounts.blocked++;},
+    x=>{x.timelineGraph.selected.auditLinkage.separateFromEventPostPayload=false;},
+    x=>{x.timelineGraph.selected.nodes[1].timeMs=12345;},
+    x=>{x.similarIncidents.selected.groups[0].related[0].sourceId='999999';},
+    x=>Object.assign(x.similarIncidents.selected.groups[0].related[0],{score:35,explanationTerms:['rule']}),
     x=>{x.similarIncidents.selected.groups[0].related[0].score=48;},
     x=>{x.similarIncidents.selected.groups[0].related[0].explanationTerms=['unobserved'];},
     x=>{x.unifiedResolutionWorkspace.selected.eventPostPayloadChanged=true;}]){
@@ -1217,4 +1382,19 @@ test('sibling readiness counts preserve their own path independent of object ord
     fields[0].selected[0]=7;
     if(!legacy)assert.throws(read,/selected scalar differs/);
   }
+});
+
+test('review models retain ordered timeline endpoints and the four brief slots without clear text',()=>{
+  const route='/ops/api/events/reviews';
+  const body={records:[],timelineGraph:{nodes:[{id:'evt:a',stage:'source-state'}],
+    edges:[{from:'evt:a',to:'evt:b',label:'next'}]},incidentBrief:{briefs:[{}]}};
+  const slots=['action','object','context','environment'];
+  for(const key of slots)body.incidentBrief.briefs[0][key+'Slot']={key,value:key+' private',evidence:key+' basis'};
+  const observed=modelFields(route,body);
+  assert.deepEqual(observed.timelineGraph.links,{nodes:[['evt:a','source-state'].map(mutationTextDigest)],
+    edges:[['evt:a','evt:b','next'].map(mutationTextDigest)]});
+  assert.deepEqual(observed.incidentBrief.slots,[slots.map(k=>[k,k+' private',k+' basis'].map(mutationTextDigest))]);
+  assert(!JSON.stringify(observed).includes(' private'));
+  delete body.incidentBrief.briefs[0].objectSlot;
+  assert.deepEqual(modelFields(route,body).incidentBrief.slots[0][1],[null,null,null]);
 });

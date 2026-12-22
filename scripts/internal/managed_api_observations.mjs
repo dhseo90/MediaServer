@@ -1,4 +1,5 @@
 // 파일 용도: 격리 API 검사의 응답과 소유 서버 종료를 안정화 원본 로그에 남긴다.
+import assert from 'node:assert/strict';
 import {isDeepStrictEqual} from 'node:util';
 import {createHash} from 'node:crypto';
 import net from 'node:net';
@@ -132,6 +133,11 @@ export function observeResponse(method, route, status, bytes, {mime, role, reque
     if (key === 'inputSha256' && role === 'development-off' && method === 'SSE' &&
         route.startsWith('/lab/analysis/metadata/stream?') && /^[a-f0-9]{64}$/.test(value)) return value;
     // 운영 모델의 동적 주소·필드·참조는 고정 계약과 비교할 지문만 보존한다.
+    // 이 경로의 모의 검토에서 보낸 고정 상태·사유·메모만 요청과 응답에 보존한다.
+    if(role==='admin' && route==='/ops/api/events/reviews/source-proof-1' && status===200 &&
+      ['resolutionStatus','resolutionTransition','resolutionNote','resolutionReason'].includes(key) &&
+      ['open','resolved','reopened','none','close','reopen','unreviewed','operator-confirmed','manual-reopen',
+        '','fixture-close','fixture-reopen'].includes(value))return value;
     if(role==='admin' && method==='GET' && status===200){
       const hash=()=>createHash('sha256').update(value).digest('hex');
       if(route.startsWith('/ops/api/actions/') &&
@@ -322,4 +328,75 @@ export async function stopOwnedApi(child, ports, timeoutMs) {
     });
   }
   console.log(JSON.stringify({releasedLoopbackPorts:ports}));
+}
+
+// 격리된 세 사건 중 하나만 조작한다. 본문과 파일에서 이 시나리오의 필드만 남긴다.
+export async function observeResolution({eventFile,request}){
+  const eventId='source-proof-1';
+  const route='/ops/api/events/reviews/'+eventId;
+  const store=path.join(path.dirname(eventFile),'.media_server.event_reviews.jsonl');
+  const lines=()=>fs.existsSync(store)?fs.readFileSync(store,'utf8').split('\n').filter(Boolean):[];
+  const hash=()=>createHash('sha256').update(fs.readFileSync(eventFile)).digest('hex');
+  const initial=lines();
+  assert(!initial.some(l=>JSON.parse(l).eventId===eventId),'review fixture already used');
+  const pick=r=>{
+    const {schema,present,eventId,resolutionStatus,resolutionReason,resolutionTransition,resolutionNote,
+      resolutionClosedAtMs,resolutionReopenedAtMs,resolution}=r;
+    return {schema,present,eventId,resolutionStatus,resolutionReason,resolutionTransition,resolutionNote,
+      resolutionClosedAtMs,resolutionReopenedAtMs,resolution};
+  };
+  async function read(){
+    const body=await request('GET',route);
+    const rows=body.records.filter(r=>r.event.eventId===eventId);
+    assert.equal(rows.length,1,'wrong resolution readback');
+    return pick(rows[0].review);
+  }
+  const before=hash(),open=await read(),steps=[];
+  let prior=initial;
+  for(const [status,reason,transition] of [['resolved','operator-confirmed','close'],['reopened','manual-reopen','reopen']]){
+    const input={resolutionStatus:status,resolutionReason:reason,resolutionTransition:transition,resolutionNote:'fixture-'+transition};
+    const reply=await request('PUT',route,input);
+    const current=lines();
+    assert(current.length===prior.length+1 && isDeepStrictEqual(current.slice(0,-1),prior),'review append differs');
+    const disk=pick(JSON.parse(current.at(-1))),readback=await read();
+    assert.deepEqual(lines(),current,'unexpected additional review');
+    steps.push({input,response:pick(reply.review),persistent:reply.persistent,disk,readback,eventSha256:hash()});
+    prior=current;
+  }
+  const observed={eventId,route,before,open,steps};
+  checkResolution(observed);
+  return observed;
+}
+
+export function checkResolution({eventId,route,before,open,steps}){
+  assert(eventId==='source-proof-1' && route==='/ops/api/events/reviews/'+eventId &&
+    /^[a-f0-9]{64}$/.test(before) && steps?.length===2,'missing actual resolution lifecycle');
+  const valid=t=>Number.isSafeInteger(t) && t>0;
+  const state=(record,status,reason,transition,note,closedAt,reopenedAt)=>{
+    const r=record.resolution;
+    assert(record.eventId===eventId && record.schema==='media-server.ops.event-review-state.v1' &&
+      record.present===(status!=='open') && r?.schema==='media-server.ops.resolution-state.v1','wrong resolution owner');
+    const expected=[status,reason,transition,note,closedAt,reopenedAt];
+    assert.deepEqual([record.resolutionStatus,record.resolutionReason,record.resolutionTransition,record.resolutionNote,
+      record.resolutionClosedAtMs,record.resolutionReopenedAtMs],expected,'wrong persisted state');
+    assert.deepEqual([r.status,r.reason,r.transition,r.note,r.closedAtMs,r.reopenedAtMs],expected,'wrong state projection');
+    const flow=r.closeReopenLifecycle;
+    assert(flow.canClose===(status!=='resolved') && flow.canReopen===(status!=='open') &&
+      flow.reasonRequired===true && flow.resolutionTransition===transition,'wrong resolution actions');
+    assert(r.contract.separateFromEventRecords===true && r.contract.separateFromEventPostPayload===true &&
+      r.contract.eventPostPayloadChanged===false && r.contract.viewerClientExposureAdded===false,'resolution leaked');
+  };
+  state(open,'open','unreviewed','none','',0,0);
+  const closedAt=steps[0].disk.resolutionClosedAtMs,reopenedAt=steps[1].disk.resolutionReopenedAtMs;
+  assert(valid(closedAt) && valid(reopenedAt) && reopenedAt>=closedAt,'invalid transition times');
+  for(const [i,step] of steps.entries()){
+    const expected=i?['reopened','manual-reopen','reopen']:['resolved','operator-confirmed','close'];
+    const [resolutionStatus,resolutionReason,resolutionTransition]=expected;
+    const resolutionNote='fixture-'+resolutionTransition;
+    assert.deepEqual(step.input,{resolutionStatus,resolutionReason,resolutionTransition,resolutionNote},'wrong review operation');
+    assert(step.eventSha256===before && step.persistent===true,'event store changed or review not persistent');
+    assert.deepEqual(step.response,step.disk,'response differs from review file');
+    assert.deepEqual(step.readback,step.disk,'readback differs from review file');
+    state(step.disk,...expected,resolutionNote,closedAt,i?reopenedAt:0);
+  }
 }

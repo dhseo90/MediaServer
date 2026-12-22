@@ -1,5 +1,5 @@
 // 파일 용도: 승인된 현행 기능 집합과 개별 정의·독립 결정·실행 원자료를 각각 대조한다.
-import {registeredExactCase,ruleControls,requireRuleControl,checkControlObservation,gateWindows,readGateWindow,uiWindows,verifyWindow,verifyDomOwner,verifyRetainedEventFields,verifyMeasuredSelection,verifyViewerProjection} from './feature_observations.mjs';
+import {registeredExactCase,ruleControls,requireRuleControl,checkControlObservation,gateWindows,incidentViews,readGateWindow,uiWindows,verifyWindow,verifyDomOwner,verifyRetainedEventFields,verifyMeasuredSelection,verifyViewerProjection} from './feature_observations.mjs';
 import {createRequire} from "node:module";
 import assert from 'node:assert/strict';
 import {isDeepStrictEqual} from 'node:util';
@@ -1583,7 +1583,7 @@ function gateRecords(sources,measured,assigned){
     for(const line of String(measured[i]).split(/\r?\n/)){
       if(!line.startsWith('{'))continue;
       const row=JSON.parse(line);
-      if(row.method || row.roleWindow || row.effects || row.command || row.bulkStage || row.bulkOperation ||
+      if(row.method || row.roleWindow || row.resolutionLifecycle || row.effects || row.command || row.bulkStage || row.bulkOperation ||
         row.managedPost || row.incidentRecovery || row.bundleAsset || row.activeTapAssets || row.comparedProjection ||
         row.viewerDenied || row.query || row.selected || row.durationObservations || row.signaling || row.playback)rows.push(row);
     }
@@ -1607,11 +1607,19 @@ function screenConditions(def,area){
 // 단순 GET의 의미는 동일 후보 UI 조작이 소유한다. 안정화에는 그 역할·화면이 실제로
 // 관측된 응답 좌표를 남긴다. 별도 인증 동작이나 정적 계약의 직접 원본은 추가로 보존한다.
 function roleAnchor(def,kind){
+  if(incidentViews.has(def.id))return true;
   return gateWindows.has(def.id) && def.uiCases?.length && !authOperations.has(def.id) &&
     !def.stabilizationCommands && (kind==='normal' || uiOwnedConditions(def).includes('boundary') && kind==='error');
 }
-function roleResponse(sources,readBytes,def){
+function roleResponse(sources,readBytes,def,kind){
   const responses=sources.slice(1,-1).map(s=>({source:s,sample:JSON.parse(readMeasurement(readBytes,s)).sample}));
+  if(incidentViews.has(def.id)){
+    if(kind==='boundary')return sources.at(-1);
+    const role=kind==='normal'?'operator':'viewer';
+    const rows=responses.filter(({sample})=>sample.role===role && sample.route==='/ops/api/events/reviews');
+    assert.equal(rows.length,1,'missing role-specific incident response');
+    return rows[0].source;
+  }
   const primary=def.uiCases.find(c=>c.id===def.id)??def.uiCases[0];
   const route=gateWindows.get(def.id)==='clientLive'?'/client/api/views':primary.route;
   const matching=responses.filter(({sample:r})=>r.role===primary.role && r.route===route);
@@ -2516,6 +2524,43 @@ function checkBulk(id,kind,rows){
     body.partialFailure===true && items.some(r=>!r.ok && r.reason==='not-found'),'bulk outcomes differ');
 }
 
+// 같은 리뷰 응답을 쓰는 기능도 등록된 정적 계약에서 독자적으로 실행한 단언은 보존한다.
+function incidentContracts(def,check,measured,assigned,gates,readBytes){
+  if(!incidentViews.has(def.id) && def.id!=='EVT-063')return;
+  for(const command of stabilizationCommands([def])){
+    const name=command.slice(7);
+    const gate=gates.filter(g=>g.id===name && g.command==='./server.sh '+command);
+    const refs=check.sources.filter(s=>assigned.has(s) && s.file.endsWith('-'+name+'.log'));
+    assert(gate.length===1 && refs.length===1,'missing incident contract: '+name);
+    const log=measured[check.sources.indexOf(refs[0])].trim().split(/\r?\n/);
+    assert(refs[0].lines?.[0]===1 && readBytes(refs[0].file).toString('utf8').trim()===log.join('\n'),
+      'partial incident contract: '+name);
+    const tests=log.filter(s=>s.startsWith('[pass] '));
+    assert(tests.length>0 && tests.length===new Set(tests).size && !log.some(s=>s.startsWith('[fail] ')),
+      'missing incident assertions: '+name);
+    // 등록된 단독 정적 명령은 각각 최상위 check 호출 하나당 한 줄을 순서대로 출력한다.
+    // 이름을 별도 목록에 복제하지 않고 해당 Runner 선언과 전체 출력을 연결한다.
+    const runner='scripts/internal/'+command.replaceAll('-','_')+'.mjs';
+    assert(def.runners.includes(runner),'unregistered incident contract: '+name);
+    const script=fs.readFileSync(path.join(projectRoot,runner),'utf8');
+    const declared=Array.from(script.matchAll(/^check\("([^"\n]+)",/gm),m=>'[pass] '+m[1]);
+    assert.deepEqual(tests,declared,'incident assertions differ from runner: '+name);
+    const schema={
+      'v320-resolution-state-contract':'resolution-state',
+      'v320-operator-resolution-flow':'v320-operator-resolution-flow',
+      'v350-incident-to-command-handoff':'v350-incident-command-handoff',
+    }[name];
+    if(schema){
+      assert(log.includes('- schema: media-server.ops.'+schema+'.v1') &&
+        log.includes('- pass: '+tests.length) && log.includes('- fail: 0'),'wrong incident contract: '+name);
+    }else{
+      const title=log.at(-1).replace(/^== v[0-9.]+ S\d+ /,'').replace(/ 통과 ==$/,'').replaceAll(' ','-');
+      assert(log.at(-1).endsWith(' 통과 ==') && name.slice(5)===title,
+        'incomplete incident model: '+name);
+    }
+  }
+}
+
 function verifyOperationalPart(def,check,rows,assigned){
   const id=def.id;
   const target=supportingScreen.get(id)??directActions.get(id)?.[0];
@@ -2535,6 +2580,22 @@ function verifyOperationalPart(def,check,rows,assigned){
       r.status===200).map(r=>r.observed?.unifiedResolutionWorkspace?.selectedDetail?.resolutionState);
     assert(states.some(s=>s?.schema==='media-server.ops.resolution-state.v1' && message(s.reason) &&
       s.status==='open' && !s.closedAtMs),'missing actual open resolution');
+    const actual=rows.filter(r=>r.resolutionLifecycle);
+    assert(actual.length===1,'missing actual close and reopen');
+    const proof=actual[0].resolutionLifecycle;
+    loadOperator('./managed_api_observations.mjs').checkResolution(proof);
+    const calls=rows.filter(r=>r.route===proof.route);
+    assert.deepEqual(calls.map(r=>r.method),['GET','PUT','GET','PUT','GET'],'incomplete review readback');
+    for(const [i,r] of calls.entries()){
+      assert(r.role==='admin' && r.status===200 && hashPattern.test(r.sha256),'wrong resolution call');
+      const step=i && proof.steps[(i-1)>>1];
+      if(i%2)assert.deepEqual(r.request,step.input,'different resolution input');
+      const review=i%2?r.observed.review:r.observed.records.find(row=>row.event.eventId===proof.eventId)?.review;
+      const expected=!i?proof.open:i%2?step.response:step.readback;
+      for(const key of ['present','eventId','resolutionStatus','resolutionReason','resolutionTransition',
+        'resolutionNote','resolutionClosedAtMs','resolutionReopenedAtMs'])
+        assert.equal(review[key],expected[key],'different review response: '+key);
+    }
     return;
   }
   const base='/ops/api/vlm/profiles';
@@ -2937,7 +2998,7 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
       if(supervisedOperations.has(definition.id))
         facts.push(...supervisorFacts(definition.id,kind,summary,observations,check,gates,assigned,measured));
       if(roleAnchor(definition,kind)){
-        const actual=roleResponse(observations.roleSources,readBytes,definition);
+        const actual=roleResponse(observations.roleSources,readBytes,definition,kind);
         assert([...assigned].some(s=>isDeepStrictEqual(s,actual)),'unrelated role observation: '+kind);
         facts.push(actual);
       }
@@ -3025,6 +3086,23 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
         if(kind==='boundary')compareApiWindows(definition,apiWindows);
       }
       if(kind==='normal')verifyOperationalPart(definition,check,product,assigned);
+      if(kind==='normal')incidentContracts(definition,check,measured,assigned,gates,readBytes);
+      if(definition.id==='EVT-063'){
+        // 같은 호출 묶음에서 최초 미해결과 마지막 재개 원본을 각각 가리켜야 한다.
+        const name='-ops-source-registry-api.log';
+        const sources=check.sources.filter(s=>assigned.has(s) && s.file.endsWith(name));
+        if(kind==='normal'){
+          const proof=sources.filter(s=>measured[check.sources.indexOf(s)].includes('{"resolutionLifecycle":'));
+          assert(proof.length===1 && proof[0].lines?.[1]-proof[0].lines[0]===5,
+            'missing consecutive review calls');
+          apiWindows.review=proof[0];
+        }else{
+          const {file,lines}=apiWindows.review;
+          const n=kind==='error'?lines[0]:lines[1];
+          assert(sources.length===1 && sources[0].file===file && isDeepStrictEqual(sources[0].lines,[n,n]),
+            'wrong resolution condition');
+        }
+      }
       // 안내문을 덧붙이거나 같은 응답을 중복 인용해 원본 좌표만 바꾼 경우를 구별한다.
       // 서로 다른 단계에서 확정한 복합 관측은 여러 조건이 함께 사용할 수 있다.
       if(used.length){
@@ -4892,7 +4970,7 @@ export function attachMeasurementReferences(draft,definition,area,inputs){
   if(references.roleSources && inputs.sealed?.read){
     for(const [kind,check] of Object.entries(result.checks)){
       if(!roleAnchor(definition,kind) || screenConditions(definition,area).includes(kind) || check.sources)continue;
-      const source=roleResponse(references.roleSources,inputs.sealed.read,definition);
+      const source=roleResponse(references.roleSources,inputs.sealed.read,definition,kind);
       const observed=JSON.stringify([readMeasurement(inputs.sealed.read,source)]);
       if(Object.hasOwn(check,'observed'))assert.equal(check.observed,observed);
       Object.assign(check,{sources:[source],observed});

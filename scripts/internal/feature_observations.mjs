@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {createHash} from 'node:crypto';
+import {isDeepStrictEqual} from 'node:util';
 import {exactRuntimeOracleFor} from './v390_ui_exact_oracle_catalog.mjs';
 import {responseDerivedDomProjectionContractFor} from './v390_ui_exact_event_oracle_evaluator.mjs';
 import {domSnapshotDigest, reviewFields, validatesPersistedMutationReadback} from './v390_ui_completion_oracle_lib.mjs';
@@ -56,6 +57,237 @@ export const uiWindows=index({
   intake:`SRC-032`,
 });
 
+// #54의 최초 상태는 세 사건 모두 미검토다. 화면마다 별도로 만든 9001 seed와
+// 혼용하지 않고, 응답의 EventRecord부터 해당 기능의 파생 행까지 같은 사건을 따라간다.
+export const incidentViews=index({
+  timelineGraph:'EVT-042 LAB-065 SAFE-046 UI-040',
+  incidentBrief:'LAB-066 SAFE-047 UI-041',
+  similarIncidents:'LAB-067 SAFE-048',
+  incidentTriageBoard:'LAB-074 SAFE-058',
+  incidentDecisionScorecard:'LAB-075 SAFE-059',
+  operationalActionPack:'LAB-076 SAFE-060',
+  ruleWhatIfPreview:'LAB-077 SAFE-061',
+  operatorOutcomeMemory:'LAB-078 SAFE-062 UI-054',
+  incidentActionReadinessQueue:'EVT-055 LAB-079 SAFE-065 UI-055',
+  approvalGatedRuleDraftReadiness:'EVT-056 LAB-080 SAFE-066 UI-056',
+  evidenceIntakeFieldReadiness:'EVT-057 LAB-081 SAFE-067 UI-057',
+  runtimeEvidenceWindow:'EVT-058 LAB-082 SAFE-068 UI-058',
+  unifiedResolutionWorkspace:'EVT-064 EVT-065 EVT-066 EVT-067 EVT-068 EVT-069 EVT-070 EVT-071 EVT-072 EVT-075 SAFE-103 OPS-075 UI-062 UI-063 UI-064 UI-065 UI-066 UI-069',
+});
+
+function verifyIncidentView(id,review){
+  const name=incidentViews.get(id);
+  const model=review.models[name]?.selected??review.data.selected[name];
+  const workspace=name==='unifiedResolutionWorkspace';
+  const type=({timelineGraph:'incident-timeline-graph',similarIncidents:'similar-incident-lookup',
+    incidentBrief:'explainable-incident-brief',unifiedResolutionWorkspace:'v320-unified-events-workspace'})[name]
+    ?? name.replace(/[A-Z]/g,letter=>'-'+letter.toLowerCase());
+  seededFacts(model,{schema:'media-server.ops.'+type+'.v1',status:'ops-'+type});
+  const expected=['1','900000','999999'];
+  const records=review.models.records.selected;
+  const ids=expected.map(n=>'source-proof-'+n);
+  assert.deepEqual(records.map(r=>r.event.eventId).sort(),ids,'wrong incident fixtures');
+  for(const {event,review:original} of records){
+    seededFacts(event,{eventType:'intrusion-dwell',trackId:ids.indexOf(event.eventId)+1,status:'active',endTime:0});
+    assert(event.startTime>0 && event.startTime+1000===event.updateTime && original.present===false,
+      'wrong original incident state');
+  }
+  const byId=new Map(records.map(r=>[r.event.eventId,r]));
+  const list=model.resolutionQueue??model.cards??model.scorecards??model.items??model.briefs;
+  const contract=model.contract??model;
+  seededFacts(contract,{viewerClientExposureAdded:false,eventPostPayloadChanged:false});
+  if(name==='timelineGraph'){
+    seededFacts(model,{graphCount:3,nodeCount:15,edgeCount:12});
+    assert.equal(model.edges.length,12,'incomplete timeline');
+    assert.equal(model.auditLinkage.separateFromEventPostPayload,true,'timeline audit mixed with Event POST');
+    // 세 사건에 timestampMs, createdAtMs, receivedAtMs가 없고 작업 이력도 비어 있다.
+    assert.deepEqual(model.nodes.map(n=>n.timeMs),Array(15).fill(0),'wrong timeline clock');
+    const stages=['source-state','event-record','operator-action','alert-dry-run','close-state'];
+    const nodes=[],edges=[];
+    for(const {event} of records){
+      const owner='incident-timeline:'+event.eventId+':';
+      for(const [i,stage] of stages.entries()){
+        nodes.push([owner+stage,stage].map(mutationTextDigest));
+        if(i)edges.push([owner+stages[i-1],owner+stage,stages[i-1]+'->'+stage].map(mutationTextDigest));
+      }
+    }
+    assert.deepEqual(review.models[name].links,{nodes,edges},'wrong timeline endpoints or stage');
+    assert.deepEqual(model.nodes.map(r=>r.status),ids.flatMap(()=>['scoped','active','new','pending','new']));
+    return;
+  }
+  if(name==='similarIncidents'){
+    seededFacts(model,{groupCount:3,candidateCount:3,modelProviderDependency:false,deterministicScoring:true});
+    seededFacts(model.scoreWeights,{rule:35,scenario:25,source:20});
+    assert.deepEqual(model.groups.map(r=>r.baseEventId).sort(),ids);
+    for(const group of model.groups){
+      assert.deepEqual(group.related.map(r=>r.eventId),ids.filter(i=>i!==group.baseEventId));
+      for(const row of group.related){
+        assert.equal(row.sourceId,expected[ids.indexOf(row.eventId)],'wrong related channel');
+        assert.deepEqual(row.explanationTerms,['scenario','event-status','incident-status'],'wrong similarity basis');
+        checkSimilarity(row);
+      }
+    }
+    return;
+  }
+  if(name!=='incidentBrief')assert.equal(contract.opsOnly,true,'operator contract missing');
+  if(!workspace){
+    if(name!=='incidentBrief'){
+      seededFacts(contract,{eventRecordSchemaChanged:false,webrtcDataChannelSchemaChanged:false,
+        sseMetadataSchemaChanged:false,wsMetadataSchemaChanged:false,runtimeVlmCallPerformed:false,
+        cloudProviderApiCalled:false});
+      const sideEffects={
+        incidentTriageBoard:{autoActionApplied:false},
+        incidentDecisionScorecard:{rawJsonExposed:false,sourceUrlExposed:false},
+        operationalActionPack:{externalDeliveryPerformed:false,ruleRegistryWritePerformed:false,sourceHealthWritePerformed:false},
+        ruleWhatIfPreview:{draftOnly:true,manualSaveRequired:true,fullReplayEngineExecuted:false,
+          ruleRegistryWritePerformed:false,autoRuleApplied:false,autoProfileApplied:false},
+        operatorOutcomeMemory:{operatorOutcomeMemoryPersistentWrite:false,autoLearningApplied:false,autoActionApplied:false},
+        incidentActionReadinessQueue:{manualApprovalRequired:true,externalDeliveryPerformed:false,
+          autoActionWritePerformed:false,ruleRegistryWritePerformed:false,sourceHealthWritePerformed:false},
+        approvalGatedRuleDraftReadiness:{manualApprovalRequired:true,manualSaveRequired:true,draftOnly:true,
+          stagedOnly:true,noAutoSave:true,noAutoApply:true,fullReplayEngineExecuted:false,ruleRegistryWritePerformed:false,
+          profileRegistryWritePerformed:false,autoRuleApplied:false,autoProfileApplied:false},
+        evidenceIntakeFieldReadiness:{releaseSafeEvidenceIntake:true,credentialMaterialExposed:false,
+          sourceUrlMaterialExposed:false,rawEvidenceMaterialExposed:false,debugMaterialExposed:false,providerMaterialExposed:false},
+        runtimeEvidenceWindow:{boundedLocalBuffer:true,pageSessionOnly:true,persistentArchiveCreated:false,
+          longrunSubstitute:false,thirtyMinutePassClaimed:false,oneHundredTwentyMinutePassClaimed:false},
+      };
+      seededFacts(contract,sideEffects[name]);
+    }
+    const count=({incidentBrief:'briefCount',incidentTriageBoard:'cardCount',
+      incidentDecisionScorecard:'scorecardCount'})[name]??'itemCount';
+    assert.equal(model[count],ids.length,'wrong projected count');
+  }
+  assert.deepEqual(list.map(r=>r.eventId).sort(),ids,'wrong projected events');
+  for(const [index,row] of list.entries()){
+    const {eventId}=row,{event}=byId.get(eventId);
+    const sourceId=expected[ids.indexOf(eventId)],status=sourceId==='999999'?'not-registered':'offline';
+    if(!['incidentBrief','incidentDecisionScorecard','ruleWhatIfPreview'].includes(name))seededFacts(row,{sourceId});
+    if(workspace){
+      seededFacts(row,{eventType:event.eventType});
+      const lifecycle=row.resolutionState;
+      seededFacts(lifecycle,{status:'open',reason:'unreviewed',closedAtMs:0,reopenedAtMs:0});
+      seededFacts(lifecycle.closeReopenLifecycle,{canClose:true,canReopen:false,reasonRequired:true});
+      assert.deepEqual(row.closeReopenLifecycle,lifecycle);
+      evidenceQuality(row.evidenceQuality,false);
+      seededFacts(row.sourceReliability,{sourceId,sourceHealthPresent:sourceId!=='999999',sourceHealthStatus:status,
+        sourceRegistryWritePerformed:false});
+      seededFacts(row.incidentSourceCorrelation,{eventId,sourceId,sourceHealthStatus:status,sourceRecheckRequired:true,
+        resolutionDetailAttached:true,sourceHealthAuditLinked:true,sourceReliabilityContextReused:true});
+      seededFacts(row.operatorRecheckRecoveryQueue,{eventId,sourceId,failedOnlyRecheck:true,retryCandidateAvailable:true,
+        operatorNotePresent:false,persistentRecoveryQueueCreated:false,autoRecoveryApplied:false});
+      seededFacts(row.aiReviewQuality,{qualityScore:35,reviewStatus:'new',correctedFeatureLabelPresent:false,
+        reanalysisRequested:false,runtimeProviderCallPerformed:false});
+      seededFacts(row.operatorResolutionFlow,{closeActionAvailable:true,reopenActionAvailable:false,
+        operatorNotePresent:false,resolutionNotePresent:false,auditTrailRequired:true});
+      seededFacts(row.actionReadinessChecklist,{evidenceBundleReady:false,notificationReady:false,ruleDraftReady:false,
+        autoActionApplied:false,notificationSent:false});
+      seededFacts(row.resolutionSearchMetrics,{eventId,sourceId,eventTimeMs:event.updateTime,eventType:event.eventType,
+        sourceHealthStatus:status,reviewStatus:'new',sourceRecheckRequired:true,readyForApproval:false,reviewRequired:true});
+      seededFacts(row.incidentCommandHandoff,{eventId,sourceId});
+      seededFacts(row.incidentCommandHandoff.boundaries,{commandPlanExecuted:false,sourceRecheckExecuted:false,
+        recoveryExecuted:false,clientNoticeSent:false,readOnly:true,draftOnly:true});
+    }else if(name==='incidentTriageBoard'){
+      seededFacts(row,{priorityRank:20+35,eventTimeMs:event.updateTime,reviewUpdatedAtMs:0});
+      assert.deepEqual(row.priorityReasons,['lane:needs-triage'],'wrong triage basis');
+    }else if(name==='incidentDecisionScorecard'){
+      seededFacts(row.eventRecordBasis,{eventType:event.eventType,eventTimeMs:event.updateTime,status:event.status});
+      seededFacts(row.sourceHealthBasis,{sourceId,status});
+      // 같은 시나리오, 사건 및 검토 상태. 다른 채널이고 규칙은 없다.
+      const common=scoreTerms.get('scenario')+scoreTerms.get('event-status')+scoreTerms.get('incident-status');
+      seededFacts(row.similarIncidentBasis,{score:common});
+      seededFacts(row,{scoreRank:index+1,score:20+15+Math.floor(common*15/100)+15+20,
+        operatorReviewAgeMs:-1,vlmSummaryCandidateCount:0});
+    }else if(name==='operationalActionPack'){
+      const a=row.actions;
+      seededFacts(a.releaseSafeEvidenceBundle,{available:false,rawEvidenceIncluded:false,releaseSafe:true});
+      seededFacts(a.releaseSafeEvidenceBundle.bundlePayload,{eventId});
+      seededFacts(a.ruleDraftRoute,{available:true,mode:'manual-draft-only',ruleRegistryWritePerformed:false});
+      seededFacts(a.alertDryRunRoute,{available:true,externalDeliveryPerformed:false});
+      seededFacts(a.sourceHealthRecheck,{available:true,sourceId,dryRunOnly:true,sourceHealthWritePerformed:false});
+    }else if(name==='ruleWhatIfPreview'){
+      seededFacts(row.preview,{eventId,sourceId,matchingRuleSuggestionPresent:false,draftOnly:true,
+        manualSaveRequired:true,ruleRegistryWritePerformed:false,autoRuleApplied:false});
+      seededFacts(row.preview.conditionPreview,{eventType:event.eventType,classes:['person'],minConfidence:null,minDurationMs:null});
+    }else if(name==='operatorOutcomeMemory'){
+      seededFacts(row.reviewStateBasis,{reviewStatus:'new',updatedAtMs:0,operatorNoteIncluded:false});
+      seededFacts(row.outcomeCounts,{acceptedCount:0,dismissedCount:0,reviewNeededCount:0,notReviewedCount:1});
+      assert.equal(row.auditActionRefs.rawAuditBodyIncluded,false);
+    }else if(name==='incidentActionReadinessQueue'){
+      seededFacts(row,{reviewStatus:'new',manualApprovalRequired:true,autoActionWritePerformed:false,externalDeliveryPerformed:false});
+      assert.deepEqual(row.followUps.map(r=>[r.type,r.status]),[['release-safe-evidence-bundle','blocked'],
+        ['manual-rule-draft','ready'],['alert-dry-run','ready'],['source-health-recheck','ready']]);
+      for(const item of row.followUps)seededFacts(item,{operatorApprovalRequired:true,externalDeliveryPerformed:false,autoActionWritePerformed:false});
+    }else if(name==='approvalGatedRuleDraftReadiness'){
+      seededFacts(row,{approvalState:'blocked',validationState:'blocked',noAutoSave:true,noAutoApply:true,
+        ruleRegistryWritePerformed:false,profileRegistryWritePerformed:false});
+      seededFacts(row.validationSummary,{status:'blocked',matchingRuleSuggestionPresent:false});
+      assert.deepEqual(row.validationSummary.issues,['rule-suggestion-candidate-missing'],'wrong draft rejection');
+    }else if(name==='evidenceIntakeFieldReadiness'){
+      seededFacts(row,{evidenceIntakeStatus:'blocked',endpointCredentialRequired:false});
+      seededFacts(row.releaseSafeEvidenceIntake,{rawEvidenceIncluded:false,credentialMaterialExposed:false,sourceUrlMaterialExposed:false});
+      assert.deepEqual(row.preconditions.map(r=>[r.type,r.status,r.operatorFollowUpRequired]),
+        [['redacted-evidence-intake','blocked',true],['source-health-recheck','not-run',true],['field-smoke-precondition','not-run',false]]);
+    }else if(name==='runtimeEvidenceWindow'){
+      seededFacts(row.runtimeEvidencePacket,{eventRecordPresent:true,eventWindowMs:15000,eventTimeMs:event.updateTime,
+        windowStartMs:event.updateTime-15000,windowEndMs:event.updateTime+15000,boundedLocalBuffer:true,pageSessionOnly:true,
+        persistentArchiveCreated:false,longrunSubstitute:false,thirtyMinutePassClaimed:false,oneHundredTwentyMinutePassClaimed:false});
+    }else{
+      seededFacts(model,{defaultVlmEnrichmentEnabled:false,modelProviderDependency:false});
+      const expected=[
+        ['action','operator-triage','review action target or event type'],
+        ['object','tracked object','redacted EventRecord object/category'],
+        ['context','source '+sourceId+' rule unmapped-rule status active','source/rule/status identifiers only'],
+        ['environment','local EventRecord/review state only; VLM enrichment default-off','provider-free local brief'],
+      ];
+      assert.deepEqual(review.models[name].slots?.[index],expected.map(row=>row.map(mutationTextDigest)),
+        'wrong local incident brief');
+      assert(name==='incidentBrief' && row.actionSlot && row.objectSlot && row.contextSlot && row.environmentSlot);
+    }
+  }
+  // 사건별 판독과 전체 집계를 함께 대조한다. 인수 선행 조건은 사건당 3개이며
+  // 조치 큐는 검토가 없는 사건마다 한 번씩 미실행으로 집계한다.
+  if(name==='operatorOutcomeMemory'){
+    const totals={acceptedCount:0,dismissedCount:0,reviewNeededCount:0,notReviewedCount:0};
+    for(const item of list)for(const key of Object.keys(totals))totals[key]+=item.outcomeCounts[key];
+    assert.deepEqual(model.aggregateOutcomeCounts,totals,'wrong incident outcome totals');
+  }else if(name==='incidentActionReadinessQueue'){
+    const notRun=list.filter(row=>!byId.get(row.eventId).review.present).length;
+    assert.deepEqual(model.readinessCounts,{ready:0,blocked:0,fieldSmokeNeeded:0,notRun},'wrong action totals');
+  }else if(name==='approvalGatedRuleDraftReadiness'){
+    const blocked=list.filter(r=>r.validationState==='blocked').length;
+    assert.deepEqual(model.readinessCounts,{readyForApproval:0,blocked,notRun:0},'wrong draft totals');
+  }else if(name==='evidenceIntakeFieldReadiness'){
+    const items=list.flatMap(r=>r.preconditions);
+    const blocked=items.filter(r=>r.status==='blocked').length,notRun=items.filter(r=>r.status==='not-run').length;
+    assert.deepEqual(model.readinessCounts,{passed:0,failed:0,blocked,notRun},'wrong intake totals');
+  }else if(name==='runtimeEvidenceWindow'){
+    const bounded=list.filter(r=>r.runtimeEvidencePacket.boundedLocalBuffer).length;
+    assert.deepEqual(model.windowCounts,{bounded,blocked:0,notRun:0},'wrong runtime totals');
+  }
+  if(workspace){
+    assert.equal(model.resolutionTimeline.length,1,'wrong resolution timeline');
+    const detail=model.selectedDetail,timeline=model.resolutionTimeline[0];
+    const reason='wrong selected resolution';
+    if(!isDeepStrictEqual(detail,list[0]) || !isDeepStrictEqual(detail,timeline)){
+      // 구형 #54의 384/1024개 값 한도에서 실제로 잘린 두 끝만 복원한다.
+      // 배열의 부분 일치는 순서, 빈 목록, 상세와 타임라인만 공유하는 값을 놓친다.
+      function through(row,last){
+        const end=Object.keys(row).indexOf(last);
+        assert(end>=0,reason);
+        return Object.fromEntries(Object.entries(row).slice(0,end+1));
+      }
+      const metrics=detail.resolutionSearchMetrics,markers=detail.timelineMarkers;
+      assert(metrics.savedViewMatches?.length===3 && markers?.length===8,reason);
+      assert.deepEqual(list[0],{...through(detail,'resolutionSearchMetrics'),
+        resolutionSearchMetrics:{...through(metrics,'savedViewMatches'),
+          savedViewMatches:metrics.savedViewMatches.slice(0,1)}},reason);
+      assert.deepEqual(timeline,{...through(detail,'timelineMarkers'),
+        timelineMarkers:[...markers.slice(0,5),{}]},reason);
+    }
+  }
+}
+
 export const gateWindows=index({
   clientLive:`CLIENT-001 CLIENT-002 CLIENT-005 CLIENT-011 CLIENT-012 CLIENT-013 CLIENT-014 CLIENT-015
     CLIENT-016 CLIENT-017 CLIENT-021 UI-015 MEDIA-017 RULE-097 SAFE-031`,
@@ -80,6 +312,7 @@ export const gateWindows=index({
     SAFE-050 SAFE-054 SAFE-056 SAFE-121 SAFE-122 SAFE-131 SAFE-132 SAFE-129 SAFE-067`,
   media:`EVT-029`,
   delivery:`SAFE-001 SAFE-014`,
+  incident:`EVT-042 LAB-065 SAFE-046 UI-040 SAFE-047 SAFE-048 SAFE-058 SAFE-059 SAFE-060 SAFE-061 SAFE-062 EVT-055 LAB-079 SAFE-065 UI-055 EVT-056 LAB-080 SAFE-066 UI-056 EVT-057 LAB-081 UI-057 EVT-058 LAB-082 SAFE-068 EVT-064 EVT-065 EVT-066 EVT-067 EVT-068 EVT-069 EVT-070 EVT-071 EVT-072 EVT-075 OPS-075 UI-062 UI-063 UI-064 UI-065 UI-066 UI-069`,
 });
 
 // 문자열은 제품의 분류·선택지와 이 격리 fixture의 공개 식별자만 읽는다.
@@ -103,6 +336,8 @@ export function publicFields(value,field='',budget=384) {
     }
     if(x===null || typeof x==='boolean' || Number.isFinite(x))return x;
     if(typeof x==='string'){
+      if((key==='priorityReasons' && x==='lane:needs-triage') ||
+         (key==='issues' && x==='rule-suggestion-candidate-missing'))return x;
       if(key==='explanationTerms' && scoreTerms.has(x))return x;
       if(closedField.test(key) && /^[a-zA-Z0-9_.:-]{1,96}$/.test(x))return x;
       if(identifiers.test(key) && /^(?:[0-9]{1,18}|(?:desk|rule|source-proof|review4)-[a-z0-9-]{1,48})$/i.test(x))return x;
@@ -513,11 +748,31 @@ export function modelFields(route,body){
       const model=body[name];
       if(!model || !Array.isArray(model[field]))continue;
       result[name]=publicFields({...model,[field]:undefined},name,1024);
-      result[name].selected[field]=model[field].map(item=>publicFields(item,'',384).selected);
+      const budget=name==='unifiedResolutionWorkspace'?1024:384;
+      result[name].selected[field]=model[field].map(item=>publicFields(item,'',budget).selected);
+      if(name==='unifiedResolutionWorkspace' && model[field].length){
+        const selected=result[name].selected;
+        // 제품이 동일한 첫 항목을 세 위치에 싣는다. 가리기 전에 전체 원본을 대조한다.
+        assert(isDeepStrictEqual(model.selectedDetail,model[field][0]),'different selected incident');
+        assert(isDeepStrictEqual(model.resolutionTimeline,[model[field][0]]),'different incident timeline');
+        selected.selectedDetail=publicFields(model.selectedDetail,'',budget).selected;
+        selected.resolutionTimeline=[publicFields(model.resolutionTimeline[0],'',budget).selected];
+      }
       if(model.contract)result[name].selected.contract=publicFields(model.contract).selected;
       if(name==='unifiedResolutionWorkspace')for(const key of ['opsOnly','viewerClientExposureAdded','eventPostPayloadChanged'])
         result[name].selected[key]=model[key];
     }
+    // 위에서 가린 자유 텍스트, 그래프 식별자와 방향은 평문을 남기지 않고 관측한다.
+    const graph=body.timelineGraph,brief=body.incidentBrief;
+    if(Array.isArray(graph?.nodes) && Array.isArray(graph?.edges)){
+      result.timelineGraph.links={
+        nodes:graph.nodes.map(n=>[n.id,n.stage].map(mutationTextDigest)),
+        edges:graph.edges.map(e=>[e.from,e.to,e.label].map(mutationTextDigest)),
+      };
+    }
+    if(Array.isArray(brief?.briefs))result.incidentBrief.slots=brief.briefs.map(r=>(
+      ['actionSlot','objectSlot','contextSlot','environmentSlot'].map(k=>
+        [r[k]?.key,r[k]?.value,r[k]?.evidence].map(mutationTextDigest))));
   }
   if(route==='/client/api/views/1/events'){
     for(const key of ['maintenanceDigest','clientActionNoticePreview','clientOperationsNotice'])
@@ -757,6 +1012,8 @@ export function gateTargets(definition) {
     if(group==='auth')targets.push(['anonymous','/'],['anonymous','/auth/whoami'],['viewer','/ops/api/users']);
     if(group==='delivery')targets.push(['admin','/lab/analysis/event-post/status']);
   }
+  if(incidentViews.has(id))targets.push(['operator','/auth/whoami'],['operator','/ops/api/events/reviews'],
+    ['viewer','/auth/whoami'],['viewer','/ops/api/events/reviews']);
   if(models[id])targets.push(['operator',models[id]],['viewer',models[id]]);
   if(clientScopes.has(id) || ['OPS-098','SAFE-190','CLIENT-034','CLIENT-037'].includes(id)){
     targets.push(['viewer','/client/api/views/1/events'],['viewer','/client/api/views/1/dashboard']);
@@ -901,6 +1158,8 @@ export function readGateWindow(rows,definition) {
     assert.equal(page?.status,200);
     assert.deepEqual(page.generatedId,{count:1,labels:1,hidden:true,generated:true});
   }
+  if(incidentViews.has(definition.id))
+    verifyIncidentView(definition.id,samples.find(r=>r.role==='operator' && r.route==='/ops/api/events/reviews'));
   if(clientScopes.has(definition.id) || ['model','clientLive'].includes(gateWindows.get(definition.id)))verifyGateModel(definition.id,samples);
   return samples;
 }
