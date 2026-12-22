@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs';
 import {runInNewContext} from 'node:vm';
-import {uiWindows,gateWindows,gateTargets,modelFields,publicFields,assertionFields,bodyMeasurement,
+import {uiWindows,gateWindows,gateTargets,modelFields,publicFields,verifyRetainedEventFields,verifyMeasuredSelection,verifyViewerProjection,assertionFields,bodyMeasurement,
   fixtureViewerScopes,mutationFields,mutationSourceWitness,mutationTextDigest,renderedFields,screenMeasurement,
   checkControlObservation,numericRuleFields,registeredRuleForm,requireRuleControl,ruleControls,ruleControlFixture,
   ruleSavedDisplayPlan,verifyRuleSavedDisplay,integrationMutationSurface,verifyIntegrationMutationSurface,
@@ -433,7 +433,7 @@ test('each observation has a registered action owner or a stabilization gate own
     registry.find(d=>d.id===id).areas.includes('stabilization'));
   for(const [id] of edits)assert.equal(gateWindows.get(id),'rules');
   assert.equal(gateWindows.get('EVT-022'),'role');
-  assert.equal(gateWindows.size,140+1+edits.length);
+  assert.equal(gateWindows.size,140+1+15+34+edits.length);
   for(const [id,kind] of uiWindows){
     const item=cases.get(id),definition=registry.find(f=>f.id===id);
     assert(definition.areas.includes('actual-ui'));
@@ -502,6 +502,12 @@ function roleLog(){
       operationalActionPack:action,ruleWhatIfPreview:action,operatorOutcomeMemory:action,
       unifiedResolutionWorkspace:{schema,opsOnly:true,viewerClientExposureAdded:false,eventPostPayloadChanged:false,resolutionQueue:[{eventId}]},
       memorySearch:{schema,documentCount:1,modelProviderDependency:false,viewerClientExposureAdded:false,hits:[]}};
+    if(role==='viewer' && ['/client/api/views/1/dashboard','/client/api/views/1/events'].includes(route))
+      Object.assign(body,{ok:true,view:{viewId:'1',sourceId:'1',showDashboard:true,showEvents:true},
+        health:{live:false},events:{...body.events,provided:true}});
+    if(role==='viewer' && route==='/client/api/views')Object.assign(body,{status:'clientViews',
+      views:['1','2'].map(viewId=>({viewId,sourceId:viewId,allowedOverlayModes:['raw','va-overlay'],
+        showMetadataSummary:true,maxTiles:2,defaultRuleId:viewId==='1'?'12':'',allowedRuleIds:viewId==='1'?['12','13']:[]}))});
     if(role==='integrator' && route.endsWith('/search'))Object.assign(body,{
       schema:'media-server.integrator.scoped-event-search.v1',integratorOnly:true,publishedViewScoped:true});
     rows.push({roleWindow:'response',sample:{role,route,method:'GET',status:auth?401:denied?403:200,
@@ -519,6 +525,17 @@ test('sealed shared gate lines retain per-role ownership and unchanged side effe
   };
   const result=read(rows);
   assert.equal(result.size,gateWindows.size);
+  for(const page of ['events','dashboard']){
+    const wrong=structuredClone(rows);
+    wrong.find(r=>r.sample.role==='viewer' && r.sample.route==='/client/api/views/1/'+page).sample.data.selected.view.sourceId='2';
+    assert.throws(()=>read(wrong),/wrong assigned view/);
+  }
+  for(const change of [views=>views.pop(),views=>views[1].sourceId='1',views=>views[0].allowedRuleIds.pop(),
+    views=>views[1].allowedOverlayModes.push('private')]){
+    const wrong=structuredClone(rows);
+    change(wrong.find(row=>row.sample.role==='viewer' && row.sample.route==='/client/api/views').sample.data.selected.views);
+    assert.throws(()=>read(wrong),/viewer scope or media options/);
+  }
   for(const d of definitions)assert.equal(result.get(d.id).length,gateTargets(d).length+2);
   const denied=r=>r.sample.role==='viewer' && r.sample.status===403;
   for(const edit of [list=>list.splice(1,1),list=>list.splice(2,0,list[1]),list=>list.reverse(),
@@ -1034,5 +1051,170 @@ test('VA deletion removes the seeded view reference and rejects a fresh viewer s
     [x=>readback(x).detachment.denial.reason='scope required',/session denial/],
   ]){
     const altered=structuredClone(child);edit(altered);assert.throws(()=>verifyWindow(id,altered),reason);
+  }
+});
+
+test('partially hidden event rows retain their seeded owner and side-effect boundary',()=>{
+  const path='operationalActionPack.items';
+  const body={operationalActionPack:{items:[{sourceId:'9001',note:'private',actions:{
+    alertDryRunRoute:{externalDeliveryPerformed:false},sourceHealthRecheck:{sourceId:'9001',dryRunOnly:true}}}]}};
+  const project=b=>assertionFields(b,[{path}])[0];
+  assert(project(body).omitted>0);
+  verifyRetainedEventFields(project(body),bodyMeasurement(body));
+  for(const [change,reason] of [[row=>row.sourceId='2',/wrong event source/],
+    [row=>row.actions.alertDryRunRoute.externalDeliveryPerformed=true,/forbidden event effect/],
+    [row=>row.actions.sourceHealthRecheck.sourceId='3',/unrelated nested/],
+    [row=>row.actions.sourceHealthRecheck.dryRunOnly=false,/missing event constraint/]]){
+    const copy=structuredClone(body);change(copy.operationalActionPack.items[0]);
+    assert.throws(()=>verifyRetainedEventFields(project(copy),bodyMeasurement(copy)),reason);
+  }
+});
+test('the assigned viewer response, URL and measured fields refer to one view',()=>{
+  const read=viewId=>{
+    const body={ok:true,view:{viewId,sourceId:'9001',showDashboard:true,showEvents:true,showMetadataSummary:true},
+      events:{provided:true,storageEnabled:true}};
+    return {urlPath:'/client/api/views/'+viewId+'/events',responseValues:publicFields(body),measurement:bodyMeasurement(body)};
+  };
+  const original=read('9001');
+  verifyViewerProjection(original);
+  assert.throws(()=>verifyViewerProjection(read('9999')),/wrong assigned viewer request/);
+  original.measurement=read('9999').measurement;
+  assert.throws(()=>verifyViewerProjection(original),/wrong measured viewer field/);
+});
+
+test('summary figures follow the event fixture even when text was withheld',()=>{
+  const checks=[
+    ['evidenceQuality',{eventFramePresent:true,encodedClipPresent:true,evidenceManifestPresent:false,
+      frameBundlePresent:false,bboxCropPresent:false,vlmEvidenceRefsPresent:false,completenessScore:40,
+      confidenceScore:60,opsOnly:true,fullReplayEngineExecuted:false}],
+    ['aiReviewQuality',{reviewStatus:'reviewing',opsOnly:true,runtimeProviderCallPerformed:false,
+      correctedFeatureLabelPresent:false,reanalysisRequested:false,qualityScore:35}],
+    ['actionReadinessChecklist',{ruleDraftReady:false,ruleDraftCreated:false,evidenceBundleReady:false,
+      notificationReady:false,notificationDryRunRequired:true,notificationSent:false,autoActionApplied:false,
+      externalDeliveryPerformed:false,manualApprovalRequired:true,autoActionWritePerformed:false}],
+    ['operatorRecheckRecoveryQueue',{sourceId:'9001',failedOnlyRecheck:true,operatorNoteLinked:true,
+      retryCandidateAvailable:true,operatorNotePresent:true,recoveryQueueReadModelCreated:true,persistentRecoveryQueueCreated:false}],
+  ];
+  for(const [name,expected] of checks){
+    const path='unifiedResolutionWorkspace.resolutionQueue[].'+name;
+    function read(value){
+      const body={unifiedResolutionWorkspace:{resolutionQueue:[{[name]:{...value,note:'private'}}]}};
+      const field=assertionFields(body,[{path}])[0];
+      assert(field.omitted>0);
+      verifyRetainedEventFields(field,bodyMeasurement(body));
+    }
+    read(expected);
+    for(const [key,value] of Object.entries(expected)){
+      const changed={...expected,[key]:typeof value==='boolean'?!value:typeof value==='number'?value+1:'other'};
+      assert.throws(()=>read(changed),/seeded|missing|wrong|forbidden|unrelated/);
+      delete changed[key];
+      assert.throws(()=>read(changed),/seeded|missing|wrong|forbidden|unrelated/);
+    }
+  }
+});
+
+test('masked selection keeps the original owner, sequence and sampled times',()=>{
+  const item=t=>({sourceId:'9001',note:'private',runtimeEvidencePacket:{eventTimeMs:t,windowStartMs:t-15000,
+    windowEndMs:t+15000,eventWindowMs:15000,boundedLocalBuffer:true}});
+  const path='runtimeEvidenceWindow.items';
+  const body={runtimeEvidenceWindow:{items:[item(21000),item(40000)]},other:{eventTimeMs:52000}};
+  const sample={measurement:bodyMeasurement(body),fields:assertionFields(body,[{path}])};
+  const read=items=>verifyMeasuredSelection({...sample,fields:assertionFields({runtimeEvidenceWindow:{items}},[{path}])});
+  verifyMeasuredSelection(sample);
+  read([item(40000)]);
+  for(const items of [[item(52000)],[item(40000),item(21000)],[item(21000),item(21000)],
+    [item(21000+86400000),item(40000+86400000)]])assert.throws(()=>read(items),/selected field differs/);
+  const changed=structuredClone(sample);
+  changed.measurement.fields.find(r=>r.key==='boundedLocalBuffer').value=false;
+  assert.throws(()=>verifyMeasuredSelection(changed),/selected field differs/);
+});
+
+test('body prefix distinguishes paths, row boundaries and numeric leaves',()=>{
+  const path='runtimeEvidenceWindow.items';
+  const item=n=>({sourceId:'9001',runtimeEvidencePacket:{eventTimeMs:n,windowStartMs:n-15000,
+    windowEndMs:n+15000,eventWindowMs:15000,boundedLocalBuffer:true}});
+  const rows=Array.from({length:70},(_,i)=>item(21000+i*100));
+  const body=items=>({runtimeEvidenceWindow:{items}});
+  const read=(source,selection,leaf=path)=>verifyMeasuredSelection({
+    measurement:bodyMeasurement(source),fields:assertionFields(body(selection),[{path:leaf}])});
+  const two=rows.slice(0,2),mixed=structuredClone(two[0]);
+  mixed.runtimeEvidencePacket.windowStartMs=two[1].runtimeEvidencePacket.windowStartMs;
+  const padding=Array.from({length:400},(_,count)=>({count}));
+  const history={items:[two[0]]};
+  for(const n of [63,64,65,70])read(body(rows.slice(0,n)),[rows[n-1]]);
+  const malformed=structuredClone(rows[63]);malformed.runtimeEvidencePacket.eventTimeMs++;
+  assert.throws(()=>read(body(rows.slice(0,64)),[malformed]),/selected field differs/);
+  read({history,padding,...body([two[1]])},[two[1]]);
+  assert.throws(()=>read(body(two),[mixed]),/selected field differs/);
+  assert.throws(()=>read({history,...body([two[1]])},[two[0]]),/selected field differs/);
+  assert.throws(()=>read({...body([two[0]]),padding},[two[0],two[0]]),/wrong selected row count/);
+  read(body([{qualityScore:35}]),[{qualityScore:35}],path+'[].qualityScore');
+  assert.throws(()=>read(body([{qualityScore:35}]),[{qualityScore:36}],path+'[].qualityScore'),/selected scalar/);
+});
+
+test('retained prefix validates whole selections and nested fields on both sides of the cap',()=>{
+  for(const legacy of [true,false])for(const n of [19,20,21,24,26,32,65,70]){
+    const body={records:Array.from({length:n},(_,index)=>({eventTimeMs:100+index,
+      vlmReview:{observationPresent:index%2===0},items:[{qualityScore:index}],
+      ...Object.fromEntries(Array.from({length:16},(_,i)=>['counter'+i,i]))}))};
+    const measurement=bodyMeasurement(body);
+    if(legacy)for(const item of measurement.fields)delete item.at;
+    const read=value=>verifyMeasuredSelection({measurement,fields:assertionFields(value,
+      [{path:'records'},{path:'records[].vlmReview.observationPresent'},{path:'records[].items[].qualityScore'}])});
+    read(body);
+    const pair=structuredClone(body);
+    [pair.records[0],pair.records[1]]=[pair.records[1],pair.records[0]];
+    assert.throws(()=>read(pair),/selected field differs/);
+    const altered=structuredClone(body);
+    altered.records[0].eventTimeMs++;
+    assert.throws(()=>read(altered),/selected field differs/);
+    const leaf=assertionFields(body,[{path:'records[].vlmReview.observationPresent'}]);
+    leaf[0].selected[0]=false;
+    assert.throws(()=>verifyMeasuredSelection({measurement,fields:leaf}),/selected scalar/);
+  }
+});
+
+test('flattened assertions retain the first selected row at the independent 32-value limit',()=>{
+  const path='records[].vlmReview.observationPresent';
+  for(const legacy of [true,false])for(const count of [31,32,33,40,70]){
+    const records=Array.from({length:count},(_,i)=>({vlmReview:{observationPresent:i===0}}));
+    const measurement=bodyMeasurement({records});
+    if(legacy)for(const item of measurement.fields)delete item.at;
+    for(const target of [path,'records[].vlmReview']){
+      const read=rows=>verifyMeasuredSelection({measurement,fields:assertionFields({records:rows},[{path:target}])});
+      read(records);
+      const changed=structuredClone(records);
+      changed[0].vlmReview.observationPresent=false;
+      assert.throws(()=>read(changed),/selected (scalar|field) differs/);
+      if(target===path)for(const replacement of [null,{excluded:true},[],0,'false']){
+        const fields=assertionFields({records},[{path}]);
+        fields[0].selected[2]=replacement;
+        const replay=()=>verifyMeasuredSelection({measurement,fields});
+        assert.throws(replay,/selected scalar differs/);
+        fields[0].selected.fill(replacement);
+        assert.throws(replay,/selected scalar differs/);
+      }
+    }
+  }
+  const rows={records:[{sourceId:'9001'},{status:'open'},{status:'closed'}]};
+  const measurement=bodyMeasurement(rows),fields=assertionFields(rows,[{path:'records'}]);
+  for(const item of measurement.fields)delete item.at;
+  delete fields[0].rowCount;
+  verifyMeasuredSelection({measurement,fields});
+});
+
+test('sibling readiness counts preserve their own path independent of object order',()=>{
+  const path='incidentActionReadinessQueue.readinessCounts.notRun';
+  const body={evidenceIntakeFieldReadiness:{readinessCounts:{notRun:7}},
+    incidentActionReadinessQueue:{readinessCounts:{notRun:1}}};
+  for(const legacy of [false,true]){
+    const measurement=bodyMeasurement(body),fields=assertionFields(body,[{path}]);
+    if(legacy)for(const f of measurement.fields)delete f.at;
+    const read=()=>verifyMeasuredSelection({measurement,fields});
+    read();
+    fields[0].selected[0]=8;
+    assert.throws(read,/selected scalar differs/);
+    fields[0].selected[0]=7;
+    if(!legacy)assert.throws(read,/selected scalar differs/);
   }
 });

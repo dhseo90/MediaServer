@@ -3679,7 +3679,7 @@ function compareAttribute(actual, operator, expected) {
   return value === expected;
 }
 
-function compareNumber(actual, operator, expected) {
+export function compareNumber(actual, operator, expected) {
   if (!Number.isFinite(Number(actual)) || !Number.isFinite(Number(expected))) return false;
   if (operator === "gte" || operator === "number-gte") return Number(actual) >= Number(expected);
   if (operator === "lte" || operator === "number-lte") return Number(actual) <= Number(expected);
@@ -6761,7 +6761,7 @@ function resolveRuntimeRequestPath(template, bindings = {}, eventRuntimeContext 
   }, { context: "request-path" });
 }
 
-function stableDigest(value) {
+export function stableDigest(value) {
   const text = typeof value === "string" ? value : stableSerialize(value ?? null);
   let hash = 2166136261;
   for (let index = 0; index < text.length; index += 1) {

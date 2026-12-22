@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import test from 'node:test';
-import {rejectedTrackerObservation,observeResponse,stopOwnedApi} from './managed_api_observations.mjs';
+import {videoStarts,metadataShape,rejectedTrackerObservation,observeResponse,stopOwnedApi} from './managed_api_observations.mjs';
 
 test('관측은 명시 실행에서만 순서와 공개 값을 남긴다', t => {
   const previous = process.env.MEDIA_SERVER_API_OBSERVATIONS;
@@ -99,4 +99,22 @@ test('owned token fixture and retained POST original use separate roots', async 
   fs.writeFileSync(retained,'preserved first observation',{mode:0o600});
   assert.throws(() => retainedPostPath(state, retained), /already exists/);
   assert.equal(fs.readFileSync(retained,'utf8'),'preserved first observation');
+});
+
+test('wire metadata scans nested fields before projection and retains no values',()=>{
+  const frame={tracks:[{label:'person'}],events:[],schema:'test'};
+  assert.deepEqual(metadataShape(frame),{keys:['events','schema','tracks'],forbidden:0});
+  frame.tracks.push({headers:{authorization:'Bearer offline'},body:'<script>test</script>'});
+  assert.deepEqual(metadataShape(frame),{keys:['events','schema','tracks'],forbidden:2});
+});
+
+test('제품 시작 순서와 중복을 보존하고 트랙 없는 타 세션은 사용할 수 없다',()=>{
+  const row=(id,track)=>'[webrtc-egress] start session='+id+' video_track='+track+' audio_track=';
+  const data=Buffer.from(['unrelated',row('s1','video1'),row('s2',''),row('s3','video1'),row('s1','video1')].join('\n'));
+  const tracks=videoStarts(data);
+  assert.equal(tracks.length,3);
+  assert.deepEqual(tracks[0],tracks[2]);
+  assert.equal(tracks[0].track,tracks[1].track);
+  assert.notEqual(tracks[0].session,tracks[1].session);
+  assert(!JSON.stringify(tracks).includes('video1'));
 });

@@ -57,14 +57,19 @@ export const uiWindows=index({
 });
 
 export const gateWindows=index({
+  clientLive:`CLIENT-001 CLIENT-002 CLIENT-005 CLIENT-011 CLIENT-012 CLIENT-013 CLIENT-014 CLIENT-015
+    CLIENT-016 CLIENT-017 CLIENT-021 UI-015 MEDIA-017 RULE-097 SAFE-031`,
   auth:`UI-001 UI-002 UI-003 UI-004 UI-005 UI-007 UI-008 UI-009 AUTH-004 AUTH-005
     AUTH-007 AUTH-016 AUTH-018 AUTH-019 AUTH-020 AUTH-021 AUTH-022 AUTH-023 AUTH-024 AUTH-028
     AUTH-029 AUTH-034 AUTH-035 AUTH-036 AUTH-037 AUTH-038 AUTH-039 AUTH-040 AUTH-006 AUTH-014
     AUTH-015 AUTH-012 AUTH-013 AUTH-025 AUTH-027`,
-  role:`EVT-022 UI-011 UI-012 UI-013 UI-047 UI-049 UI-016 UI-017 UI-022 UI-024 UI-025
+  role:`SRC-008 SRC-010 SRC-019 SRC-025 SRC-026 SRC-030 SRC-031 SRC-032 EVT-003 EVT-004 EVT-007 EVT-016
+    EVT-017 EVT-019 EVT-020 EVT-021 EVT-024 EVT-025 EVT-026 CLIENT-006 CLIENT-007
+    UI-014 UI-035 UI-037 UI-061 UI-091 EVT-022 UI-011 UI-012 UI-013 UI-047 UI-049 UI-016 UI-017 UI-022 UI-024 UI-025
     UI-026 UI-027 UI-028 UI-030 UI-031 UI-032 UI-033 UI-034 UI-041 UI-043
     UI-048 UI-054 UI-058 UI-082 UI-085 UI-092 UI-076 UI-078`,
-  rules:`RULE-001 RULE-002 RULE-003 RULE-007 RULE-009 RULE-010 RULE-013 RULE-015 RULE-017 RULE-021
+  rules:`RULE-077 RULE-093 RULE-094 RULE-095 RULE-098 RULE-100 RULE-104 UI-110
+    RULE-001 RULE-002 RULE-003 RULE-007 RULE-009 RULE-010 RULE-013 RULE-015 RULE-017 RULE-021
     RULE-025 RULE-040 RULE-092 RULE-096 RULE-101 RULE-035 RULE-036 RULE-037 RULE-038 RULE-039
     RULE-041 RULE-042 RULE-043 RULE-044 RULE-045 RULE-046 RULE-047 RULE-048 RULE-049 RULE-050
     RULE-051 RULE-052 RULE-053 RULE-102 RULE-103
@@ -125,6 +130,190 @@ export function publicFields(value,field='',budget=384) {
   }
   const selected=select(value,field,0);
   return {omitted,...(selected!==undefined && {selected})};
+}
+
+// prepare_manual_ui_fulltest_seed의 첫 PublishedView와 materializeEventExactSeed의 사건 원본.
+// 전체 채널 목록은 여러 채널을 허용하되 실제로 별도 계측된 목록과 대조한다.
+const sourcePaths=new Map([
+  ['records.records','metadata'],['records','event'],
+  ['incidentDecisionScorecard.scorecards','sourceHealthBasis'],['ruleWhatIfPreview.items','preview'],
+  ...['sourceCandidateReport','candidates','related','cards','items','resolutionQueue','selectedDetail',
+    'resolutionTimeline','activeResolutionFilters','incidentSourceCorrelation','operatorRecheckRecoveryQueue',
+    'incidentCommandHandoff'].map(key=>[key,'']),
+]);
+const protectedFacts=new Set(('autoApply autoRuleApplied autoProfileApplied runtimeVlmCallPerformed '+
+  'cloudProviderApiCalled modelProviderDependency runtimeProviderCallPerformed evaluationExecuted '+
+  'externalDeliveryPerformed autoActionApplied autoRecoveryApplied externalRecoveryPerformed rawMediaEmbedded '+
+  'persistentArchiveCreated longrunSubstitute thirtyMinutePassClaimed oneHundredTwentyMinutePassClaimed '+
+  'persistentRecoveryQueueCreated notificationSent recoveryQueueCreated clientNoticeSent ruleFollowUpApplied').split(' '));
+const requiredFacts=new Set(('manualApprovalRequired operatorApprovalRequired manualSaveRequired '+
+  'manualReviewRequired noAutoApply noAutoSave dryRunOnly draftOnly releaseSafe readOnly opsOnly '+
+  'separateFromEventRecords separateFromEventPostPayload reasonRequired boundedLocalBuffer pageSessionOnly '+
+  'operatorValidationRequired geometryReviewRequired notificationDryRunRequired').split(' '));
+// 공개 값의 일부가 가려져 전체 digest를 다시 만들 수 없는 경우에도 seed로
+// 결정되는 값은 누락과 반전을 모두 거부한다. 동적 시간은 저장 순서와 구간을 비교한다.
+function seededFacts(value,expected){
+  for(const [name,fact] of Object.entries(expected))
+    assert.deepEqual(value?.[name],fact,'wrong seeded event fact: '+name);
+}
+function evidenceQuality(row,withRefs){
+  // 이 두 fixture의 증거는 snapshot과 clip뿐이며 EventRecord 최상위에 VLM refs가 없다.
+  const refs={eventFramePresent:withRefs,encodedClipPresent:withRefs,evidenceManifestPresent:false,
+    frameBundlePresent:false,bboxCropPresent:false};
+  const points=Object.values(refs).filter(Boolean).length*20;
+  seededFacts(row,{...refs,vlmEvidenceRefsPresent:false,completenessScore:points,confidenceScore:points?60:20,
+    opsOnly:true,fullReplayEngineExecuted:false});
+}
+function checkSimilarity(row){
+  const terms=row.explanationTerms;
+  assert(Array.isArray(terms) && terms.length && Number.isInteger(row.score) && row.score>=35,'missing similarity basis');
+  assert.deepEqual(terms,[...scoreTerms.keys()].filter(name=>terms.includes(name)));
+  assert.equal(row.score,terms.reduce((sum,key)=>sum+scoreTerms.get(key),0),'wrong similarity score');
+}
+export function verifyRetainedEventFields(field,measurement,seed){
+  const {path,selected}=field;
+  const key=path.split('.').at(-1);
+  const owner=sourcePaths.get(path)??sourcePaths.get(key);
+  const rows=selected.flat();
+  if(path==='sourceHealth'){
+    const ids=rows.map(r=>r.sourceId);
+    assert(ids.includes('9001') && ids.length===new Set(ids).size,'missing seeded source health');
+    const all=measurement.fields.filter(f=>f.owner==='sourceHealth' && f.key==='sourceId').map(f=>f.value);
+    assert.equal(measurement.fields.find(f=>f.owner==='root' && f.key==='sourceHealth')?.count,all.length,
+      'incomplete source health measurement');
+    assert.deepEqual(ids,all.slice(0,ids.length),
+      'other source health owner');
+    return;
+  }
+  if(owner!==undefined && (path!=='records.records' || measurement.fields.some(f=>f.owner==='metadata' && f.key==='sourceId'))){
+    assert(rows.length>0 && rows.every(r=>(owner?r?.[owner]:r)?.sourceId==='9001'),
+      'wrong event source for '+path);
+  }
+  // 은폐된 값은 추론하지 않는다. 보존된 계약 필드와 별도 시드에서 정해지는 동작만 비교한다.
+  const inspect=value=>{
+    if(!value || typeof value!=='object')return;
+    for(const [name,v] of Object.entries(value)){
+      if(name==='sourceId')assert.equal(v,'9001','unrelated nested event source');
+      if(protectedFacts.has(name) || /(?:WritePerformed|SchemaChanged|PayloadChanged|ExposureAdded|Exposed|Executed)$/.test(name) ||
+        /^(rawEvidence|operatorNote|rawAuditBody|rawDiagnosticJson)Included$/.test(name))
+        assert.equal(v,false,'forbidden event effect: '+name);
+      if(requiredFacts.has(name))assert.equal(v,true,'missing event constraint: '+name);
+      if(name==='excluded')assert.equal(v,true,'invalid excluded public value');
+      if(name==='closeReopenLifecycle' && !v?.schema){
+        const closed=value.status==='closed';
+        assert(v.canClose===!closed && v.canReopen===closed && v.reasonRequired===true,'wrong close/reopen controls');
+      }
+      inspect(v);
+    }
+  };
+  inspect(selected);
+  if(path==='records.records'){
+    const reentry=seed==='cross-zone-track-timeline',archive=seed==='active-and-archived-event-records';
+    assert.equal(rows.length,archive?2:1,'wrong record count');
+    const types=measurement.fields.filter(f=>f.owner==='records' && f.key==='eventType').map(f=>f.value);
+    // 전체 목록은 앞선 사건도 포함하고 계측 상한에서 잘린다. 선택된 행은 아래의
+    // 독립 seed와 대조하고, 전체가 선택된 경우에만 목록의 순서도 비교한다.
+    if(!measurement.truncated && measurement.fields.find(f=>f.owner==='records' && f.key==='records')?.count===rows.length)
+      assert.deepEqual(rows.map(row=>row.eventType),types,'event kind differs from independent measurement');
+    assert.deepEqual(rows.map(r=>r.status).sort(),archive?['archived','open']:['open']);
+    for(const row of rows){
+      seededFacts(row,{eventType:reentry?'re-entry':'presence'});
+      if(!reentry && !archive)continue;
+      seededFacts(row,{classId:0,className:'person',trackId:reentry?9:1,confidence:reentry?0.91:0.9,
+        startTime:reentry?2500:1,updateTime:reentry?2500:1,endTime:reentry?0:1});
+      if(row.status==='open'){
+        const refs=row.metadata?.vlmEvidenceRefs;
+        for(const [name,kind] of Object.entries({evidenceManifest:'evidence-manifest',eventFrame:'snapshot',
+          bboxCrop:'bbox-crop',temporalContext:'clip-manifest'}))seededFacts(refs?.[name],{kind,available:name!=='bboxCrop'});
+      }
+    }
+  }
+  if(path==='similarIncidents.groups[].related'){
+    for(const group of selected){
+      assert(group.length && group.length<=4,'wrong related count');
+      group.forEach((r,i)=>{checkSimilarity(r);if(i)assert(r.score<=group[i-1].score,'wrong similarity order');});
+    }
+  }
+  for(const row of rows){
+    if(path==='records'){
+      seededFacts(row.event,{classId:0,className:'person',eventType:'presence',trackId:1,status:'open',confidence:0.9});
+      assert(row.event.startTime>0 && row.event.startTime===row.event.updateTime &&
+        row.event.updateTime===row.event.endTime,'wrong event time');
+      seededFacts(row.review,{present:true,reviewStatus:'reviewing',resolutionClosedAtMs:0,resolutionReopenedAtMs:0});
+    }
+    if(key==='evidence')seededFacts(row,{vlmEvidenceRefsPresent:false});
+    if(key==='scorecards'){
+      seededFacts(row.eventRecordBasis,{eventType:'presence',status:'open'});
+      seededFacts(row.sourceHealthBasis,{status:'offline',reason:'no-subscriber'});
+      seededFacts(row.similarIncidentBasis,{score:0});
+      const age=row.operatorReviewAgeMs;
+      assert(Number.isSafeInteger(age) && age>=0 && row.eventRecordBasis.eventTimeMs>0,'missing operator age');
+      // 사건 15 + 시간 5 + 오프라인 15 + 규칙 후보 15, 유사 사건과 요약 후보 없음.
+      seededFacts(row,{score:20+15+15+(age>=300000?15:age>=60000?10:5),scoreRank:1,vlmSummaryCandidateCount:0});
+    }
+    if(key==='cards'){
+      seededFacts(row,{priorityRank:20+20+7});
+      assert(row.priorityReasons?.length===2 && row.eventTimeMs>0 && row.reviewUpdatedAtMs>=row.eventTimeMs,
+        'wrong triage basis');
+    }
+    if(path==='runtimeEvidenceWindow.items'){
+      const packet=row.runtimeEvidencePacket;
+      seededFacts(packet,{boundedLocalBuffer:true,pageSessionOnly:true,eventRecordPresent:true,eventWindowMs:15000});
+      assert(packet.eventTimeMs>0 && packet.eventTimeMs-packet.windowStartMs===packet.eventWindowMs &&
+        packet.windowEndMs-packet.eventTimeMs===packet.eventWindowMs,'wrong evidence interval');
+    }
+    if(path==='operatorOutcomeMemory.items'){
+      seededFacts(row.reviewStateBasis,{reviewStatus:'confirmed'});
+      seededFacts(row.outcomeCounts,{acceptedCount:rows.length,dismissedCount:0,reviewNeededCount:0,notReviewedCount:0});
+    }
+    if(key==='operationsMetricSummary')seededFacts(row,{matchedQueueCount:1,openResolutionCount:1,
+      closedResolutionCount:0,readyForApprovalCount:0,blockedActionCount:1,sourceRecheckCount:1,reviewRequiredCount:1,
+      metricWritePerformed:false});
+    if(key==='sourceCandidateReport')assert(row.fileExists===true && row.candidates?.some(c=>c.provenance?.evaluationSource?.evaluationExecuted===false),
+      'wrong candidate report');
+    if(key==='resolutionQueue' || key==='selectedDetail' || key==='resolutionTimeline'){
+      seededFacts(row,{eventType:'presence'});
+      evidenceQuality(row.evidenceQuality,false);
+      seededFacts(row.resolutionState,{closedAtMs:0,reopenedAtMs:0});
+      assert(row.resolutionState?.status==='triaged' && row.resolutionState.reason==='unreviewed' &&
+        row.resolutionState.closeReopenLifecycle?.canClose===true,'wrong seeded resolution');
+    }
+    if(key==='aiReviewQuality')seededFacts(row,{correctedFeatureLabelPresent:false,reanalysisRequested:false,qualityScore:35});
+    if(key==='aiReviewQuality')assert(row.reviewStatus==='reviewing' && row.opsOnly===true &&
+      row.runtimeProviderCallPerformed===false,'wrong AI review state');
+    if(key==='actionReadinessChecklist')seededFacts(row,{ruleDraftReady:false,ruleDraftCreated:false,evidenceBundleReady:false,
+      notificationReady:false,notificationSent:false,manualApprovalRequired:true,autoActionWritePerformed:false});
+    if(key==='actionReadinessChecklist')assert(row.notificationDryRunRequired===true &&
+      row.autoActionApplied===false && row.externalDeliveryPerformed===false,'wrong action readiness');
+    if(key==='activeResolutionFilters')assert(row.ruleId==='1' && row.queryApplied===true && row.includeArchives===false,
+      'wrong active resolution filters');
+    if(key==='evidenceQuality')evidenceQuality(row,true);
+    if(key==='incidentSourceCorrelation')assert(row.sourceRecheckRequired===true && row.resolutionDetailAttached===true &&
+      row.sourceHealthAuditLinked===true && row.sourceReliabilityContextReused===true,'wrong source correlation');
+    if(key==='operatorRecheckRecoveryQueue')seededFacts(row,{retryCandidateAvailable:true,operatorNotePresent:true});
+    if(key==='operatorRecheckRecoveryQueue')assert(row.failedOnlyRecheck===true && row.operatorNoteLinked===true &&
+      row.recoveryQueueReadModelCreated===true && row.persistentRecoveryQueueCreated===false,'wrong recovery readback');
+  }
+}
+
+// 공식 viewer는 첫 PublishedView에만 할당된다. 요청 URL·목록·별도 본문 계측을 함께 대조한다.
+export function verifyViewerProjection(response){
+  const {urlPath,measurement,responseValues}=response;
+  const list=urlPath==='/client/api/views';
+  assert(list || urlPath==='/client/api/views/9001/events','wrong assigned viewer request');
+  const body=responseValues?.selected;
+  const key=list?'views':'view';
+  const views=list?body?.views:[body?.view];
+  assert(views?.length===1 && (list?body.status==='clientViews':
+    body?.ok===true && body.events?.provided===true && body.events.storageEnabled===true),'missing scoped viewer data');
+  const facts={viewId:'9001',sourceId:'9001',showDashboard:true,showEvents:true,showMetadataSummary:true};
+  for(const [name,expected] of Object.entries(facts)){
+    assert.equal(views[0]?.[name],expected,'wrong assigned viewer value: '+name);
+    assert.deepEqual(measurement.fields.filter(f=>f.owner===key && f.key===name).map(f=>f.value),[expected],
+      'wrong measured viewer field: '+name);
+  }
+  if(list)assert.deepEqual(measurement.fields.filter(f=>f.owner==='root' && f.key==='views').map(f=>f.count),[1],
+    'unexpected visible viewer count');
 }
 
 export function mutationTextDigest(value) {
@@ -280,7 +469,10 @@ export function assertionFields(body,assertions) {
         });
         if(values.length>32){truncated=true;values.length=32;}
       }
-      return {path,truncated,count:values.length,...publicFields(values,path.split('.').at(-1).replace(/\[\]$/,''),96)};
+      // 공개값 한도로 행 자체가 잘려도 전체 인용과 일부 선택을 구분할 수 있어야 한다.
+      const rowCount=values.length===1 && Array.isArray(values[0])?values[0].length:undefined;
+      return {path,truncated,count:values.length,...(rowCount!==undefined && {rowCount}),
+        ...publicFields(values,path.split('.').at(-1).replace(/\[\]$/,''),96)};
     });
 }
 
@@ -336,7 +528,7 @@ export function modelFields(route,body){
 
 // 본문 원문을 복제하지 않고, 필드별 실제 복수 값과 화면에 보인 값·부재를 독립적으로 보존한다.
 // 키 경로·URL·자유 메모·세션·인증 정보는 외부 입력을 그대로 기록하지 않는다.
-export function bodyMeasurement(body) {
+export function bodyMeasurement(body,owner='root') {
   if(typeof body==='string'){
     return {type:'text',length:body.length,headings:(body.match(/<h[1-6]\b/gi)??[]).length,
       controls:(body.match(/<(?:button|select|input)\b/gi)??[]).length,
@@ -344,31 +536,139 @@ export function bodyMeasurement(body) {
   }
   const fields=[];
   let total=0;
-  function visit(value,owner){
+  function visit(value,owner,prefix=''){
     if(!value || typeof value!=='object')return;
     if(Array.isArray(value)){
-      for(const child of value)visit(child,owner);
+      value.forEach((child,i)=>visit(child,owner,prefix+'['+i+']'));
       return;
     }
     for(const [key,entry] of Object.entries(value)){
       if(!/^[a-z][a-zA-Z0-9]{0,62}$/.test(key) || privateField(key))continue;
+      const at=prefix?prefix+'.'+key:key;
       if(entry && typeof entry==='object'){
         if(Array.isArray(entry)){
           total++;
-          if(fields.length<384)fields.push({owner,key,count:entry.length});
+          if(fields.length<384)fields.push({owner,key,at,count:entry.length});
         }
-        visit(entry,key);
+        visit(entry,key,at);
       }else if(typeof entry==='boolean' || Number.isFinite(entry) || closedField.test(key) || identifiers.test(key)){
         const projected=publicFields(entry,key);
         if(Object.hasOwn(projected,'selected')){
           total++;
-          if(fields.length<384)fields.push({owner,key,value:projected.selected});
+          if(fields.length<384)fields.push({owner,key,at,value:projected.selected});
         }
       }
     }
   }
-  visit(body,'root');
+  visit(body,owner);
   return {type:'json',total,fields,truncated:total>fields.length};
+}
+
+// 전체 본문 계측과 assertion의 행 선택은 서로 다른 경로다. 공개된 교집합은
+// 같은 소유자 안에서 원래 순서와 중복 횟수까지 대조한다. 선택 밖의 다른 행은 건너뛴다.
+export function verifyMeasuredSelection({measurement,fields}){
+  if(!fields.length)return;
+  assert(measurement?.type==='json' && Number.isSafeInteger(measurement.total) &&
+    measurement.fields.length===Math.min(384,measurement.total) &&
+    measurement.truncated===(measurement.total>measurement.fields.length),'invalid API measurement');
+  const full=measurement.fields;
+  // 이전 원본에는 바로 위 객체명만 있다. 새 계측은 허용된 필드의 전체 경로와
+  // 행 번호를 함께 보존한다. 일부 항목만 좌표를 지워 구형 판독으로 바꿀 수 없다.
+  const indexed=full.some(f=>Object.hasOwn(f,'at'));
+  const generic=at=>at.replace(/\[\d+\]/g,'[]');
+  if(indexed)for(const f of full){
+    const keys=generic(f.at).replaceAll('[]','').split('.');
+    assert(keys.at(-1)===f.key && (keys.at(-2)??'root')===f.owner,'invalid measurement owner');
+  }
+  const scalar=f=>Object.hasOwn(f,'value') && f.key!=='excluded';
+  const matches=(a,b)=>a.owner===b.owner && a.key===b.key;
+  for(const {path,selected,rowCount,truncated,omitted} of fields){
+    const parts=path.replaceAll('[]','').split('.');
+    const owner=parts.at(-1),parent=parts.at(-2)??'root';
+    const same=f=>indexed?generic(f.at)===path:f.owner===parent && f.key===owner;
+    const headers=full.flatMap((f,i)=>same(f) && Number.isInteger(f.count)?[i]:[]);
+    // []는 필터가 아닌 순서 보존 펼침이다. 본문(384)과 선택(32) 중
+    // 먼저 끝나는 쪽까지만 대조하되 뒤 행의 같은 값으로 앞 행을 대신하지 않는다.
+    const leaves=full.filter(f=>same(f) && scalar(f));
+    // null, 가림 객체, 배열로 바뀐 공개 수치는 값이 없어진 같은 위치에서 실패해야 한다.
+    // 비공개 텍스트는 애초에 공통 계측에 들어오지 않는다.
+    const values=selected;
+    if(!indexed && leaves.length>1 && !path.includes('[]') && !headers.length){
+      // 구형 계측에서 같은 부모 이름을 가진 형제의 직렬화 순서는 경로를 보증하지 않는다.
+      // 단일 값은 후보 중에 있어야 하고 정확한 경로의 값은 원래 assertion 지문으로 확인한다.
+      assert(values.length===1 && leaves.some(f=>f.value===values[0]),
+        'selected scalar differs from measured response: '+path);
+    }else if(leaves.length && !headers.length){
+      const size=Math.min(values.length,leaves.length);
+      assert.deepEqual(values.slice(0,size),leaves.slice(0,size).map(f=>f.value),
+        'selected scalar differs from measured response: '+path);
+      if(indexed && !measurement.truncated && !truncated && !omitted)
+        assert.equal(values.length,leaves.length,'incomplete scalar measurement: '+path);
+    }
+    const header=headers.length===1?headers[0]:-1;
+    const offset=header+1;
+    // 같은 이름의 하위 배열은 상위 구간의 일부다. 다음 형제의 컬렉션과 구분한다.
+    const end=header<0?-1:full.findIndex((f,i)=>i>=offset && (indexed?
+      !f.at.startsWith(full[header].at+'['):f.owner!==owner && (f.owner===parent ||
+        f.key===owner && Object.hasOwn(f,'count'))));
+    const samples=full.slice(offset,end<0?undefined:end).filter(f=>scalar(f) && (!indexed ||
+      generic(f.at).startsWith(path+'.') || generic(f.at).startsWith(path+'[].')));
+    const rows=selected.flat();
+    if(rowCount!==undefined)assert(Number.isSafeInteger(rowCount) && rowCount>=rows.length &&
+      (header<0 || rowCount<=full[header].count),'wrong selected row count');
+    const entire=header>=0 && (full[header].count===(rowCount??rows.length) ||
+      rowCount===undefined && omitted>0 && rows.length<full[header].count);
+    // 전체 배열은 행별 첫 필드가 달라도 원래 순서로 전개된다. 이전 형식은
+    // 객체 좌표가 없어 같은 구간의 소유자와 키를 순서대로 소비한다.
+    if(entire || path.includes('[]')){
+      let offset=0;
+      for(const [i,row] of rows.entries()){
+        if(!row || typeof row!=='object')continue;
+        for(const fact of bodyMeasurement(row,owner).fields.filter(scalar)){
+          const actual=f=>!indexed?matches(f,fact):entire?f.at===full[header].at+'['+i+'].'+fact.at:
+            generic(f.at)===path+(selected.some(Array.isArray)?'[].':'.')+generic(fact.at);
+          while(offset<samples.length && !actual(samples[offset]))offset++;
+          if(offset===samples.length && end<0 && measurement.truncated)break;
+          assert(samples[offset]?.value===fact.value,'selected field differs from measured response: '+path);
+          offset++;
+        }
+      }
+      continue;
+    }
+    let cursor=0;
+    for(const row of rows){
+      if(!row || typeof row!=='object')continue;
+      const facts=bodyMeasurement(row,owner).fields.filter(scalar);
+      if(!facts.length)continue;
+      const starts=samples.flatMap((f,i)=>matches(f,facts[0])?[i]:[]);
+      // 계측 상한으로 배열의 뒤가 잘리면 보이지 않는 행의 값은 추론할 수 없다.
+      // 등록 seed, 원래 assertion 및 DOM 대조는 이와 별개로 적용된다.
+      const partial=measurement.truncated && end<0 && (header<0 || starts.length<full[header].count);
+      if(!starts.length && partial)continue;
+      let found=false;
+      for(const [j,start] of starts.entries()){
+        if(start<cursor)continue;
+        const stop=starts[j+1]??samples.length;
+        const prefix=indexed?samples[start].at.slice(0,-facts[0].at.length):'';
+        let i=start;
+        for(const f of facts){
+          while(i<stop && !matches(f,samples[i]))i++;
+          if(i===stop){
+            // 마지막 행 자체가 상한에서 중단된 경우에도 계측된 앞부분까지는 일치해야 한다.
+            if(indexed && measurement.truncated && end<0 && stop===samples.length &&
+              full.at(-1).at.startsWith(prefix)){found=true;cursor=i;}
+            break;
+          }
+          if(samples[i].value!==f.value || indexed && samples[i].at!==prefix+f.at)break;
+          i++;
+          if(f===facts.at(-1)){cursor=i;found=true;}
+        }
+        if(found)break;
+      }
+      if(!found && partial)continue;
+      assert(found,'selected field differs from measured response: '+path);
+    }
+  }
 }
 
 export function screenMeasurement(observed, textChecks) {
@@ -383,6 +683,16 @@ export function exactDomSelector(caseId, assertion) {
     .filter(Boolean));
   assert(selectors.size <= 1, caseId+' DOM contracts disagree on the owner selector');
   return [...selectors][0] ?? assertion.selector;
+}
+
+// 실행 창과 공식 자식 판독이 동일한 등록 selector 및 행 소유자를 사용한다.
+export function verifyDomOwner(id,contract,d){
+  const selector=exactDomSelector(id,contract);
+  const escape=text=>text.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  const pieces=selector.split('{fixtureId}').map(escape);
+  const fixtureAtom='(?:[A-Za-z0-9_:.\\-]|\\\\[a-f0-9]{1,6} )+';
+  const pattern=pieces.length===1?pieces[0]:pieces[0]+'('+fixtureAtom+')'+pieces.slice(1).join('\\1');
+  assert.match(d.selector,new RegExp('^'+pattern+'$'),'exact DOM selector differs from registration');
 }
 
 function verifyScreen(id,oracle){
@@ -402,12 +712,7 @@ function verifyScreen(id,oracle){
   }
   for(const [index,d] of oracle.dom.entries()){
     const contract=contracts[index];
-    const selector=exactDomSelector(id,contract);
-    const escape=text=>text.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-    const pieces=selector.split('{fixtureId}').map(escape);
-    const fixtureAtom='(?:[A-Za-z0-9_:.\\-]|\\\\[a-f0-9]{1,6} )+';
-    const pattern=pieces.length===1?pieces[0]:pieces[0]+'('+fixtureAtom+')'+pieces.slice(1).join('\\1');
-    assert.match(d.selector,new RegExp('^'+pattern+'$'),'exact DOM selector differs from registration');
+    verifyDomOwner(id,contract,d);
     const screen=d.screen;
     assert(d.responseCount===oracle.responses.length && Array.isArray(d.displayed) && Array.isArray(d.terms));
     assert(d.displayed.every(v=>typeof v.value==='string' && typeof v.present==='boolean'));
@@ -425,10 +730,17 @@ function verifyScreen(id,oracle){
 }
 
 // 한 역할·경로 표본은 한 번만 전송한다. 후보가 요구하는 역할을 매번 현행 정의에서 찾는다.
+const clientScopes=new Set(['SRC-025','SRC-026','SRC-030','CLIENT-006','CLIENT-007']);
 export function gateTargets(definition) {
   const {id,uiCases}=definition;
   const group=gateWindows.get(id);
   assert(group,'unregistered gate owner');
+  // 실제 화면·비할당 View와 세션 동작은 해당 공식 UI가 담당한다. 여기서는 별도 두 View와 권한을 대조한다.
+  if(group==='clientLive'){
+    assert(uiCases.length===1 && uiCases[0].role==='viewer' && uiCases[0].route==='/client/live',
+      'wrong live viewer registration');
+    return [['viewer','/auth/whoami'],['viewer','/client/api/views'],['viewer','/ops/api/users']];
+  }
   const actions=uiCases.length?uiCases:[{role:'operator',route:'/ops/events'}];
   const targets=[];
   for(const {role,route} of actions){
@@ -446,7 +758,7 @@ export function gateTargets(definition) {
     if(group==='delivery')targets.push(['admin','/lab/analysis/event-post/status']);
   }
   if(models[id])targets.push(['operator',models[id]],['viewer',models[id]]);
-  if(['OPS-098','SAFE-190','CLIENT-034','CLIENT-037'].includes(id)){
+  if(clientScopes.has(id) || ['OPS-098','SAFE-190','CLIENT-034','CLIENT-037'].includes(id)){
     targets.push(['viewer','/client/api/views/1/events'],['viewer','/client/api/views/1/dashboard']);
   }
   if(id==='SAFE-097'){
@@ -467,6 +779,24 @@ const incidentModels={
 };
 export function verifyGateModel(id,rows){
   const find=(role,route)=>rows.find(r=>r.route===route && r.role===role);
+  if(clientScopes.has(id)){
+    for(const api of ['dashboard','events']){
+      const body=find('viewer','/client/api/views/1/'+api).data.selected;
+      assert(body.ok===true && body.view?.viewId==='1' && body.view.sourceId==='1' &&
+        body.view.showDashboard===true && body.view.showEvents===true &&
+        (api==='events'?body.events?.provided===true:typeof body.health?.live==='boolean'),
+      'wrong assigned view readback: '+api);
+    }
+  }
+  if(gateWindows.get(id)==='clientLive'){
+    const list=find('viewer','/client/api/views').data.selected;
+    assert(list.status==='clientViews' && Array.isArray(list.views),'missing viewer catalog');
+    const actual=list.views.map(view=>[view.viewId,view.sourceId,view.defaultRuleId??'',
+      view.allowedRuleIds,view.allowedOverlayModes,view.showMetadataSummary,view.maxTiles]);
+    assert.deepEqual(actual.sort(([a],[b])=>a.localeCompare(b)),[
+      ['1','1','12',['12','13'],['raw','va-overlay'],true,2],['2','2','',[],['raw','va-overlay'],true,2],
+    ],'viewer scope or media options differ from fixture');
+  }
   const reviews=find('operator','/ops/api/events/reviews');
   if(id in incidentModels){
     const [name,field]=incidentModels[id];
@@ -483,9 +813,7 @@ export function verifyGateModel(id,rows){
         for(const [index,entry] of group.related.entries()){
           assert(entry.eventId && entry.eventId!==group.baseEventId && Number.isInteger(entry.score) && entry.score>=35 &&
             entry.explanationTerms.length && (!index || entry.score<=group.related[index-1].score));
-          const terms=entry.explanationTerms;
-          assert.deepEqual(terms,[...scoreTerms.keys()].filter(name=>terms.includes(name)));
-          assert.equal(entry.score,terms.reduce((sum,key)=>sum+scoreTerms.get(key),0));
+          checkSimilarity(entry);
           if(index && entry.score===group.related[index-1].score)assert(group.related[index-1].eventId<entry.eventId);
         }
       }
@@ -573,7 +901,7 @@ export function readGateWindow(rows,definition) {
     assert.equal(page?.status,200);
     assert.deepEqual(page.generatedId,{count:1,labels:1,hidden:true,generated:true});
   }
-  if(gateWindows.get(definition.id)==='model')verifyGateModel(definition.id,samples);
+  if(clientScopes.has(definition.id) || ['model','clientLive'].includes(gateWindows.get(definition.id)))verifyGateModel(definition.id,samples);
   return samples;
 }
 
@@ -1191,7 +1519,7 @@ export function verifyWindow(id,child) {
     }
     assert(writes.length && new Set(writes.map(w=>w.requestId)).size===writes.length);
     const sent=observed.networkEntries.filter(e=>e.phase==='request-start' && e.correlationId===observed.action.correlationId &&
-      ['POST','PUT','PATCH','DELETE'].includes(e.method) && /^\/(ops\/api|lab\/analysis)\//.test(new URL(e.url).pathname));
+      ['POST','PUT','PATCH','DELETE'].includes(e.method));
     assert.deepEqual(writes.map(w=>w.requestId).sort(),sent.map(e=>e.requestId).sort(),'write set differs');
     const primaryWrites=writes.filter(w=>w.method===action.endpoint.method && w.path===endpoint);
     assert.equal(primaryWrites.length,1,'missing or repeated primary write');
@@ -1240,8 +1568,12 @@ export function verifyWindow(id,child) {
       assert.equal(m.reviewChain.correlationId,observed.action.correlationId,'event review action differs');
     }
     if(m.method==='DELETE')assert.equal(values.readback.selected,null);
-    if(['UI-029','EVT-037','EVT-068'].includes(id)){
-      const files=id==='UI-029'?['sources','views','events']:['sources','views','events','analysis'];
+    if(['UI-023','UI-029','EVT-018','EVT-037','EVT-068'].includes(id)){
+      const profile=id==='UI-023'||id==='UI-029';
+      // VLM 등록과 삭제는 분석 저장소만 변경한다. 빈 파일과 실제 저장을 구분한다.
+      if(profile)assert(before.files.analysis?.length>0 && after.files.analysis?.length>0 &&
+        before.files.analysis.sha256!==after.files.analysis.sha256,'missing VLM profile storage transition');
+      const files=profile?['sources','views','events']:['sources','views','events','analysis'];
       for(const key of files)assert.deepEqual(after.files[key],before.files[key],'mutation changed unrelated '+key+' file');
       assert.deepEqual(after.media,before.media,'mutation changed recorded evidence directory');
     }

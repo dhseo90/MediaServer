@@ -6,6 +6,8 @@ import os from 'node:os';
 import {execFileSync,spawnSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import {test} from 'node:test';
+import {buildExactDomAttributeBindingEvidence} from './v390_ui_exact_oracle_runtime.mjs';
+import {domSnapshotDigest} from './v390_ui_completion_oracle_lib.mjs';
 import {numericRuleFields,ruleControls,generatedIdFields,registeredExactCase,requireRuleControl,checkControlObservation} from './feature_observations.mjs';
 import {compareLinkedMeasurement,verifyScreenLinks,verifyPrimaryAction,uiOwnedConditions,sharedSourceChecks,attachMeasurementReferences,reviewedRunDelta,stabilizationCommands,verifyDirectSupport,executionRequirement,verifyCampaignDuration,expectationsForArea,reviewReceipts,compareProductExits,compareSupplement,compareArea,compareChecks,readMeasurement,readOfficialArea,historicalApprovalFiles,attestationsFile,definitionsFile,digest,inventoryFile,manifestFile,projectRoot,splitInventory} from './current_feature_registry.mjs';
 import {resolveValidationScope,delegatedAuthority,scopeDigest} from './validation_scope_lib.mjs';
@@ -906,12 +908,34 @@ for (const mode of ['I','inherit','inherit-tool','bounded-ui']) scenario(mode,({
         reportedCleanup:'PASS',resourceHold:false,publishProducer:false,summaryErrors:[],summarySha256:producer.sha256,
         cleanup:{groupAbsent:true,exitCode:0,errors:[],signals:[],residualAtFinish:0}});
       const c=d.uiCases[0], value='measured fixture output';
+      const completion=action.semanticCompletion,selector='.client-preview-redaction-strip';
+      const sample={source:'fresh-browser-fetch',status:200,bodyDigest:digest(value),checkedKeys:[],matchedKeys:[]};
+      const response={...sample,method:'GET',urlPath:'/client/live',sampleCount:1,sampleDigests:[sample.bodyDigest],
+        inspectedSamples:[sample],requestCorrelationEvidence:{pass:true,requestObserved:true,expectedCaseId:c.id,
+          expectedMethod:'GET',expectedPath:'/client/live'}};
+      const dom=[[{name:'data-admin-preview-state',operator:'equals',value:'true'}],[]].map(requiredAttributes=>({
+        selector,count:1,visibleCount:1,attributeOwnerEvidence:[],attributeEvidence:buildExactDomAttributeBindingEvidence({
+          selector,requiredAttributes,nodeCount:1,fallbackAttributes:[{'data-admin-preview-state':'true'}]})}));
+      const observation={value,actual:{exists:true,visible:true,exactRuntimeOracle:{caseId:c.id,responses:[response],dom}}};
       const child={caseId:c.id,role:c.role,route:c.route,actionId:action.actionId,traceSha256:digest('trace'),
-        sha256:digest('child'),observed:{after:{value},semanticReadback:{observation:{value,actual:{
-            exactRuntimeOracle:{caseId:c.id,responses:[{method:'GET',urlPath:'/client/live',status:200}],
-              dom:[{selector:'.client-preview-redaction-strip'},{selector:'.client-preview-redaction-strip'}]}}}},
+        sha256:digest('child'),observed:{after:{value},
+          semanticReadback:{schema:'media-server.v390-ui-semantic-readback.v2',identity:completion.readback.identity,
+            correlationId:completion.correlationId,actionId:action.actionId,selector,observationSource:'browser-dom',
+            expectedBehaviorSha256:completion.expectedBehaviorSha256,observation,observationSha256:domSnapshotDigest(observation)},
           action:{actionId:action.actionId,actionKind:c.action,controlSelector:c.control,
             correlationId:item.oracle.primaryActionCorrelationId}}};
+      verifyPrimaryAction(item,child);
+      for(const [alter,reason] of [
+        [x=>x.dom.forEach(d=>d.visibleCount=0),/no visible registered DOM/],
+        [x=>x.dom[0].attributeEvidence.attributes[0].observations[0].observedValueDigest=digest('false'),/wrong observed attribute/],
+        [x=>x.responses[0].inspectedSamples[0].matchedKeys=['private'],/wrong or incomplete inspected response/],
+        [x=>x.responses[0].requestCorrelationEvidence.expectedCaseId='other',/wrong request correlation/],
+      ]){
+        const copy=structuredClone(child),proof=copy.observed.semanticReadback;
+        alter(proof.observation.actual.exactRuntimeOracle);
+        proof.observationSha256=domSnapshotDigest(proof.observation);
+        assert.throws(()=>verifyPrimaryAction(item,copy),reason);
+      }
       const source={caseId:c.id,summarySha256:child.sha256,traceSha256:child.traceSha256,
         actionId:child.actionId,path:['after','value'],valueSha256:digest(JSON.stringify(value))};
       const binding={id:invocationId,commit,tree,identity:collectedIdentity.sha256,outcome:closed.sha256,summary:producer.sha256,
@@ -1361,7 +1385,15 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
           sentAtMs:'number',videoFramePtsMs:'number',analysisPtsMs:'number',syncDeltaMs:'number',
           syncToleranceMs:'number',coordinateSpace:'string'},
         isolation:{before:{open:true,sent:4,frames:12,failed:0},after:{open:false,connection:'connected',frames:22,failed:1}}}};
+    const timing='videoFramePtsMs analysisPtsMs syncDeltaMs syncStatus syncToleranceMs metadataSequence sentAtMs frameWidth frameHeight coordinateSpace';
+    const metadataShape={forbidden:0,keys:('schema streamId channelId profileKey frameId pts timestampMs tracks events '+timing).split(' ').sort()};
+    const track={track:digest('track'),line:digest('line'),session:digest('session')};
     for(const [id,terms,invalid,why] of [
+      ['SAFE-002',{metadataShape,metadataSequenceFirst:1,metadataSequenceLast:2,tracksCount:0,eventsCount:1},
+        [{metadataShape:{...metadataShape,forbidden:1}},{metadataShape:{...metadataShape,keys:metadataShape.keys.slice(1)}}],
+        /private material|metadata wire fields/],
+      ['SAFE-009',{productVideo:track,trackKinds:['video'],ownerSha256:track.session},
+        [{trackKinds:['audio']},{productVideo:null},{ownerSha256:digest('different')}],/product track/],
       ['MEDIA-015',{offerH264Pts:[96,97],answerH264Pts:[97],videoPayloadType:97},
         [{offerH264Pts:[]},{answerH264Pts:[96]},{videoPayloadType:'97'},{videoPayloadType:96}],/negotiated H264/],
       ['CLIENT-003',{missingAnswer:{status:404,error:'unknown session'},
@@ -1407,7 +1439,7 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
     view('LAB-016');ws.retiredStatus=200;assert.throws(()=>view('LAB-016'),/tap retained/);
     const accepted={offerVideo:1,offerH264:true,answerVideo:1,answerAccepted:true,acceptedIce:2,postedIce:1,
       invalidIce:{status:400,error:'candidate and sdpMLineIndex are required'},decodedFrames:24,
-      videoCodec:'video/H264',videoTrack:true,connectionState:'connected',deleteStatus:200,retiredStatus:404,
+      videoCodec:'video/H264',videoTrack:true,trackKinds:['video'],connectionState:'connected',deleteStatus:200,retiredStatus:404,
       dataChannelLabel:'va-metadata',metadataMessageCount:3,metadataSequence:3,metadataSequenceFirst:1,metadataSequenceLast:3,
       metadataSchema:'media-server.webrtc.va-metadata.v1',metadataStalled:false,
       metadataFieldTypes:{schema:'string',tracks:'array',events:'array',syncStatus:'string',metadataSequence:'number',
@@ -1710,6 +1742,89 @@ for iteration in (1,2):
       }else{
         frames=0;assert.throws(measure,/no decoding/);
         frames=null;assert.throws(measure,/no decoding/);
+      }
+    }
+  });
+
+  test('supervision ties the build to the actual return and keeps failure, skip and independent approval separate',()=>{
+    const def=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features.find(d=>d.id==='SAFE-201');
+    const id='longrun-rejection-contract',file='feature-gates-52-'+id+'.log';
+    const command='node --test --test-reporter=tap --test-name-pattern=independent 120-minute reservation scripts/internal/validation_scope.test.mjs';
+    const title='independent 120-minute reservation, dispatch and final area readback agree on one offline fixture';
+    const phases=['preflight','build','seed','start-server','integrated-smoke','soak-case-loop','runtime-idle','cleanup','report']
+      .map((id,n)=>[id,n===4?'FAIL':n===5||n===6?'not-run':'PASS']);
+    const sample={fixture:true,first:'fixture-integrated-smoke',exit:1,phases,
+      rejected:['reservation','failed','unconfirmed-cleanup','lost-approval','wrong-candidate','changed-bytes','residual','storage-substitution']};
+    const gate={id,command,logPath:file,exitCode:0,status:'PASS',actualExitCode:0,durationMs:1};
+    const buildSha256=digest('offline'),invocationId='supervised-offline';
+    const stages=['preflight','build','feature-gates','cleanup'].map((id,n)=>({
+      id,status:'PASS',exitCode:0,startedAt:new Date(n).toISOString(),endedAt:new Date(n+1).toISOString(),durationMs:1}));
+    Object.assign(stages[1],{actualExitCode:0});
+    Object.assign(gate,{startedAt:stages[2].startedAt,endedAt:stages[2].endedAt});
+    Object.assign(stages[2],{checks:[gate],command:'1 current feature commands'});
+    const summary={invocationId,suite:'stabilization',result:'PASS',releaseVerified:false,firstFailure:null,failures:[],
+      uiBuildBinding:{buildSha256},stages,cleanup:{status:'PASS',childCleanupVerified:true,temporaryArtifactsRemoved:true}};
+    function read(change){
+      const row=structuredClone(sample),owner=structuredClone(summary);
+      change(row,owner);
+      const text='# longrun-contract-only '+JSON.stringify(row)+'\nok 1 - '+title;
+      const raw=Buffer.from(JSON.stringify(owner)),sha256=digest(text);
+      const checks=Object.fromEntries(['normal','error','boundary'].map(kind=>[kind,{expected:def.expect[kind],
+        sources:[{file,sha256,lines:[1,2]}],observed:JSON.stringify([text])}]));
+      checks.normal.supervision=[{source:{file:'summary.json',sha256:digest(raw),path:['uiBuildBinding','buildSha256']},observed:buildSha256}];
+      compareChecks(()=>Buffer.from(text),new Map([[file,sha256]]),{featureId:def.id,invocationId,area:'stabilization',checks},
+        {area:'stabilization',raw,sha256:digest(raw)},def);
+    }
+    read(()=>{});
+    assert.throws(()=>read((s,o)=>o.invocationId='other'),/supervised stabilization/);
+    assert.throws(()=>read((s,o)=>o.cleanup.temporaryArtifactsRemoved=false),/supervised stabilization/);
+    assert.throws(()=>read((s,o)=>o.stages.splice(0,2)),/missing supervised stage/);
+    assert.throws(()=>read((s,o)=>delete o.stages[1].startedAt),/invalid measured stage order/);
+    assert.throws(()=>read((s,o)=>o.stages[1].durationMs=86400000),/invalid measured stage/);
+    assert.throws(()=>read((s,o)=>o.stages[2].checks[0].endedAt=o.stages[3].endedAt),/gate time/);
+    assert.throws(()=>read((s,o)=>o.stages[2].durationMs=0),/gate measurements/);
+    assert.throws(()=>read(s=>s.phases[6][1]='PASS'),/changed failure order/);
+    assert.throws(()=>read(s=>s.rejected.pop()),/storage-substitution/);
+  });
+
+  test('each native action replays registered completion even after rehashing the wrong observation',async()=>{
+    for(const caseId of ['RULE-002','RULE-092']){
+      const item=registeredExactCase(caseId),primary=item.workflow.primaryControl;
+      const action=item.actions.find(a=>a.actionId===item.oracle.primaryActionId);
+      const {actionId,semanticCompletion:completion}=action;
+      const correlationId=completion.correlationId;
+      const observation=caseId==='RULE-002'?{actual:{exists:true,visible:true,recordCount:1,collectionKey:'rules',
+        rendered:{rowCount:1,cellCount:6,labels:['ID','구분','종류','대상','조건','작업'],text:'9201 이벤트 감지 사람 기본 이벤트'}}}:
+        {beforeSnapshots:{},snapshots:{
+          '#opsRulesStatus':{selector:'#opsRulesStatus',text:'저장 전 검증 실패'},
+          '#opsRulesReviewConflictDetail':{selector:'#opsRulesReviewConflictDetail',text:'이미 사용 중'}},
+        rejectedActionReadback:{schema:'media-server.v390-ui-rejected-action-readback.v1',fixtureId:'9201',method:'POST',
+          endpoint:'/lab/analysis/rules',httpStatus:400,errorMatched:true,registryUnchanged:true,beforeCount:1,afterCount:1}};
+      const check=()=>verifyPrimaryAction(item,{caseId,actionId,route:primary.route,role:primary.accountRole,
+        observed:{action:{actionId,actionKind:action.kind,controlSelector:primary.selector,correlationId},
+        semanticReadback:{schema:'media-server.v390-ui-semantic-readback.v2',identity:completion.readback.identity,
+          expectedBehaviorSha256:completion.expectedBehaviorSha256,correlationId,actionId,observationSource:'browser-dom',
+          selector:primary.selector,observation,observationSha256:domSnapshotDigest(observation)}}});
+      check();
+      if(caseId==='RULE-002'){
+        observation.actual.visible=false;
+        assert.throws(check,/missing rendered catalog/);
+        observation.actual.visible=true;
+        const {rendered}=observation.actual;
+        const {text}=rendered;
+        for(const phrase of ['감지','기본 이벤트']){
+          rendered.text=text.replace(phrase,'표시');
+          assert.throws(check,/wrong rendered catalog fields/);
+        }
+        rendered.text=text;
+        rendered.rowCount=2;
+        assert.throws(check,/missing rendered catalog/);
+      }else{
+        observation.rejectedActionReadback.errorMatched=false;
+        assert.throws(check,/missing duplicate rejection/);
+        observation.rejectedActionReadback.errorMatched=true;
+        observation.beforeSnapshots=structuredClone(observation.snapshots);
+        assert.throws(check,/semantic-readback-observation-mismatch/);
       }
     }
   });
@@ -2168,10 +2283,15 @@ test('media supplements bind actual offer, owner, playback and retirement to the
   const publisher={locationBound:true,created:201,deleted:200,absent:404,tracks:['v','a'],
     returned:{tracks:['ended','ended'],audio:'closed',peer:'closed'},pair:{state:'succeeded'},first:{},progress:{}};
   function check(id,modify=()=>{}) {
-    const whep=id==='MEDIA-003';
+    const whep=['MEDIA-003','MEDIA-010'].includes(id);
     const feature=whep?'SRC-004':'SRC-005';
-    const row={id:feature,result:'PASS',error:{},normal:whep?{video,exchange,sampleReady:true}:
-      {input:{id:'channel'},published:{...video,av:{complete:true,returned:'closed'}}},
+    const input={id:'channel',field:whep?'whepUrl':'webrtcSourceId',sourceDigest:digest('s'),viewDigest:digest('v'),
+      mutations:[{method:'POST',route:'/ops/api/sources'},{method:'POST',route:'/ops/api/views'},
+        {method:'PUT',route:'/ops/api/sources/channel'}]};
+    const error={blankNoWrites:true,[whep?'noSamples':'denied']:{status:400,sessionCount:0,
+      sha256:digest('response'),errorSha256:digest('reason')}};
+    const row={id:feature,result:'PASS',error,normal:whep?{input,video,exchange,sampleReady:true}:
+      {input,published:{...video,av:{complete:true,returned:'closed'}}},
       boundary:whep?{}:{...publisher,channel:'channel',publishSourceId:'owned',
         state:{sourceId:'owned',hasAudio:true,hasVideo:true,active:true},return:{sessions:0,activeSources:0}}};
     const record=whep?{phase:'whep-retirement',requests:exchange}:{phase:'publisher-returned',audit:publisher};
@@ -2184,7 +2304,11 @@ test('media supplements bind actual offer, owner, playback and retirement to the
     verifyDirectSupport(id,{receipt,focused:true,observations:{cases:[data.row]}},candidate,
       name=>name.endsWith('configuration.json')?config:raw);
   }
-  for (const id of ['MEDIA-003','MEDIA-004']) check(id);
+  for (const id of ['MEDIA-003','MEDIA-004','MEDIA-009','MEDIA-010']){
+    check(id);
+    assert.throws(()=>check(id,d=>d.row.error.blankNoWrites=false),/missing input rejection/);
+    assert.throws(()=>check(id,d=>d.row.normal.input.mutations.pop()),/wrong published view/);
+  }
   for (const change of [d=>d.record.requests[1].emergency=true,d=>d.record.requests[1].owner=digest('other'),
     d=>d.record.requests[1].absent=200,d=>d.row.normal.video.observed.frames=0,d=>delete d.record.requests[0].sdp]) {
     assert.throws(()=>check('MEDIA-003',change));

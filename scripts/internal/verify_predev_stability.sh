@@ -515,6 +515,8 @@ start_server() {
       export MEDIA_SERVER_EVENT_STORAGE_TRACE_PATH="${MEDIA_SERVER_LONGRUN_STORAGE_ROOT}/trace"
       export MEDIA_SERVER_VERIFY_MEMORY_ATTRIBUTION=1 MEDIA_SERVER_VERIFY_MEMORY_COMPACT=0
       # 5초 간격 1,600개 한도에 통합 smoke 시간도 포함된다. 120분은 외부 힙과 실제 저장·POST 원본을 쓴다.
+      # SAFE-009의 동일 세션 제품 트랙은 기존 30분 주 서버의 봉인 로그에서만 읽는다.
+      if [[ "${SOAK_MINUTES}" == 30 && "${queue_size}" == 256 ]]; then export MEDIA_SERVER_WEBRTC_TRACE=1; fi
       export MEDIA_SERVER_VERIFY_RECORDING_RESOURCE_TRACE=0
       if [[ "${SOAK_MINUTES}" == 30 ]]; then export MEDIA_SERVER_VERIFY_RECORDING_RESOURCE_TRACE=1; fi
       if [[ "${OSTYPE}" == darwin* ]]; then

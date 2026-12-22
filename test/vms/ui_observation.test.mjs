@@ -382,14 +382,20 @@ test('incident target, correction and review are checked at every stage',()=>{
       eventBefore:digest('events'),eventAfter:digest('events'),auditIdSha256:digest('audit'),resolution:'resolved',close:false,reopen:true,
       auditAction:({'EVT-021':'event-review-update','EVT-037':'incident-action-update','EVT-061':'operator-feature-correction-update',
         'EVT-068':'operator-resolution-flow-update'})[id]};
-    for(const stage of ['expected','selected','submitted','request','response','storage','file','audit'])chain[stage]={...fields};
+    for(const stage of ['expected','selected','submitted'])chain[stage]={...fields};
+    const submitted=reviewFields({classification:'unclassified',incidentId:'',incidentStatus:'new',actionTarget:'',
+      note:'',correctedFeatureLabel:'',featureAliases:[],reanalysisRequested:false,reanalysisReason:'',...input});
+    for(const stage of ['request','response','storage','file','audit'])chain[stage]={...submitted};
     const r={schema:'media-server.v390-ui-runtime-mutation-readback.v1',reviewChain:chain,fixtureId:eventId,method:'PUT',
       endpoint:chain.path,mode:'event-review-joined-record',changed:true,persistedMutationObserved:true,observedPresent:true,
       beforeSha256:digest('before'),observedSha256:digest('after')};
     const check=validatesPersistedMutationReadback;
+    for(const stage of ['request','response','storage','file','audit']){
+      const bad=structuredClone(r);bad.reviewChain[stage].classification=digest('different');assert(!check(bad));
+    }
     assert(check(r));
-    const start={...chain,url:'http://localhost'+chain.path,requestBody:{reviewFields:fields}};
-    const response={status:200,actionInvocationId:'a',reviewPut:{role:'operator',fields}};
+    const start={...chain,url:'http://localhost'+chain.path,requestBody:{reviewFields:submitted}};
+    const response={status:200,actionInvocationId:'a',reviewPut:{role:'operator',fields:submitted}};
     assert(qualifiesReviewWrite(item,r,start,response));
     assert(!qualifiesReviewWrite(item,r,{...start,requestBody:{}},response));
     assert(!qualifiesReviewWrite(item,r,start,{...response,actionInvocationId:'different'}));

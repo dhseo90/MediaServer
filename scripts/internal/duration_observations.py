@@ -721,7 +721,7 @@ def cycle_transports(row, request, rtsp_port):
                     and report["file"] == file and report["debugPort"] == debug_port, "unbound WebRTC report")
             with socket.socket() as sock:
                 require(sock.connect_ex(("127.0.0.1", debug_port)) != 0, "Chrome port retained")
-            keys = ("offerVideo offerH264 answerVideo answerAccepted acceptedIce decodedFrames videoCodec videoTrack "
+            keys = ("offerVideo offerH264 answerVideo answerAccepted acceptedIce decodedFrames videoCodec videoTrack trackKinds "
                     "connectionState iceConnectionState deleteStatus retiredStatus dataChannelLabel metadataMessageCount "
                     "metadataSequence metadataSequenceFirst metadataSequenceLast metadataSchema metadataFieldTypes "
                     "metadataStalled postedIce invalidIce isolation whep offerH264Pts answerH264Pts videoPayloadType missingAnswer emptyAnswer").split()

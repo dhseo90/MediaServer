@@ -496,7 +496,7 @@ function normalizedProjectionWords(value) {
     .trim();
 }
 
-function normalizedProjectionKey(value) {
+export function normalizedProjectionKey(value) {
   return normalizedProjectionWords(value).replace(/\s+/gu, "");
 }
 

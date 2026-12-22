@@ -3,6 +3,7 @@ import { isolatedChromeArgs, stopOwnedChrome, bindChromeCleanup, browserEnvironm
 // 파일 용도: WebRTC VA metadata DataChannel을 브라우저 RTCPeerConnection으로 자동 검증한다.
 // 동작 요약: vaMetadata=1 세션에서 video track, ICE 연결, DataChannel open, metadata schema를 확인한다.
 
+import {metadataShape} from "./managed_api_observations.mjs";
 import {assertLocalIceConfig} from "./verify_local_ice_guard.mjs";
 import {validateOffer, validateCreated, validateIce, validateDeleted, validateMalformed} from './verify_whep_local_signaling.mjs';
 import fs from "node:fs";
@@ -336,6 +337,7 @@ async function durationWhep(base,file) {
 function buildBrowserVerificationExpression() {
   return `
     (async () => {
+      const metadataShape = ${metadataShape.toString()};
       const startedAt = Date.now();
       const timeoutMs = ${JSON.stringify(timeoutMs)};
       const state = {
@@ -474,6 +476,11 @@ function buildBrowserVerificationExpression() {
               const rawMessage = String(messageEvent.data || '');
               state.messageBytesMax = Math.max(state.messageBytesMax, new TextEncoder().encode(rawMessage).length);
               const payload = JSON.parse(rawMessage);
+              const observedShape=metadataShape(payload);
+              if (!state.metadataShape) state.metadataShape=observedShape;
+              if (observedShape.forbidden || observedShape.keys.join(',')!==state.metadataShape.keys.join(',')) {
+                state.parseErrors.push('private or changing metadata fields');
+              }
               state.metadataFieldTypes = {
                 schema: typeof payload.schema,
                 tracks: Array.isArray(payload.tracks) ? 'array' : typeof payload.tracks,

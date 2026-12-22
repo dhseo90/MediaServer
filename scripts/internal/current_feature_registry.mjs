@@ -1,5 +1,5 @@
 // 파일 용도: 승인된 현행 기능 집합과 개별 정의·독립 결정·실행 원자료를 각각 대조한다.
-import {registeredExactCase,ruleControls,requireRuleControl,checkControlObservation,gateWindows,readGateWindow,uiWindows,verifyWindow} from './feature_observations.mjs';
+import {registeredExactCase,ruleControls,requireRuleControl,checkControlObservation,gateWindows,readGateWindow,uiWindows,verifyWindow,verifyDomOwner,verifyRetainedEventFields,verifyMeasuredSelection,verifyViewerProjection} from './feature_observations.mjs';
 import {createRequire} from "node:module";
 import assert from 'node:assert/strict';
 import {isDeepStrictEqual} from 'node:util';
@@ -849,10 +849,14 @@ export function readMeasurement(readBytes, source) {
 // 명령 귀속은 원본 선택의 필요조건이며 성공 문구가 기능별 판정을 대신하지 않는다.
 export function stabilizationProducers(definition){
   const ids=new Set();
+  if(supervisedOperations.has(definition.id))ids.add('longrun-rejection-contract');
+  if(definition.id==='OPS-179')ids.add('v450-registration');
   if(definition.id==='VMS-INTEGRATIONS')ids.add('v390-event-storage-application-boundary');
   for(const gate of supportingApi.get(definition.id)??[])ids.add(gate);
   for(const command of definition.stabilizationCommands??[])ids.add((insideGate.get(command)??command).slice(7));
   const source='ops-source-registry-api',lab='v390-review4-lab-core-api',storage='storage-application-contracts';
+  if(registryMedia.has(definition.id))ids.add(source);
+  if(definition.id==='MEDIA-004')ids.add(lab);
   if(gateWindows.has(definition.id) || projectionContracts.has(definition.id))ids.add(source);
   if(definition.id==='EVT-059')ids.add(lab);
   if(definition.id==='OPS-177')ids.add('v390-conditional-field-ai-decisions');
@@ -1377,7 +1381,11 @@ export function compareTransportCycle(id,c,summary,owners,previous){
     owners.add(w.owner);
     return;
   }
-  checkMediaCondition(id,'normal',rows);
+  // 회차별 제품 세션의 순서와 고유성은 durationSamples에서 봉인된 시작 기록으로 확인한다.
+  if(id==='SAFE-009'){
+    checkTransport(command,rows);
+    assert(sample.trackKinds?.includes('video'),'missing received video track');
+  }else checkMediaCondition(id,'normal',rows);
   if(id==='LAB-016')assert(sample.retiredStatus===404 && hashPattern.test(sample.first.stream) &&
     sample.selected.stream===sample.first.stream,'WS owner drift or tap retained');
   else {
@@ -1519,13 +1527,15 @@ export function compareDurationDelivery(row,summary,read,files,owners){
   }
 }
 
-function durationSamples(read,files,invocation,summary,id){
+function durationSamples(read,files,invocation,summary,id,videoStarts){
   assert(summary?.iterationEvidence?.ledger && Array.isArray(summary.delegatedSteps),'missing sealed iteration ledger');
   const steps=summary.delegatedSteps,ledger=summary.iterationEvidence.ledger;
   assert.deepEqual(validateIterationLedger(ledger,steps),[]);
   assert(message(invocation) && steps.filter(s=>s.name==='main-runtime-idle' && s.result==='pass').length===1,
     'missing final runtime return');
   const idle=[],owners=new Set();
+  const starts=id==='SAFE-009'?videoStarts?.():undefined;
+  let previousStart=-1;
   let previous;
   assert(ledger.iterations.length>=2 && summary.storageEvidence?.cycles===ledger.iterations.length,'missing repeated cycle count');
   for(const iteration of ledger.iterations)for(const {caseId:name,result} of iteration.cases){
@@ -1538,6 +1548,13 @@ function durationSamples(read,files,invocation,summary,id){
       row.fixture===false && row.step===name && hashPattern.test(row.sourceSha256.stdout),'foreign duration sample');
     if(name.endsWith('-va-events')){
       previous=compareCycle(read,files,summary,row,iteration.iteration,owners,previous,id);
+      if(id==='SAFE-009'){
+        const sample=v.cycle.transports.find(t=>t.command==='verify-webrtc-va-metadata').observed;
+        const matches=starts?.filter(item=>item.session===sample.ownerSha256);
+        assert(matches?.length===1 && hashPattern.test(matches[0].track) && hashPattern.test(matches[0].line) &&
+          starts.indexOf(matches[0])>previousStart,'missing, repeated or reordered product video track');
+        previousStart=starts.indexOf(matches[0]);
+      }
       assert(v.tracking.decodedFrames>0 && v.analyzedPackets>0,'no decoding or analysis progress');
       assert(v.directions.edge===0 && [v.directions.left,v.directions.right].every(side=>
         side.forward>0 && side.reverse>0 && side.any===side.forward+side.reverse),'missing direction controls');
@@ -1577,7 +1594,8 @@ function gateRecords(sources,measured,assigned){
 // 공식 안정화에서는 같은 후보의 실제 화면과 별도로 서버 측 전제나 경계의 원본이 필요하다.
 // 화면 조작이 여러 개인 경우에도 정상·오류·경계마다 모든 조작을 원래 순서대로 읽는다.
 const accountScreens=new Set(['AUTH-026','AUTH-030','AUTH-033']);
-const diagnosticScreens=new Set(['UI-076','UI-078','SAFE-129']);
+const intakeScreens=new Set(['RULE-104','SRC-032']);
+const diagnosticScreens=new Set(['SRC-032','UI-076','UI-078','SAFE-129']);
 const sourceScreens=new Set(['SRC-002','SRC-003','SRC-004','SRC-005','SRC-007','SRC-021','SRC-022']);
 const pairedScreens=new Set([...sourceScreens,'VMS-LIVE','VMS-CHANNELS','VMS-RULES','VMS-TIMELINE',
   'VMS-EVENTS','VMS-SEARCH','VMS-SEARCH-DETAIL','VMS-REVIEW','VMS-EVIDENCE','VMS-INTEGRATIONS',
@@ -1595,7 +1613,8 @@ function roleAnchor(def,kind){
 function roleResponse(sources,readBytes,def){
   const responses=sources.slice(1,-1).map(s=>({source:s,sample:JSON.parse(readMeasurement(readBytes,s)).sample}));
   const primary=def.uiCases.find(c=>c.id===def.id)??def.uiCases[0];
-  const matching=responses.filter(({sample:r})=>r.role===primary.role && r.route===primary.route);
+  const route=gateWindows.get(def.id)==='clientLive'?'/client/api/views':primary.route;
+  const matching=responses.filter(({sample:r})=>r.role===primary.role && r.route===route);
   assert.equal(matching.length,1,'missing primary role response: '+def.id);
   return matching[0].source;
 }
@@ -2183,6 +2202,8 @@ export function checkMediaCondition(id,kind,rows){
   }
   if(!operation)return rows;
   const samples=checkTransport(operation,rows);
+  if(id==='SAFE-003' || id==='SAFE-004' || id==='SAFE-002' || id==='SAFE-009')
+    return protectedTransport(id,kind,samples,rows);
   if(id==='MEDIA-015'){
     const {offerH264Pts:offer,answerH264Pts:answer,videoPayloadType:pt,videoCodec}=samples[0].observed;
     const valid=p=>Number.isSafeInteger(p) && p>=0 && p<=127;
@@ -2209,6 +2230,57 @@ export function checkMediaCondition(id,kind,rows){
     return [{sentBefore:a.sent,accepted:v.acceptedIce,posted:v.postedIce,deleted:v.deleteStatus,retired:v.retiredStatus}];
   }
   return samples;
+}
+
+// 실제로 수신한 필드 목록을 동결된 전송별 규격에 맞춘다. 투영 이전의 비공개 필드도 거부한다.
+function protectedTransport(id,kind,samples,rows){
+  const data=id==='SAFE-002',ws=id==='SAFE-004';
+  const value=samples[0].observed;
+  if(id==='SAFE-009'){
+    const product=value.productVideo;
+    assert(hashPattern.test(value.ownerSha256) && product?.session===value.ownerSha256 &&
+      hashPattern.test(product.track) && hashPattern.test(product.line) && value.trackKinds?.includes('video'),
+      'missing product track or browser video kind');
+    return [{normal:[value.videoCodec,value.decodedFrames],error:[value.videoTrack,value.trackKinds],
+      boundary:[product,value.answerAccepted,value.decodedFrames]}[kind]];
+  }
+  const common='schema streamId channelId profileKey frameId pts timestampMs tracks events';
+  const base=(common+(data?'':' source scenarios metrics trackingIssueReport')).split(' ');
+  const timing='videoFramePtsMs analysisPtsMs syncDeltaMs syncStatus syncToleranceMs metadataSequence sentAtMs frameWidth frameHeight coordinateSpace';
+  const shape=meta=>{
+    assert(meta?.forbidden===0,'private material in metadata');
+    const fields=data || meta.keys?.includes('metadataSequence') ? base.concat(timing.split(' ')):[...base];
+    assert.deepEqual(meta.keys,fields.sort(),'wrong metadata wire fields');
+    return meta.keys;
+  };
+  if(data){
+    const keys=shape(value.metadataShape);
+    assert(value.metadataSequenceFirst>0 && value.metadataSequenceLast>=value.metadataSequenceFirst &&
+      value.metadataSequenceLast===value.metadataSequence && value.tracksCount>=0 && value.eventsCount>=0,
+      'incomplete receiver sequence');
+    return [{normal:[value.metadataSchema,value.metadataFieldTypes],error:[keys,value.metadataShape.forbidden],
+      boundary:[value.metadataSequenceFirst,value.metadataSequenceLast,value.tracksCount,value.eventsCount,value.retiredStatus]}[kind]];
+  }
+  const frames=ws?[value.temporary,value.first,value.selected]:samples;
+  const keys=frames.map(frame=>shape(frame.metadata));
+  if(kind==='normal')return frames.map(row=>({schema:(ws?row:row.observed).schema,frameId:(ws?row:row.observed).frameId}));
+  if(kind==='error')return keys;
+  const window=ws?value.assetWindow:rows.find(row=>row.activeTapAssets)?.activeTapAssets;
+  const before=ws?value.selected:window?.first,after=ws?window?.after:window?.last;
+  assert(window?.requests===12 && (ws?window.target===value.target && value.retiredStatus===404:
+    window.before?.tapId && window.before.tapId===window.after?.tapId && isDeepStrictEqual(window.before,window.after)) &&
+    before?.schema==='media-server.va.runtime-metadata.v1' && after?.schema===before.schema &&
+    hashPattern.test(before.stream) && after.stream===before.stream && after.frameId>before.frameId && after.pts>before.pts,
+    'missing post-asset metadata on owned stream');
+  if(!ws){
+    const route='/lab/analysis/taps/'+encodeURIComponent(window.before.tapId)+'/metadata/stream';
+    assert(samples.every(row=>row.route===route && row.stream===before.stream) &&
+      [before,after].every(frame=>samples.some(row=>row.observed.frameId===frame.frameId &&
+        row.observed.pts===frame.pts && isDeepStrictEqual(row.metadata,frame.metadata))),
+      'foreign SSE tap or missing asset interval');
+  }
+  assert.deepEqual(shape(before.metadata),shape(after.metadata),'metadata changed after assets');
+  return [before,after];
 }
 
 // 같은 LAB 서버의 ffprobe·프레임과 tap·규칙 원본을 구분한다. 명령 종료만으로 대체할 수 없다.
@@ -2610,8 +2682,9 @@ function inventoryObservation(def,kind,gate,value,total){
 // 영역이 나뉜 조건은 먼저 해당 조건의 원문과 좌표를 검사한다.
 // 실제 승인 지문 대조는 모든 원본을 확보한 뒤 compareSupplement에서 수행한다.
 export function compareLinkedMeasurement(definition,kind,check,target){
-  const links=check.supplements?.filter(x=>x.id===definition.id && x.area===target && x.kind===kind);
-  assert(definition.areas.includes(target) && !Object.hasOwn(check,'sources') && !Object.hasOwn(check,'source') &&
+  const support=target==='actual-ui' && registryMedia.get(definition.id);
+  const links=check.supplements?.filter(x=>x.id===(support||definition.id) && x.area===target && x.kind===kind);
+  assert((support || definition.areas.includes(target)) && !Object.hasOwn(check,'sources') && !Object.hasOwn(check,'source') &&
     links?.length===1 && !Object.hasOwn(check,'supervision') &&
     message(check.observed) && hashPattern.test(links[0].observationsSha256) && check.observed===links[0].observed &&
     check.expected===definition.expect[kind], 'missing matching UI observation: '+kind);
@@ -2624,6 +2697,102 @@ function durationBaseline(def,area,kind){
   if(kind==='normal')return true;
   return !screenConditions(def,area).includes(kind) &&
     !['supervised phases and cleanup','iteration order and duration'].includes(durationProducer(def.id));
+}
+
+const supervisedOperations=new Set(['SAFE-201','OPS-168','OPS-179']);
+function readDurationRejection(duration){
+  requireExecutedTap(duration,'independent 120-minute reservation, dispatch and final area readback agree on one offline fixture');
+  const failures=duration.filter(line=>line.includes('longrun-contract-only '));
+  assert.equal(failures.length,1);
+  const stopped=JSON.parse(failures[0].split('longrun-contract-only ')[1]);
+  assert(stopped.fixture===true && stopped.first==='fixture-integrated-smoke' && stopped.exit===1 &&
+    stopped.phases.some(row=>row[0]==='integrated-smoke' && row[1]==='FAIL') &&
+    stopped.phases.some(row=>row[0]==='soak-case-loop' && row[1]==='not-run'));
+  assert.deepEqual(stopped.rejected,['reservation','failed','unconfirmed-cleanup','lost-approval','wrong-candidate',
+    'changed-bytes','residual','storage-substitution']);
+  assert.deepEqual(stopped.phases,[['preflight','PASS'],['build','PASS'],['seed','PASS'],['start-server','PASS'],
+    ['integrated-smoke','FAIL'],['soak-case-loop','not-run'],['runtime-idle','not-run'],['cleanup','PASS'],['report','PASS']],
+    'changed failure order or unconfirmed cleanup');
+  return stopped;
+}
+
+// 안정화에서 종료와 실패 보존을 확인한다. 실제 연속 시간은 각 장시간 영수증이 이 원본을 참조해 별도로 확인한다.
+function supervisorFacts(id,kind,summary,observations,check,gates,assigned,measured){
+  const lines=(name,command)=>{
+    const gate=gates.filter(g=>g.id===name);
+    const indexes=check.sources.flatMap((s,n)=>assigned.has(s) && s.file.endsWith('-'+name+'.log')?[n]:[]);
+    assert(gate.length===1 && command.test(gate[0].command) && indexes.length===1,'missing supervisor contract '+name);
+    return measured[indexes[0]].split(/\r?\n/);
+  };
+  const stopped=readDurationRejection(lines('longrun-rejection-contract',
+    /^(?:\S+\/)?node --test --test-reporter=tap --test-name-pattern=independent 120-minute reservation scripts\/internal\/validation_scope\.test\.mjs$/));
+  if(kind==='normal'){
+    const build=summary.uiBuildBinding?.buildSha256;
+    assert(summary.suite==='stabilization' && message(summary.invocationId) && observations.invocationId===summary.invocationId &&
+      hashPattern.test(build) && check.supervision?.length===1 && check.supervision[0].observed===build &&
+      summary.cleanup?.status==='PASS' && summary.cleanup.childCleanupVerified===true &&
+      summary.cleanup.temporaryArtifactsRemoved===true && summary.stages.at(-1).id==='cleanup' &&
+      summary.stages.at(-1).exitCode===0,'missing supervised stabilization build or return');
+    const stages=summary.stages,group=stages[2];
+    assert.deepEqual(stages.map(s=>s.id),['preflight','build','feature-gates','cleanup'],'missing supervised stage');
+    assert(stages.every((s,i)=>Number.isSafeInteger(s.durationMs) && s.durationMs>=0 &&
+      (i===2?Date.parse(s.endedAt)-Date.parse(s.startedAt)>=s.durationMs:
+        Date.parse(s.endedAt)-Date.parse(s.startedAt)===s.durationMs) && (!i || Date.parse(s.startedAt)>=Date.parse(stages[i-1].endedAt)) &&
+      (i===2 || s.status==='PASS' && s.exitCode===0)),'invalid measured stage order or outcome');
+    assert(summary.releaseVerified===false && group.command===gates.length+' current feature commands' &&
+      group.durationMs===gates.reduce((sum,g)=>sum+Number(g.durationMs||0),0) &&
+      gates.every(g=>g.status==='not-run' || Number.isSafeInteger(g.durationMs) && g.durationMs>=0),
+      'missing actual stabilization gate measurements');
+    // 세 항목을 한 프로세스에서 순차 실행한 inventory에는 개별 프로세스 종료나 벽시계가 없다.
+    // 이 검사는 집계의 일관성만 확인한다. 개별 성공의 근거는 completedGate에서 원본까지 대조한다.
+    let end=Date.parse(group.startedAt);
+    assert(stages[1].actualExitCode===0 && !stages[1].signal && !stages[1].error &&
+      new Set(gates.map(g=>g.id)).size===gates.length,'wrong supervised build or duplicate gate');
+    for(const gate of gates){
+      if(gate.status==='not-run'){
+        assert(gate.exitCode===null && !gate.logPath && message(gate.reason),'invalid skipped gate');
+        continue;
+      }
+      const batched=gate.runner==='scripts/internal/inventory_gate_batch.mjs' &&
+        inventoryBatch.some(([id])=>gate.id===id);
+      assert(gate.status==='PASS'?gate.exitCode===0 && !gate.signal && !gate.error &&
+        (batched?gate.actualExitCode===null:gate.actualExitCode===0):
+        gate.status==='FAIL' && Number.isInteger(gate.exitCode) && gate.exitCode!==0 &&
+        (gate.actualExitCode===gate.exitCode || gate.signal || gate.error || gate.interruption),
+        'wrong supervised gate exit');
+      if(batched){
+        if(gate.batchCompletion)assert(gate.batchCompletion.pid===gate.batchPid && gate.batchExitCode===0 &&
+          gate.batchCompletion.durationMs===gate.durationMs,'wrong completed batch');
+        end+=gate.durationMs;
+      }else{
+        assert(Date.parse(gate.startedAt)>=end && Date.parse(gate.endedAt)-Date.parse(gate.startedAt)===gate.durationMs,
+          'inconsistent supervised gate time');
+        end=Date.parse(gate.endedAt);
+      }
+    }
+    assert(end<=Date.parse(group.endedAt),'gate outside supervised stage');
+    const failures=gates.filter(g=>g.status==='FAIL');
+    if(failures.length){
+      assert(summary.result==='FAIL' && group.status==='FAIL' && group.exitCode!==0 &&
+        summary.firstFailure?.testcaseId===failures[0].id && summary.firstFailure.stage==='feature-gates' &&
+        failures.every(g=>summary.failures.some(f=>f.testcaseId===g.id && f.exitCode===g.exitCode)),
+        'lost first or subsequent stabilization failure');
+    }else assert(summary.result==='PASS' && group.status==='PASS' && group.exitCode===0 &&
+      summary.firstFailure===null && summary.failures?.length===0 && gates.every(g=>g.status==='PASS' && g.exitCode===0),
+      'unconfirmed stabilization completion');
+    return [build,summary.invocationId,summary.cleanup,stages.map(s=>[s.id,s.exitCode,s.durationMs])];
+  }
+  if(id==='OPS-179'){
+    const reported=lines('v450-registration',/^node scripts\/internal\/verify_v390_test_acceptance_bundle_contract\.mjs --v450-plan-only$/);
+    const children=reported.filter(line=>line.startsWith('[registration] {')).map(line=>JSON.parse(line.slice(15)));
+    assert.deepEqual(children.map(row=>[row.name,row.status]),[['registration',0],['plan',0],['fail',1],['quality',0]],
+      'missing continuation or unexpected child exit');
+    assert(children.every(c=>c.status===c.expected && c.signal===null && c.error===null) &&
+      reported.includes('[pass] current release dry-run, multiple child failures and dependency-aware continuation; no product/longrun/model execution'),
+      'missing collection or failure propagation checks');
+    if(kind==='boundary')return [children[1],stopped.rejected];
+  }
+  return kind==='error'?[stopped.first,stopped.exit,stopped.phases]:[stopped.fixture,stopped.rejected];
 }
 
 export function compareChecks(readBytes, runFiles, observations, supervision, definition) {
@@ -2690,6 +2859,11 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
       assert.equal(check.expected,expectationsForArea(definition,supervision.area)[kind],'wrong expected condition');
     }
     // 연속 부하 로그에는 화면이 없다. 화면 조건은 동일 역할의 적격 UI에서만 가져온다.
+    if(registered && !duration && registryMedia.has(definition.id) && kind!=='normal' &&
+       (kind==='error' || definition.id!=='MEDIA-004')){
+      compareLinkedMeasurement(definition,kind,check,'actual-ui');
+      continue;
+    }
     if(delegated.includes(kind) || (duration && kind!=='normal' && durationBaseline(definition,supervision.area,kind))){
       const target=delegated.includes(kind)?'actual-ui':'stabilization';
       compareLinkedMeasurement(definition,kind,check,target);
@@ -2720,6 +2894,38 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
     const product=registered && supervision.area==='stabilization'?gateRecords(check.sources,measured,assigned):null;
     if(product){
       if(kind==='normal')checkRegistryStage(definition.id,check.sources,measured,assigned);
+      if(kind==='normal' && intakeScreens.has(definition.id)){
+        const reviews=product.filter(r=>r.role==='admin' && r.method==='GET' &&
+          r.route==='/ops/api/events/reviews' && r.status===200 && hashPattern.test(r.sha256));
+        assert.equal(reviews.length,1,'missing intake review response');
+        const draft=definition.id==='RULE-104';
+        const model=reviews[0].observed?.[draft?'approvalGatedRuleDraftReadiness':'evidenceIntakeFieldReadiness'];
+        assert.equal(model?.schema,draft?'media-server.ops.approval-gated-rule-draft-readiness.v1':
+          'media-server.ops.evidence-intake-field-readiness.v1','wrong intake review model');
+        assert.deepEqual(model.readinessCounts,draft?{readyForApproval:0,blocked:3,notRun:0}:
+          {passed:0,failed:0,blocked:3,notRun:6},'wrong isolated readiness counts');
+        assert.deepEqual(model.items.map(item=>[item.eventId,item.sourceId]).sort(),
+          ['1','900000','999999'].map(id=>['source-proof-'+id,id]),'different intake source');
+        for(const item of model.items){
+          if(draft)assert(item.validationSummary?.status==='blocked' && item.validationSummary.issues?.length,
+            'draft validation not blocked');
+          else{
+            const health=item.preconditions.filter(p=>p.type==='source-health-recheck');
+            assert(health.length===1 && health[0].status==='not-run' && health[0].operatorFollowUpRequired===true &&
+              item.releaseSafeEvidenceIntake?.credentialMaterialExposed===false &&
+              item.releaseSafeEvidenceIntake.rawEvidenceIncluded===false,'wrong intake health or disclosure');
+          }
+        }
+      }
+      if(registryMedia.has(definition.id)){
+        const owner=registryMedia.get(definition.id);
+        if(kind==='normal'){
+          checkRegistryStage(owner,check.sources,measured,assigned);
+          const links=check.supplements?.filter(s=>s.id===owner && s.kind==='normal' && s.area==='actual-ui');
+          assert(links?.length===1 && hashPattern.test(links[0].observationsSha256) &&
+            message(links[0].observed) && message(links[0].reason),'missing owned source action');
+        }else checkAssetReturn(product,false);
+      }
       const gates=summary.stages.find(s=>s.id==='feature-gates').checks;
       if(kind==='normal')verifyScreenBaseline(definition.id,check,measured,assigned,product,gates);
       const auth=authOperations.get(definition.id);
@@ -2728,6 +2934,8 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
           'missing account operation: '+definition.id);
       }
       const facts=[];
+      if(supervisedOperations.has(definition.id))
+        facts.push(...supervisorFacts(definition.id,kind,summary,observations,check,gates,assigned,measured));
       if(roleAnchor(definition,kind)){
         const actual=roleResponse(observations.roleSources,readBytes,definition);
         assert([...assigned].some(s=>isDeepStrictEqual(s,actual)),'unrelated role observation: '+kind);
@@ -2830,7 +3038,7 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
     }
     if(kind==='normal' && duration && registered){
       // 감독기가 봉인한 매 회차 runtime-idle 원본의 마지막 표본과 종료 후 기준을 대조한다.
-      const steps=durationSamples(readBytes,runFiles,observations.invocationId,summary,definition.id);
+      const steps=durationSamples(readBytes,runFiles,observations.invocationId,summary,definition.id,supervision.videoStarts);
       const expected=steps.map(name=>name.replaceAll('-','_')+'.ndjson');
       for(const name of steps.slice(0,-1)){
         const file='measurements/'+name.replace(/runtime-idle$/,'va-events')+'.json';
@@ -2844,6 +3052,11 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
       if(producer==='iteration order and duration' || producer==='supervised phases and cleanup'){
         assert(summary.durationEvidence?.eligibleRealDuration===true && summary.iterationEvidence.valid===true &&
           summary.durationEvidence.requestedMinutes===Number.parseInt(supervision.area,10),'unbound measured duration');
+        const clock=summary.durationEvidence;
+        const actual=buildMonotonicDurationEvidence({requestedMinutes:clock.requestedMinutes,fixtureMode:false,
+          runnerStartedNs:clock.runnerStartedMonotonicNs,runnerEndedNs:clock.runnerEndedMonotonicNs,delegated:clock.delegated});
+        assert(actual.eligibleRealDuration && isDeepStrictEqual(clock,actual) &&
+          summary.iterationEvidence.ledger.observedIterations===steps.length-1,'wrong supervisor clock or iteration count');
       }
       if(definition.id==='VMS-ACCEPTANCE'){
         const ledger=summary.delegatedPhaseLedger;
@@ -3206,16 +3419,7 @@ export function verifyCampaignMeasurements(gates,files,read) {
   managedDelivery(JSON.parse(deliveries[0]).managedPost,files,read);
   checkDispatcherLimits(lines('v390-event-post-application-boundary').join('\n'));
   verifyRetryReadback(lines('v390-event-storage-application-boundary'));
-  const duration=lines('longrun-rejection-contract');
-  requireExecutedTap(duration,'independent 120-minute reservation, dispatch and final area readback agree on one offline fixture');
-  const failures=duration.filter(line=>line.includes('longrun-contract-only '));
-  assert.equal(failures.length,1);
-  const stopped=JSON.parse(failures[0].split('longrun-contract-only ')[1]);
-  assert(stopped.fixture===true && stopped.first==='fixture-integrated-smoke' && stopped.exit===1 &&
-    stopped.phases.some(row=>row[0]==='integrated-smoke' && row[1]==='FAIL') &&
-    stopped.phases.some(row=>row[0]==='soak-case-loop' && row[1]==='not-run'));
-  assert.deepEqual(stopped.rejected,['reservation','failed','unconfirmed-cleanup','lost-approval','wrong-candidate',
-    'changed-bytes','residual','storage-substitution']);
+  readDurationRejection(lines('longrun-rejection-contract'));
   const ui=lines('vms-ui-boundary-contracts');
   requireExecutedTap(ui,'canonical source reliability context and event ownership');
   requireExecutedTap(ui,'supplement reads the owned incident and rejects drift, exposure and missing boundary flags');
@@ -3329,7 +3533,14 @@ export function readOfficialArea(root, receipt, outcome, producer, runner, priva
     }
     return originals.get(file);
   };
-  return {files,read,roles,supervision:{area:receipt.area,sha256:receipt.summary.sha256,raw}};
+  // 제품 로그는 임의의 성공 근거로 노출하지 않는다. 30분 주 서버 원본에서 트랙 시작 순서만 투영한다.
+  const videoStarts=()=>{
+    assert(predev && receipt.area==='30min','unexpected video track source');
+    const log=bytes(root,path.join(dir,'storage','product-256.log'));
+    assert.equal(digest(log),producer.storageEvidence.hashes['product-256.log'],'product log changed after seal');
+    return loadOperator('./managed_api_observations.mjs').videoStarts(log);
+  };
+  return {files,read,roles,supervision:{area:receipt.area,sha256:receipt.summary.sha256,raw,videoStarts}};
 }
 
 // 다른 영역의 직접 관측은 독립 검토된 영수증을 모두 확인한 뒤 연결한다.
@@ -3344,12 +3555,13 @@ export function compareSupplement(link, qualified) {
 
 // 공식 영역의 실측과 다른 역할·조작의 보조 근거를 구분한다. 같은 후보의 종료된
 // 묶음에서만 직접 관측을 읽고, 요약만 같거나 선택 진단만 있는 경우에는 거부한다.
+const registryMedia = new Map([['MEDIA-004','SRC-005'],['MEDIA-009','SRC-005'],['MEDIA-010','SRC-004']]);
 const directActions = new Map([
   ['AUTH-011',['VMS-USERS','VMS-USERS-ACCESS']],
   ['CLIENT-026',['VMS-USERS','VMS-USERS-ACCESS']],
   ['RULE-099',['SRC-022','SRC-022']],
   ['MEDIA-003',['SRC-004','SRC-004']],
-  ['MEDIA-004',['SRC-005','SRC-005']],
+  ...Array.from(registryMedia,([id,owner])=>[id,[owner,owner]]),
 ]);
 
 function verifyUsersDirect(id,row,raw,pid,invocationId) {
@@ -3446,6 +3658,14 @@ export function verifyScreenLinks(def,qualified){
   const id=def.id,stage=qualified.get(id+'/stabilization'),ui=qualified.get(id+'/actual-ui');
   assert(stage && ui && stage.receipt.id===id && ui.receipt.id===id,'missing qualified screen pair');
   const paired=pairedScreens.has(id) || accountScreens.has(id);
+  if(intakeScreens.has(id)){
+    const p=ui.primary;
+    assert(ui.focused && p?.action?.caseId===id && p.invocationId!==ui.receipt.invocationId &&
+      p.binary===ui.receipt.binary && p.supportingRun?.id===ui.receipt.invocationId &&
+      p.supportingRun.binary===ui.receipt.binary && p.supportingRun.sdk===ui.receipt.sdk &&
+      [p.action.summarySha256,p.action.traceSha256,p.action.valueSha256].every(value=>hashPattern.test(value)),
+      'missing distinct official intake action');
+  }
   if(paired || gateWindows.has(id)){
     compareUiExecution(stage.receipt,ui.receipt,ui.focused);
     assert.deepEqual(ui.receipt.expect,expectationsForArea(def,'actual-ui'),'screen expectations differ');
@@ -3460,6 +3680,18 @@ export function verifyScreenLinks(def,qualified){
     if(!ui.focused || !(paired || gateWindows.has(id)))continue;
     const rows=ui.receipt.cases;
     assert.deepEqual(rows.map(row=>row.id),def.uiCases.map(c=>c.id),'missing or reordered focused action');
+    // 별도 접수 조작은 verifyIntakeCollection이 대조한 좌표를 쓴다. 일반 브라우저의 조건별 객체와 다르다.
+    if(intakeScreens.has(id)){
+      const coordinates=ui.checks[kind].coordinates;
+      const prefix='VMS-BUNDLE/'+ui.receipt.invocationId+'/supplement-';
+      assert(rows.every((row,i)=>row.result==='PASS' && ['role','route','action','control'].every(k=>
+        row[k]===def.uiCases[i][k]) && row.source?.file===prefix+row.id+'.json' && hashPattern.test(row.source.sha256)),
+        'wrong focused intake owner');
+      assert(coordinates?.length && coordinates.every(c=>c.file.startsWith(prefix) && hashPattern.test(c.sha256)) &&
+        coordinates.some(c=>rows.some(row=>row.source.file===c.file && row.source.sha256===c.sha256)),
+        'missing focused intake coordinates: '+kind);
+      continue;
+    }
     const observations=rows.map((row,index)=>{
       const action=def.uiCases[index];
       assert(['role','route','action','control'].every(k=>row[k]===action[k]) &&
@@ -3543,6 +3775,14 @@ function verifyChannelDirect(row,raw) {
     const saved=one(r=>r.id===row.id);
     for (const kind of ['normal','error','boundary']) assert.deepEqual(saved[kind],row[kind]);
     const whep=row.id==='SRC-004';
+    const input=row.normal.input,failure=whep?row.error.noSamples:row.error.denied;
+    assert(input?.field===(whep?'whepUrl':'webrtcSourceId') && message(input.id) && hashPattern.test(input.sourceDigest) &&
+      hashPattern.test(input.viewDigest) && row.error.blankNoWrites===true && failure?.status===400 &&
+      failure.sessionCount===0 && hashPattern.test(failure.sha256) && hashPattern.test(failure.errorSha256),
+      'missing input rejection or owned channel');
+    assert.deepEqual(input.mutations.map(m=>[m.method,m.route]),[
+      ['POST','/ops/api/sources'],['POST','/ops/api/views'],['PUT','/ops/api/sources/'+input.id]],
+      'wrong published view mutation');
     const video=whep?row.normal.video:row.normal.published;
     assert(video.sessionStatus===200 && video.pair.state==='succeeded' && video.observed.frames>1 &&
       video.observed.width>0 && video.observed.height>0 && video.returned.deleteRequested &&
@@ -3779,7 +4019,7 @@ export function roleCoordinates(file,sha256,bytes,definitions) {
 
 // 공식 424개 주 조작과 별도 접수 관측은 같은 후보·서로 다른 실행이다.
 export function intakePrimary(id,collection,receipt) {
-  assert(['RULE-104','SRC-032'].includes(id) && collection && receipt.commit===collection.commit &&
+  assert(intakeScreens.has(id) && collection && receipt.commit===collection.commit &&
     receipt.tree===collection.tree && receipt.binary===collection.binary && receipt.invocationId!==collection.id && hashPattern.test(receipt.sdk) &&
     [receipt.binary,collection.binary,collection.sdk,collection.configuration,receipt.configuration].every(h=>hashPattern.test(h)),
     'wrong intake candidate or environment');
@@ -3851,7 +4091,7 @@ export function verifyIntakeCollection(f,r,producer,observations,readFile) {
   assert(selected.length===1 && selected[0].independentDecision==='QUALIFIED');
   assert([producer.collection.file,'review-supplement/'+producer.collection.file].includes(selected[0].raw.file));
   assert.equal(selected[0].raw.sha256,producer.collection.sha256);
-  if(['RULE-104','SRC-032'].includes(f.id)){
+  if(intakeScreens.has(f.id)){
     const json=name=>JSON.parse(read('supplement-'+name+'.json'));
     const boundary=json('boundary'),catalog=json('catalog');
     assert.deepEqual(boundary.before,boundary.after);
@@ -4280,6 +4520,7 @@ function compareExactReadback(id,oracle){
   const spec=runtime.normalizeClientComposedRuntimeSpec(exactRuntimeOracleFor(id));
   assert(spec && oracle?.caseId===id && oracle.responses?.length===spec.requests.length &&
     oracle.dom?.length===spec.dom.length,'missing registered request or DOM');
+  const event=loadOperator('./v390_ui_exact_event_oracle_evaluator.mjs');
   const bindings=new Map();
   function bound(template,observed,refs=[]){
     if(!template || !template.includes('{'))return template===observed;
@@ -4298,14 +4539,124 @@ function compareExactReadback(id,oracle){
     const response=oracle.responses[i];
     assert(response.method===request.method && request.allowedStatuses.includes(response.status) &&
       bound(request.path,response.urlPath,request.fixtureRefs),'wrong exact response method, path or status: '+id);
-    if(request.assertions?.length){
-      assert.deepEqual(response.assertionEvidence?.map(a=>[a.operator,a.path]),request.assertions.map(a=>[a.operator,a.path]),
+    const samples=response.inspectedSamples,correlation=response.requestCorrelationEvidence;
+    assert(response.sampleCount===Number(request.repeat?.count??1) && samples?.length===response.sampleCount &&
+      response.sampleDigests?.length===samples.length && samples.every((sample,n)=>
+        request.allowedStatuses.includes(sample.status) && hashPattern.test(sample.bodyDigest) &&
+        response.sampleDigests[n]===sample.bodyDigest && message(sample.source) &&
+        isDeepStrictEqual(sample.checkedKeys,request.forbiddenJsonKeys??[]) && isDeepStrictEqual(sample.matchedKeys,[])),
+      'wrong or incomplete inspected response: '+id);
+    const last=samples.at(-1);
+    assert(response.bodyDigest===last.bodyDigest && response.status===last.status && response.source===last.source,
+      'different final response sample: '+id);
+    if(correlation || (request.correlationRequired!==false && response.source==='fresh-browser-fetch')){
+      assert(correlation?.pass===true && correlation.requestObserved===true && correlation.expectedCaseId===id &&
+        correlation.expectedMethod===request.method && correlation.expectedPath===response.urlPath,
+        'wrong request correlation: '+id);
+    }
+    if(uiWindows.has(id) && response.urlPath.startsWith('/client/api/views') &&
+      registeredExactCase(id).workflow.primaryControl.accountRole==='viewer')verifyViewerProjection(response);
+    const assertions=request.assertions??request.jsonAssertions??[];
+    if(assertions.length){
+      assert.deepEqual(response.assertionEvidence?.map(a=>[a.operator,a.path]),assertions.map(a=>[a.operator,a.path]),
         'wrong response assertions: '+id);
+      if(uiWindows.has(id)){
+        const paths=[...new Set(assertions.map(a=>a.path).filter(p=>p && !p.startsWith('$')))];
+        assert.deepEqual(response.fields?.map(f=>f.path),paths,'wrong model field coordinates: '+id);
+        verifyMeasuredSelection(response);
+        // matching-and-missing seed는 원본 사건 두 건 중 한 건에만 sidecar를 쓴다.
+        // 추가 이력이 있어도 두 열의 행 위치, 타입과 실제 존재/부재를 잃어서는 안 된다.
+        if(spec.seed?.kind==='matching-and-missing-vlm-sidecars'){
+          const columns=assertions.filter(a=>a.operator==='matches-fixture-mode')
+            .map(a=>response.fields.find(f=>f.path===a.path));
+          const [records,observations]=columns;
+          assert(columns.length===2 && columns.every(f=>f && f.omitted===0 && f.count>=2 &&
+            f.selected.every(v=>typeof v==='boolean') && (!f.truncated || f.count===32)) &&
+            records.count===observations.count && records.truncated===observations.truncated &&
+            records.selected.every(Boolean) && observations.selected.includes(true) && observations.selected.includes(false),
+            'missing event and sidecar pair');
+        }
+        for(const [j,a] of assertions.entries()){
+          const f=response.fields.find(field=>field.path===a.path);
+          if(!f)continue;
+          assert(Number.isSafeInteger(f.count) && f.count>0 && f.count===f.selected.length &&
+            typeof f.truncated==='boolean' && Number.isSafeInteger(f.omitted) && f.omitted>=0,
+            'missing asserted model field: '+id+' '+a.path);
+          if(a.operator.startsWith('contains-fixture') || a.operator==='non-empty'){
+            const populated=value=>Array.isArray(value)?value.some(populated):value && typeof value==='object'?
+              Object.keys(value).length>0:value!==null && value!==undefined && value!=='';
+            assert(f.selected.some(populated),'empty required model: '+id+' '+a.path);
+          }
+          if(!id.startsWith('EVT-'))continue;
+          if(f.omitted || f.truncated)verifyRetainedEventFields(f,response.measurement,spec.seed?.kind);
+          const value=f.count===1?f.selected[0]:f.selected;
+          // 가림이나 절단이 없는 표본은 원래 연산에서 읽은 값과 직접 대조한다.
+          if(!f.omitted && !f.truncated)
+            assert(response.assertionEvidence[j].valueDigest===runtime.stableDigest(value),
+              'changed event model assertion: '+id+' '+a.path);
+          if(!['equals','number','number-gte','boolean'].includes(a.operator))continue;
+          const result=event.evaluateEventExactResponseAssertion({caseId:id,assertion:a,
+            context:{rowLocalActualByPath:{[a.path]:value}}});
+          assert(!f.omitted && !f.truncated && result.pass,
+            'wrong asserted model value: '+id+' '+a.path);
+        }
+      }
     }
   }
   const {responseDerivedDomProjectionContractFor}=loadOperator('./v390_ui_exact_event_oracle_evaluator.mjs');
   for(const [i,dom] of spec.dom.entries()){
     const screen=oracle.dom[i];
+    verifyDomOwner(id,dom,screen);
+    // 부재 계약을 제외한 각 등록 요소는 다른 요소의 가시성으로 대체할 수 없다.
+    if(dom.expectedExists!==false && !(dom.cardinality?.operator==='equals' && Number(dom.cardinality.value)===0))
+      assert(screen.visibleCount>0,'no visible registered DOM: '+id+' '+dom.selector);
+    const properties=dom.propertyAssertions??[];
+    assert.equal(screen.propertyEvidence?.length??0,properties.length,'missing DOM property: '+id);
+    for(const [n,p] of properties.entries()){
+      const actual=screen.propertyEvidence[n];
+      const values=[p.value].flat().map(value=>String(value??'').replace(/\{\w+\}/g,token=>{
+        const value=bindings.get(dom.valueFixtureRefs?.[0]??token);
+        assert(value,'missing DOM property owner: '+id);
+        return value;
+      }));
+      assert(actual.name===p.name && actual.operator===p.operator && actual.valueDigest===runtime.stableDigest(values),
+        'wrong DOM property assertion: '+id+' '+p.name);
+    }
+    if(uiWindows.has(id)){
+      const coordinates=screen.screen;
+      assert(coordinates?.visible===screen.visibleCount && coordinates.count===screen.count &&
+        coordinates.geometry?.length===Math.min(screen.count,20) &&
+        coordinates.geometry.filter(box=>box.bounds[2]>0 && box.bounds[3]>0).length>=
+          Math.max(0,screen.visibleCount-(screen.count-coordinates.geometry.length)),
+        'wrong visible DOM extent: '+id);
+    }
+    const attributes=screen.attributeEvidence;
+    const expected=(Array.isArray(dom.requiredAttributes)?dom.requiredAttributes:
+      Object.entries(dom.requiredAttributes??{}).map(([name,value])=>({name,value})))
+      .filter(a=>a?.name && a.value!=null);
+    assert(attributes?.pass===true && attributes.failureCode==='PASS' && attributes.failurePhase==='' &&
+      attributes.candidateCount===screen.count && attributes.selectorDigest===digest(screen.selector) &&
+      attributes.attributes?.length===expected.length,'wrong attribute binding: '+id);
+    for(const [j,{name,value,operator='equals'}] of expected.entries()){
+      const entry=attributes.attributes[j];
+      assert(entry.name===name && entry.operator===operator && entry.pass===true &&
+        (String(value).includes('{')?hashPattern.test(entry.expectedValueDigest):entry.expectedValueDigest===digest(String(value))) &&
+        (name==='count'?runtime.compareNumber(screen.count,operator,value):entry.observations?.some(row=>
+          row.pass===true && row.observedName===name && attributes.selectedIndices.includes(row.index) &&
+          (operator!=='equals'||row.observedValueDigest===entry.expectedValueDigest))),
+        'wrong observed attribute: '+id+' '+name);
+    }
+    const owners=dom.attributeOwners??[];
+    assert(screen.attributeOwnerEvidence?.length===owners.length && owners.every((owner,j)=>{
+      const row=screen.attributeOwnerEvidence[j];
+      return row.nodeCount>0 && row.attributeCount===owner.attributes.length && bound(owner.selector,row.selector);
+    }),'missing attribute owner: '+id);
+    assert(Number.isSafeInteger(screen.count) && screen.count>=0 && Number.isSafeInteger(screen.visibleCount) &&
+      screen.visibleCount>=0 && screen.visibleCount<=screen.count &&
+      (dom.expectedExists===false?screen.count===0:screen.count>0 || dom.cardinality?.value===0 ||
+        (id.startsWith('EVT-') && dom.assertions?.length)) &&
+      (!dom.cardinality || runtime.compareNumber(screen.count,dom.cardinality.operator,dom.cardinality.value)),
+      'wrong DOM cardinality: '+id);
     assert.equal(screen.semanticEvidence?.length??0,dom.assertions?.length??0,'missing DOM assertions: '+id);
     for(const [j,{operator,target}] of (dom.assertions??[]).entries()){
       const row=screen.semanticEvidence[j];
@@ -4324,11 +4675,23 @@ function compareExactReadback(id,oracle){
         evidence.observationPresent.pass && evidence.responseBaselineMatched.pass && evidence.fixtureObserved.pass &&
         (!evidence.declaredDomBinding || evidence.declaredDomBinding.pass) &&
         (!evidence.exactAttributeBinding || evidence.exactAttributeBinding.pass),'failed DOM comparison: '+id);
+      const present=evidence.observationPresent;
+      assert(present.selectorDigest===screen.attributeEvidence.selectorDigest && present.nodeCount===screen.count &&
+        present.visibleCount===screen.visibleCount,'foreign DOM semantic observation: '+id);
       const p=evidence.responseDerivedDomProjection;
       if(!contract && !p){
         if(operator==='number-equals-response')assert(evidence.responseBaselineMatched.comparedPathCount>0,
           'missing response or projection');
         continue;
+      }
+      if(contract){
+        const setup=registeredExactCase(id).workflow.setup.find(s=>s.kind==='seed-reviewed-state');
+        const identity=(contract.identityPrefix||'')+setup.fixtureId+(contract.collectionPath==='integrations'?'-delivery':'');
+        const owner=digest(contract.collectionPath+'\n'+identity);
+        assert(p?.fieldEvidence?.every((f,i)=>f.responseOwnerDigest===owner &&
+          f.nameDigest===digest(event.normalizedProjectionKey(contract.fields[i]?.[1])) &&
+          f.observedValueDigest===f.projectedValueDigest && f.observedValueCount===f.projectedValueCount),
+          'different projected owner or rendered value: '+id);
       }
       assert(p?.caseIdDigest===digest(id) && p.operatorDigest===digest(operator) && p.targetDigest===digest(row.target) &&
         p.pass && p.failureCode==='PASS' && (!contract || p.fieldCount===contract.fields.length) && p.matchedFieldCount===p.fieldCount &&
@@ -4367,6 +4730,81 @@ export function verifyPrimaryAction(item,child){
     const exact=child.observed.semanticReadback.observation.actual?.exactRuntimeOracle;
     if(!loadOperator('./v390_ui_exact_oracle_runtime.mjs').isExistingSpecializedExactOracle(item) &&
       action.kind!=='execute-endpoint-action')compareExactReadback(caseId,exact);
+    const completion=action.semanticCompletion;
+    const readback=child.observed.semanticReadback;
+    const {validateSemanticReadback,clientLiveCompositionFromTransition,materializeComposedClientPostconditions}=
+      loadOperator('./v390_ui_completion_oracle_lib.mjs');
+    const expectation=completion.readbackExpectation;
+    let expectedReadbackExpectation=expectation;
+    if(clientLiveCompositionFromTransition(completion.localTransition)){
+      const tileOf=selector=>/^\[data-tile="(\d+)"\] /.exec(selector)?.[1];
+      const snapshots=readback.observation.beforeSnapshots??{};
+      const tiles=new Set([...Object.keys(snapshots),...exact.dom.map(d=>d.selector)].map(tileOf).filter(Boolean));
+      const tile=tileOf(primary.selector)??[...tiles][0];
+      assert(tiles.size===1 && tiles.has(tile),'missing unique registered playback tile');
+      expectedReadbackExpectation={...expectation,
+        postconditions:materializeComposedClientPostconditions(expectation.postconditions,tile)};
+    }
+    if(['RULE-001','RULE-002','RULE-003'].includes(caseId)){
+      const catalog=readback.observation.actual;
+      const [collection,cells]=({'RULE-001':['vaRules',9],'RULE-002':['rules',6],
+        'RULE-003':['builtInProfiles+profiles',7]})[caseId];
+      assert(catalog?.exists===true && catalog.visible===true && catalog.collectionKey===collection &&
+        catalog.recordCount>0 && catalog.rendered?.rowCount===catalog.recordCount &&
+        catalog.rendered.cellCount>=cells && catalog.rendered.labels.length===catalog.rendered.cellCount &&
+        message(catalog.rendered.text),'missing rendered catalog rows');
+      // 고정된 공식 시드의 첫 표시 행을 페이지의 실제 열과 대조한다.
+      const [labels,fields]=({
+        'RULE-001':[['ID','채널','이벤트 템플릿','프로파일','Tracker/Re-ID','영역/라인','출력','상태','작업'],
+          /^9301 UI Fulltest VA Four Scene .*?9201 감지 9101 .*?Tracking off Re-ID off .*?활성/],
+        'RULE-002':[['ID','구분','종류','대상','조건','작업'],/^9201 이벤트 감지 사람 (?:사람 )?기본 이벤트(?: |$)/],
+        'RULE-003':[['ID','검출기','FPS','입력','추적 대상','사용처','작업'],
+          /^1 server-config 기본 프로파일 미제공 640x640 .*?사람, 차량/],
+      })[caseId];
+      assert.deepEqual(catalog.rendered.labels,labels,'wrong rendered catalog columns: '+caseId);
+      assert(fields.test(catalog.rendered.text.trim().replace(/\s+/g,' ')),'wrong rendered catalog fields: '+caseId);
+    }
+    const reason=validateSemanticReadback(readback,{
+      actionId:action.actionId,controlSelector:primary.selector,executedControlSelector:actual.executionOwnerSelector,
+      correlationId:completion.correlationId,expectedReadbackIdentity:completion.readback.identity,
+      expectedBehaviorSha256:completion.expectedBehaviorSha256,expectedReadbackExpectation,
+    },true);
+    assert(!reason,'invalid primary readback: '+reason);
+    if(expectation?.independentRejectedReadbackRequired || caseId==='RULE-097'){
+      const evidence=readback.observation.rejectedActionReadback;
+      const input=workflow.inputs.find(r=>r.kind==='rejected-endpoint-fixture').actualValue;
+      assert(evidence?.schema==='media-server.v390-ui-rejected-action-readback.v1','missing rejected action');
+      if(caseId==='RULE-097'){
+        const dom=evidence.domScopeReadback,codes=evidence.httpStatuses;
+        assert(primary.accountRole==='viewer' && evidence.fixtureId===input.allowedRuleId &&
+          Object.keys(input).every(k=>evidence[k]===input[k]) && evidence.visibleViewCount===1 &&
+          evidence.scopedViewerBoundaryObserved===true && evidence.sessionCreated===false &&
+          codes?.length===3 && [403,404].includes(codes[0]) && [403,404].includes(codes[1]) && codes[2]===400 &&
+          dom?.schema==='media-server.v390-ui-browser-callback-result.v1' && dom.callbackId==='runner.scoped-viewer-dom' &&
+          dom.assignedSourceNodeCount===1 && dom.blockedSourceNodeCount===0 && dom.blockedViewTextAbsent===true &&
+          dom.disallowedRuleTextAbsent===true,'wrong viewer scope or session acceptance');
+      }else{
+        const variants=input.body.variants??[input.body.variant];
+        const conflict=input.body.conflictRuleId;
+        assert(evidence.fixtureId===(conflict??input.body.ruleId??input.path.split('/').at(-1)) &&
+          (conflict?evidence.validRuleId===input.body.validRuleId && evidence.rejectedRuleAbsent===true:
+            evidence.variants===variants.length) && variants.length===expectation.independentProductErrors.length &&
+          (caseId==='RULE-101'?evidence.analysisTemplateMismatchRejected===true &&
+            evidence.profileTemplateMismatchRejected===true && evidence.rejectedRuleAbsent===true:evidence.errorMatched===true),
+          'wrong rejected relationship target');
+        assert.deepEqual(evidence.httpStatuses,variants.map(v=>['inactive-view','inactive-channel'].includes(v)?404:400),
+          'wrong rejected relationship statuses');
+      }
+    }
+    if(caseId==='RULE-092'){
+      const fixture=workflow.inputs.find(row=>row.kind==='rejected-endpoint-fixture').actualValue;
+      const proof=readback.observation.rejectedActionReadback;
+      assert(proof?.schema==='media-server.v390-ui-rejected-action-readback.v1' &&
+        proof.fixtureId===String(fixture.body.duplicateId) && proof.method==='POST' &&
+        proof.endpoint==='/lab/analysis/rules' && proof.httpStatus===400 && proof.errorMatched===true &&
+        proof.registryUnchanged===true && proof.beforeCount===1 && proof.afterCount===proof.beforeCount,
+        'missing duplicate rejection or registry changed');
+    }
   }
 }
 
@@ -4391,7 +4829,7 @@ export function measurementReferences(definition,area,{collection,receipt,sealed
   const {id}=definition;
   assert(definition.areas.includes(area));
   if(area==='actual-ui' && uiWindows.has(id)){
-    if(['RULE-104','SRC-032'].includes(id))return {primary:intakePrimary(id,collection,receipt)};
+    if(intakeScreens.has(id))return {primary:intakePrimary(id,collection,receipt)};
     const child=collection.children.get(id);
     verifyWindow(id,child);
     return {window:primaryCoordinate(collection.children,definition.uiCases.find(row=>row.id===id),['featureWindow'])};
@@ -4403,14 +4841,16 @@ export function measurementReferences(definition,area,{collection,receipt,sealed
       result.roleSources=sealed.roles.get(id);
       assert(result.roleSources?.length,'missing sealed role observations');
     }
-    const support=area==='stabilization' && staticCommands(definition).length?
-      supportingScreen.get(id)??directActions.get(id)?.[0]:undefined;
+    const support=directActions.get(id)?.[0]??(area==='stabilization' && staticCommands(definition).length?
+      supportingScreen.get(id):undefined);
     if((definition.uiCases.length || support) && uiReceipt){
       assert(uiReceipt.id===(support??id) && uiReceipt.area==='actual-ui' && uiReceipt.commit===receipt.commit &&
         uiReceipt.tree===receipt.tree && digest(uiObservations)===uiReceipt.observations.sha256);
       const {checks}=JSON.parse(uiObservations);
-      const kinds=area==='stabilization' && (gateWindows.has(id) || accountScreens.has(id))?
-        ['normal','error','boundary']:screenConditions(definition,area);
+      const kinds=area==='stabilization' && registryMedia.has(id)?
+        (id==='MEDIA-004'?['normal','error']:['normal','error','boundary']):
+        area==='stabilization' && (gateWindows.has(id) || accountScreens.has(id))?
+        ['normal','error','boundary']:support?['normal']:screenConditions(definition,area);
       if((area==='stabilization' ? needsUiNormal(definition)
         : !definition.areas.includes('stabilization')) && !kinds.includes('normal'))kinds.push('normal');
       result.supplements=Object.fromEntries(kinds.map(kind=>[kind,{
@@ -4428,9 +4868,12 @@ export function measurementReferences(definition,area,{collection,receipt,sealed
       for(const kind of ['normal','error','boundary']){
         if(!durationBaseline(definition,area,kind))continue;
         const observed=checks[kind]?.observed;
-        assert(message(observed) && !result.supplements[kind],'missing or duplicate functional baseline');
-        result.supplements[kind]={id,kind,area:'stabilization',observationsSha256:base.observations.sha256,observed,
+        const direct=result.supplements[kind];
+        assert(message(observed) && (!direct || (kind==='normal' && directActions.has(id) && direct.id===support)),
+          'missing or duplicate functional baseline');
+        const link={id,kind,area:'stabilization',observationsSha256:base.observations.sha256,observed,
           reason:'동일 후보의 기능별 조건과 별도 장시간 실행의 반복·반환을 대조한다.'};
+        result.supplements[kind]=direct?[direct,link]:link;
       }
     }
     return result;
@@ -4455,9 +4898,10 @@ export function attachMeasurementReferences(draft,definition,area,inputs){
       Object.assign(check,{sources:[source],observed});
     }
   }
-  for(const [kind,link] of Object.entries(supplements??{})){
+  for(const [kind,entry] of Object.entries(supplements??{}))for(const link of [entry].flat()){
     const check=result.checks[kind];
-    if(screenConditions(definition,area).includes(kind) || (kind!=='normal' && durationBaseline(definition,area,kind))){
+    if(screenConditions(definition,area).includes(kind) || (kind!=='normal' && durationBaseline(definition,area,kind)) ||
+       (area==='stabilization' && registryMedia.has(definition.id) && kind!=='normal')){
       assert(!Object.hasOwn(check,'sources'),'UI condition cannot use a substitute gate log');
       if(Object.hasOwn(check,'observed'))assert.equal(check.observed,link.observed);
       check.observed=link.observed;
@@ -4924,7 +5368,7 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
             assert(rows.length===1 && rows[0].result==='PASS' && rows[0].role===c.role && rows[0].route===c.route &&
               rows[0].control===c.control && rows[0].action===c.action && rows[0].oracleSha256===executionFiles[c.oracle], 'UI action/oracle not qualified');
           }
-          if (['RULE-104','SRC-032'].includes(f.id)){
+          if (intakeScreens.has(f.id)){
             assert(collection,'official primary action required for review intake');
             assert(focused,'review intake must also bind the official action');
             assert.deepEqual(observations.primary,measurementReferences(def,area,{collection,receipt:r}).primary);
@@ -4967,7 +5411,7 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
         }
         if (requireCampaign) {
           const key=f.id+'/'+area;
-          qualified.set(key,{sha256:r.observations.sha256,checks:observations.checks,receipt:r,focused});
+          qualified.set(key,{sha256:r.observations.sha256,checks:observations.checks,receipt:r,focused,primary:observations.primary});
           for (const kind of ['normal','error','boundary']) {
             const links=observations.checks[kind].supplements ?? [];
             assert(Array.isArray(links),'invalid supplements');

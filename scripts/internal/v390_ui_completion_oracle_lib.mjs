@@ -897,7 +897,7 @@ function allowedResult(base, action, source, additions = {}) {
   };
 }
 
-function validateSemanticReadback(value, action, actionBound) {
+export function validateSemanticReadback(value, action, actionBound) {
   if (!actionBound) {
     if (value?.schema !== "media-server.v390-ui-semantic-readback.v1" ||
         !action.expectedReadbackIdentity || value.identity !== action.expectedReadbackIdentity ||
@@ -989,6 +989,9 @@ export function validReviewChain(id, chain) {
     expected?.reviewStatus===reviewFields({reviewStatus:"reviewing"}).reviewStatus &&
     (!status || (chain.beforeStatus!==status && incidentStates.includes(chain.beforeStatus) &&
       expected.incidentStatus===reviewFields({incidentStatus:status}).incidentStatus)) &&
+    // 요청에 함께 실린 기존 분류·메모·교정 상태도 응답, 독립 재조회, 파일, 감사에서 보존되어야 한다.
+    reviewKeys.every(key=>digest(chain.request?.[key]) &&
+      ["response","storage","file","audit"].every(stage=>chain[stage]?.[key]===chain.request[key])) &&
     required.every(key=>digest(expected[key]) &&
       ["selected","submitted","request","response","storage","file","audit"].every(stage=>chain[stage]?.[key]===expected[key])) &&
     chain.auditAction===(id==="EVT-061"?"operator-feature-correction-update":

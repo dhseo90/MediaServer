@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 파일 용도: REVIEW4-53 LAB core API의 실제 HTTP mutation/readback/cleanup oracle을 검증한다.
 
-import { rejectedTrackerObservation, observeBundleAssets, observeResponse, captureOwnedOutput, finishOwnedApi } from "./managed_api_observations.mjs";
+import { videoStarts, metadataShape, rejectedTrackerObservation, observeBundleAssets, observeResponse, captureOwnedOutput, finishOwnedApi } from "./managed_api_observations.mjs";
 import { promisify } from "node:util";
 import { spawn, execFile } from "node:child_process";
 import crypto from "node:crypto";
@@ -504,10 +504,15 @@ async function observeSelectedTap() {
     return {tapId,vaRuleId,profileId,selection:tap.profileSelection,fps:tap.targetFps,refs:tap.refCount,
       stream:digest(tap.streamKey),reuse:digest(tap.reuseKey),documents,registry:registry(),counts};
   };
+  const stream = () => readSseMetadata(route + "/metadata/stream");
+  const project = row => ({metadata:metadataShape(row),frameId:row.frameId,pts:row.pts,
+    stream:digest(row.streamId),schema:row.schema});
+  const first = project(await stream());
   const before = await state();
   const requests = await observeBundleAssets(httpBase,process.cwd());
   const after = await state();
-  console.log(JSON.stringify({activeTapAssets:{before,requests,after}}));
+  const last = project(await stream());
+  console.log(JSON.stringify({activeTapAssets:{before,requests,after,first,last}}));
   assert(requests === 12 && before.registry === original && JSON.stringify(before) === JSON.stringify(after),
     "LAB-020 asset request changed active state");
   await request("DELETE",route,undefined,200);
@@ -608,7 +613,7 @@ async function observeMediaTransports() {
     }
     try {
       const {stdout,stderr}=await promisify(execFile)("./server.sh",args,{env:{...process.env,
-        MEDIA_SERVER_SKIP_LOCAL_ENV:"1",TMPDIR:managedWorkDir}});
+        MEDIA_SERVER_SKIP_LOCAL_ENV:"1",TMPDIR:managedWorkDir,MEDIA_SERVER_OBSERVE_WS_ASSETS:command===ws?"1":"0"}});
       let observed;
       if(command===ws){
         const rows=stdout.split(/\r?\n/).filter(line=>line.startsWith('{"webSocket":'));
@@ -623,7 +628,16 @@ async function observeMediaTransports() {
       }
       // SDP·세션 ID와 파일 경로가 포함된 원문을 gate에 복사하지 않는다.
       const digest=value=>crypto.createHash("sha256").update(value).digest("hex");
-      const fields=["offerVideo","offerH264","answerVideo","answerAccepted","acceptedIce","decodedFrames","videoCodec",
+      // 동일 세션의 제품 트랙을 조회한다. 브라우저가 별도로 발급한 트랙 ID와 혼동하지 않는다.
+      if(command===rtc){
+        const log=fs.readFileSync(path.join(managedWorkDir,"stderr.log"),"utf8");
+        observed.ownerSha256=digest(observed.sessionId);
+        const starts=videoStarts(log).filter(x=>x.session===observed.ownerSha256);
+        assert(observed.sessionId && starts.length===1,"unbound product video track");
+        observed.productVideo=starts[0];
+      }
+      const fields=["metadataShape","ownerSha256","trackKinds","productVideo","tracksCount","eventsCount",
+        "metadataSequenceFirst","metadataSequenceLast","offerVideo","offerH264","answerVideo","answerAccepted","acceptedIce","decodedFrames","videoCodec",
         "offerH264Pts","answerH264Pts","videoPayloadType","missingAnswer","emptyAnswer",
         "videoTrack","connectionState","iceConnectionState","deleteStatus","retiredStatus","dataChannelLabel",
         "metadataMessageCount","metadataSequence","metadataSchema","metadataFieldTypes","metadataStalled","postedIce","invalidIce","isolation"];
@@ -743,6 +757,7 @@ async function ensureServerReady() {
       MEDIA_SERVER_SKIP_BUILD:"1",
       MEDIA_SERVER_BUILD_DIR:process.env.MEDIA_SERVER_BUILD_DIR || path.join(process.cwd(), "build-gst-onnx"),
       MEDIA_SERVER_AUTH_MODE:"off",
+      ...(eventInput?{MEDIA_SERVER_WEBRTC_TRACE:"1"}:{}),
       MEDIA_SERVER_LISTEN_ADDRESS:"127.0.0.1",
       MEDIA_SERVER_HTTP_LISTEN_ADDRESS:"127.0.0.1",
       MEDIA_SERVER_LISTEN_PORT:String(rtspPort),

@@ -3,6 +3,7 @@
 // 동작 요약: 실행 중인 서버에 WebSocket으로 접속해 schema, 제어 ack, 임시 tap cleanup을 확인한다.
 
 import crypto from "node:crypto";
+import {metadataShape,observeBundleAssets} from "./managed_api_observations.mjs";
 
 import { assertKnownOptions } from "./script_arg_utils.mjs";
 
@@ -229,10 +230,19 @@ if (!tapId) fail("failed to create explicit analysis tap");
 
 let observation;
 try {
-  const tapPayload = await readWebSocketSession(
+  const readTap = () => readWebSocketSession(
     `/ws/va-metadata?tapId=${encodeURIComponent(tapId)}&intervalMs=100&streamMaxDurationMs=${Math.max(timeoutMs - 1000, 1000)}`,
     { expectMetadata: true, progress:true }
   );
+  const tapPayload = await readTap();
+  // 공식 LAB 소유 tap만 사용한다. 다른 세션이나 장시간 부하의 tap은 변경하지 않는다.
+  let assetWindow;
+  if (process.env.MEDIA_SERVER_OBSERVE_WS_ASSETS === "1") {
+    const requests=await observeBundleAssets(httpBase,process.cwd());
+    const readback=await readTap();
+    assertRuntimeMetadata(readback.metadata,"tap after bundle");
+    assetWindow={requests,target:tapId,after:readback.metadata};
+  }
   assertRuntimeMetadata(tapPayload.metadata, "tapId WebSocket");
   logPass("WebSocket tapId 재사용 metadata schema 확인");
   logPass("WebSocket tapId 재사용 metadata tracks array 확인");
@@ -321,10 +331,11 @@ try {
   logPass("WebSocket reset 기본값 복원 확인");
 
   if (process.env.MEDIA_SERVER_API_OBSERVATIONS === "1") {
-    const projection = row => ({schema:row.schema,frameId:row.frameId,pts:row.pts,
+    const projection = row => ({metadata:metadataShape(row),schema:row.schema,frameId:row.frameId,pts:row.pts,
       stream:crypto.createHash("sha256").update(row.streamId).digest("hex"),
       tracks:row.tracks.length,events:row.events.length,scenarios:row.scenarios.length});
     observation = {temporary:projection(temp.metadata),first:projection(tapPayload.first),selected:projection(tapPayload.metadata),
+      assetWindow:assetWindow && {...assetWindow,after:projection(assetWindow.after)},
       target:tapId,filter:subscribeAck.filter.eventTypes,paused:unsubscribeAck.subscribed,status:statusAck.subscribed,
       resumed:resumeAck.subscribed,reset:resetAck.filter.eventTypes,metrics:resetAck.includeMetrics};
   }

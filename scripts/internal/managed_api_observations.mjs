@@ -82,8 +82,35 @@ export function retainedPostPath(state, supplied) {
   return destination;
 }
 
+// 제품의 세션·트랙과 브라우저가 수신한 미디어를 연결할 때 원문 식별자는 비공개 로그에만 둔다.
+export function videoStarts(bytes){
+  const digest=s=>createHash('sha256').update(s).digest('hex');
+  const result=[];
+  for(const line of bytes.toString('utf8').split(/\r?\n/)){
+    const match=/\[webrtc-egress\] start session=(\S+) video_track=(\S+) audio_track=/.exec(line);
+    if(match)result.push({session:digest(match[1]),track:digest(match[2]),line:digest(line)});
+  }
+  return result;
+}
+
 // 실제 요청 본문, 인증 헤더, URL 인자, 파일명과 자유 형식 문자열은 남기지 않는다.
 // 배열 순서와 길이, 판정에 필요한 공개 식별자와 수치는 원래 응답에 결속한다.
+// 축약 전의 실제 키 집합을 비교한다. 브라우저에서도 같은 순수 함수를 사용하며 값은 보존하지 않는다.
+export function metadataShape(frame) {
+  const pending=[frame];
+  let forbidden=0;
+  while(pending.length){
+    const next=pending.pop();
+    if(!next || typeof next!=='object')continue;
+    for(const [name,value] of Object.entries(next)){
+      if(/password|credential|token|authorization|cookie|assetBody|rawHtml|scriptBody|stylesheetBody/i.test(name) ||
+        (typeof value==='string' && /<!doctype html|<script[\s>]|^Bearer\s+\S+|^Set-Cookie:/i.test(value)))forbidden++;
+      if(typeof value==='object')pending.push(value);
+    }
+  }
+  return {keys:Object.keys(frame).sort(),forbidden};
+}
+
 export function observeResponse(method, route, status, bytes, {mime, role, request, fixturePorts, cacheControl} = {}) {
   if (process.env.MEDIA_SERVER_API_OBSERVATIONS !== '1') return;
   const fields = /^(?:id|sourceIds?|viewIds?|allowedRuleIds|allowedOverlayModes|overlayMode|profileId|ruleId|vaRuleId|tapId|eventId|schema|eventType|kind|status|role|mode|type|operation|result|tracker|effectiveTracker|reid|direction|evidenceFileDeletePermission|reason|resultSourceId|resultViewId|rollbackMode|rollbackSourceId|candidateType|sourceChangeCandidate|ruleChangeCandidate|readinessState|readinessStateCatalog|blockers|blockedReason|crossSiteImpact|affectedSourceIds|sourceHealthStatus|sourceHealthReason|queueStatus|retryCandidate|dryRunResultStatus)$/;
@@ -143,6 +170,9 @@ export function observeResponse(method, route, status, bytes, {mime, role, reque
       typeof cacheControl==='string' ? createHash('sha256').update(cacheControl).digest('hex') : undefined,
     fixturePorts:route==='/ops/api/source-registry/snapshot' && method==='GET' && status===200 && role==='admin'
       ? fixturePorts : undefined,
+    metadata:method==='SSE' && parsed ? metadataShape(parsed) : undefined,
+    stream:method==='SSE' && typeof parsed?.streamId==='string'
+      ? createHash('sha256').update(parsed.streamId).digest('hex') : undefined,
     request:project(input),length:Buffer.byteLength(bytes),
     sha256:createHash('sha256').update(bytes).digest('hex'),observed:project(parsed)}));
 }
