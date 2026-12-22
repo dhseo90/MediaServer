@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 파일 용도: REVIEW4-53 LAB core API의 실제 HTTP mutation/readback/cleanup oracle을 검증한다.
 
-import { videoStarts, metadataShape, rejectedTrackerObservation, observeBundleAssets, observeResponse, captureOwnedOutput, finishOwnedApi } from "./managed_api_observations.mjs";
+import { observeEvidenceAccess, observeDraftSelection, videoStarts, metadataShape, rejectedTrackerObservation, observeBundleAssets, observeResponse, captureOwnedOutput, finishOwnedApi } from "./managed_api_observations.mjs";
 import { promisify } from "node:util";
 import { spawn, execFile } from "node:child_process";
 import crypto from "node:crypto";
@@ -78,6 +78,9 @@ try {
     assert(stdout.split(/\r?\n/).includes("duration-observations-sha256=" + hash), "observation digest differs");
     console.log(JSON.stringify({durationObservations:JSON.parse(raw),sha256:hash}));
     await observeCompaction(eventInput);
+    const evidenceAccess=await observeEvidenceAccess(eventInput,(route,method)=>
+      fetch(new URL(route,httpBase),{method,redirect:"error",signal:AbortSignal.timeout(10000)}));
+    console.log(JSON.stringify({evidenceAccess}));
   }
   const capabilitiesResponse = await request("GET", "/lab/analysis/capabilities", undefined, 200);
   const capabilities = capabilitiesResponse.json;
@@ -259,7 +262,10 @@ try {
     }
   }
 
-  const suggestionWorkflow = (await request("GET", "/ops/api/vlm/rule-suggestion-drafts?limit=5", undefined, 200)).json;
+  const readSuggestions=async()=> (await request("GET", "/ops/api/vlm/rule-suggestion-drafts?limit=5", undefined, 200)).json;
+  const {body:suggestionWorkflow,draftSelection}=eventInput ? await observeDraftSelection(eventInput,readSuggestions) :
+    {body:await readSuggestions()};
+  if(draftSelection)console.log(JSON.stringify({draftSelection}));
   assert(suggestionWorkflow.sourceCandidateReport?.schema === "media-server.vlm-rule-suggestion-candidates.v1" && Array.isArray(suggestionWorkflow.sourceCandidateReport.candidates) && suggestionWorkflow.workflowContract?.ruleRegistryWritePerformed === false && suggestionWorkflow.workflowContract?.autoRuleApplied === false, "LAB-044 VLM rule suggestion candidate HTTP readback failed");
 
   await request("DELETE", `/lab/analysis/taps/${encodeURIComponent(tapId)}`, undefined, 200);
@@ -355,7 +361,12 @@ function seedEvents(dir) {
       metadata:{schema:"media-server.va.event-record.metadata.v1"}};
   });
   fs.writeFileSync(active,rows.map(row => JSON.stringify(row) + "\n").join(""),{flag:"wx",mode:0o600});
+  // 기존 후보 계약의 수동 초안과 자동 적용 제외 입력을 같은 두 검색 사건에 결속한다.
+  const candidate={kind:"line-crossing",candidateId:"line-crossing-manual-review",targetRoute:"/ops/rules",
+    suggestedAction:"manual-save-in-ops-rules",manualReviewRequired:true,autoApply:false,
+    draftRule:{eventType:"line-crossing",regionType:"line",direction:"forward",classes:["person"],minConfidence:0.55}};
   const observations = rows.map(({eventId},index) => ({
+    ruleSuggestion:index ? {...candidate,autoApply:true} : candidate,
     schema:"media-server.vlm-observation.v1",eventId,observationId:"observation-"+index,
     sourceId:"test",privacyMode:"local-only",summary:index ? "orchard" : "review4",
   }));
@@ -762,7 +773,8 @@ async function ensureServerReady() {
   let rtspPort = await freePort();
   while (rtspPort === httpPort) rtspPort = await freePort();
   httpBase = `http://127.0.0.1:${httpPort}`;
-  managedWorkDir = fs.mkdtempSync(path.join(os.tmpdir(), "media-server-review4-lab-core-"));
+  // 증거 URL과 내보낸 manifest가 사용하는 실경로로 일치시킨다.
+  managedWorkDir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "media-server-review4-lab-core-"));
   ownedPorts = [httpPort, rtspPort];
   if (process.env.MEDIA_SERVER_API_OBSERVATIONS === "1") eventInput = seedEvents(managedWorkDir);
   managedServer = spawn("./server.sh", ["foreground"], {

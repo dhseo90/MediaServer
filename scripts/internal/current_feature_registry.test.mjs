@@ -2700,3 +2700,37 @@ test('development projection retains only registered rule variants and source st
   const foreign=stream(source);foreign[0].request.inputSha256=digest('foreign');
   assert.throws(()=>checkMediaCondition('LAB-015','normal',foreign),/source SSE/);
 });
+
+test('stabilization binds edit, restore and rejection to one registered operation',()=>{
+  const def=JSON.parse(fs.readFileSync(definitionsFile)).features.find(d=>d.id==='SRC-011');
+  const file='feature-gates-54-ops-source-registry-api.log',base='/ops/api/sources',client='/client/api/views/1';
+  const source={sourceId:'1',kind:'file',enabled:false};
+  const row=(method,route,status,observed,request)=>({method,route,status,role:'admin',observed,request,sha256:digest(JSON.stringify(observed))});
+  const input=[row('DELETE',base+'/1',200,{status:'disabled',source}),
+    row('GET',base,200,{sources:[source]}),row('GET',client,404,{ok:false}),
+    row('POST',client+'/webrtc/session',404,{ok:false},{overlayMode:'raw'}),'[pass] SRC-010 disable source',
+    row('PUT',base+'/1',200,{status:'updated',source:{...source,enabled:true}},{...source,enabled:true}),
+    row('GET',client,200,{ok:true,view:{sourceId:'1',viewId:'1'}})];
+  const stage=(rows,attempt)=>{
+    const raw=Buffer.from(rows.map(x=>typeof x==='string'?x:JSON.stringify(x)).join('\n'));
+    const files=new Map([[file,digest(raw)]]),read=()=>raw,area='stabilization';
+    const checks=Object.fromEntries(['normal','error','boundary'].map(k=>[k,{expected:def.expect[k]}]));
+    const uiObservations=Buffer.from(JSON.stringify({checks:Object.fromEntries(Object.keys(checks).map(k=>[k,{observed:'offline '+k}]))}));
+    const obs=attachMeasurementReferences({featureId:def.id,area,checks},def,area,{sealed:{files,read},receipt:{},uiObservations,
+      uiReceipt:{id:def.id,area:'actual-ui',observations:{sha256:digest(uiObservations)}}});
+    const gate={id:'ops-source-registry-api',command:'./server.sh verify-ops-source-registry-api',status:'PASS',
+      exitCode:0,actualExitCode:0,logPath:file};
+    attempt?.(obs,gate);
+    compareChecks(read,files,obs,{area,raw:JSON.stringify({stages:[{id:'feature-gates',checks:[gate]}]})},def);
+  };
+  stage(input);
+  for(const change of [rows=>rows[0].method='POST',rows=>rows[1].role='viewer',
+    rows=>rows[2].route=client+'0',rows=>rows[3].status=200,rows=>rows[5].request.sourceId='9',
+    rows=>rows[6].observed.view.sourceId='2',rows=>rows.reverse()]){
+    const copy=structuredClone(input);change(copy);
+    assert.throws(()=>stage(copy),/operator measurement|registry operation|operation after|restored view|registry input/);
+  }
+  assert.throws(()=>stage(input,obs=>obs.checks.normal.sources.pop()),/wrong operator source/);
+  assert.throws(()=>stage(input,(_obs,g)=>g.actualExitCode=1),/assigned completed gate/);
+  assert.throws(()=>stage(input,obs=>obs.checks.error.supplements[0].id='SRC-020'),/missing matching UI/);
+});

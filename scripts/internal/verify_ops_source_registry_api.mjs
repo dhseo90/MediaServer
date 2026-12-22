@@ -4,7 +4,7 @@
 import { stageUnpublishedMedia, generatedIdFields, gateWindows, gateTargets, readGateWindow, publicFields, modelFields } from "./feature_observations.mjs";
 import { activeInvocation } from "./official_run_binding.mjs";
 import { isDeepStrictEqual } from "node:util";
-import { prepareSourceRegistryFixture, observeResolution, retainedPostPath, observeBundleAssets, observeResponse, captureOwnedOutput, finishOwnedApi } from "./managed_api_observations.mjs";
+import { prepareSourceRegistryFixture, observeResolution, observeReviewAction, retainedPostPath, observeBundleAssets, observeResponse, captureOwnedOutput, finishOwnedApi } from "./managed_api_observations.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -249,6 +249,11 @@ async function runSourceRegistryContract() {
     const resolutionLifecycle=await observeResolution({eventFile,request:(method,route,body)=>
       method==='GET'?opsJson(route):requestJson(route,{method,headers:opsJsonHeaders(),body:JSON.stringify(body)})});
     console.log(JSON.stringify({resolutionLifecycle}));
+    const earlier=await effectSample();
+    const reviewAction=await observeReviewAction({eventFile,request:(method,route,body)=>
+      method==='GET'?opsJson(route):requestJson(route,{method,headers:opsJsonHeaders(),body:JSON.stringify(body)})});
+    const later=await effectSample();
+    console.log(JSON.stringify({reviewAction:{...reviewAction,earlier,later}}));
     const {observeManagedPost} = await import("./managed_post_observations.mjs");
     await observeManagedPost({base:httpBase,headers:opsHeaders(),eventFile,stateDir,
       originalFile:managedPostOriginal,
@@ -310,6 +315,7 @@ async function observeViewerScope(tapRoute) {
   for (const suffix of ["","/metadata","/metadata/stream","/bbox-diagnostics","/state-dump","/metrics-dump",
     "/events","/snapshot.jpg","/overlay.jpg"]) routes.push(tapRoute + suffix);
   const before = await effectSample();
+  routes.push("/lab/analysis/events/evidence","/lab/analysis/events/evidence/bundle-token");
   for (const route of routes) await requireViewerDenial(route);
   requireSame(await effectSample(),before,"viewer reads");
   requireSame((await opsJson(tapRoute)).tap.hasLatestFrame,true,"live tap after viewer reads");

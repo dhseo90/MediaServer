@@ -333,10 +333,11 @@ const clientRoleUi=new Set('SAFE-015 SAFE-019 SAFE-020 SAFE-031 SAFE-033 SRC-029
 const clientRoles=new Set([...clientRoleUi,...'CLIENT-012 CLIENT-013 CLIENT-014 CLIENT-015 CLIENT-016 CLIENT-017'.split(' ')]);
 const clientSummaryUi=new Set('CLIENT-023 CLIENT-024 CLIENT-025 CLIENT-027 CLIENT-028 CLIENT-029 CLIENT-031 CLIENT-032 CLIENT-040 SAFE-049 SAFE-069 UI-016 UI-017 UI-068 UI-077 UI-083 UI-084 UI-103'.split(' '));
 const clientSummaries=new Set([...clientSummaryUi,'OPS-098','SAFE-096','SAFE-190']);
-const operatorScreens=new Set([...clientSummaryUi,'SRC-029','UI-018','UI-079','UI-108','UI-109','UI-112','EVT-061','SRC-036','SRC-037']);
+const operatorScreens=new Set(['SAFE-140','UI-010',...clientSummaryUi,'SRC-029','UI-018','UI-079','UI-108','UI-109','UI-112','EVT-061','SRC-036','SRC-037']);
 const recoveryScreens=new Set(['SRC-036','SRC-037']);
 function needsUiNormal(def){
-  return operatorScreens.has(def.id) || def.normalByArea?.['actual-ui'] || inactiveRuleFeatures.includes(def.id) || staticCommands(def).length>0 ||
+  return Boolean(def.uiCases?.length && (operationGroups.has(def.id) || assertionOwners.has(def.id))) ||
+    operatorScreens.has(def.id) || def.normalByArea?.['actual-ui'] || inactiveRuleFeatures.includes(def.id) || staticCommands(def).length>0 ||
     pairedScreens.has(def.id) || accountScreens.has(def.id);
 }
 // 화면이 없는 계약도 별도 실행에서 확인해야 하는 동작을 정적 판정으로 대체하지 않는다.
@@ -918,6 +919,7 @@ export function readMeasurement(readBytes, source) {
 // 명령 귀속은 원본 선택의 필요조건이며 성공 문구가 기능별 판정을 대신하지 않는다.
 export function stabilizationProducers(definition){
   const ids=new Set();
+  for(const name of operationGates(definition.id))ids.add(name);
   if(clientSummaries.has(definition.id) || clientRoles.has(definition.id))ids.add('ops-source-registry-api');
   if(supervisedOperations.has(definition.id))ids.add('longrun-rejection-contract');
   if(['OPS-179','VMS-ACCEPTANCE'].includes(definition.id))ids.add('v450-registration');
@@ -1832,7 +1834,7 @@ function gateRecords(sources,measured,assigned){
       const row=JSON.parse(line);
       if(row.method || row.roleWindow || row.resolutionLifecycle || row.effects || row.command || row.bulkStage || row.bulkOperation ||
         row.managedPost || row.incidentRecovery || row.bundleAsset || row.activeTapAssets || row.comparedProjection ||
-        row.viewerDenied || row.query || row.selected || row.durationObservations || row.signaling || row.playback)rows.push(row);
+        row.viewerDenied || row.query || row.selected || row.reviewAction || row.draftSelection || row.evidenceAccess || row.durationObservations || row.signaling || row.playback)rows.push(row);
     }
   }
   return rows;
@@ -2342,8 +2344,409 @@ function labQueryMeasurements(id,load){
 
 // 기록된 원본에서 화면별 실제 측정 구간을 찾아 발급과 최종 판독에 사용한다.
 function hasOperatorMeasurement(id){
-  return id==='SRC-029' || clientSummaries.has(id) || operatorScreens.has(id) || id==='CLIENT-004' || id==='LAB-073' || labQueries.has(id) || identityCases.has(id) || registryRules.has(id);
+  return assertionOwners.has(id) || operationGroups.has(id) || ['LAB-007','LAB-008'].includes(id) ||
+    id==='SRC-029' || clientSummaries.has(id) || operatorScreens.has(id) || id==='CLIENT-004' || id==='LAB-073' || labQueries.has(id) || identityCases.has(id) || registryRules.has(id);
 }
+// 응답 코드가 같은 서로 다른 동작을 구분한다. 반환되는 좌표는 봉인한 명령 원본에서만 고른다.
+const operationGroups=new Map(Object.entries({
+  evidence:'EVT-012 EVT-013 EVT-014 EVT-015 EVT-029',review:'EVT-035 LAB-060 SAFE-037 SAFE-041',
+  dryRun:'LAB-036 LAB-037 SAFE-035',draft:'LAB-044 SAFE-038 SAFE-052',suggestion:'LAB-070 SAFE-030 SAFE-053',
+  registry:'SAFE-010 SAFE-011 SAFE-012',search:'SAFE-043 SAFE-044 SAFE-045 SAFE-097',trend:'SAFE-055',
+  disabled:'SRC-011 SRC-020',health:'SRC-012 SRC-034 SRC-035 SRC-038 SRC-039 SRC-040',logs:'UI-010',
+  profiles:'UI-023 UI-029',actions:'UI-094 UI-099 UI-100 UI-107',
+}).flatMap(([group,ids])=>ids.split(' ').map(id=>[id,group])));
+const apiProjections={
+  'SRC-034':['source-registry/onboarding-quality','v330-source-onboarding-quality-summary','sourceOnboardingQuality','rawLocatorExposedToClient'],
+  'SRC-035':['source-registry/reliability-timeline','v330-reliability-timeline-health-history','reliabilityTimeline','rawLocatorExposedToClient'],
+  'SRC-039':['source-registry/reliability-search-metrics','v330-source-reliability-search-metrics','sourceReliabilitySearchResults','savedViewsPersisted'],
+  'SRC-040':['source-registry/backup-recovery-handoff','v330-backup-recovery-source-handoff','sourceHandoffInputs','productionRestorePerformed'],
+  'UI-094':['live-operations/simulation/vlm-assisted-explanation','v360-vlm-assisted-simulation-explanation','vlmAssistedSimulationExplanations','vlmProviderCallPerformed'],
+  'UI-099':['site-operations/limited-safe-execution-pilot','v370-limited-safe-execution-pilot','limitedSafeExecutionPilotActions','pilotExecutionPerformed'],
+  'UI-100':['site-operations/outcome-reconciliation','v370-outcome-reconciliation','outcomeReconciliationItems','executionObserved'],
+  'UI-107':['actions/default-off-explanation','v380-default-off-action-explanation','defaultOffActionExplanations','vlmProviderCallPerformed'],
+};
+const storageGate='storage-application-contracts',atomicGate='v390-onvif-source-view-atomicity';
+function operationInputs(group,id){
+  if(id==='EVT-029')return [storageGate];
+  const gates=[sourceGate];
+  if(['profiles','dryRun','draft','suggestion','evidence','search'].includes(group) && id!=='SAFE-097')gates.push(labGate);
+  if(group==='registry')gates.push(...(id==='SAFE-012'?[labGate,durableGate]:[atomicGate]));
+  if(id==='SAFE-035')gates.push(operationalGate);
+  return gates;
+}
+function projectionDetails(id,body,values){
+  const count=Number.isSafeInteger;
+  const sources=['1','2','3','4','5','900000'];
+  if(['SRC-034','SRC-035','SRC-039'].includes(id)){
+    assert.deepEqual(values.map(r=>r.sourceId).sort(),sources,'wrong source population');
+    assert(body.boundaries.credentialMaterialExposed===false && body.boundaries.rawLocatorExposedToClient===false);
+  }
+  if(id==='SRC-034'){
+    assert(values.every(r=>typeof r.preSaveValidation?.ready==='boolean' && r.inputQuality?.kind &&
+      r.preSaveValidation.issueCount===r.validationIssues.length) && body.onboardingQualitySummary.sourceCount===values.length);
+  }else if(id==='SRC-035'){
+    assert(body.auditLinkage.rawAuditBodyIncluded===false && body.reliabilityTimelineSummary.sourceCount===values.length);
+    for(const row of values){
+      const now=row.healthHistory.filter(h=>h.type==='current-health');
+      const changes=row.healthHistory.filter(h=>h.type!=='current-health');
+      assert(now.length===1 && now[0].sourceId===row.sourceId && message(now[0].status) && now[0].auditId===null &&
+        row.statusTransitionCount===changes.length && changes.every(h=>h.sourceId===row.sourceId &&
+          h.type==='source-health-state-change' && h.auditId),'unverified health history');
+    }
+  }else if(id==='SRC-039'){
+    assert(body.sourceReliabilitySearchMetricsSummary.matchedSourceCount===values.length &&
+      values.every(r=>count(r.reconnectCount) && r.sourceWarningCount===r.warnings.length && count(r.attentionScore)));
+  }else if(id==='SRC-040'){
+    const summary=body.backupRecoverySourceHandoffSummary;
+    assert(summary.sourceCount===sources.length && summary.publishedViewCount===3 && values.every(v=>
+      v.sourceCount===summary.sourceCount && v.publishedViewCount===summary.publishedViewCount &&
+      count(v.affectedSourceCount) && v.affectedSourceCount>=0 && v.affectedSourceCount<=summary.sourceCount));
+  }else if(id==='UI-099'){
+    const s=body.limitedSafeExecutionPilotSummary;
+    assert(s.actionCount===values.length && s.approvalGatedCount===values.length &&
+      s.sourceRecheckPilotCount+s.noticeQueuePilotCount===values.length &&
+      values.every(v=>v.approvalGated && v.lowestRisk && v.readOnly && sources.concat('999999','pending-source').includes(v.sourceId)));
+  }else if(id==='UI-100'){
+    const summary=body.outcomeReconciliationSummary;
+    assert(body.preSimulationCompared && body.postExecutionCompared && body.executionObserved===false &&
+      ['reconciliationCount','sourceDiffCount','eventDiffCount','clientDiffCount','pendingCount'].every(k=>summary[k]===values.length) &&
+      values.every(v=>v.readOnly && v.executionObserved===false && v.eventReconciled===false && v.clientReconciled===false &&
+        v.evidenceRefs?.length),'wrong reconciliation scope');
+  }else{
+    const simulation=id==='UI-094';
+    const summary=simulation?body.vlmAssistedSimulationExplanationSummary:body.defaultOffActionExplanationSummary;
+    assert(summary.explanationCount===values.length && values.every(v=>v.defaultOff && v.defaultEnabled===false &&
+      v.runtimeOptInRequired && v.evidenceRefs?.length && (simulation?v.vlmProviderCallPerformed===false &&
+        v.vlmRuntimeCallPerformed===false && v.rawVlmPromptIncluded===false && v.rawProviderResponseIncluded===false:
+        v.readOnly && v.releaseSafe && v.providerOptInRequired)),'wrong explanation or runtime state');
+  }
+}
+
+// 정적 UI 계약에 포함되지 않는 서버 상태는 기존 실행의 별도 응답과 전후 효과로 확인한다.
+const additionalAssertions=new Map([
+  ['SAFE-116',[]],['SAFE-189',[]],['OPS-175',['v390-action-execution-deferral-decision']],
+  ['OPS-176',['v390-conditional-field-ai-decisions']],
+]);
+function assertionContext(id,load){
+  const gate=load(sourceGate),samples=gate.records();
+  const snapshot=(kind,path)=>{
+    const route='/ops/api/'+path;
+    const calls=samples.flatMap((r,i)=>r.method==='GET' && r.route===route && hashPattern.test(r.sha256)?[i]:[]);
+    const [a,b,c]=calls,prior=samples[a],after=samples[c],same=samples[c+1];
+    assert(calls.length===3 && prior.role==='admin' && after.role==='admin' && prior.status===200 && after.status===200 &&
+      samples[b].role==='viewer' && samples[b].status===403 && samples[b+1].viewerDenied===route &&
+      same?.comparedProjection===route && hashPattern.test(same.previous) && same.previous===same.next,'unbound projection: '+path);
+    for(const index of calls)gate.add(kind,index);
+    gate.add(kind,c+1);
+    for(const data of [prior.observed,after.observed]){
+      const guard=data.boundaries;
+      assert(data.ok && guard.opsOnly && guard.readOnly && data.schema===prior.observed.schema,'wrong Ops projection');
+      if(id==='SAFE-116'){
+        assert.equal(data.schema,'media-server.ops.v330-reliability-timeline-health-history.v1');
+        projectionDetails('SRC-035',data,data.reliabilityTimeline);
+      }else{
+        const required=id==='OPS-176'?'fieldSmokeExecuted endpointProbePerformed credentialProbePerformed onvifDeviceContacted':
+          'actionExecutionPerformed actionRequestPersisted approvalDecisionPersisted clientNoticeSent noticeQueueWritePerformed sourceRecheckExecuted';
+        assert(required.split(' ').every(key=>guard[key]===false),'prohibited operation: '+path);
+        if(id==='OPS-175')assert(guard.deferAllWrites && guard.approvalGatedExecutionEnabled===false);
+        if(id==='SAFE-189')assert(guard.viewerClientPayloadChanged===false && guard.eventPostPayloadChanged===false);
+      }
+    }
+  };
+  for(const name of additionalAssertions.get(id)){
+    const stage=load(name);stage.assertions();stage.add('normal',0,stage.lines.length-1);stage.add('error',0,stage.lines.length-1);
+  }
+  if(id==='SAFE-116')snapshot('error','source-registry/reliability-timeline');
+  if(id==='OPS-175')snapshot('error','actions/execution-deferral-decision');
+  if(id==='OPS-176')snapshot('error','field-evidence/bridge-decision');
+  if(id==='SAFE-189'){
+    snapshot('error','actions/approval-decision-gate');
+    snapshot('boundary','actions/client-notice-draft-queue');
+    assetMeasurements(load);
+  }
+}
+
+function validateBundle(compact,a){
+  const {selected,ids,policy}=compact;
+  assert(/^compaction-\d{9}-1$/.test(selected) && isDeepStrictEqual(ids,[selected,selected.slice(0,-1)+'2']) &&
+    compact.before.length && compact.before.every(h=>hashPattern.test(h)) && isDeepStrictEqual(compact.before,compact.after) &&
+    ids.every(key=>compact.retained.includes(key)) && policy.compactionDelete===true &&
+    policy.evidenceFileDelete===false && policy.evidenceFileDeletePermission==='blocked-for-all-roles','wrong retained evidence');
+  const root='/lab/analysis/events/evidence';
+  assert(a.eventId===selected && a.other===ids[1] && a.role==='development-off' &&
+    a.content===a.before && a.manifestEvent===selected && a.entry==='evidence/snapshot/'+selected+'.ppm' && a.expiresAtMs===a.now+60000 && a.maxAgeMs>=60000 &&
+    hashPattern.test(a.before) && a.before===a.after && a.responses.length===8,'unbound evidence selection');
+  const expected=[['/bundle-token',200],['/bundle',200],['',200],['/bundle',400,'evidence bundle token is invalid'],
+    ['/bundle',400,'evidence bundle link has expired'],['',403,'evidence file deletion is disabled by policy'],
+    ['/bundle-token',200],['/bundle',200]];
+  for(const [j,[suffix,status,reason]] of expected.entries()){
+    const r=a.responses[j];
+    assert(r.route===root+suffix && r.method===(j===5?'DELETE':'GET') && r.status===status &&
+      r.reason===reason && r.bytes>0 && hashPattern.test(r.sha256),'wrong evidence operation');
+  }
+  assert(a.release.eventId===selected && a.release.expiresAtMs===a.expiresAtMs &&
+    a.responses[7].sha256!==a.responses[1].sha256,'unrelated release-safe bundle');
+  assert(['rawEvidenceIncluded','sourceLocatorIncluded','credentialIncluded','providerMaterialIncluded',
+    'debugMaterialIncluded','encodedClipMediaIncluded','eventPostPayloadChanged'].every(k=>a.release.fields[k]===false),
+    'disclosed release bundle field');
+  assert.equal(a.responses[2].sha256,a.before,'wrong evidence file');
+}
+function operationMeasurements(def,load){
+  const {id}=def,group=operationGroups.get(id),delegated=screenConditions(def,'stabilization');
+  const direct=kind=>!delegated.includes(kind);
+  const whole=(name,kind='normal')=>{
+    const g=load(name);
+    g.assertions();
+    g.add(kind,0,g.lines.length-1);
+  };
+  for(const c of stabilizationCommands([def])){
+    const gate=load(c.slice(7));
+    gate.add('normal',0,gate.lines.length-1);
+  }
+  if(id==='EVT-029'){
+    const gate=load(storageGate),first=gate.lines.findIndex(s=>s.startsWith('storage-event '));
+    verifyEventStorage(gate.lines);
+    gate.add('normal',first,gate.lines.findLastIndex(s=>s.startsWith('storage-event ')));
+    gate.add('error',gate.lines.findIndex(s=>s.startsWith('storage-series ')));
+    gate.add('boundary',0,gate.lines.length-1);
+    return;
+  }
+  const api=load(sourceGate),rows=api.records();
+  const select=(gate,kind,predicate,after=-1)=>{
+    const index=gate.records().findIndex((r,i)=>i>after && predicate(r));
+    assert(index>=0,'missing '+id+' '+kind+' operation after '+(after+1));
+    if(direct(kind))gate.add(kind,index);
+    return index;
+  };
+  const match=(route,method,status,role)=>r=>r.route===route && r.method===method && r.status===status &&
+    r.role===role && hashPattern.test(r.sha256);
+  const call=(gate,kind,route,method='GET',status=200,after=-1,role=gate===api?'admin':'development-off')=>
+    select(gate,kind,match(route,method,status,role),after);
+  const role=(kind,route,who,status,after=-1)=>select(api,kind,r=>r.roleWindow==='response' &&
+    r.sample?.exposed===false && match(route,'GET',status,who)(r.sample),after);
+  const denial=(kind,route,after=-1)=>{
+    const i=call(api,kind,route,'GET',403,after,'viewer');
+    assert(rows[i+1]?.viewerDenied===route && isDeepStrictEqual(rows[i+1].fields,['error']),'missing viewer denial');
+    if(direct(kind))api.add(kind,i+1);
+    return i;
+  };
+  const clean=(object,keys)=>assert(keys.split(' ').every(k=>object?.[k]===false),'unexpected side effect '+id);
+  const reviews='/ops/api/events/reviews',client='/client/api/views/1';
+  if(apiProjections[id]){
+    const [suffix,schema,key,forbidden]=apiProjections[id],route='/ops/api/'+suffix;
+    const first=call(api,'normal',route),denied=denial('normal',route,first);
+    const next=call(api,'normal',route,'GET',200,denied);
+    for(const index of [first,next]){
+      const body=rows[index].observed;
+      assert(body.ok===true && body.schema==='media-server.ops.'+schema+'.v1' &&
+        Array.isArray(body[key]) && body[key].length && body.boundaries?.opsOnly===true &&
+        body.boundaries.readOnly===true,'wrong projection '+id);
+      clean(body.boundaries,'sourceRegistryWritePerformed publishedViewWritePerformed '+forbidden);
+      projectionDetails(id,body,body[key]);
+    }
+    assert.deepEqual(rows[first].observed[key],rows[next].observed[key],'changed projection response');
+    const comparison=rows[next+1];
+    assert(comparison?.comparedProjection===route && hashPattern.test(comparison.previous) &&
+      comparison.previous===comparison.next,'projection changed');
+    api.add('normal',next+1);
+    return;
+  }
+  if(group==='health'){
+    const dashboard=rows[call(api,'normal',client+'/dashboard')].observed;
+    assert(dashboard.ok && dashboard.view?.viewId==='1' && dashboard.view.sourceId==='1' &&
+      message(dashboard.health?.status) && typeof dashboard.health.live==='boolean','wrong dashboard source');
+    if(id==='SRC-012'){
+      const body=rows[call(api,'normal','/ops/api/source-health')].observed;
+      assert(body.ok && body.schema==='media-server.ops.source-health.v1' && body.summary.total===body.sourceHealth.length &&
+        body.sourceHealth.filter(r=>r.sourceId==='1' && r.status===dashboard.health.status).length===1,'wrong source health');
+    }else{
+      const body=rows[call(api,'normal',client+'/events')].observed;
+      assert(body.ok && body.view.viewId==='1' && body.view.sourceId==='1' && body.events.provided && body.events.storageEnabled);
+      role('normal',client+'/events','viewer',200);
+    }
+    return;
+  }
+  if(group==='logs' || group==='trend'){
+    role('normal','/ops/dashboard','operator',200);
+    const route='/ops/api/runtime/status',read=role('normal',route,'operator',200);
+    role('error',route,'viewer',403,read);
+    return;
+  }
+  if(id==='SAFE-097'){
+    const route=client+'/events/search',at=role('normal',route,'integrator',200);
+    const body=rows[at].sample.data.selected;
+    assert(body.ok && body.integratorOnly && body.role==='integrator' && body.publishedViewScoped &&
+      body.searchDslValid && body.schema==='media-server.integrator.scoped-event-search.v1','unscoped event search');
+    clean(body,'modelProviderDependency runtimeProviderCallPerformed rawEvidenceIncluded');
+    role('error',route,'viewer',403);role('boundary',route,'anonymous',401);
+    return;
+  }
+  if(group==='disabled' || group==='registry' && id!=='SAFE-012'){
+    const disabled=group==='disabled',view=id==='SRC-020' || id==='SAFE-011';
+    const stage=disabled?(view?'SRC-019':'SRC-010'):(view?'SRC-018':'SRC-009');
+    const end=api.lines.findIndex(s=>s.startsWith('[pass] '+stage+' '));
+    const start=rows.findLastIndex((r,i)=>i<end && r.method===(disabled?'DELETE':'PUT') &&
+      r.route==='/ops/api/'+(view?'views':'sources')+'/1');
+    api.add('normal',start,end);
+    checkRegistryStage(stage,[api],[api.lines.slice(start,end+1).join('\n')],new Set([api]));
+    if(disabled){
+      const restore=call(api,'normal',rows[start].route,'PUT',200,end);
+      const item=view?'view':'source',value=rows[restore].observed[item];
+      assert(value[item+'Id']==='1' && value.enabled && rows[restore].request[item+'Id']==='1' &&
+        rows[restore].request.enabled===true && rows[restore].observed.status==='updated','wrong registry input');
+      const back=rows[call(api,'normal',client,'GET',200,restore)].observed;
+      assert(back.ok && back.view.viewId==='1' && back.view.sourceId==='1','wrong restored view');
+    }else{
+      const request=rows[start].request;
+      assert(view?request?.viewId==='1' && request.sourceId==='2' && isDeepStrictEqual(request.allowedRuleIds,['13','14']):
+        request?.sourceId==='1' && request.kind==='file' && request.enabled===true,'wrong registry input');
+      whole(atomicGate,'error');assetMeasurements(load);
+    }
+    return;
+  }
+  if(group==='review'){
+    const at=select(api,'normal',r=>r.reviewAction),a=rows[at].reviewAction;
+    const action={persistent:true,separate:true,postChanged:false,eventId:'source-proof-1',action:'review-needed',target:'operatorReviewQuestions',
+      schema:'media-server.ops.vlm-review-action-state.v1',note:'[redacted-review-note]',actionNote:'[redacted-review-note]'};
+    assert(a.role==='admin' && a.method==='PUT' && a.route===reviews+'/'+action.eventId && a.read===reviews &&
+      a.eventId===action.eventId && a.other==='source-proof-900000' && a.input.action===action.action &&
+      a.input.target===action.target && a.separate===true && a.post===true &&
+      hashPattern.test(a.prior) && a.prior===a.peer && hashPattern.test(a.before) && a.before===a.after,'wrong action scope');
+    assert.deepEqual(a.actions,[action,action,action],'wrong review append or readback');
+    const contract=load('vlm-review-action-workflow'),checks=contract.assertions();
+    const fallback=contract.lines.indexOf(checks[0]),external=contract.lines.indexOf(checks.at(-1));
+    assert(checks[0].includes('fallback, excluded actions') && checks.at(-1).includes('external event, metadata'));
+    contract.add('error',id==='LAB-060'?fallback:external);
+    if(direct('boundary'))contract.add('boundary',id==='LAB-060'?fallback:external);
+    if(id==='LAB-060'){
+      const fixture=JSON.parse(fs.readFileSync(path.join(projectRoot,'test/fixtures/vlm_review_action_workflow/cases.json')));
+      assert(fixture.workflow.primaryAction==='accept' && fixture.workflow.fallbackAction===a.input.action &&
+        fixture.fallback.action===a.input.action && fixture.fallback.target===a.input.target &&
+        fixture.actions.some(item=>item.action===a.input.action && item.target===a.input.target) &&
+        fixture.excluded.every(item=>item.id!==a.input.action && message(item.reason)) &&
+        ['license','provenance','privacy','operation'].every(k=>message(fixture.review[k])),'wrong action fallback');
+    }
+    assert(a.later.auditCount>a.earlier.auditCount && a.earlier.files['events.jsonl']===a.before &&
+      ['files','post','storage','sessions','activity'].every(k=>Object.keys(a.earlier[k]).length &&
+        isDeepStrictEqual(a.earlier[k],a.later[k])),'review changed delivery or media');
+    role('normal',reviews,'operator',200);
+    role('error',reviews,'viewer',403);
+    if(direct('boundary'))api.add('boundary',at);
+    return;
+  }
+  const lab=load(labGate),samples=lab.records();
+  if(group==='registry'){
+    for(const [path,owner] of [['profiles','LAB-003'],['rules','LAB-007']]){
+      const start=call(lab,'normal','/lab/analysis/'+path,'POST',201);
+      lab.add('normal',start+1,start+2);
+      compareLabDocument(owner,'normal',samples.slice(start,start+3),new Set([lab]));
+    }
+    whole(durableGate,'error');assetMeasurements(load);
+    return;
+  }
+  if(group==='evidence'){
+    const at=select(lab,'boundary',r=>r.selected),compact=samples[at],base='/lab/analysis/events';
+    const root=base+'/evidence',i=select(lab,'normal',r=>r.evidenceAccess,at);
+    validateBundle(compact,samples[i].evidenceAccess);
+    const {selected}=compact;
+    lab.add('error',i);
+    denial('error',root);denial('boundary',root+'/bundle-token');
+    if(id==='EVT-015'){
+      const path=base+'/records/compactions',item=path+'/'+compact.name;
+      const read=call(lab,'normal',item),del=call(lab,'normal',item,'DELETE',200,read);
+      const empty=call(lab,'boundary',path,'GET',200,del);
+      assert(samples[read].sha256===compact.compactSha256 && samples[read].observed.eventId===selected &&
+        samples[del].observed.deleted && samples[empty].observed.files.length===0 &&
+        compact.removed===compact.name && empty<at,'wrong compaction removal');
+    }
+    return;
+  }
+  if(group==='profiles'){
+    const path='/ops/api/vlm/profiles',first=call(lab,'normal',path,'POST',201);
+    const key=samples[first].request.id,target=path+'/'+key;
+    assert(/^review4-\d{9}$/.test(key),'wrong profile');
+    const denied=call(lab,'normal',target,'PUT',400,first);
+    const put=call(lab,'normal',target,'PUT',200,denied);
+    const get=call(lab,'normal',target,'GET',200,put);
+    for(const index of [first,put,get]){
+      const item=samples[index].observed.vlmProfile;
+      assert(item.id===key && item.promptProfile.id==='event-review-default' && item.activation.enabled===false &&
+        item.evaluation.status==='not-run' && (index===get || samples[index].request.id===item.id),'wrong profile readback');
+      clean(item.contractInvariants,'runtimeVlmCallPerformed eventPostPayloadChanged sidecarStored rtspOrWebrtcMediaPathChanged');
+    }
+    assert(samples[denied].request.id===key && samples[denied].request.schema==='invalid' &&
+      samples[first].observed.vlmProfile.activation.disabledReason==='review4-created' &&
+      [samples[put].request,samples[put].observed.vlmProfile].every(v=>v.activation.disabledReason==='review4-updated'),
+      'profile change missing');
+    assert.deepEqual(samples[put].observed.vlmProfile,samples[get].observed.vlmProfile,'different saved profile');
+    const del=call(lab,'normal',target,'DELETE',200,get),gone=call(lab,'normal',target,'GET',404,del);
+    const list=call(lab,'normal',path,'GET',200,gone);
+    assert(samples[del].observed.ok && samples[list].observed.profiles.every(p=>p.id!==key),'profile still present');
+    role('normal',path,'viewer',403);
+    return;
+  }
+  if(group==='dryRun'){
+    const path='/ops/api/vlm/install-connection/dry-run';
+    const local=call(lab,'normal',path),invalid=call(lab,'error',path,'GET',400,local);
+    const cloud=call(lab,'error',path,'GET',200,invalid);
+    for(const index of [local,cloud]){
+      const body=samples[index].observed,guard=body.privacyTransferGuard;
+      assert(body.schema==='media-server.vlm-install-connection-dry-run.v1' &&
+        body.sourceRecommendation.schema==='media-server.vlm-recommendation.v1' &&
+        body.decision.singleSelectionRequired===true && body.decision.automaticMultiInstallAllowed===false &&
+        guard.externalTransfer===(index===cloud) && guard.gate.providerCallAllowed===false &&
+        (index===local || guard.externalTransferWarningRequired && guard.gate.status==='blocked'),'wrong transfer gate');
+      clean(guard.redaction,'credentialMaterialStored promptStored rawProviderResponseStored sourceUrlStored rawFrameBytesStored');
+      clean(body.contractInvariants,'installPerformed connectionPerformed runtimeVlmCallPerformed profileStored sidecarStored cloudProviderApiCalled');
+    }
+    denial('error',path);
+    assetMeasurements(load);
+    return;
+  }
+  const policy='eventRecordSchemaChanged eventPostPayloadChanged webrtcDataChannelSchemaChanged sseMetadataSchemaChanged '+
+    'wsMetadataSchemaChanged rtspOrWebrtcMediaPathChanged viewerClientExposureAdded runtimeVlmCallPerformed cloudProviderApiCalled autoRuleApplied';
+  const compact=samples.find(r=>r.selected);
+  assert(compact?.ids?.length===2 && compact.ids[0]===compact.selected && compact.ids[1]===compact.selected.slice(0,-1)+'2' &&
+    /^compaction-\d{9}-1$/.test(compact.selected),'wrong search inputs');
+  if(group==='search' || id==='SAFE-052'){
+    const read=call(lab,'normal',reviews),memory=samples[read].observed.memorySearch;
+    assert(memory.schema==='media-server.ops.incident-memory-search-view.v1' &&
+      memory.modelProviderDependency===false && memory.viewerClientExposureAdded===false,'wrong memory search view');
+    const review=memory.vlmSummaryCandidateReview;
+    assert(review.opsOnly===true && review.schema==='media-server.ops.vlm-summary-candidate-review.v1' &&
+      review.sourceCandidateReport.candidates.some(c=>c.eventId===compact.selected),'unrelated summary candidate');
+    let after=read;
+    for(const [n,word] of ['review4','orchard','unmatchedterm'].entries()){
+      after=select(lab,n===2?'error':n?'boundary':'normal',r=>r.query===word,after);
+      const q=samples[after],ids=n<2?[compact.ids[n]]:[];
+      assert.deepEqual(q.actual,ids,'wrong search selection');
+      assert.deepEqual(q.terms,[word]);
+      assert.deepEqual(q.candidates,compact.ids.map((eventId,k)=>({eventId,exactTerm:k===n,included:k===n})));
+      clean(q.contract,policy);
+      if(!direct(n===2?'error':'boundary') && n)lab.add('normal',after);
+    }
+    role('normal',reviews,'operator',200);role(direct('error')?'error':'normal',reviews,'viewer',403);
+    return;
+  }
+  const draftRoute='/ops/api/vlm/rule-suggestion-drafts';
+  const read=call(lab,'normal',draftRoute),body=samples[read].observed;
+  const selected=select(lab,'normal',r=>r.draftSelection,read),draft=samples[selected].draftSelection;
+  const contract=body.workflowContract;
+  assert(selected===read+1 && body.status==='draft-only-manual-save-required' &&
+    body.sourceCandidateReport.schema==='media-server.vlm-rule-suggestion-candidates.v1' &&
+    contract.opsOnly && contract.manualSaveRequired && contract.draftOnly &&
+    draft.eventId===compact.selected && draft.other===compact.ids[1] && draft.excluded===1 &&
+    draft.candidate==='line-crossing-manual-review' && draft.kind==='line-crossing' &&
+    draft.source==='vlm-observation-sidecar-rule-suggestion' && hashPattern.test(draft.before) && draft.before===draft.after,
+    'wrong manual suggestion or registry write');
+  clean(contract,policy+' ruleRegistryWritePerformed autoProfileApplied');
+  role('normal',draftRoute,'operator',200);role(direct('error')?'error':'normal',draftRoute,'viewer',403);
+  if(direct('boundary')){
+    lab.add('boundary',selected);
+    if(id==='LAB-044')assetMeasurements(load);
+  }
+}
+
 function operatorMeasurements(def,{files,read}){
   const result={normal:[],error:[],boundary:[]},kinds=Object.keys(result);
   const load=name=>{
@@ -2356,8 +2759,20 @@ function operatorMeasurements(def,{files,read}){
       assert(start>=0 && last>=start && last<lines.length,'missing operator measurement: '+kind);
       result[kind].push({file,sha256,lines:[start+1,last+1]});
     };
-    return {lines,add};
+    let parsed;
+    const records=()=>parsed??=lines.map(s=>s.startsWith('{')?JSON.parse(s):{});
+    const assertions=()=>{
+      if(!verifiedOutputs.has(files))verifiedOutputs.set(files,new Map());
+      const cache=verifiedOutputs.get(files),key=name+':'+sha256;
+      if(!cache.has(key))cache.set(key,verifiedAssertions(name,lines));
+      return cache.get(key);
+    };
+    return {lines,add,records,file,sha256,assertions};
   };
+  if(assertionOwners.has(def.id))assertionMeasurements(def,load);
+  else if(operationGroups.has(def.id))operationMeasurements(def,load);
+  else if(['LAB-007','LAB-008'].includes(def.id))ruleMeasurements(def,load);
+  if(assertionOwners.has(def.id) || operationGroups.has(def.id) || ['LAB-007','LAB-008'].includes(def.id))return result;
   if(def.id==='CLIENT-004'){
     const {lines,add}=load('v390-review4-lab-core-api');
     const select=fn=>{
@@ -2892,7 +3307,7 @@ export function compareLabDocument(id,kind,rows,assigned){
   assert.deepEqual([...assigned].map(s=>s.file.endsWith(lab)?lab:s.file.endsWith(scope)?scope:null),
     kind==='boundary'?[scope,lab]:kind==='normal'&&phase===1?[lab,lab]:[kind==='normal'?lab:scope],'wrong LAB source');
   if(kind==='boundary'){
-    checkAssetReturn(rows,true);
+    checkAssetReturn(rows,true,id==='LAB-007' || id==='LAB-008');
     return rows;
   }
   const response=(r,method,route,status,role='development-off')=>{
@@ -2941,16 +3356,83 @@ export function compareLabDocument(id,kind,rows,assigned){
   return rows;
 }
 
-function checkAssetReturn(rows,lab){
+// 번들 원본의 GET/HEAD 묶음과 바로 앞뒤의 소유 상태를 대조한다.
+function validateAssetEffects(rows,whole=true){
+  const indices=rows.flatMap((r,i)=>r.effects?[i]:[]);
+  assert.equal(indices.length,2,'missing asset baseline or return');
+  const [a,b]=indices,before=rows[a],after=rows[b],{files,sessions}=before.effects;
+  const counter=v=>Number.isSafeInteger(v) && v>=0;
+  assert(files && sessions && ['sources.json','views.json','events.jsonl','analysis.json'].every(k=>
+    Object.hasOwn(files,k) && (hashPattern.test(files[k]) || k==='analysis.json' && files[k]===null)) &&
+    ['activeSessions','resourceActiveSessions','activeAnalysisTaps'].every(k=>counter(sessions[k])) &&
+    /^\d+$/.test(before.monotonicNs) && /^\d+$/.test(after.monotonicNs) &&
+    BigInt(before.monotonicNs)<BigInt(after.monotonicNs) && isDeepStrictEqual(before.effects,after.effects),
+    'missing or changed asset counters/files');
+  const calls=rows.slice(a+1,b).filter(r=>r.bundleAsset || r.route?.includes('/assets/'));
+  // 개별 조회의 불변 조건은 지정된 관리자 GET과 본문 쌍으로 입증한다.
+  // 자산 묶음 생산과 규칙 저장의 경계 판독에서는 여섯 자산 모두를 대조한다.
+  const single=!whole && calls.length===2;
+  assert(single || calls.length===24,'incomplete asset requests');
+  for(let i=0;i<calls.length;i+=4){
+    const [get,body,head,empty]=calls.slice(i,i+4);
+    const surface=i<12?'ops':'client',leaf=get.route?.split('/').at(-1);
+    const type=i%12===8?leaf==='THIRD_PARTY_NOTICES.txt':
+      new RegExp('^'+surface+'-[\\w-]+\\.'+(i%12?'css':'js')+'$').test(leaf);
+    assert(type && get.route==='/'+surface+'/assets/vms/'+leaf &&
+      get.method==='GET' && get.role==='admin' && get.status===200 && hashPattern.test(get.sha256) &&
+      counter(get.length) && get.length>0 && body.method==='GET' && body.bodyBytes===get.length &&
+      body.bundleAsset===get.route && body.contentLength===get.length,'wrong asset target or byte count');
+    if(!single)assert(head.method==='HEAD' && head.route===get.route && head.role==='admin' &&
+      head.status===200 && hashPattern.test(head.sha256) && head.length===0 && empty.method==='HEAD' &&
+      empty.bodyBytes===0 && empty.bundleAsset===get.route && empty.contentLength===get.length,
+      'wrong asset HEAD or byte count');
+  }
+}
+function assetMeasurements(load,lab=false){
+  const gate=load(sourceGate),rows=gate.records();
+  const asset=rows.findIndex(r=>r.bundleAsset);
+  const first=rows.findLastIndex((r,i)=>i<asset && r.effects);
+  const last=rows.findIndex((r,i)=>i>asset && r.effects);
+  gate.add('boundary',first,last);
+  validateAssetEffects(rows.slice(first,last+1));
   if(lab){
+    const gate=load(labGate),samples=gate.records();
+    const end=samples.findIndex(r=>r.activeTapAssets);
+    gate.add('boundary',end);
+  }
+}
+const assetOwners=new Set(['LAB-042','LAB-126','OPS-172','OPS-173','OPS-175','OPS-184','SAFE-027','SAFE-029']);
+function operationGates(id){
+  const gates=[];
+  if(['EVT-045','LAB-068'].includes(id))gates.push(sourceGate,labGate);
+  if(assetOwners.has(id))gates.push(sourceGate);
+  if(additionalAssertions.has(id))gates.push(sourceGate,...additionalAssertions.get(id));
+  if(operationGroups.has(id))gates.push(...operationInputs(operationGroups.get(id),id));
+  return gates;
+}
+function ruleMeasurements(def,load){
+  const gate=load(labGate),rows=gate.records(),edit=def.id==='LAB-008';
+  const first=rows.findIndex(r=>r.method===(edit?'PUT':'POST') && r.status===(edit?200:201) &&
+    (edit?/^\/lab\/analysis\/rules\/7\d{8}$/.test(r.route):r.route==='/lab/analysis/rules'));
+  gate.add('normal',first,first+2);
+  if(edit)gate.add('normal',rows.findIndex((r,i)=>i>first+2 && r.route==='/lab/analysis/rules' && r.method==='GET'));
+  const source=load(sourceGate),denied=source.records().findIndex(r=>r.role==='viewer' &&
+    r.route==='/lab/analysis/rules' && r.status===403 && r.method==='GET');
+  source.add('error',denied,denied+1);
+  const tap=rows.find(r=>r.activeTapAssets)?.activeTapAssets.before;
+  assert.equal(tap?.vaRuleId,'8'+rows[first].request.id.slice(1),'asset return belongs to a different rule');
+  assetMeasurements(load,true);
+}
+
+function checkAssetReturn(rows,lab,whole=false){
+  if(lab){
+    validateAssetEffects(rows,whole);
     // 토큰 서버의 권한 있는 자산 조회와 LAB 서버의 활성 tap 전후를 각각 같은 실행 안에서 묶는다.
-    const effects=rows.filter(r=>r.effects),active=rows.find(r=>r.activeTapAssets)?.activeTapAssets;
-    const assets=rows.filter(r=>r.role==='admin' && r.route?.startsWith('/ops/assets/') && r.status===200);
-    assert(assets.some(r=>r.method==='GET' && r.length>0 && hashPattern.test(r.sha256)) &&
-      effects.length===2 && effects[0].effects.sessions && effects[0].effects.files &&
-      isDeepStrictEqual(effects[0].effects,effects[1].effects),'missing authorized asset comparison');
+    const active=rows.find(r=>r.activeTapAssets)?.activeTapAssets;
     const a=active?.before;
-    assert(active?.requests===12 && a?.tapId && a.counts?.activeAnalysisTaps>0 &&
+    assert(active?.requests===12 && /^analysis-tap-\d+$/.test(a?.tapId) &&
+      /^8\d{8}$/.test(a.vaRuleId) && a.selection?.ruleId===a.vaRuleId && a.profileId==='6'+a.vaRuleId.slice(1) && a.counts?.activeAnalysisTaps>0 &&
+      ['activeSessions','resourceActiveSessions','activeAnalysisTaps'].every(k=>Number.isSafeInteger(a.counts[k]) && a.counts[k]>=0) &&
       a.documents?.length===3 && a.documents.every(h=>hashPattern.test(h)) && hashPattern.test(a.registry) &&
       isDeepStrictEqual(a,active.after),'missing active tap comparison');
     return;
@@ -3070,6 +3552,156 @@ function checkBulk(id,kind,rows){
 
 // 정적 직접 명령은 Runner의 check 선언과 순서를 그대로 사용한다. 실행 파일별
 // 요약이나 전체 PASS 줄 수가 같은 다른 로그로 개별 단언을 대체하지 않는다.
+// 승인된 명령 전체를 한 번 읽고 조건별로 해당 단언의 원래 좌표를 남긴다.
+// 같은 계약을 공유하는 화면 조작의 오류·경계는 기존 UI 원본에 귀속된다.
+const assertionOwners=new Map([
+  ['ops-alert-delivery-integrations','EVT-018 UI-038'],
+  ['v230-vlm-opt-in-operational-evidence','LAB-042 SAFE-027 SAFE-029'],
+  ['v250-redacted-incident-evidence-bundle','EVT-045 LAB-068'],
+  ['v260-incident-memory-productization','LAB-069 UI-045'],
+  ['v310-event-clip-contract','SAFE-094'],
+  ['v310-operator-feature-correction','OPS-065'],
+  ['v330-client-safe-source-status-digest','UI-072'],
+  ['v330-incident-source-correlation-layer','UI-070'],
+  ['v330-operator-recheck-recovery-queue','UI-071'],
+  ['v330-ops-backup-recovery-source-handoff','UI-074'],
+  ['v330-reliability-timeline-health-history','SAFE-116'],
+  ['v330-source-reliability-search-metrics','UI-073'],
+  ['v350-field-evidence-intake','OPS-176 UI-086'],
+  ['v350-incident-to-command-handoff','UI-080'],
+  ['v350-ops-command-workspace-ui','SAFE-140 UI-081'],
+  ['v350-vlm-assisted-ops-explanation','UI-087'],
+  ['v360-client-notice-preview','UI-090'],
+  ['v370-client-notice-by-site-view-group','UI-096'],
+  ['v370-rule-va-what-if-by-site','UI-097'],
+  ['v380-action-receipt-bundle','UI-105'],
+  ['v380-ops-action-control-workspace-ui','OPS-175 SAFE-189 UI-102'],
+  ['v380-outcome-observer-reconciliation','UI-104'],
+  ['v390-analysis-registry-durable-write','OPS-184'],
+  ['v390-conditional-field-ai-decisions','UI-114 UI-115'],
+  ['v390-onvif-source-view-atomicity','SAFE-204 SRC-066'],
+  ['v390-vlm-incident-rule-provenance','LAB-126 RULE-112'],
+  ['v390-vlm-promotion-trust-boundary','OPS-173'],
+  ['v390-vlm-rule-suggestion-draft-bridge','OPS-172'],
+  ['vlm-rule-suggestion-draft-workflow','EVT-036 LAB-061 UI-036'],
+].flatMap(([gate,ids])=>ids.split(' ').map(id=>[id,gate])));
+const assertionParts=new Map(Object.entries({
+  // 전체 단언 배열이 실행기와 일치한 뒤에만 사용하는 오류·경계 위치다.
+  'EVT-045':[0,1],'LAB-068':[0,1],'LAB-061':[5,1],'LAB-069':[0,2],
+  'LAB-042':[3,0],'SAFE-027':[2,3],'SAFE-029':[0,1],
+  'OPS-065':[8,2],'OPS-172':[2,3],'OPS-173':[4,14],'OPS-175':[4,1],'OPS-176':[3,2],
+  'SAFE-094':[5,7],'SAFE-116':[1,6],'SAFE-140':[4],'SAFE-189':[1,4],'SAFE-204':[4,8],
+}));
+const provenanceGate='v390-vlm-incident-rule-provenance',durableGate='v390-analysis-registry-durable-write';
+const operationalGate='v230-vlm-opt-in-operational-evidence';
+const sourceGate='ops-source-registry-api',labGate='v390-review4-lab-core-api';
+const durableFixture='test/fixtures/v390_analysis_registry_durable_write/cases.json';
+
+// 두 동적 명령은 동작을 완료한 뒤에만 요약을 기록한다. 서버 세대와 회수도 함께 본다.
+function completedRuns(log,count,crashes=0){
+  const events=log.filter(s=>s.startsWith('[lifecycle] ')).map(s=>JSON.parse(s.slice(12)));
+  const end=events.pop();
+  assert(end?.phase==='artifacts' && end.status==='removed' && events.length===4*count,'incomplete command lifecycle');
+  let faulted=0;
+  for(let i=0;i<events.length;i+=4){
+    const [start,ready,exit,close]=events.slice(i,i+4);
+    assert(start.phase==='start' && Number.isSafeInteger(start.pid) && start.pid>0 &&
+      ready.phase==='health' && ready.status===200 && exit.phase==='exit' && close.phase==='cleanup' &&
+      [ready,exit,close].every(s=>s.pid===start.pid) && close.exitedObserved && close.archiveSafe &&
+      close.ports?.length===2 && ['http','rtsp'].every(k=>close.ports.some(p=>p.kind===k)) &&
+      start.ports.http!==start.ports.rtsp && close.ports.every(p=>p.closed && p.port===start.ports[p.kind]),'wrong command generation or cleanup');
+    if(close.crashStage){
+      assert(close.passed && close.streamsClosed && exit.code===86 && close.exitCode===86 &&
+        !exit.signal && !close.signalCode,'unrecovered crash');
+      faulted++;
+    }
+    else assert(exit.code===0 && !exit.signal && close.normalShutdownPass && close.normalExitPass,'abnormal command exit');
+  }
+  assert.equal(faulted,crashes,'wrong crash count');
+}
+function provenanceChecks(log){
+  const lines=log.filter(s=>s.trim() && !s.startsWith('[lifecycle] '));
+  assert.deepEqual(lines,[
+    '== v3.9.0 VLM incident-to-rule provenance ==','- schema: media-server.vlm-incident-to-rule-provenance.v1',
+    '- event/candidate/evaluation source mapped: true','- generated rule/save API binding validator: true',
+    '- HTTP positive save/readback/restart cases: 3','- forged field no-write cases: 15',
+    '- duplicate field no-write cases: 3','- nested-only provenance no-write cases: 1',
+    '- reload valid/forged/duplicate/nested cases: 5','- reload deleted observation/EventRecord quarantine cases: 2',
+    '- deleted observation/EventRecord no-write cases: 2','- generated rule binding no-write cases: 2','- failures: 0',
+  ],'wrong provenance cases or outcomes');
+  completedRuns(log,5);
+  return lines;
+}
+function durableChecks(log){
+  const f=JSON.parse(fs.readFileSync(path.join(projectRoot,durableFixture)));
+  const ids=f.mutationCases.map(c=>c.id),fail=f.failureStages,crash=f.crashStages.map(c=>c.stage);
+  assert(ids.length===12 && unique(ids) && fail.length===9 && unique(fail) && crash.length===4 && unique(crash));
+  assert.deepEqual(f.retryableFailureStages,fail);
+  const matrix=stage=>ids.map(id=>id+'-'+stage);
+  const expected=['missing-target-mode-0640-restart-consistent','missing-target-directory-flush-rollback-retry',
+    'existing-target-mode-0600-preserved','existing-target-mode-0644-preserved',...matrix('success'),
+    'success-matrix-restart-consistent',...fail.flatMap(stage=>[...matrix(stage),...matrix(stage+'-retry'),
+      stage+'-restart-consistent']),...crash.flatMap(matrix)].map(s=>'[pass] '+s);
+  const summary=['== v3.9.0 Analysis Registry durable write ==',
+    '- schema: '+f.schema+'; mutations/success: 12/12','- failure/retry/crash: 108/108/48',
+    '- mode preserved/new: 0640/0640; commitPoint: parent-directory-fsync-and-commit-marker; HTTP 500=previous; restart rollback=true; retry once=true; artifacts=0; failures=0'];
+  assert.deepEqual(log.filter(s=>/^\[(?:pass|fail(?:ed)?)\]|^== |^- /i.test(s)),[...expected,...summary],
+    'wrong durable mutation/rollback/retry matrix');
+  assert.deepEqual(log.filter(s=>!s.startsWith('[lifecycle] ')).slice(-4),summary,'incomplete durable summary');
+  completedRuns(log,135,48);
+  const stages=log.filter(s=>s.startsWith('[lifecycle] ')).map(s=>JSON.parse(s.slice(12)))
+    .filter(r=>r.phase==='cleanup' && r.crashStage).map(r=>r.crashStage);
+  assert.deepEqual(stages,crash.flatMap(stage=>ids.map(()=>stage)),'wrong durable crash order');
+  return expected;
+}
+const verifiedOutputs=new WeakMap();
+function verifiedAssertions(name,log){
+  if(name===provenanceGate)return provenanceChecks(log);
+  if(name===durableGate)return durableChecks(log);
+  const command='verify-'+name,runner='scripts/internal/'+command.replaceAll('-','_')+'.mjs';
+  return verifyContractOutput(command,contractAssertions(command,runner),log);
+}
+function assertionMeasurements(def,load){
+  const {id}=def,name=assertionOwners.get(id),gate=load(name);
+  const runner='scripts/internal/verify_'+name.replaceAll('-','_')+'.mjs';
+  assert(def.runners.includes(runner),'unregistered assertion owner: '+id);
+  const tests=gate.assertions();
+  gate.add('normal',0,gate.lines.length-1);
+  const part=(kind,a,b=a)=>{
+    const index=at=>gate.lines.indexOf(tests[at]);
+    gate.add(kind,index(a),index(b));
+  };
+  if(name===durableGate){
+    assert(def.fixtures.includes(durableFixture),'unregistered durable fixture');
+    const state=load('analysis-state');
+    assert(state.lines[0].startsWith('[verify] build analysis state smoke: ') &&
+      ['tracker','Re-ID mode'].every(k=>state.lines.includes('[pass] Rule-level tracking policy resolves profile '+k)) &&
+      !state.lines.some(line=>/^\[fail/i.test(line)),'incomplete analysis smoke');
+    state.add('normal',0,state.lines.length-1);
+    part('error',1,241);part('boundary',242,289);
+  }else if(name===provenanceGate){
+    part('error',5,10);part('boundary',11);
+  }else{
+    const delegated=screenConditions(def,'stabilization');
+    for(const [n,kind] of ['error','boundary'].entries()){
+      if(!delegated.includes(kind))part(kind,assertionParts.get(id)?.[n]);
+    }
+  }
+  if(['EVT-045','LAB-068'].includes(id)){
+    const api=load(sourceGate),lab=load(labGate);
+    const proof=lab.records().findIndex(r=>r.evidenceAccess);
+    const evidence=lab.records()[proof]?.evidenceAccess;
+    const target=lab.records().find(r=>r.selected);
+    validateBundle(target,evidence);
+    lab.add('normal',proof);lab.add('boundary',proof);
+    const denied=api.records().findIndex(r=>r.viewerDenied==='/lab/analysis/events/evidence/bundle-token');
+    assert(denied>0 && api.records()[denied-1].status===403 && api.records()[denied-1].role==='viewer');
+    api.add('error',denied-1,denied);
+  }
+  if(assetOwners.has(id))assetMeasurements(load);
+  if(additionalAssertions.has(id))assertionContext(id,load);
+}
+
 function contractAssertions(command,runner){
   const script=fs.readFileSync(path.join(projectRoot,runner),'utf8');
   const title=script.match(/^console\.log\("(== [^"\n]+ 통과 ==)"\);/m)?.[1];
@@ -3613,7 +4245,8 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
       for(const kind of ['normal','error','boundary']){
         if(expected[kind].length)assert.deepEqual(observations.checks[kind].sources,expected[kind],
           'wrong operator source: '+definition.id+' '+kind);
-        if(!operatorScreens.has(definition.id))continue;
+        if(!operatorScreens.has(definition.id) &&
+          !(kind==='normal' && definition.uiCases?.length && (operationGroups.has(definition.id) || assertionOwners.has(definition.id))))continue;
         const links=observations.checks[kind].supplements?.filter(l=>l.id===definition.id && l.area==='actual-ui' && l.kind===kind);
         assert(links?.length===1 && hashPattern.test(links[0].observationsSha256) && message(links[0].observed) &&
           message(links[0].reason),'missing operator screen observation: '+kind);
@@ -3763,6 +4396,18 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
           'missing account operation: '+definition.id);
       }
       const facts=[];
+      if(assertionOwners.has(definition.id) || operationGroups.has(definition.id)){
+        // 소비 시에도 같은 실행의 유일한 명령, 최초 종료와 승인된 원본 좌표를 요구한다.
+        for(const source of check.sources){
+          const matches=gates.filter(g=>path.basename(g.logPath)===path.basename(source.file));
+          const [gate]=matches;
+          const option=gate?.id===operationalGate?' --json-report '+path.join(path.dirname(gate.logPath),'vlm-operational.json'):'';
+          assert(assigned.has(source) && matches.length===1 && gates.filter(g=>g.id===gate.id).length===1 &&
+            gate.command===(gate.id===storageGate?'python3 -B scripts/internal/duration_observations.py --acceptance-contracts':
+              './server.sh verify-'+gate.id+option),'wrong or incomplete operation gate');
+        }
+        facts.push(...check.sources.map(s=>[s.file,s.lines]));
+      }
       if(supervisedOperations.has(definition.id))
         facts.push(...supervisorFacts(definition.id,kind,summary,observations,check,gates,assigned,measured));
       if(roleAnchor(definition,kind)){
@@ -3849,7 +4494,7 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
       }
       if(kind==='normal'){
         verifyOperationalPart(definition,check,product,assigned);
-        registeredContracts(definition,check,measured,assigned,gates,readBytes);
+        if(!assertionOwners.has(definition.id))registeredContracts(definition,check,measured,assigned,gates,readBytes);
       }
       if(projectionContracts.has(definition.id)){
         const matches=check.sources.filter(s=>assigned.has(s) && s.file.endsWith('-ops-source-registry-api.log'));

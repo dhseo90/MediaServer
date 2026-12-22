@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {isDeepStrictEqual} from 'node:util';
 import {createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
 import net from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -127,6 +128,8 @@ export function observeResponse(method, route, status, bytes, {mime, role, reque
     if (typeof value !== 'string') return value;
     if (/^(?:candidateId|planId|diffId|readinessId|auditTargets?|affectedClientRefs)$/.test(key) &&
         /^[A-Za-z0-9_.-]+(?::[A-Za-z0-9_.-]+)*$/.test(value) && value.length <= 128) return value;
+    if(key==='disabledReason' && role==='development-off' && route.startsWith('/ops/api/vlm/profiles') &&
+      ['review4-created','review4-updated'].includes(value))return value;
     if(key==='ruleKind' && role==='development-off' && /^\/lab\/analysis\/rules(?:\/\d+)?$/.test(route))
       return ['basic','scenario'].includes(value)?value:undefined;
     // 제품 이름은 수집하지 않고 격리된 규칙의 네 고정 입력만 구별한다.
@@ -405,6 +408,131 @@ function checkResolutionWindows(windows,open,steps){
 }
 
 // 격리된 세 사건 중 하나만 조작한다. 본문과 파일에서 이 시나리오의 필드만 남긴다.
+
+// 인증 자료와 원래 파일 경로를 로그로 내보내지 않는다. 격리 LAB 입력의 두 사건은
+// 파일 내용이 같을 수 있으므로 ZIP 안에서 실제로 선택된 항목의 이름까지 확인한다.
+export async function observeEvidenceAccess({rows},request,now=Date.now()){
+  const [item,other]=rows,root='/lab/analysis/events/evidence';
+  const {eventId,snapshotPath}=item,expiresAtMs=now+60000;
+  const input={eventId,snapshotPath,expiresAtMs:String(expiresAtMs),download:'1'};
+  const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
+  const disk=()=>hash(fs.readFileSync(snapshotPath)),before=disk();
+  const responses=[];
+  async function call(route,method='GET',status=200,reason){
+    const response=await request(route,method);
+    const bytes=Buffer.from(await response.arrayBuffer());
+    assert.equal(response.status,status,'wrong evidence response');
+    if(reason)assert.equal(JSON.parse(bytes).error,reason,'wrong evidence rejection');
+    responses.push({route:route.split('?')[0],method,status,bytes:bytes.length,sha256:hash(bytes),reason});
+    return bytes;
+  }
+  const issued=JSON.parse(await call(root+'/bundle-token?'+new URLSearchParams(input)));
+  const link=new URL(issued.bundleUrl,'http://localhost');
+  assert(issued.status==='event-evidence-bundle-token' && issued.cleanupPolicy==='token-expiry-no-server-file' &&
+    issued.expiresAtMs===expiresAtMs && issued.maxAgeMs>=expiresAtMs-now &&
+    issued.bundleUrl.startsWith(root+'/bundle?') && issued.token && link.searchParams.get('token')===issued.token &&
+    Object.entries(input).every(([k,v])=>link.searchParams.get(k)===v),'unbound evidence link');
+  const bytes=await call(issued.bundleUrl);
+  const entry='evidence/snapshot/'+path.basename(snapshotPath);
+  // 같은 명령에서 쓰는 표준 ZIP 판독으로 목록과 실제 항목, CRC를 확인한다.
+  const inspect=bytes=>JSON.parse(execFileSync('python3',['-B','-c',`
+import io, json, sys, zipfile, hashlib
+with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
+    if len(z.infolist()) not in (1,3) or any(i.file_size > 1048576 for i in z.infolist()):
+        raise ValueError("unexpected bundle contents")
+    m = json.loads(z.read("manifest.json"))
+    if m.get("releaseSafe"):
+        if z.namelist() != ["manifest.json"]:
+            raise ValueError("unexpected release attachment")
+        print(json.dumps([m]))
+    else:
+        entries = ["event-record.json",sys.argv[1]]
+        if sorted(z.namelist()) != sorted(["manifest.json",*entries]) or m["entries"] != entries:
+            raise ValueError("different bundle entries")
+        print(json.dumps([m,hashlib.sha256(z.read(sys.argv[1])).hexdigest(),json.loads(z.read(entries[0]))]))
+`,entry],{input:bytes,stdio:['pipe','pipe','pipe']}));
+  const [manifest,content,record]=inspect(bytes);
+  assert(manifest.schema==='media-server.va.event-evidence-bundle.v1' && manifest.eventId===eventId &&
+    manifest.snapshotPath===snapshotPath && manifest.clipPath==='' && record.eventId===eventId &&
+    record.channelId===item.channelId && record.snapshotPath===snapshotPath &&
+    manifest.expiresAtMs===expiresAtMs && manifest.exportPolicy.bundleSignedToken===true &&
+    manifest.deletePolicy.evidenceFileDelete===false && content===before,'missing or mixed bundle evidence');
+  const pathQuery=root+'?'+new URLSearchParams({path:snapshotPath});
+  assert.equal(hash(await call(pathQuery)),before,'different snapshot');
+  const invalid=root+'/bundle?';
+  await call(invalid+new URLSearchParams({...input,token:'invalid'}),'GET',400,'evidence bundle token is invalid');
+  await call(invalid+new URLSearchParams({...input,expiresAtMs:'1'}),'GET',400,'evidence bundle link has expired');
+  await call(pathQuery,'DELETE',403,'evidence file deletion is disabled by policy');
+  const safe=JSON.parse(await call(root+'/bundle-token?'+new URLSearchParams({...input,releaseSafe:'1'})));
+  const signed=new URL(safe.bundleUrl,'http://localhost').searchParams;
+  assert(safe.releaseSafe && safe.bundleUrl.startsWith(root+'/bundle?') && signed.get('releaseSafe')==='1' &&
+    signed.get('eventId')===eventId && signed.get('token')===safe.token && safe.token!==issued.token &&
+    signed.get('snapshotPath')===snapshotPath && safe.expiresAtMs===expiresAtMs,'different release request');
+  const [redacted]=inspect(await call(safe.bundleUrl));
+  const excluded=['rawEvidenceIncluded','sourceLocatorIncluded','credentialIncluded','providerMaterialIncluded',
+    'debugMaterialIncluded','encodedClipMediaIncluded','eventPostPayloadChanged'];
+  const json=JSON.stringify(redacted);
+  assert(redacted.schema==='media-server.v250.redacted-incident-evidence-bundle.v1' && redacted.releaseSafe &&
+    redacted.eventId===eventId && redacted.expiresAtMs===expiresAtMs && redacted.inputEvidence.snapshotProvided &&
+    redacted.searchResults.length===1 && redacted.searchResults[0].eventId===eventId &&
+    !json.includes(other.eventId) && !json.includes(snapshotPath) && !/"(?:rawJson|sourceUrl|rawLocator|snapshotPath)":/.test(json) &&
+    excluded.every(k=>redacted[k]===false),'unredacted or unrelated incident');
+  const release={eventId:redacted.eventId,expiresAtMs,fields:Object.fromEntries(excluded.map(k=>[k,redacted[k]]))};
+  assert.equal(before,disk(),'deleted original');
+  return {eventId,other:other.eventId,role:'development-off',now,expiresAtMs,maxAgeMs:issued.maxAgeMs,
+    release,entry,content,manifestEvent:manifest.eventId,before,after:disk(),responses};
+}
+
+export async function observeReviewAction({eventFile,request}){
+  const eventId='source-proof-1',other='source-proof-900000',root='/ops/api/events/reviews';
+  const store=path.join(path.dirname(eventFile),'.media_server.event_reviews.jsonl');
+  const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
+  const source=()=>hash(fs.readFileSync(eventFile));
+  const before=source(),prefix=fs.readFileSync(store);
+  const lookup=(body,id)=>{
+    const records=body.records.filter(r=>r.event.eventId===id);
+    assert.equal(records.length,1,'missing review record');
+    assert(!Object.hasOwn(records[0].event,'vlmAction'),'unexpected EventRecord action');
+    return records[0].review;
+  };
+  const peer=async()=>hash(JSON.stringify(lookup(await request('GET',root),other)));
+  const prior=await peer(),note='operator checked rtsp://internal.example/live with token abc';
+  const input={reviewStatus:'confirmed',classification:'false-positive',note,
+    vlmAction:{schema:'media-server.ops.vlm-review-action-state.v1',action:'review-needed',target:'operatorReviewQuestions',note}};
+  const route=root+'/'+eventId;
+  const reply=await request('PUT',route,input),body=await request('GET',root);
+  const file=fs.readFileSync(store);
+  assert(file.subarray(0,prefix.length).equals(prefix) && reply.persistent===true,'review append failed');
+  const append=file.subarray(prefix.length).toString().trim();
+  const actions=[reply.review,JSON.parse(append),lookup(body,eventId)].map(r=>{
+    assert(r.vlmAction.persistent===true && r.vlmAction.separateFromEventRecords===true &&
+      r.vlmAction.eventPostPayloadChanged===false && r.eventId===eventId && r.note==='[redacted-review-note]' &&
+      r.vlmAction.note==='[redacted-review-note]','unredacted or unrelated review');
+    return {persistent:r.vlmAction.persistent,separate:r.vlmAction.separateFromEventRecords,
+      postChanged:r.vlmAction.eventPostPayloadChanged,eventId:r.eventId,action:r.vlmAction.action,target:r.vlmAction.target,schema:r.vlmAction.schema,
+      note:r.note,actionNote:r.vlmAction.note};
+  });
+  const current=await peer();
+  assert.equal(prior,current,'changed peer review');
+  assert.equal(before,source(),'changed event file');
+  return {eventId,other,prior,peer:current,role:'admin',method:'PUT',route,read:root,before,after:source(),
+    input:{action:input.vlmAction.action,target:input.vlmAction.target},actions,
+    separate:body.storage.separateFromEventRecords,post:body.storage.separateFromEventPostPayload};
+}
+
+export async function observeDraftSelection({active,rows},read){
+  const state=()=>createHash('sha256').update(fs.readFileSync(path.join(path.dirname(active),'analysis.json'))).digest('hex');
+  const before=state(),body=await read(),report=body.sourceCandidateReport;
+  const [item]=report.candidates;
+  assert(report.candidates.length===1 && item.eventId===rows[0].eventId &&
+    item.provenance.eventSource.eventId===item.eventId && item.manualReviewRequired && item.autoApply===false &&
+    item.candidateId===item.provenance.candidateSource.candidateId,'wrong draft input');
+  const after=state();
+  assert.equal(before,after,'draft changed registry');
+  return {body,draftSelection:{before,after,eventId:item.eventId,candidate:item.candidateId,
+    kind:item.proposedRuleKind,source:item.candidateSource,other:rows[1].eventId,excluded:report.excludedAutoApplySuggestions}};
+}
+
 export async function observeResolution({eventFile,request}){
   const eventId='source-proof-1';
   const route='/ops/api/events/reviews/'+eventId;
