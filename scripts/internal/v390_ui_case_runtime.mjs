@@ -1,6 +1,6 @@
 // 파일 용도: exact 424 각 case의 fresh role session, runtime secret, persisted fixture snapshot/복구를 소유한다.
 
-import { resolutionScreens, ruleViewBinding, assertRegisteredRuleFields, registeredExactCase, fixtureViewerScopes, expectedChannelInput, mutationFields, mutationSourceWitness, mutationTextDigest, ruleControls, ruleControlFixture, ruleReferenceWarning, numericRuleFields, checkControlObservation, ruleSavedDisplayPlan, verifyRuleSavedDisplay, deliveryFixtureAttempt, integrationMutationSurface, verifyIntegrationMutationSurface, uiWindows, publicFields } from "./feature_observations.mjs";
+import { pendingEventCases, stageUnpublishedMedia, resolutionScreens, ruleViewBinding, assertRegisteredRuleFields, registeredExactCase, fixtureViewerScopes, expectedChannelInput, mutationFields, mutationSourceWitness, mutationTextDigest, ruleControls, ruleControlFixture, ruleReferenceWarning, numericRuleFields, checkControlObservation, ruleSavedDisplayPlan, verifyRuleSavedDisplay, deliveryFixtureAttempt, integrationMutationSurface, verifyIntegrationMutationSurface, uiWindows, publicFields } from "./feature_observations.mjs";
 import crypto from "node:crypto";
 import { appendedReview, domSnapshotDigest, profileSelection, reviewFields, validReviewChain } from "./v390_ui_completion_oracle_lib.mjs";
 import { execFile, execFileSync } from "node:child_process";
@@ -2393,6 +2393,7 @@ export function createV390UiCaseRuntime({
 
   async function restoreCase(item, caseContext, browser = null) {
     assert(caseContext?.prepared === true, `${item.caseId} case runtime was not prepared`);
+    closePublication(caseContext);
     if (caseContext.eventSourceHealthFixture) {
       const readback = await disableEvt003SourceHealthFixtureForTeardown(item, caseContext);
       caseContext.cleanupResults.push({
@@ -5903,6 +5904,23 @@ export function createV390UiCaseRuntime({
 
   // 브라우저와 분리한 관리자 조회는 보호 대상의 상태만 읽고 주 조작의 역할을 대신하지 않는다.
   async function observeEffects(item,context) {
+    if(!pendingEventCases.has(item.caseId))return sampleEffects(item,context);
+    const final=!!context.publication;
+    try{
+      assert(context.caseId===item.caseId && item.accountRole==='operator' && context.primaryRoleStatePath &&
+        descriptor.artifactPaths.snapshots===path.join(path.dirname(descriptor.eventStoragePath),'snapshots'),
+        'publication requires the prepared operator session');
+      context.publication??=stageUnpublishedMedia(item.caseId,descriptor.eventStoragePath);
+      const result=await sampleEffects(item,context);
+      if(final)result.publication.returned=closePublication(context);
+      return result;
+    }catch(error){
+      try{closePublication(context);}catch(cleanup){throw new AggregateError([error,cleanup],'publication observation and cleanup failed');}
+      throw error;
+    }
+  }
+
+  async function sampleEffects(item,context) {
     const started=String(process.hrtime.bigint());
     const registry=descriptor.registrySeedPayloadPaths;
     const files={};
@@ -5917,6 +5935,12 @@ export function createV390UiCaseRuntime({
       media[kind]={entries:names.length,namesSha256:sha256Text(JSON.stringify(names))};
     }
     const result={started,files,media};
+    if(context.publication){
+      const route='/ops/api/events/reviews',method='GET';
+      const r=await requestEndpoint(method,route,null,item,context,[200],
+        {roleOverride:item.accountRole,pollState:context.primaryRoleStatePath,signal:AbortSignal.timeout(4000)});
+      result.publication=context.publication.observe([item.accountRole,method,route,r.status],r.text);
+    }
     if(["protected","draft","intake","supplement","display"].includes(uiWindows.get(item.caseId)) &&
         item.accountRole!=="anonymous"){
       context.observerState??=await freshRoleStorageState("admin",item.caseId+"-effect-observer");
@@ -8370,7 +8394,14 @@ function listFixtureDirectories(root) {
   });
 }
 
+function closePublication(context){
+  const active=context.publication;
+  delete context.publication;
+  return active?.close();
+}
+
 function cleanupEventRecordFixtureArtifacts(context) {
+  closePublication(context);
   const artifacts = [...new Set(context.eventRecordFixtureArtifacts || [])];
   for (const artifact of artifacts) fs.rmSync(artifact, { force: true });
   for (const dir of [...new Set(context.eventRecordFixtureDirectories || [])].sort((a,b)=>b.length-a.length)) {

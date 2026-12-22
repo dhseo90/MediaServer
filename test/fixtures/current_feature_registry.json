@@ -57681,7 +57681,9 @@
         "test/vms/events_browser.mjs",
         "scripts/internal/duration_observations.py",
         "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
-        "scripts/internal/verify_v390_test_acceptance_bundle.mjs"
+        "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -57750,7 +57752,9 @@
         "scripts/internal/duration_observations.py",
         "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
         "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
-        "test/vms/events_cases.json"
+        "test/vms/events_cases.json",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "uiCases": [
         {
@@ -57764,7 +57768,10 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v260-incident-memory-productization"
+      ]
     },
     {
       "id": "EVT-047",

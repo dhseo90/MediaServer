@@ -2,6 +2,7 @@
 // 기대값은 현행 기능 정의가 소유한다. 같은 표본을 공유해도 조건별 독립 판정은 별개다.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import {exactRuntimeOracleFor} from './v390_ui_exact_oracle_catalog.mjs';
@@ -60,6 +61,7 @@ export const uiWindows=index({
 // #54의 최초 상태는 세 사건 모두 미검토다. 화면마다 별도로 만든 9001 seed와
 // 혼용하지 않고, 응답의 EventRecord부터 해당 기능의 파생 행까지 같은 사건을 따라간다.
 export const incidentViews=index({
+  memorySearch:'EVT-046',
   timelineGraph:'EVT-042 LAB-065 SAFE-046 UI-040',
   incidentBrief:'LAB-066 SAFE-047 UI-041',
   similarIncidents:'LAB-067 SAFE-048',
@@ -75,14 +77,174 @@ export const incidentViews=index({
   unifiedResolutionWorkspace:'EVT-064 EVT-065 EVT-066 EVT-067 EVT-068 EVT-069 EVT-070 EVT-071 EVT-072 EVT-075 SAFE-103 OPS-075 UI-062 UI-063 UI-064 UI-065 UI-066 UI-069',
 });
 
+// 같은 사건의 저장 전과 게시 중단을 만든다. 최종 원장과 무관한 hook을 제품이
+// 이미 저장된 증거로 사용하면 조회 결과와 원장으로 계산한 매체 점수가 달라진다.
+export const pendingEventCases=new Set(('EVT-041 EVT-042 EVT-043 EVT-044 EVT-046 EVT-047 EVT-050 EVT-051 EVT-052 '+
+  'EVT-053 EVT-054 EVT-055 EVT-064 EVT-065 EVT-067 EVT-068 EVT-069 EVT-070 EVT-071 EVT-072 EVT-075').split(' '));
+const jpeg=Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAj/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAABv/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AICAIx9//9k=','base64');
+const hashMedia=data=>createHash('sha256').update(data).digest('hex');
+const mediaEndpoint='/ops/api/events/reviews';
+function eventOwner(id){
+  if(id==='source-proof-1')return {eventId:id,sourceId:'1',snapshot:false,clip:false};
+  assert(pendingEventCases.has(id),'wrong publication owner');
+  const seed=exactRuntimeOracleFor(id)?.seed?.kind;
+  return {eventId:registeredExactCase(id).workflow.setup.find(step=>step.kind==='seed-reviewed-state').fixtureId,
+    sourceId:'9001',snapshot:['complete-and-incomplete-evidence','four-readiness-states'].includes(seed),
+    clip:seed==='complete-and-incomplete-evidence'};
+}
+function mediaRefs(snapshot,clip){
+  const completenessScore=(Number(snapshot)+Number(clip))*20;
+  return {eventFramePresent:snapshot,encodedClipPresent:clip,frameBundlePresent:false,
+    evidenceManifestPresent:false,bboxCropPresent:false,completenessScore};
+}
+function mediaQuality({eventId,sourceId,snapshot,clip}){
+  return {eventId,sourceId,snapshotPathPresent:snapshot,...mediaRefs(snapshot,clip),evidenceCompleteness:snapshot?'partial':'missing',
+    replayCoverage:clip?'encoded-clip':snapshot?'event-frame-only':'missing'};
+}
+export function verifyUnpublishedMedia(id,row,ledger){
+  const owner=eventOwner(id),expected=mediaQuality(owner);
+  assert(row && row.ledger===ledger && /^[a-f0-9]{64}$/.test(ledger) && row.time>0 && Number.isSafeInteger(row.time),
+    'missing publication ledger');
+  assert.deepEqual(row.owner,owner,'foreign media owner or stored refs');
+  assert.deepEqual(row.response,expected,'uncommitted media counted as evidence');
+  assert.deepEqual(row.request,['operator','GET',mediaEndpoint,200],'wrong publication request');
+  assert(/^\.event-pending-[A-Za-z0-9]{6}$/.test(row.pending),'wrong publication staging path');
+  const name=owner.eventId+'.snapshot.jpg';
+  assert.deepEqual(row.routes,[row.pending+'/'+name,name].map(file=>[file,owner.eventId,owner.sourceId,row.time,hashMedia(jpeg)]),
+    'missing or foreign pending snapshot');
+  assert(row.matches===1 && Array.isArray(row.uncommitted) && !row.uncommitted.length &&
+    /^[a-f0-9]{64}$/.test(row.bodySha256),'unexpected media record');
+  assert.deepEqual(row.selected,[owner.eventId,owner.sourceId,row.time],'wrong publication response identity');
+  assert(Number.isSafeInteger(row.original.entries) && row.original.entries>=0 &&
+    row.staged.entries===row.original.entries+3 && row.original.namesSha256!==row.staged.namesSha256 &&
+    [row.original,row.staged].every(f=>/^[a-f0-9]{64}$/.test(f.namesSha256)),'missing staged publication files');
+  if(row.returned)assert.deepEqual(row.returned,row.original,'publication cleanup mismatch');
+}
+
+export function stageUnpublishedMedia(id,eventFile){
+  const parent=path.dirname(eventFile),root=path.join(parent,'snapshots');
+  const bytes=fs.readFileSync(eventFile),ledger=hashMedia(bytes);
+  const records=bytes.toString().trim().split('\n').map(line=>JSON.parse(line));
+  const expected=eventOwner(id),{eventId,sourceId}=expected;
+  const selected=records.filter(r=>r.eventId===eventId);
+  assert.equal(selected.length,1,'missing original incident');
+  const [entry]=selected,time=entry.updateTime;
+  const owner={eventId,sourceId:entry.sourceId??entry.channelId,snapshot:!!entry.snapshotPath,clip:!!entry.clipPath};
+  assert.deepEqual(owner,expected,'foreign event seed or refs');
+  assert(Number.isSafeInteger(time) && time>0 && entry.channelId===sourceId && /^[a-z0-9-]+$/.test(eventId));
+  for(const [key,ref] of [['snapshotPath','snapshots/'+eventId+'.jpg'],['clipPath','clips/'+eventId+'.mp4']])
+    assert(!entry[key] || entry[key]===ref,'media belongs to a different event');
+  const listing=()=>fs.readdirSync(root).sort();
+  const folder=names=>({entries:names.length,namesSha256:hashMedia(JSON.stringify(names))});
+  const created=!fs.existsSync(root);
+  if(created)fs.mkdirSync(root,{mode:0o700});
+  const stat=fs.lstatSync(root);
+  assert(stat.isDirectory() && stat.uid===process.getuid() && fs.realpathSync(root)===path.join(fs.realpathSync(parent),'snapshots'));
+  const original=listing(),pending=fs.mkdtempSync(path.join(root,'.event-pending-'));
+  const directory=fs.lstatSync(pending),files=new Map(),items=[];
+  const same=(a,b)=>a?.ino===b.ino && a.dev===b.dev && a.uid===b.uid && a.birthtimeMs===b.birthtimeMs;
+  const owned=(name,identity)=>same(fs.lstatSync(name,{throwIfNoEntry:false}),identity);
+  let returned;
+  function write(name,data){
+    const fd=fs.openSync(name,'wx',0o600);
+    try{files.set(name,fs.fstatSync(fd));fs.writeFileSync(fd,data);}finally{fs.closeSync(fd);}
+  }
+  function verify(){
+    assert(owned(root,stat) && owned(pending,directory),'publication directory changed');
+    for(const [name,identity] of files)assert(owned(name,identity),'publication ownership changed');
+  }
+  function close(){
+    if(returned)return returned;
+    assert(owned(root,stat),'publication root changed');
+    const local=owned(pending,directory),errors=[];
+    for(const [name,identity] of files){
+      try{
+        assert((local || path.dirname(name)===root) && owned(name,identity),'publication ownership changed');
+        fs.unlinkSync(name);
+      }catch(error){errors.push(error);}
+    }
+    if(local)try{fs.rmdirSync(pending);}catch(error){errors.push(error);}
+    if(errors.length)throw new AggregateError(errors,'publication cleanup failed');
+    const remaining=listing();
+    assert.deepEqual(remaining,original,'unreturned publication files');
+    if(created)fs.rmdirSync(root);
+    return returned=folder(remaining);
+  }
+  try{
+    // 첫 게시가 원장 반영 전에 끊긴 상태에서 같은 사건의 다음 저장은 staging에만 있다.
+    for(const folder of [pending,root]){
+      const name=eventId+'.snapshot',file=path.join(folder,name+'.jpg'),manifest=path.join(folder,name+'.json');
+      const final=path.join(root,name+'.jpg');
+      assert(!fs.existsSync(final) && !records.some(r=>r.snapshotPath && path.basename(r.snapshotPath)===path.basename(final)),
+        'pending target already published');
+      write(file,jpeg);
+      const hook={schema:'media-server.va.event-snapshot-hook.v1',eventId,channelId:sourceId,streamId:entry.streamId,
+        eventType:entry.eventType,trackId:entry.trackId,eventStatus:entry.status,timestampMs:time,framePtsMs:time,
+        recorded:true,captureStatus:'recorded',mediaPath:final,contentType:'image/jpeg',byteSize:jpeg.length,
+        originalFrameProof:null,fallbackEncoder:false,fallbackReason:'',captureWindow:{startMs:time,eventMs:time,endMs:time},
+        zoneId:entry.zoneId,lineId:entry.lineId,scenarioName:entry.scenarioName,scenarioPhase:entry.scenarioPhase};
+      write(manifest,JSON.stringify(hook));
+      items.push({file,manifest,hook});
+    }
+    const staged=folder(listing());
+    function observe(request,text){
+      verify();
+      const body=JSON.parse(text);
+      assert.deepEqual(folder(listing()),staged,'publication files changed');
+      assert.equal(hashMedia(fs.readFileSync(eventFile)),ledger,'event ledger changed during publication');
+      const routes=items.map(({file,manifest,hook})=>{
+        const actual=JSON.parse(fs.readFileSync(manifest));
+        assert.deepEqual(actual,hook,'different publication hook');
+        return [path.relative(root,file),actual.eventId,actual.channelId,actual.timestampMs,hashMedia(fs.readFileSync(file))];
+      });
+      const matches=body.records.filter(r=>r.event.eventId===eventId);
+      assert.equal(matches.length,1,'wrong publication event');
+      const actual=matches[0].event;
+      for(const key of ['updateTime','channelId','streamId','snapshotPath','clipPath'])
+        assert.equal(actual[key],entry[key],'wrong publication response '+key);
+      const rows=body.unifiedResolutionWorkspace.resolutionQueue.filter(row=>row.eventId===eventId);
+      assert.equal(rows.length,1,'wrong publication workspace');
+      const item=rows[0],quality=item.evidenceQuality;
+      const response=Object.fromEntries(Object.keys(mediaQuality(owner)).map(k=>[k,
+        ['eventId','sourceId'].includes(k)?item[k]:quality[k]]));
+      const uncommitted=body.records.filter(r=>!records.some(input=>input.eventId===r.event.eventId)).map(r=>r.event.eventId);
+      const row={request,ledger,owner,time,routes,response,pending:path.basename(pending),original:folder(original),staged,
+        selected:[actual.eventId,actual.channelId,actual.updateTime],
+        matches:matches.length,uncommitted,bodySha256:hashMedia(text)};
+      verifyUnpublishedMedia(id,row,ledger);
+      return row;
+    }
+    return {observe,close};
+  }catch(error){
+    try{close();}catch(cleanup){throw new AggregateError([error,cleanup],'publication setup and cleanup failed');}
+    throw error;
+  }
+}
+
+export function verifyPublicationWindow(id,window){
+  assert(pendingEventCases.has(id) && window?.caseId===id && window.role==='operator','wrong publication window');
+  const {before,after}=window,item=registeredExactCase(id);
+  assert(window.origin===item.workflow.primaryControl.route && window.actionId===item.oracle.primaryActionId &&
+    BigInt(before.ended)<BigInt(after.started),'wrong publication action or order');
+  for(const sample of [before,after]){
+    verifyUnpublishedMedia(id,sample.publication,sample.files.events?.sha256);
+    assert.deepEqual(sample.media.snapshots,sample.publication.staged,'wrong publication directory');
+  }
+  assert(!before.publication.returned && after.publication.returned,'missing publication return');
+  assert.deepEqual(after.publication.original,before.publication.original,'different publication baseline');
+  assert.deepEqual(after.publication.routes,before.publication.routes,'different publication generation');
+  assert.equal(after.publication.ledger,before.publication.ledger,'published ledger changed');
+  assert.deepEqual(after.media,before.media,'publication directory changed');
+}
+
 function verifyIncidentView(id,review){
   const name=incidentViews.get(id);
   const model=review.models[name]?.selected??review.data.selected[name];
   const workspace=name==='unifiedResolutionWorkspace';
-  const type=({timelineGraph:'incident-timeline-graph',similarIncidents:'similar-incident-lookup',
+  const type=({memorySearch:'incident-memory-search-view',timelineGraph:'incident-timeline-graph',similarIncidents:'similar-incident-lookup',
     incidentBrief:'explainable-incident-brief',unifiedResolutionWorkspace:'v320-unified-events-workspace'})[name]
     ?? name.replace(/[A-Z]/g,letter=>'-'+letter.toLowerCase());
-  seededFacts(model,{schema:'media-server.ops.'+type+'.v1',status:'ops-'+type});
+  seededFacts(model,{schema:'media-server.ops.'+type+'.v1',status:name==='memorySearch'?'ops-incident-memory-search':'ops-'+type});
   const expected=['1','900000','999999'];
   const records=review.models.records.selected;
   const ids=expected.map(n=>'source-proof-'+n);
@@ -91,6 +253,18 @@ function verifyIncidentView(id,review){
     seededFacts(event,{eventType:'intrusion-dwell',trackId:ids.indexOf(event.eventId)+1,status:'active',endTime:0});
     assert(event.startTime>0 && event.startTime+1000===event.updateTime && original.present===false,
       'wrong original incident state');
+  }
+  // #54에는 검색어가 없다. 검색어를 넣은 후보 보고서와 대상은 동일 기능의 주 조작에서 대조한다.
+  if(name==='memorySearch'){
+    seededFacts(model,{documentCount:records.length,hitCount:0,modelProviderDependency:false,viewerClientExposureAdded:false});
+    const wrapper=model.vlmSummaryCandidateReview;
+    seededFacts(wrapper,{schema:'media-server.ops.vlm-summary-candidate-review.v1',status:'ops-vlm-summary-candidate-review',
+      opsOnly:true,sourceCandidateReport:null});
+    seededFacts(wrapper.contract,{eventRecordSchemaChanged:false,eventPostPayloadChanged:false,webrtcDataChannelSchemaChanged:false,
+      sseMetadataSchemaChanged:false,wsMetadataSchemaChanged:false,viewerClientExposureAdded:false,
+      runtimeVlmCallPerformed:false,cloudProviderApiCalled:false,autoRuleApplied:false});
+    assert.deepEqual(model.hits,[],'unexpected unqueried incident matches');
+    return;
   }
   const byId=new Map(records.map(r=>[r.event.eventId,r]));
   const list=model.resolutionQueue??model.cards??model.scorecards??model.items??model.briefs;
@@ -312,7 +486,7 @@ export const gateWindows=index({
     SAFE-050 SAFE-054 SAFE-056 SAFE-121 SAFE-122 SAFE-131 SAFE-132 SAFE-129 SAFE-067`,
   media:`EVT-029`,
   delivery:`SAFE-001 SAFE-014`,
-  incident:`EVT-042 LAB-065 SAFE-046 UI-040 SAFE-047 SAFE-048 SAFE-058 SAFE-059 SAFE-060 SAFE-061 SAFE-062 EVT-055 LAB-079 SAFE-065 UI-055 EVT-056 LAB-080 SAFE-066 UI-056 EVT-057 LAB-081 UI-057 EVT-058 LAB-082 SAFE-068 EVT-064 EVT-065 EVT-066 EVT-067 EVT-068 EVT-069 EVT-070 EVT-071 EVT-072 EVT-075 OPS-075 UI-062 UI-063 UI-064 UI-065 UI-066 UI-069`,
+  incident:`EVT-042 EVT-046 LAB-065 SAFE-046 UI-040 SAFE-047 SAFE-048 SAFE-058 SAFE-059 SAFE-060 SAFE-061 SAFE-062 EVT-055 LAB-079 SAFE-065 UI-055 EVT-056 LAB-080 SAFE-066 UI-056 EVT-057 LAB-081 UI-057 EVT-058 LAB-082 SAFE-068 EVT-064 EVT-065 EVT-066 EVT-067 EVT-068 EVT-069 EVT-070 EVT-071 EVT-072 EVT-075 OPS-075 UI-062 UI-063 UI-064 UI-065 UI-066 UI-069`,
 });
 
 // 문자열은 제품의 분류·선택지와 이 격리 fixture의 공개 식별자만 읽는다.
@@ -393,10 +567,8 @@ function seededFacts(value,expected){
 }
 function evidenceQuality(row,withRefs){
   // 이 두 fixture의 증거는 snapshot과 clip뿐이며 EventRecord 최상위에 VLM refs가 없다.
-  const refs={eventFramePresent:withRefs,encodedClipPresent:withRefs,evidenceManifestPresent:false,
-    frameBundlePresent:false,bboxCropPresent:false};
-  const points=Object.values(refs).filter(Boolean).length*20;
-  seededFacts(row,{...refs,vlmEvidenceRefsPresent:false,completenessScore:points,confidenceScore:points?60:20,
+  const refs=mediaRefs(withRefs,withRefs);
+  seededFacts(row,{...refs,vlmEvidenceRefsPresent:false,confidenceScore:refs.completenessScore?60:20,
     opsOnly:true,fullReplayEngineExecuted:false});
 }
 function checkSimilarity(row){
@@ -2031,6 +2203,7 @@ export function verifyWindow(id,child) {
     item.oracle.primaryActionId===actionId && actionId===observed.action.actionId &&
     /^[0-9a-f]{64}$/.test(child.traceSha256),'wrong primary window');
   const {before,after,writes}=window;
+  if(before.publication || after.publication)verifyPublicationWindow(id,window);
   assert(BigInt(before.started)<=BigInt(before.ended) && BigInt(before.ended)<BigInt(after.started) &&
     BigInt(after.started)<=BigInt(after.ended),'overlapping effect observations');
   for(const sample of [before,after]){

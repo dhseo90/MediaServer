@@ -2,13 +2,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {runInNewContext} from 'node:vm';
-import {uiWindows,gateWindows,incidentViews,gateTargets,modelFields,publicFields,verifyRetainedEventFields,verifyMeasuredSelection,verifyViewerProjection,assertionFields,bodyMeasurement,
+import {stageUnpublishedMedia,pendingEventCases,verifyPublicationWindow,uiWindows,gateWindows,incidentViews,gateTargets,modelFields,publicFields,verifyRetainedEventFields,verifyMeasuredSelection,verifyViewerProjection,assertionFields,bodyMeasurement,
   fixtureViewerScopes,mutationFields,mutationSourceWitness,mutationTextDigest,renderedFields,screenMeasurement,
   checkControlObservation,numericRuleFields,registeredRuleForm,requireRuleControl,ruleControls,ruleControlFixture,
   ruleSavedDisplayPlan,verifyRuleSavedDisplay,integrationMutationSurface,verifyIntegrationMutationSurface,
   verifyEventProjection,resolutionScreens,resolutionDisplay,resolutionDigests,verifyWindow} from '../../scripts/internal/feature_observations.mjs';
-import {observeGeneratedRuleId,observeRuleInputRecovery,observeRuleCategorySummary,observeRuleNumericControls,observeRuleOutputs,
+import {createV390UiCaseRuntime,seedEventRecordFixture,eventExactSeedMaterializerRegistry,eventReadinessSeedProfile,
+  observeGeneratedRuleId,observeRuleInputRecovery,observeRuleCategorySummary,observeRuleNumericControls,observeRuleOutputs,
   observeRuleReferenceReload,observeRuleReferenceWarning,observeRuleSavedDisplay,
   observeIntegrationMutationSurface} from '../../scripts/internal/v390_ui_case_runtime.mjs';
 import {exactRuntimeOracleFor} from '../../scripts/internal/v390_ui_exact_oracle_catalog.mjs';
@@ -21,6 +24,115 @@ const read=file=>JSON.parse(fs.readFileSync(new URL('../fixtures/'+file+'.json',
 const registry=read('current_feature_registry').features;
 const cases=new Map(read('v390_ui_native_exact_cases').cases.map(row=>[row.caseId,row]));
 const hash='7'.repeat(64);
+
+// 실제 파일 생산·재조회·반환을 사용한다. HTTP 응답만 고정하며 브라우저나 제품을 시작하지 않는다.
+function publicationReply(event,points){
+  const frame=points>0,clip=points===40;
+  const evidenceQuality={snapshotPathPresent:frame,eventFramePresent:frame,encodedClipPresent:clip,
+    frameBundlePresent:false,evidenceManifestPresent:false,bboxCropPresent:false,completenessScore:points,
+    evidenceCompleteness:frame?'partial':'missing',replayCoverage:clip?'encoded-clip':frame?'event-frame-only':'missing'};
+  return {records:[{event}],unifiedResolutionWorkspace:{resolutionQueue:[
+    {eventId:event.eventId,sourceId:event.channelId,evidenceQuality}]}};
+}
+
+test('선택한 사건의 원장과 게시 전 파일을 두 관측에 결속하고 소유 파일만 반환한다',async t=>{
+  const root=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'media_server_v390_ui-')));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const put=(name,value)=>{
+    const file=path.join(root,name);
+    fs.writeFileSync(file,JSON.stringify(value));
+    return file;
+  };
+  const state=role=>put(role,{cookies:[{name:'fixture',value:role}]});
+  const operator=state('operator'),admin=state('admin'),httpBase='http://127.0.0.1:19090';
+  const roleStateMapPath=put('roles',{schema:'media-server.v390-ui-role-state-map.v1',roles:{operator}});
+  const eventStoragePath=path.join(root,'events.jsonl'),snapshots=path.join(root,'snapshots');
+  fs.mkdirSync(snapshots);
+  const sentinel=put('snapshots/unrelated.jpg','retained');
+  const runtimeDescriptorPath=put('runtime',{schema:'media-server.v390-ui-runtime-descriptor.v1',
+    temporaryRoot:root,httpBase,httpPort:19090,roleStateMapPath,serverLogPath:put('log',{}),eventStoragePath,
+    artifactPaths:{snapshots,clips:path.join(root,'clips')},auth:{usersFile:put('users',{}),storageStatePaths:{operator}},
+    registrySeedPayloadPaths:{sources:put('sources',{}),views:put('views',{}),analysis:put('analysis',{})}});
+  const runtime=createV390UiCaseRuntime({rootDir:process.cwd(),httpBase,runtimeDescriptorPath,roleStateMapPath,roleSecretsJson:''});
+  const route='/ops/api/events/reviews';
+  let answer,reads=0;
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    assert.equal(options.method,'GET');
+    const endpoint=new URL(url).pathname;
+    assert.equal(new Headers(options.headers).get('cookie'),'fixture='+(endpoint===route?'operator':'admin'));
+    let value;
+    if(endpoint===route){reads++;value=answer;}
+    else if(endpoint==='/ops/api/runtime/status')value={sessionManager:{activeSessions:0,resourceActiveSessions:0,activeAnalysisTaps:0},
+      debugCounters:{analysisTapCreatedCount:0,sharedStreamSubscriberAddedCount:0,rtspEgressSessionCreatedCount:0}};
+    else {assert.equal(endpoint,'/lab/analysis/event-post/status');value={queueSize:0,enqueuedCount:0,sentCount:0,failedCount:0,droppedCount:0};}
+    return new Response(JSON.stringify(value));
+  });
+  const selected=registry.filter(d=>d.id.startsWith('EVT-') && d.areas.includes('actual-ui') &&
+    d.expect.boundary.endsWith('저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다.'));
+  assert.deepEqual(new Set(selected.map(d=>d.id)),pendingEventCases);
+  for(const {id} of selected){
+    const item=cases.get(id),kind=exactRuntimeOracleFor(id).seed.kind;
+    const eventId=item.workflow.setup.find(x=>x.kind==='seed-reviewed-state').fixtureId;
+    const plan=eventExactSeedMaterializerRegistry[kind],profile=eventReadinessSeedProfile(kind,0,eventId);
+    fs.writeFileSync(eventStoragePath,'');
+    const event=seedEventRecordFixture(eventStoragePath,{eventId,status:'open',
+      snapshotPath:profile?.snapshotPath??(plan.evidence?'snapshots/'+eventId+'.jpg':''),
+      clipPath:plan.evidence?'clips/'+eventId+'.mp4':''});
+    const context={caseId:id,primaryRoleStatePath:operator,observerState:admin};
+    answer=publicationReply(event,id==='EVT-065'?40:id==='EVT-055'?20:0);
+    const before=await runtime.observeEffects(item,context);
+    assert.equal(fs.readdirSync(snapshots).length,4);
+    const after=await runtime.observeEffects(item,context);
+    const window={caseId:id,role:item.accountRole,actionId:item.oracle.primaryActionId,origin:item.workflow.primaryControl.route,before,after};
+    verifyPublicationWindow(id,window);
+    assert.deepEqual(fs.readdirSync(snapshots),['unrelated.jpg']);
+    for(const [damage,reason] of [
+      [w=>w.after.publication.owner.eventId+='other',/foreign media owner/],
+      [w=>w.before.publication.routes[0][2]='other',/foreign pending/],
+      [w=>w.after.publication.selected[2]++,/response identity/],
+      [w=>w.after.publication.response.completenessScore=100,/counted/],
+      [w=>w.before.publication.routes.pop(),/foreign pending/],
+      [w=>w.before.publication.request[0]='admin',/request/],
+      [w=>w.after.files.events.sha256=hash,/ledger/],
+      [w=>delete w.after.publication.returned,/return/],
+      [w=>w.after.started=w.before.started,/order/],
+    ]){
+      const changed=structuredClone(window);
+      damage(changed);
+      assert.throws(()=>verifyPublicationWindow(id,changed),reason);
+    }
+  }
+  assert.equal(reads,selected.length*2);
+  const item=cases.get('EVT-041'),context={caseId:item.caseId,primaryRoleStatePath:operator,observerState:admin};
+  const eventId=item.workflow.setup.find(x=>x.kind==='seed-reviewed-state').fixtureId;
+  fs.writeFileSync(eventStoragePath,'');
+  answer=publicationReply(seedEventRecordFixture(eventStoragePath,{eventId}),0);
+  await runtime.observeEffects(item,context);
+  answer.records[0].event.updateTime++;
+  await assert.rejects(runtime.observeEffects(item,context),/response updateTime/);
+  assert.deepEqual(fs.readdirSync(snapshots),['unrelated.jpg']);
+  answer.records[0].event.updateTime--;
+  const image=path.join(snapshots,eventId+'.snapshot.jpg');
+  const hook=path.join(snapshots,eventId+'.snapshot.json');
+  fs.writeFileSync(hook,'other owner');
+  assert.throws(()=>stageUnpublishedMedia(item.caseId,eventStoragePath),{code:'EEXIST'});
+  assert.equal(fs.readFileSync(hook,'utf8'),'other owner');
+  fs.unlinkSync(hook);
+  assert.deepEqual(fs.readdirSync(snapshots),['unrelated.jpg']);
+  await runtime.observeEffects(item,context);
+  fs.unlinkSync(image);
+  await assert.rejects(runtime.observeEffects(item,context),error=>
+    error instanceof AggregateError && /ownership changed/.test(error.errors[0].message) &&
+    /cleanup failed/.test(error.errors[1].message));
+  assert.deepEqual(fs.readdirSync(snapshots),['unrelated.jpg']);
+  await runtime.observeEffects(item,context);
+  fs.renameSync(image,image+'.saved');
+  fs.writeFileSync(image,'other owner');
+  await assert.rejects(runtime.observeEffects(item,context),/observation and cleanup failed/);
+  assert.equal(fs.readFileSync(image,'utf8'),'other owner');
+  assert.deepEqual(fs.readdirSync(snapshots).sort(),[eventId+'.snapshot.jpg',eventId+'.snapshot.jpg.saved','unrelated.jpg']);
+  assert.equal(fs.readFileSync(sentinel,'utf8'),'"retained"');
+});
 
 // 콜백은 실제 실행기 코드다. 어댑터는 DOM, 네트워크 기록과 사용자 조작만 흉내 낸다.
 function ruleBrowser(document,other={}){
@@ -434,7 +546,8 @@ test('each observation has a registered action owner or a stabilization gate own
   for(const [id] of edits)assert.equal(gateWindows.get(id),'rules');
   assert.equal(gateWindows.get('EVT-022'),'role');
   for(const id of ['EVT-001','SRC-024'])assert.equal(gateWindows.get(id),'role');
-  assert.equal(gateWindows.size,140+1+15+34+42+2+edits.length);
+  assert.equal(gateWindows.get('EVT-046'),'incident');
+  assert.equal(gateWindows.size,140+1+15+34+42+2+1+edits.length);
   for(const [id,kind] of uiWindows){
     const item=cases.get(id),definition=registry.find(f=>f.id===id);
     assert(definition.areas.includes('actual-ui'));
@@ -610,7 +723,13 @@ function roleLog(){
       viewerSafeClientNoticePreview:true,viewerSafeClientNoticeBySiteViewGroup:true,clientNoticeDraftQueue:{contractOnly:true},
       reliabilityTimeline:[],events:{maintenanceDigest:digest,clientOperationsNotice:digest,clientActionNoticePreview:digest},
       ...(route==='/ops/api/events/reviews' && !denied && reviewInbox(contract)),
-      memorySearch:{schema,documentCount:1,modelProviderDependency:false,viewerClientExposureAdded:false,hits:[]}};
+      memorySearch:{schema:'media-server.ops.incident-memory-search-view.v1',status:'ops-incident-memory-search',
+        documentCount:3,modelProviderDependency:false,viewerClientExposureAdded:false,hits:[],hitCount:0,
+        vlmSummaryCandidateReview:{schema:'media-server.ops.vlm-summary-candidate-review.v1',
+          status:'ops-vlm-summary-candidate-review',opsOnly:true,sourceCandidateReport:null,
+          contract:{eventRecordSchemaChanged:false,eventPostPayloadChanged:false,webrtcDataChannelSchemaChanged:false,
+            sseMetadataSchemaChanged:false,wsMetadataSchemaChanged:false,viewerClientExposureAdded:false,
+            runtimeVlmCallPerformed:false,cloudProviderApiCalled:false,autoRuleApplied:false}}}};
     if(role==='viewer' && ['/client/api/views/1/dashboard','/client/api/views/1/events'].includes(route))
       Object.assign(body,{ok:true,view:{viewId:'1',sourceId:'1',showDashboard:true,showEvents:true},
         health:{live:false},events:{...body.events,provided:true}});
@@ -643,6 +762,7 @@ test('role log binds each incident projection to its own operation, source and s
     timelineGraph:m=>m.links.edges[0].reverse(),
     incidentBrief:m=>m.slots[2].reverse(),
     similarIncidents:m=>m.selected.groups[0].related[1].score++,
+    memorySearch:m=>m.selected.vlmSummaryCandidateReview.contract.eventPostPayloadChanged=true,
     incidentTriageBoard:m=>m.selected.cards[2].priorityReasons=['default-watch'],
     incidentDecisionScorecard:m=>m.selected.scorecards[1].score++,
     operationalActionPack:m=>m.selected.items[1].actions.sourceHealthRecheck.sourceHealthWritePerformed=true,

@@ -1,5 +1,5 @@
 // 파일 용도: 승인된 현행 기능 집합과 개별 정의·독립 결정·실행 원자료를 각각 대조한다.
-import {registeredExactCase,ruleControls,requireRuleControl,checkControlObservation,gateWindows,incidentViews,readGateWindow,uiWindows,verifyWindow,verifyDomOwner,verifyEventProjection,verifyRetainedEventFields,verifyMeasuredSelection,verifyViewerProjection} from './feature_observations.mjs';
+import {pendingEventCases,verifyPublicationWindow,verifyUnpublishedMedia,registeredExactCase,ruleControls,requireRuleControl,checkControlObservation,gateWindows,incidentViews,readGateWindow,uiWindows,verifyWindow,verifyDomOwner,verifyEventProjection,verifyRetainedEventFields,verifyMeasuredSelection,verifyViewerProjection} from './feature_observations.mjs';
 import {createRequire} from "node:module";
 import assert from 'node:assert/strict';
 import {isDeepStrictEqual} from 'node:util';
@@ -329,7 +329,8 @@ function staticCommands(def){
   return def.areas?.includes('stabilization')?(def.runners??[]).map(path=>staticRunners.get(path)).filter(Boolean):[];
 }
 // 실제 조작이 있는 계약은 안정화의 별도 원본과 현재 기능의 화면 참조를 함께 요구한다.
-const clientRoles=new Set('CLIENT-012 CLIENT-013 CLIENT-014 CLIENT-015 CLIENT-016 CLIENT-017 SAFE-015 SAFE-019 SAFE-020 SAFE-031 SAFE-033 SRC-029'.split(' '));
+const clientRoleUi=new Set('SAFE-015 SAFE-019 SAFE-020 SAFE-031 SAFE-033 SRC-029'.split(' '));
+const clientRoles=new Set([...clientRoleUi,...'CLIENT-012 CLIENT-013 CLIENT-014 CLIENT-015 CLIENT-016 CLIENT-017'.split(' ')]);
 const clientSummaryUi=new Set('CLIENT-023 CLIENT-024 CLIENT-025 CLIENT-027 CLIENT-028 CLIENT-029 CLIENT-031 CLIENT-032 CLIENT-040 SAFE-049 SAFE-069 UI-016 UI-017 UI-068 UI-077 UI-083 UI-084 UI-103'.split(' '));
 const clientSummaries=new Set([...clientSummaryUi,'OPS-098','SAFE-096','SAFE-190']);
 const operatorScreens=new Set([...clientSummaryUi,'SRC-029','UI-018','UI-079','UI-108','UI-109','UI-112','EVT-061','SRC-036','SRC-037']);
@@ -4200,6 +4201,19 @@ export function verifyCampaignMeasurements(gates,files,read) {
     return new TextDecoder('utf-8',{fatal:true}).decode(bytes).split(/\r?\n/);
   };
   const sourceLines=lines('ops-source-registry-api');
+  const window=sourceLines.filter(line=>line.startsWith('{"roleWindow":')).map(line=>JSON.parse(line));
+  assert(window[0]?.roleWindow==='before' && window.at(-1)?.roleWindow==='after' &&
+    window.at(-1).sample.files['events.jsonl']===window[0].sample.files['events.jsonl'],'wrong publication ledger window');
+  const responses=window.filter(row=>row.roleWindow==='response' && row.sample.role==='operator' &&
+    row.sample.route==='/ops/api/events/reviews');
+  assert.equal(responses.length,1,'missing operator publication read');
+  const observed=responses[0].sample;
+  verifyUnpublishedMedia('source-proof-1',observed.publication,window[0].sample.files['events.jsonl']);
+  assert(observed.publication.returned && observed.method==='GET' && observed.status===200 &&
+    observed.exposed===false,'unreturned or invalid operator publication response');
+  assert.equal(observed.publication.bodySha256,observed.sha256,'wrong registration media response');
+  const event=observed.models.records.selected.find(row=>row.event.eventId==='source-proof-1')?.event;
+  assert.equal(event?.updateTime,observed.publication.time,'wrong registration media clock');
   const shared=sharedSourceChecks(gates,log=>{
     const matches=[...files.keys()].filter(file=>path.basename(file)===path.basename(log));
     assert.equal(matches.length,1);
@@ -4911,6 +4925,17 @@ export function verifyIntakeCollection(f,r,producer,observations,readFile) {
 
 // 각 UI 주 조작은 자체 원본에 귀속한다. 비어 있는 안정화 목록과 같은 후보의
 // 사건 한 건이 들어 있는 세 화면이 모두 있어야 캠페인의 해당 기능을 인정한다.
+export function verifyClientSupport(id,area,owner,reviewedUi,readFile){
+  const ui=area==='actual-ui';
+  assert(owner.receipt.id===id && owner.receipt.area===area &&
+    (ui ? clientRoleUi.has(id) || clientSummaryUi.has(id) :
+      area==='stabilization' && (clientRoles.has(id) || clientSummaries.has(id) && !clientSummaryUi.has(id))),
+    'wrong viewer evidence owner');
+  if(ui)assert(owner.collected && !owner.focused,'missing official viewer action');
+  verifyClientSummarySupport(owner.receipt,reviewedUi.get('VMS-CLIENT-DASHBOARD'),readFile);
+  if(clientRoles.has(id))verifyClientShellSupport(owner.receipt,reviewedUi.get('VMS-SHELL'),readFile);
+}
+
 export function verifyClientShellSupport(primary,shell,readFile){
   assert(shell?.focused && shell.receipt.id==='VMS-SHELL','missing reviewed role navigation');
   const {receipt}=shell;
@@ -5197,7 +5222,7 @@ export const relatedUiActions = new Map([
 // 별도 실행의 승인된 영수증과 관측 바이트를 대조한다. 주 조작의 역할·화면 검사는 별도로 적용한다.
 // 동일 캠페인의 대기 파일·고아 파일·정상 파일을 한 번만 재생한다.
 // 안정화 #51의 중단·재시도 관측은 같은 후보의 readOfficialArea에서 별도로 대조한다.
-export function verifyPendingMedia(definitions,reviewedUi,qualified,readFile){
+export function verifyPendingMedia(definitions,reviewedUi,qualified,readFile,children){
   const needed=definitions.filter(d=>d.expect.boundary.endsWith('저장 대기·중단 중에도 미완료 매체를 완료 근거로 사용하지 않는다.'));
   if(!needed.length)return;
   const events=reviewedUi.get('VMS-EVENTS');
@@ -5213,6 +5238,13 @@ export function verifyPendingMedia(definitions,reviewedUi,qualified,readFile){
     }
     if(!def.areas.includes('actual-ui'))continue;
     assert(ui?.receipt.id===def.id && ui.collected,'missing official pending media action for '+def.id);
+    // 게시된 원본은 당시 실행기 지문에 한해 단독으로 재판독한다. 새 캠페인은 항상 두 관측을 요구한다.
+    const archived=!qualified && ui.receipt.commit==='57fbe4efbab31ec524ea48772345fb3d3269ed1b' &&
+      ui.receipt.files?.['scripts/internal/v390_ui_case_runtime.mjs']==='59e0593068626b6dc946c5652b3ebcdf1214efc18ab1338d14d57d84adc161c7';
+    if(!archived && def.id.startsWith('EVT-')){
+      assert(pendingEventCases.has(def.id),'unregistered publication observation');
+      verifyPublicationWindow(def.id,children?.get(def.id)?.observed.featureWindow);
+    }
     compareUiExecution(ui.receipt,receipt,true);
   }
 }
@@ -6242,6 +6274,8 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
         assert(cleanup?.groupAbsent===true && cleanup.exitCode===0 && cleanup.errors?.length===0 && cleanup.signals?.length===0,'supervisor cleanup incomplete');
         // 수집 원본은 종료 후 같은 실행을 다시 판독하는 호출에서만 대조한다.
         const collected = collection && area==='actual-ui' && !focused;
+        if(area==='actual-ui' && (clientRoleUi.has(f.id) || pendingEventCases.has(f.id)))
+          assert(collected,'missing primary UI collection and supporting observations');
         if(collected && (Object.hasOwn(ruleControls,f.id) || ['AUTH-036','UI-093','RULE-069','UI-018','AUTH-033','RULE-098','RULE-100'].includes(f.id))){
           const owner=def.uiCases.find(c=>c.id===f.id);
           const raw=collection.children.get(f.id)?.observed;
@@ -6436,7 +6470,7 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
   }
   if(collection)try{
     verifyPendingMedia(features.map(f=>f.definition),reviewedUi,requireCampaign?qualified:null,
-      file=>bytes(fs.realpathSync(evidenceRoot),file));
+      file=>bytes(fs.realpathSync(evidenceRoot),file),collection.children);
   }catch(error){reject('VMS-EVENTS/media:'+error.message.split('\n')[0],!requireCampaign);}
   for (const [id,[feature]] of relatedUiActions) {
     if (!reviewedUi.has(id)) continue;
@@ -6465,24 +6499,18 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
       verifyScreenLinks(definition,qualified);
     }catch(error){reject(id+'/stabilization:'+error.message.split('\n')[0],false);}
   }
-  if(requireCampaign)for(const id of clientRoles){
-    const key=id+'/stabilization',stage=qualified.get(key);
-    if(!stage)continue;
-    const read=file=>bytes(fs.realpathSync(evidenceRoot),file);
-    try{
-      verifyClientSummarySupport(stage.receipt,qualified.get('VMS-CLIENT-DASHBOARD/actual-ui'),read);
-      verifyClientShellSupport(stage.receipt,qualified.get('VMS-SHELL/actual-ui'),read);
-    }catch(error){reject(key+':'+error.message.split('\n')[0],false);}
-  }
-  if(requireCampaign)for(const id of clientSummaries){
-    const area=clientSummaryUi.has(id)?'actual-ui':'stabilization',key=id+'/'+area;
-    const owner=qualified.get(key);
-    if(!owner)continue;
-    try{
-      if(area==='actual-ui')assert(reviewedUi.get(id)?.collected,'missing official viewer action');
-      verifyClientSummarySupport(owner.receipt,qualified.get('VMS-CLIENT-DASHBOARD/actual-ui'),
-        file=>bytes(fs.realpathSync(evidenceRoot),file));
-    }catch(error){reject(key+':'+error.message.split('\n')[0],area==='actual-ui');}
+  if(collection)for(const {id,definition} of features){
+    if(!clientSummaries.has(id) && !clientRoles.has(id))continue;
+    const areas=clientRoleUi.has(id)?definition.areas:[clientSummaryUi.has(id)?'actual-ui':'stabilization'];
+    for(const area of areas){
+      const ui=area==='actual-ui',key=id+'/'+area;
+      if(!requireCampaign && (!ui || !clientRoleUi.has(id)))continue;
+      const owner=ui?reviewedUi.get(id):qualified.get(key);
+      if(!owner)continue; // 주 조작 또는 안정화 미실행 사유가 이미 기록됐다.
+      try{
+        verifyClientSupport(id,area,owner,reviewedUi,file=>bytes(fs.realpathSync(evidenceRoot),file));
+      }catch(error){reject(key+':'+error.message.split('\n')[0],ui);}
+    }
   }
   // 역할별 공식 화면과 독립적인 Live 재생·권한·ICE·종료는 같은 후보의 격리 실행을 공유한다.
   if(requireCampaign)for(const id of ['CLIENT-002','CLIENT-004','CLIENT-021','MEDIA-017','SRC-024']){

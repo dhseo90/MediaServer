@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 파일 용도: 격리 서버에서 SourceRegistry/PublishedView API의 CRUD, soft-disable, projection을 직접 검증한다.
 
-import { generatedIdFields, gateWindows, gateTargets, readGateWindow, publicFields, modelFields } from "./feature_observations.mjs";
+import { stageUnpublishedMedia, generatedIdFields, gateWindows, gateTargets, readGateWindow, publicFields, modelFields } from "./feature_observations.mjs";
 import { activeInvocation } from "./official_run_binding.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { prepareSourceRegistryFixture, observeResolution, retainedPostPath, observeBundleAssets, observeResponse, captureOwnedOutput, finishOwnedApi } from "./managed_api_observations.mjs";
@@ -243,7 +243,8 @@ async function runSourceRegistryContract() {
   assertChannelBulkReadback(bulk, await opsJson("/ops/api/sources"), await opsJson("/ops/api/views"), bulkContract);
   await assertRemainingSourceReadModels(onvifDraft, sourceCountBeforeDraft, sourceCountAfterDraft);
   if (observeIncidents) {
-    await observeRoleWindows();
+    const publication=stageUnpublishedMedia('source-proof-1',eventFile);
+    try{await observeRoleWindows(publication);}finally{publication.close();}
     await observeIncidentRecovery();
     const resolutionLifecycle=await observeResolution({eventFile,request:(method,route,body)=>
       method==='GET'?opsJson(route):requestJson(route,{method,headers:opsJsonHeaders(),body:JSON.stringify(body)})});
@@ -518,7 +519,7 @@ async function compareBundleProjections(models, baseline) {
 
 // 같은 사건을 두 번 읽는다. 파일 소스만 실제 탭으로 복구하고 비활성·미등록 대조군은 유지한다.
 // token 모드의 실제 응답만 담는다. 계정 생성·세션 전환과 화면 효과는 별도 UI 조작에 결속한다.
-async function observeRoleWindows() {
+async function observeRoleWindows(publication) {
   const {features}=readJson(path.join(rootDir,"test/fixtures/current_feature_registry.json"));
   const definitions=features.filter(f=>gateWindows.has(f.id));
   assert(definitions.length===gateWindows.size,"missing stabilization registration");
@@ -542,6 +543,10 @@ async function observeRoleWindows() {
       location:location?.match(/^\/[a-zA-Z/-]*$/)?.[0]??null,sha256:createHash("sha256").update(body).digest("hex"),
       data:publicFields(value,"",2048),models:modelFields(route,value)};
     if(role==="operator" && route==="/ops/rules")entry.generatedId=generatedIdFields(text);
+    if(role==="operator" && route==="/ops/api/events/reviews"){
+      entry.publication=publication.observe([role,entry.method,route,response.status],text);
+      entry.publication.returned=publication.close();
+    }
     console.log(JSON.stringify({roleWindow:"response",sample:entry}));
     rows.push(entry);
   }
