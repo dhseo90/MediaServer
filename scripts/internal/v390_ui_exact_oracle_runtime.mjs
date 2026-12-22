@@ -1,6 +1,6 @@
 // 파일 용도: exact runtime oracle catalog를 실제 브라우저 interaction/API/DOM 관찰로 실행한다.
 
-import { uiWindows, assertionFields, renderedFields, publicFields, bodyMeasurement, exactDomSelector, screenMeasurement } from "./feature_observations.mjs";
+import { resolutionScreens, resolutionDisplay, resolutionDigests, uiWindows, assertionFields, renderedFields, publicFields, bodyMeasurement, exactDomSelector, screenMeasurement } from "./feature_observations.mjs";
 import { createHash } from "node:crypto";
 import { basename } from "node:path";
 
@@ -2656,6 +2656,9 @@ async function observeDom(
       state: "visible",
     });
   }
+  if (resolutionScreens.has(item.caseId)) {
+    await browser.waitForSelector('#opsV320ResolutionDetail [data-v320-resolution-detail]',{state:'visible'});
+  }
   const observed = await browser.evaluate(`(async () => {
     const expectedMarker = ${JSON.stringify(expectedMarker)};
     const matchesDeclaredLiteral = ${matchesDeclaredLiteral.toString()};
@@ -2677,6 +2680,9 @@ async function observeDom(
     const semanticKey = name => String(name || '').replace(/^data-event-semantic-/, '').replace(/-([a-z])/g, (_match, letter) => letter.toUpperCase());
     return {
       locationPath: String(location.pathname || ''),
+      resolution: ${resolutionScreens.has(item.caseId)
+        ? '('+resolutionDisplay.toString()+')(nodes[0],eventDiagnostics.reviews,document.getElementById("eventDesk").page)'
+        : 'undefined'},
       windowGeometry:nodes.slice(0,20).map((node,index)=>{
         const style=getComputedStyle(node);
         return {bounds:secondRects[index],foreground:style.color,background:style.backgroundColor,
@@ -3044,6 +3050,7 @@ async function observeDom(
     textDigest: stableDigest(observed.text),
     ...(uiWindows.has(item.caseId) && {
       screen:screenMeasurement(observed,textChecks),
+      ...(resolutionScreens.has(item.caseId) && {resolution:resolutionDigests(observed.resolution)}),
       displayed:renderedFields(observed.text,responses.flatMap(r=>[r.responseValues,...r.fields])),
       terms:[...new Set(String(observed.text).match(/(?:[a-zA-Z]+[A-Za-z-]* (?:true|false|yes|no)|media-server\.[a-z0-9.-]+|approval-required|not-run|read-only|dry-run|preview-only|disabled|enabled)/g)??[])].slice(0,96),
     }),

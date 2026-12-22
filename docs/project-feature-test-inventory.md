@@ -6896,3 +6896,4 @@ SAFE-009·MEDIA-013의 WebRTC 시작 회귀는 HTTP ID 복사를 코어 등록 �
 | `SAFE-018` | v4.6.0 | change | 비대상 | client/viewer debug 정보 비노출 공유 인증 검사와 직접 관측 | 기존 동작과 필수 영역을 유지하며 원문 자격 자료는 기록하지 않는다. |
 | `SAFE-039` | v4.6.0 | change | 비대상 | External TURN/WHEP credential and endpoint redaction boundary 공유 인증 검사와 직접 관측 | 기존 동작과 필수 영역을 유지하며 원문 자격 자료는 기록하지 않는다. |
 | `SAFE-095` | v4.6.0 | change | 비대상 | V310-S03 replay timeline UI boundary 공유 인증 검사와 직접 관측 | 기존 동작과 필수 영역을 유지하며 원문 자격 자료는 기록하지 않는다. |
+| `LAB-073` | v4.6.0 | change | 비대상 | 기존 교차 구역 재진입 계약의 실행 단언별 원본과 대조 | 분석 상태와 재생 입력의 정적 대조이며 실제 재생 결과와 구분한다. |

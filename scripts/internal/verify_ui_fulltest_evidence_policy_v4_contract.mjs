@@ -132,13 +132,14 @@ try {
   });
 
   check("raw write qualification rejects a default incident or a different saved category", () => {
-    for (const id of ["EVT-037", "EVT-068", "RULE-033"]) {
+    for (const id of ["EVT-021", "EVT-037", "EVT-061", "EVT-068", "RULE-033"]) {
       const nativeCase = nativeById.get(id);
       const trace = makeRawTrace(nativeCase);
       const mutation = trace.rawPrimaryObservations[0].semanticReadback.observation.runtimeMutationReadback;
       if (id === "RULE-033") mutation.profileChain.readback = domSnapshotDigest({
         id:mutation.fixtureId, trackingClasses:["person","car"],
       });
+      else if (id === "EVT-021" || id === "EVT-061") delete mutation.reviewChain.storage.classification;
       else mutation.reviewChain.storage.incidentStatus = reviewFields({ incidentStatus: "new" }).incidentStatus;
       const result = qualifyRawCase({trace, requested:nativeCase.requestedProjection, observed:nativeCase.observedProjection,
         canonicalCase:canonicalManifestSource.cases.find(row => row.testId === id), nativeCase});
@@ -1061,7 +1062,12 @@ function makeRawTrace(nativeCase) {
       mutation.profileChain = {role,target:"profile:"+input.id,requestId,auditIdSha256,
         previous:mutation.beforeSha256,audit:hash,readback:hash};
     } else {
-      const fields = reviewFields(input);
+      // 등록된 편집값과 폼이 그대로 제출하는 기존 사건 필드는 서로 다른 집합이다.
+      const fields = reviewFields({
+        classification:"unclassified",incidentId:"incident:"+input.id,incidentStatus:"new",
+        actionTarget:"operator-triage",note:"contract fixture note",correctedFeatureLabel:"",
+        featureAliases:[],reanalysisRequested:false,reanalysisReason:"",...input,
+      });
       const actionInvocationId = id + ":contract-action";
       start.actionInvocationId = response.actionInvocationId = actionInvocationId;
       start.requestBody = {reviewFields:clone(fields)};
@@ -1073,7 +1079,8 @@ function makeRawTrace(nativeCase) {
         auditAction:{"EVT-021":"event-review-update","EVT-037":"incident-action-update",
           "EVT-061":"operator-feature-correction-update","EVT-068":"operator-resolution-flow-update"}[id]};
       if (id === "EVT-068") Object.assign(chain, {resolution:"resolved",close:false,reopen:true});
-      for (const stage of ["expected","selected","submitted","request","response","storage","file","audit"])
+      chain.expected = reviewFields(input);
+      for (const stage of ["selected","submitted","request","response","storage","file","audit"])
         chain[stage] = clone(fields);
       mutation.reviewChain = chain;
     }

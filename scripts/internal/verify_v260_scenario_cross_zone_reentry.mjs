@@ -183,6 +183,7 @@ function readText(filePath) {
 function check(name, fn) {
   try {
     fn();
+    console.log(`[pass] ${name}`);
   } catch (error) {
     failures.push(`${name}: ${error.message}`);
   }

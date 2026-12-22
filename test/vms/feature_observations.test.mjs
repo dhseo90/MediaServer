@@ -7,7 +7,7 @@ import {uiWindows,gateWindows,incidentViews,gateTargets,modelFields,publicFields
   fixtureViewerScopes,mutationFields,mutationSourceWitness,mutationTextDigest,renderedFields,screenMeasurement,
   checkControlObservation,numericRuleFields,registeredRuleForm,requireRuleControl,ruleControls,ruleControlFixture,
   ruleSavedDisplayPlan,verifyRuleSavedDisplay,integrationMutationSurface,verifyIntegrationMutationSurface,
-  verifyWindow} from '../../scripts/internal/feature_observations.mjs';
+  verifyEventProjection,resolutionScreens,resolutionDisplay,resolutionDigests,verifyWindow} from '../../scripts/internal/feature_observations.mjs';
 import {observeGeneratedRuleId,observeRuleCategorySummary,observeRuleNumericControls,observeRuleOutputs,
   observeRuleReferenceReload,observeRuleReferenceWarning,observeRuleSavedDisplay,
   observeIntegrationMutationSurface} from '../../scripts/internal/v390_ui_case_runtime.mjs';
@@ -428,7 +428,7 @@ test('Missing references after deletion require visible retained warnings and fr
 });
 
 test('each observation has a registered action owner or a stabilization gate owner',()=>{
-  assert.equal(uiWindows.size,269);
+  assert.equal(uiWindows.size,270);
   const edits=[...uiWindows].filter(([id,kind])=>id.startsWith('RULE-') && kind==='mutation' &&
     registry.find(d=>d.id===id).areas.includes('stabilization'));
   for(const [id] of edits)assert.equal(gateWindows.get(id),'rules');
@@ -1397,4 +1397,159 @@ test('review models retain ordered timeline endpoints and the four brief slots w
   assert(!JSON.stringify(observed).includes(' private'));
   delete body.incidentBrief.briefs[0].objectSlot;
   assert.deepEqual(modelFields(route,body).incidentBrief.slots[0][1],[null,null,null]);
+});
+
+// 실제 렌더러에 넘기는 제품 응답과 페이지에 렌더된 노드에 서로 다른 변경을 주입한다.
+import {responseDerivedDomProjectionContractFor} from '../../scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs';
+
+test('resolution queue rejects a mutually consistent but unseeded response and display',()=>{
+  const id='EVT-064';
+  const contract=responseDerivedDomProjectionContractFor({caseId:id,operator:'queue-fields-equal-response',target:'status/reason'});
+  const field=value=>{
+    const hash=mutationTextDigest(JSON.stringify([value]));
+    return {rawObservedValueCount:1,observedValueCount:1,rawObservedValueDigest:hash,observedValueDigest:hash};
+  };
+  const read=fields=>verifyEventProjection({fieldEvidence:fields},contract,'two-resolution-states','event-id',id,[]);
+  const original=[field('triaged'),field('unreviewed')];
+  read(original);
+  for(const i of [0,1]){
+    const changed=structuredClone(original);
+    changed[i].rawObservedValueDigest=field('different').rawObservedValueDigest;
+    assert.throws(()=>read(changed),/raw DOM value/);
+    changed[i]=field('different');
+    assert.throws(()=>read(changed),/unexpected seeded field/);
+  }
+  assert.throws(()=>read(original.slice(1)),/missing event projection field/);
+});
+
+function resolutionFixture(id){
+  const eventId=id.toLowerCase()+'-review4-fixture';
+  const schema=name=>'media-server.ops.v320-'+name+'.v1';
+  const event={eventId},resolution={status:'open',reason:'unreviewed'};
+  const suffix=['ai-review-quality','operator-resolution-flow','action-readiness-checklist'];
+  const auditActions=['event-review-update','incident-action-update','resolution-state-update','operator-resolution-flow-update'];
+  const savedViewMatches=['open-resolution','source-recheck','review-required'];
+  const detail={eventId,sourceId:'9001',queueStatus:'needs-resolution',resolutionState:resolution,
+    resolutionSearchMetrics:{savedViewMatches},
+    detailSections:['event','review','resolution','evidence-quality','source-reliability','incident-source-correlation',
+      'operator-recheck-recovery-queue','incident-command-handoff',...suffix].map(key=>({key})),
+    timelineMarkers:['event-record','review-state','resolution-state','evidence-quality','source-reliability',
+      ...suffix].map((key,i)=>({key,status:['recorded','new','open','low','offline','uncertain','triage-lane','needs-evidence-bundle'][i]})),
+    evidenceQuality:{schema:schema('evidence-quality'),evidenceCompleteness:'missing',evidenceConfidence:'low',
+      replayCoverage:'missing',replayCoverageHint:'no event evidence reference is available',
+      fullReplayEngineExecuted:false,rawEvidenceMaterialExposed:false},
+    sourceReliability:{schema:schema('source-reliability-context'),sourceHealthStatus:'offline',recentFailureContext:'offline:no-subscriber',
+      operatorRecheckRoute:'/ops/api/source-health',operatorRecheckHint:'run source health recheck and inspect /ops/sources before final closure',
+      sourceRegistryWritePerformed:false},
+    aiReviewQuality:{schema:schema('ai-review-quality-context'),correctionReviewSignal:'evidence-uncertain',
+      uncertaintyReason:'low-evidence-confidence',qualityBadge:'uncertain',runtimeProviderCallPerformed:false},
+    operatorResolutionFlow:{schema:schema('operator-resolution-flow'),assignmentTarget:'operator-triage',operatorNotePresent:false,
+      resolutionNotePresent:false,closeActionAvailable:true,reopenActionAvailable:false,auditTrailRequired:true,auditActions}};
+  const savedViews=['open-resolution','ready-for-approval','source-recheck','review-required'].map((id,i)=>({
+    id,label:['Open resolutions','Ready for approval','Source recheck','Review required'][i]}));
+  const counters={matchedQueueCount:1,readyForApprovalCount:0,blockedActionCount:1,sourceRecheckCount:1,reviewRequiredCount:1};
+  const metrics={schema:schema('resolution-search-metrics'),activeResolutionFilters:{queryApplied:false,includeArchives:false,limit:'25'},
+    savedViews,savedViewsPersisted:false,savedViewWritePerformed:false,operationsMetricSummary:{...counters,metricWritePerformed:false}};
+  const records=[{event,review:{resolution}}];
+  const inbox={records,unifiedResolutionWorkspace:{schema:schema('unified-events-workspace'),status:'ops-v320-unified-events-workspace',
+    opsOnly:true,viewerClientExposureAdded:false,sourceUrlExposed:false,rawJsonExposed:false,debugMaterialExposed:false,
+    selectedDetail:detail,resolutionQueue:[detail],resolutionTimeline:[detail],resolutionSearchMetricsSummary:metrics}};
+  const page={state:'ready',reviewError:false,reviews:structuredClone(records)};
+  function node(innerText,attrs={},nodes={}){
+    return {innerText,attrs,nodes,classList:{contains:k=>k==='is-active'},
+      getBoundingClientRect:()=>({width:20,height:10}),getAttribute:k=>attrs[k],querySelectorAll:k=>nodes[k]??[]};
+  }
+  const owner={'data-event-semantic-event-id':eventId};
+  const card=node('queue',{...owner,'data-v320-resolution-event':eventId,'data-event-semantic-status':'open',
+    'data-event-semantic-reason':'unreviewed'},{'.table-cell-main span':[node(eventId+' · 9001')],
+    '.badge-row .chip':['needs-resolution','open','unreviewed'].map(x=>node(x))});
+  const selected=node('detail',{...owner,'data-v320-resolution-detail':eventId},{
+    ':scope > .table-cell-main strong':[node(eventId)],
+    '[data-v320-resolution-detail-section]':detail.detailSections.map(({key})=>node(key,{'data-v320-resolution-detail-section':key}))});
+  const root=node('events',{},{
+    '#opsV320ResolutionQueue [data-v320-resolution-event]':[card],
+    '#opsV320ResolutionDetail [data-v320-resolution-detail]':[selected],
+    '#opsV320ResolutionTimeline [data-v320-resolution-timeline-marker]':detail.timelineMarkers.map(({key,status})=>
+      node(key,{...owner,'data-v320-resolution-timeline-marker':key},{strong:[node(status)]}))});
+  for(const [name,key,rows,hint] of [
+    ['EvidenceQuality','evidence-quality',['missing','low','missing'],detail.evidenceQuality.replayCoverageHint],
+    ['SourceReliability','source-reliability',['offline','offline:no-subscriber','/ops/api/source-health'],detail.sourceReliability.operatorRecheckHint],
+    ['AiReviewQuality','ai-review-quality',['evidence-uncertain','low-evidence-confidence','uncertain']],
+    ['OperatorResolutionFlow','operator-resolution-flow',['operator-triage','missing','close available · reopen locked','required']]]){
+    const attr='data-v320-'+key;
+    const grid=node(name,name==='OperatorResolutionFlow'?{[attr]:schema(key)}:
+      {[attr]:eventId,[attr+'-schema']:schema(key+(name==='EvidenceQuality'?'':'-context'))},{
+      'p > span':rows.map(v=>node(v)),'p > small':[null,null,node(hint)],
+      '[data-v320-operator-resolution-audit]':auditActions.map(v=>node(v,{'data-v320-operator-resolution-audit':v}))});
+    selected.nodes['#v320'+name+'Grid']=[grid];
+  }
+  selected.nodes['#v320ResolutionSearchMetricsGrid']=[node('metrics',{'data-v320-resolution-search-metrics':eventId,
+    'data-v320-resolution-search-metrics-schema':metrics.schema},{
+    '[data-v320-resolution-filter]':[['includeArchives','false'],['limit','25']].map(([name,value])=>
+      node(name,{'data-v320-resolution-filter':name},{'[data-event-semantic-field="activeFilters"]':[node(value)]})),
+    '[data-v320-saved-view]':[...savedViews.map(({id,label})=>node(label,{'data-v320-saved-view':id})),
+      ...savedViewMatches.map(key=>node(key,{'data-v320-saved-view':key,'data-event-semantic-field':'savedViewMatches'}))],
+    '[data-v320-resolution-metric]':Object.entries(counters).map(([key,n])=>
+      node(key,{'data-v320-resolution-metric':key},{strong:[node(String(n))]}))})];
+  const style=node=>({visibility:node?.hidden?'hidden':'visible',opacity:1});
+  return {root,card,selected,inbox,page,style};
+}
+function resolutionChild(id,fixture){
+  const {root,inbox,page,style}=fixture;
+  const child=observation(id);
+  observeScreen(id,child,'Ops events');
+  const window=child.observed.featureWindow;
+  for(const side of [window.before,window.after])side.files.events={length:520,sha256:hash};
+  const [d]=child.observed.semanticReadback.observation.actual.exactRuntimeOracle.dom;
+  d.resolution=resolutionDigests(resolutionDisplay(root,inbox,page,style));
+  return child;
+}
+
+test('resolution screen binds the selected fixture, actual chips, hints, actions and filters',()=>{
+  const ids=['UI-062','UI-063','UI-064','UI-065','UI-066','UI-069'];
+  assert.deepEqual([...resolutionScreens],ids);
+  for(const id of ids){
+    const valid=resolutionChild(id,resolutionFixture(id));
+    verifyWindow(id,valid);
+    const fail=(alter,reason)=>{
+      const fixture=resolutionFixture(id);
+      alter(fixture);
+      assert.throws(()=>verifyWindow(id,resolutionChild(id,fixture)),reason);
+    };
+    fail(x=>x.card.hidden=true,/hidden resolution control/);
+    fail(x=>x.page.reviews[0].event.eventId='other',/different screen review rows/);
+    fail(x=>x.selected.nodes['#v320EvidenceQualityGrid'][0].nodes['p > small'][2].innerText='stale',/wrong visible incident hint/);
+    fail(x=>x.selected.nodes['#v320SourceReliabilityGrid'][0].nodes['p > span'][1].innerText='none',/displayed incident values/);
+    fail(x=>x.inbox.unifiedResolutionWorkspace.selectedDetail.aiReviewQuality.runtimeProviderCallPerformed=true,/side effect/);
+    fail(x=>x.selected.nodes['#v320OperatorResolutionFlowGrid'][0].nodes['p > span'][1].innerText='present',/resolution controls/);
+    fail(x=>x.selected.nodes['#v320ResolutionSearchMetricsGrid'][0].nodes['[data-v320-saved-view]'][4].innerText='ready-for-approval',
+      /visible match chips/);
+    fail(x=>x.inbox.unifiedResolutionWorkspace.selectedDetail.resolutionSearchMetrics.savedViewMatches.push('ready-for-approval'),
+      /saved view membership/);
+    for(let i=0;i<4;i++){
+      fail(x=>x.selected.nodes['#v320ResolutionSearchMetricsGrid'][0].nodes['[data-v320-saved-view]'].splice(i,1),
+        /visible saved views/);
+    }
+    fail(x=>x.root.nodes['#opsV320ResolutionTimeline [data-v320-resolution-timeline-marker]'].shift(),/rendered timeline/);
+    fail(x=>x.card.attrs['data-v320-resolution-event']='other',/visible resolution queue/);
+    const dom=valid.observed.semanticReadback.observation.actual.exactRuntimeOracle.dom[0];
+    const paired=(alter,reason)=>{
+      const copy=structuredClone(valid);
+      alter(copy.observed.semanticReadback.observation.actual.exactRuntimeOracle.dom[0].resolution);
+      assert.throws(()=>verifyWindow(id,copy),reason);
+    };
+    paired(r=>r.panels[1].fields[0]=r.panels[1].values[0]=mutationTextDigest('live'),/wrong incident source/);
+    paired(r=>r.panels[1].hint=r.panels[1].caption=mutationTextDigest('other'),/incident recheck hint/);
+    paired(r=>r.series[6][2]=r.markers[6][2]=mutationTextDigest('assigned'),/wrong seeded timeline/);
+    paired(r=>r.search.saved[1][1]=r.search.displayed[1][1]=mutationTextDigest('unknown'),/saved view labels/);
+    paired(r=>{
+      r.totals=[1,1,0,0,0];
+      r.counts.forEach((row,i)=>row[1]=mutationTextDigest(String(r.totals[i])));
+    },/wrong summary totals/);
+    dom.resolution=resolutionChild(id==='UI-062'?'UI-063':'UI-062',
+      resolutionFixture(id==='UI-062'?'UI-063':'UI-062')).observed.semanticReadback.observation.actual.exactRuntimeOracle.dom[0].resolution;
+    assert.throws(()=>verifyWindow(id,valid),/wrong seeded resolution/);
+    delete dom.resolution;
+    assert.throws(()=>verifyWindow(id,valid),/missing incident screen response/);
+  }
 });

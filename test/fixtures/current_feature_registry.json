@@ -1237,7 +1237,10 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v390-ui-native-exact-cases-contract"
+      ]
     },
     {
       "id": "UI-019",
@@ -1553,7 +1556,8 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v260_scenario_cross_zone_reentry.mjs"
       ],
       "uiCases": [
         {
@@ -17488,7 +17492,10 @@
       "id": "EVT-007",
       "sources": [
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "src/ingress/product_ui_page_scripts.cpp",
@@ -17576,7 +17583,9 @@
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "uiCases": [
         {
@@ -17788,7 +17797,10 @@
       "id": "EVT-017",
       "sources": [
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "src/ingress/product_ui_page_scripts.cpp",
@@ -17808,7 +17820,8 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs"
+        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -17861,7 +17874,10 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/managed_api_observations.mjs",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "uiCases": [
         {
@@ -17978,7 +17994,10 @@
       "id": "EVT-019",
       "sources": [
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "src/ingress/product_ui_page_scripts.cpp",
@@ -17996,7 +18015,8 @@
       "runners": [
         "scripts/internal/verify_ops_event_review_inbox.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
-        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs"
+        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -18054,7 +18074,10 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "uiCases": [
         {
@@ -25109,22 +25132,54 @@
       "id": "LAB-038",
       "sources": [
         "src/ingress/webrtc_http_server_detail.h",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/product_ui_page_scripts.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/analysis/event_post_dispatcher.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_detail.h",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/duration_observations.py",
-        "scripts/internal/event_clip_reuse_smoke.cpp"
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/script_dispatch_parser.mjs",
+        "scripts/internal/documentation_contract_lib.mjs",
+        "scripts/internal/webrtc_http_server_source_bundle.mjs",
+        "scripts/internal/source_block_assertion_utils.mjs",
+        "scripts/internal/script_arg_utils.mjs",
+        "server.sh",
+        "scripts/internal/verify_script_inventory.mjs",
+        "scripts/internal/verify_feature_inventory_coverage.mjs",
+        "scripts/internal/verify_auth_workflow.sh",
+        "scripts/internal/verify_vlm_profile_storage.mjs",
+        "docs/project-feature-test-inventory.md",
+        "docs/vlm-runtime-opt-in-contract.md",
+        "docs/stream-verification.md",
+        "docs/vlm-privacy-transfer-guard.md",
+        "docs/vlm-local-runtime-connection-smoke.md",
+        "docs/vlm-cloud-provider-field-smoke-gate.md"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
         "scripts/internal/verify_v230_vlm_opt_in_operational_evidence.mjs",
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/verify_vlm_runtime_opt_in_contract.mjs",
+        "scripts/internal/verify_vlm_local_runtime_smoke.mjs",
+        "scripts/internal/verify_vlm_cloud_provider_field_smoke_gate.mjs",
+        "scripts/internal/verify_vlm_privacy_transfer_guard.mjs"
       ],
       "fixtures": [
-        "test/fixtures/project_feature_implementation_evidence.json"
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/vlm_local_runtime_smoke/cases.json",
+        "test/fixtures/vlm_cloud_provider_field_smoke_gate/cases.json",
+        "test/fixtures/vlm_runtime_opt_in_contract/cases.json",
+        "test/fixtures/vlm_privacy_transfer_guard/cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs"
@@ -25153,7 +25208,17 @@
         "scripts/internal/event_clip_reuse_smoke.cpp",
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/product_ui_page_scripts.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/analysis/event_post_dispatcher.cpp",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/verify_feature_inventory_coverage.mjs",
+        "scripts/internal/verify_auth_workflow.sh",
+        "docs/stream-verification.md"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -25167,20 +25232,52 @@
       "id": "LAB-042",
       "sources": [
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/product_ui_page_scripts.cpp",
+        "src/ingress/webrtc_http_server_detail.h",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/analysis/event_post_dispatcher.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_runtime.cpp",
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/duration_observations.py",
-        "scripts/internal/event_clip_reuse_smoke.cpp"
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/script_dispatch_parser.mjs",
+        "scripts/internal/documentation_contract_lib.mjs",
+        "scripts/internal/webrtc_http_server_source_bundle.mjs",
+        "scripts/internal/source_block_assertion_utils.mjs",
+        "scripts/internal/script_arg_utils.mjs",
+        "server.sh",
+        "scripts/internal/verify_script_inventory.mjs",
+        "scripts/internal/verify_feature_inventory_coverage.mjs",
+        "scripts/internal/verify_auth_workflow.sh",
+        "scripts/internal/verify_vlm_profile_storage.mjs",
+        "docs/project-feature-test-inventory.md",
+        "docs/vlm-runtime-opt-in-contract.md",
+        "docs/stream-verification.md",
+        "docs/vlm-privacy-transfer-guard.md",
+        "docs/vlm-local-runtime-connection-smoke.md",
+        "docs/vlm-cloud-provider-field-smoke-gate.md"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
-        "scripts/internal/verify_v230_vlm_opt_in_operational_evidence.mjs"
+        "scripts/internal/verify_v230_vlm_opt_in_operational_evidence.mjs",
+        "scripts/internal/verify_vlm_runtime_opt_in_contract.mjs",
+        "scripts/internal/verify_vlm_local_runtime_smoke.mjs",
+        "scripts/internal/verify_vlm_cloud_provider_field_smoke_gate.mjs",
+        "scripts/internal/verify_vlm_privacy_transfer_guard.mjs"
       ],
       "fixtures": [
-        "test/fixtures/project_feature_implementation_evidence.json"
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/vlm_local_runtime_smoke/cases.json",
+        "test/fixtures/vlm_cloud_provider_field_smoke_gate/cases.json",
+        "test/fixtures/vlm_runtime_opt_in_contract/cases.json",
+        "test/fixtures/vlm_privacy_transfer_guard/cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
@@ -25210,7 +25307,17 @@
         "scripts/internal/event_clip_reuse_smoke.cpp",
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/product_ui_page_scripts.cpp",
+        "src/ingress/webrtc_http_server_detail.h",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/analysis/event_post_dispatcher.cpp",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/verify_feature_inventory_coverage.mjs",
+        "scripts/internal/verify_auth_workflow.sh",
+        "docs/stream-verification.md"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -26008,19 +26115,50 @@
     {
       "id": "SAFE-025",
       "sources": [
-        "src/ingress/webrtc_http_server_detail.h"
+        "src/ingress/webrtc_http_server_detail.h",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/product_ui_page_scripts.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_post_dispatcher.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "scripts/internal/verify_auth_workflow.sh",
-        "src/ingress/webrtc_http_server_detail.h"
+        "src/ingress/webrtc_http_server_detail.h",
+        "scripts/internal/script_dispatch_parser.mjs",
+        "scripts/internal/documentation_contract_lib.mjs",
+        "scripts/internal/webrtc_http_server_source_bundle.mjs",
+        "scripts/internal/source_block_assertion_utils.mjs",
+        "scripts/internal/script_arg_utils.mjs",
+        "server.sh",
+        "scripts/internal/verify_script_inventory.mjs",
+        "scripts/internal/verify_feature_inventory_coverage.mjs",
+        "scripts/internal/verify_vlm_profile_storage.mjs",
+        "docs/project-feature-test-inventory.md",
+        "docs/vlm-runtime-opt-in-contract.md",
+        "docs/stream-verification.md",
+        "docs/vlm-privacy-transfer-guard.md",
+        "docs/vlm-local-runtime-connection-smoke.md",
+        "docs/vlm-cloud-provider-field-smoke-gate.md"
       ],
       "runners": [
         "scripts/internal/verify_auth_routes.sh",
         "scripts/internal/verify_v230_vlm_opt_in_operational_evidence.mjs",
-        "scripts/internal/verify_vlm_runtime_opt_in_contract.mjs"
+        "scripts/internal/verify_vlm_runtime_opt_in_contract.mjs",
+        "scripts/internal/verify_vlm_local_runtime_smoke.mjs",
+        "scripts/internal/verify_vlm_cloud_provider_field_smoke_gate.mjs",
+        "scripts/internal/verify_vlm_privacy_transfer_guard.mjs"
       ],
       "fixtures": [
-        "test/fixtures/project_feature_implementation_evidence.json"
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/vlm_local_runtime_smoke/cases.json",
+        "test/fixtures/vlm_cloud_provider_field_smoke_gate/cases.json",
+        "test/fixtures/vlm_runtime_opt_in_contract/cases.json",
+        "test/fixtures/vlm_privacy_transfer_guard/cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_auth_workflow.sh",
@@ -26048,7 +26186,17 @@
         "src/ingress/webrtc_http_server_detail.h",
         "scripts/internal/verify_auth_workflow.sh",
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/product_ui_page_scripts.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_post_dispatcher.cpp",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/verify_feature_inventory_coverage.mjs",
+        "docs/stream-verification.md"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -26062,16 +26210,49 @@
     {
       "id": "SAFE-027",
       "sources": [
-        "src/ingress/webrtc_http_server_detail.h"
+        "src/ingress/webrtc_http_server_detail.h",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/product_ui_page_scripts.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_post_dispatcher.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_detail.h"
+        "src/ingress/webrtc_http_server_detail.h",
+        "scripts/internal/script_dispatch_parser.mjs",
+        "scripts/internal/documentation_contract_lib.mjs",
+        "scripts/internal/webrtc_http_server_source_bundle.mjs",
+        "scripts/internal/source_block_assertion_utils.mjs",
+        "scripts/internal/script_arg_utils.mjs",
+        "server.sh",
+        "scripts/internal/verify_script_inventory.mjs",
+        "scripts/internal/verify_feature_inventory_coverage.mjs",
+        "scripts/internal/verify_auth_workflow.sh",
+        "scripts/internal/verify_vlm_profile_storage.mjs",
+        "docs/project-feature-test-inventory.md",
+        "docs/vlm-runtime-opt-in-contract.md",
+        "docs/stream-verification.md",
+        "docs/vlm-privacy-transfer-guard.md",
+        "docs/vlm-local-runtime-connection-smoke.md",
+        "docs/vlm-cloud-provider-field-smoke-gate.md"
       ],
       "runners": [
-        "scripts/internal/verify_v230_vlm_opt_in_operational_evidence.mjs"
+        "scripts/internal/verify_v230_vlm_opt_in_operational_evidence.mjs",
+        "scripts/internal/verify_vlm_runtime_opt_in_contract.mjs",
+        "scripts/internal/verify_vlm_local_runtime_smoke.mjs",
+        "scripts/internal/verify_vlm_cloud_provider_field_smoke_gate.mjs",
+        "scripts/internal/verify_vlm_privacy_transfer_guard.mjs"
       ],
       "fixtures": [
-        "test/fixtures/project_feature_implementation_evidence.json"
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/vlm_local_runtime_smoke/cases.json",
+        "test/fixtures/vlm_cloud_provider_field_smoke_gate/cases.json",
+        "test/fixtures/vlm_runtime_opt_in_contract/cases.json",
+        "test/fixtures/vlm_privacy_transfer_guard/cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_v230_vlm_opt_in_operational_evidence.mjs"
@@ -26094,7 +26275,18 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_detail.h"
+        "src/ingress/webrtc_http_server_detail.h",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/product_ui_page_scripts.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_post_dispatcher.cpp",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/verify_feature_inventory_coverage.mjs",
+        "scripts/internal/verify_auth_workflow.sh",
+        "docs/stream-verification.md"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -26188,16 +26380,49 @@
     {
       "id": "SAFE-029",
       "sources": [
-        "src/ingress/webrtc_http_server_detail.h"
+        "src/ingress/webrtc_http_server_detail.h",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/product_ui_page_scripts.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_post_dispatcher.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_detail.h"
+        "src/ingress/webrtc_http_server_detail.h",
+        "scripts/internal/script_dispatch_parser.mjs",
+        "scripts/internal/documentation_contract_lib.mjs",
+        "scripts/internal/webrtc_http_server_source_bundle.mjs",
+        "scripts/internal/source_block_assertion_utils.mjs",
+        "scripts/internal/script_arg_utils.mjs",
+        "server.sh",
+        "scripts/internal/verify_script_inventory.mjs",
+        "scripts/internal/verify_feature_inventory_coverage.mjs",
+        "scripts/internal/verify_auth_workflow.sh",
+        "scripts/internal/verify_vlm_profile_storage.mjs",
+        "docs/project-feature-test-inventory.md",
+        "docs/vlm-runtime-opt-in-contract.md",
+        "docs/stream-verification.md",
+        "docs/vlm-privacy-transfer-guard.md",
+        "docs/vlm-local-runtime-connection-smoke.md",
+        "docs/vlm-cloud-provider-field-smoke-gate.md"
       ],
       "runners": [
-        "scripts/internal/verify_v230_vlm_opt_in_operational_evidence.mjs"
+        "scripts/internal/verify_v230_vlm_opt_in_operational_evidence.mjs",
+        "scripts/internal/verify_vlm_runtime_opt_in_contract.mjs",
+        "scripts/internal/verify_vlm_local_runtime_smoke.mjs",
+        "scripts/internal/verify_vlm_cloud_provider_field_smoke_gate.mjs",
+        "scripts/internal/verify_vlm_privacy_transfer_guard.mjs"
       ],
       "fixtures": [
-        "test/fixtures/project_feature_implementation_evidence.json"
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/vlm_local_runtime_smoke/cases.json",
+        "test/fixtures/vlm_cloud_provider_field_smoke_gate/cases.json",
+        "test/fixtures/vlm_runtime_opt_in_contract/cases.json",
+        "test/fixtures/vlm_privacy_transfer_guard/cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_v230_vlm_opt_in_operational_evidence.mjs"
@@ -26220,7 +26445,18 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/webrtc_http_server_detail.h"
+        "src/ingress/webrtc_http_server_detail.h",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/product_ui_page_scripts.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_post_dispatcher.cpp",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/verify_feature_inventory_coverage.mjs",
+        "scripts/internal/verify_auth_workflow.sh",
+        "docs/stream-verification.md"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -30951,7 +31187,9 @@
         "src/ingress/product_ui_page_scripts.cpp",
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server_detail.h"
       ],
       "consumers": [
         "src/ingress/product_ui_page_scripts.cpp",
@@ -30974,7 +31212,8 @@
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs"
       ],
       "oracles": [
         "scripts/internal/verify_v320_unified_ops_events_workspace.mjs",
@@ -31014,7 +31253,9 @@
         "scripts/internal/managed_api_observations.mjs",
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server_detail.h"
       ],
       "uiCases": [
         {
@@ -31036,7 +31277,9 @@
         "src/ingress/product_ui_page_scripts.cpp",
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server_detail.h"
       ],
       "consumers": [
         "src/ingress/product_ui_page_scripts.cpp",
@@ -31059,7 +31302,8 @@
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs"
       ],
       "oracles": [
         "scripts/internal/verify_v320_evidence_quality_layer.mjs",
@@ -31099,7 +31343,9 @@
         "scripts/internal/managed_api_observations.mjs",
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server_detail.h"
       ],
       "uiCases": [
         {
@@ -31121,7 +31367,9 @@
         "src/ingress/product_ui_page_scripts.cpp",
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server_detail.h"
       ],
       "consumers": [
         "src/ingress/product_ui_page_scripts.cpp",
@@ -31136,7 +31384,8 @@
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs"
       ],
       "oracles": [
         "scripts/internal/verify_v320_source_reliability_context.mjs",
@@ -31176,7 +31425,9 @@
         "scripts/internal/managed_api_observations.mjs",
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server_detail.h"
       ],
       "uiCases": [
         {
@@ -31198,7 +31449,9 @@
         "src/ingress/product_ui_page_scripts.cpp",
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server_detail.h"
       ],
       "consumers": [
         "src/ingress/product_ui_page_scripts.cpp",
@@ -31223,7 +31476,8 @@
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs"
       ],
       "oracles": [
         "scripts/internal/verify_v320_ai_review_quality_context.mjs",
@@ -31265,7 +31519,9 @@
         "scripts/internal/managed_api_observations.mjs",
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server_detail.h"
       ],
       "uiCases": [
         {
@@ -31287,7 +31543,9 @@
         "src/ingress/product_ui_page_scripts.cpp",
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server_detail.h"
       ],
       "consumers": [
         "src/ingress/product_ui_page_scripts.cpp",
@@ -31310,7 +31568,8 @@
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs"
       ],
       "oracles": [
         "scripts/internal/verify_v320_operator_resolution_flow.mjs",
@@ -31350,7 +31609,9 @@
         "scripts/internal/managed_api_observations.mjs",
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server_detail.h"
       ],
       "uiCases": [
         {
@@ -31461,7 +31722,9 @@
         "src/ingress/product_ui_page_scripts.cpp",
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server_detail.h"
       ],
       "consumers": [
         "src/ingress/product_ui_page_scripts.cpp",
@@ -31484,7 +31747,8 @@
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs"
       ],
       "oracles": [
         "scripts/internal/verify_v320_resolution_search_metrics.mjs",
@@ -31524,7 +31788,9 @@
         "scripts/internal/managed_api_observations.mjs",
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/webrtc_http_server_detail.h"
       ],
       "uiCases": [
         {
@@ -33746,7 +34012,8 @@
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/fixtures/v390_vlm_promotion_trust_boundary/cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_v390_vlm_promotion_trust_boundary.mjs",
@@ -36532,7 +36799,11 @@
     {
       "id": "EVT-020",
       "sources": [
-        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "src/ingress/product_ui_page_scripts.cpp",
@@ -36613,7 +36884,10 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "uiCases": [
         {
@@ -37269,7 +37543,12 @@
     {
       "id": "EVT-049",
       "sources": [
-        "src/analysis/re_entry_scenario.cpp"
+        "src/analysis/re_entry_scenario.cpp",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "src/analysis/re_entry_scenario.cpp",
@@ -37347,7 +37626,12 @@
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/current_feature_registry.mjs",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/verify_v260_scenario_cross_zone_reentry.mjs"
       ],
       "uiCases": [
         {
@@ -37366,7 +37650,11 @@
     {
       "id": "EVT-056",
       "sources": [
-        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "src/ingress/product_ui_page_scripts.cpp",
@@ -37394,7 +37682,8 @@
         "scripts/internal/verify_v280_approval_gated_rule_draft.mjs",
         "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -37445,7 +37734,11 @@
         "scripts/internal/current_feature_registry.mjs",
         "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "uiCases": [
         {
@@ -37464,7 +37757,11 @@
     {
       "id": "EVT-057",
       "sources": [
-        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "src/ingress/product_ui_page_scripts.cpp",
@@ -37492,7 +37789,8 @@
         "scripts/internal/verify_v280_evidence_intake_field_readiness.mjs",
         "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -37543,7 +37841,11 @@
         "scripts/internal/current_feature_registry.mjs",
         "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "uiCases": [
         {
@@ -37562,7 +37864,11 @@
     {
       "id": "EVT-058",
       "sources": [
-        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "src/ingress/product_ui_page_scripts.cpp",
@@ -37590,7 +37896,8 @@
         "scripts/internal/verify_v280_runtime_evidence_window.mjs",
         "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -37641,7 +37948,11 @@
         "scripts/internal/current_feature_registry.mjs",
         "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "uiCases": [
         {
@@ -40515,7 +40826,17 @@
     {
       "id": "SAFE-024",
       "sources": [
-        "scripts/internal/verify_vlm_privacy_transfer_guard.mjs"
+        "scripts/internal/verify_vlm_privacy_transfer_guard.mjs",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/product_ui_page_scripts.cpp",
+        "src/ingress/webrtc_http_server_detail.h",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_post_dispatcher.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "scripts/internal/verify_vlm_privacy_transfer_guard.mjs",
@@ -40531,15 +40852,39 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "scripts/internal/script_dispatch_parser.mjs",
+        "scripts/internal/documentation_contract_lib.mjs",
+        "scripts/internal/webrtc_http_server_source_bundle.mjs",
+        "scripts/internal/source_block_assertion_utils.mjs",
+        "scripts/internal/script_arg_utils.mjs",
+        "server.sh",
+        "scripts/internal/verify_script_inventory.mjs",
+        "scripts/internal/verify_feature_inventory_coverage.mjs",
+        "scripts/internal/verify_auth_workflow.sh",
+        "scripts/internal/verify_vlm_profile_storage.mjs",
+        "docs/project-feature-test-inventory.md",
+        "docs/vlm-runtime-opt-in-contract.md",
+        "docs/stream-verification.md",
+        "docs/vlm-privacy-transfer-guard.md",
+        "docs/vlm-local-runtime-connection-smoke.md",
+        "docs/vlm-cloud-provider-field-smoke-gate.md"
       ],
       "runners": [
         "scripts/internal/verify_vlm_privacy_transfer_guard.mjs",
-        "scripts/internal/verify_v230_vlm_opt_in_operational_evidence.mjs"
+        "scripts/internal/verify_v230_vlm_opt_in_operational_evidence.mjs",
+        "scripts/internal/verify_vlm_runtime_opt_in_contract.mjs",
+        "scripts/internal/verify_vlm_local_runtime_smoke.mjs",
+        "scripts/internal/verify_vlm_cloud_provider_field_smoke_gate.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
-        "test/fixtures/v390_ui_native_exact_cases.json"
+        "test/fixtures/v390_ui_native_exact_cases.json",
+        "test/fixtures/vlm_local_runtime_smoke/cases.json",
+        "test/fixtures/vlm_cloud_provider_field_smoke_gate/cases.json",
+        "test/fixtures/vlm_runtime_opt_in_contract/cases.json",
+        "test/fixtures/project_feature_implementation_evidence.json",
+        "test/fixtures/vlm_privacy_transfer_guard/cases.json"
       ],
       "oracles": [
         "scripts/internal/verify_vlm_privacy_transfer_guard.mjs",
@@ -40577,7 +40922,19 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/product_ui_page_scripts.cpp",
+        "src/ingress/webrtc_http_server_detail.h",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_post_dispatcher.cpp",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/verify_feature_inventory_coverage.mjs",
+        "scripts/internal/verify_auth_workflow.sh",
+        "docs/stream-verification.md"
       ],
       "uiCases": [
         {
@@ -45108,7 +45465,10 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v340-field-bridge-condition-gates"
+      ]
     },
     {
       "id": "UI-108",
@@ -45218,7 +45578,10 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v390-onvif-credential-provider-status"
+      ]
     },
     {
       "id": "UI-109",
@@ -45349,7 +45712,11 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v390-onvif-source-view-atomicity",
+        "verify-v390-onvif-live-import-persist-decision"
+      ]
     },
     {
       "id": "UI-112",
@@ -45459,7 +45826,10 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v390-backup-recovery-handoff-validation"
+      ]
     },
     {
       "id": "SRC-002",
@@ -51717,7 +52087,10 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v310-operator-feature-correction"
+      ]
     },
     {
       "id": "EVT-063",
@@ -54843,7 +55216,9 @@
       "sources": [
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "test/vms/source_effects_browser.mjs",
@@ -54861,7 +55236,8 @@
         "test/vms/focused_sdk.mjs",
         "scripts/internal/verify_v320_source_reliability_runtime_sample.mjs",
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
-        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs"
+        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "fixtures": [
         "test/fixtures/v390_ui_native_exact_cases.json",
@@ -54916,7 +55292,9 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "uiCases": [
         {
@@ -55173,7 +55551,13 @@
     {
       "id": "EVT-041",
       "sources": [
-        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp",
+        "src/analysis/incident_memory.cpp",
+        "src/ingress/incident_memory_application_service.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
@@ -55193,7 +55577,8 @@
       ],
       "runners": [
         "scripts/internal/verify_v250_ops_events_semantic_search_ui.mjs",
-        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs"
+        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -55234,7 +55619,11 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/current_feature_registry.mjs",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "uiCases": [
         {
@@ -55337,7 +55726,13 @@
     {
       "id": "EVT-043",
       "sources": [
-        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp",
+        "src/analysis/incident_memory.cpp",
+        "src/ingress/incident_memory_application_service.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
@@ -55357,7 +55752,8 @@
       ],
       "runners": [
         "scripts/internal/verify_v250_explainable_incident_brief.mjs",
-        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs"
+        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -55398,7 +55794,11 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/current_feature_registry.mjs",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "uiCases": [
         {
@@ -55417,7 +55817,13 @@
     {
       "id": "EVT-044",
       "sources": [
-        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp",
+        "src/analysis/incident_memory.cpp",
+        "src/ingress/incident_memory_application_service.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
@@ -55437,7 +55843,8 @@
       ],
       "runners": [
         "scripts/internal/verify_v250_similar_incident_lookup.mjs",
-        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs"
+        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -55478,7 +55885,11 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/current_feature_registry.mjs",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "uiCases": [
         {
@@ -55541,7 +55952,13 @@
     {
       "id": "EVT-046",
       "sources": [
-        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp",
+        "src/analysis/incident_memory.cpp",
+        "src/ingress/incident_memory_application_service.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
@@ -55561,7 +55978,8 @@
       ],
       "runners": [
         "scripts/internal/verify_v260_incident_memory_productization.mjs",
-        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs"
+        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -55602,7 +56020,11 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/current_feature_registry.mjs",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "uiCases": [
         {
@@ -55621,7 +56043,11 @@
     {
       "id": "EVT-047",
       "sources": [
-        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
@@ -55641,7 +56067,8 @@
       ],
       "runners": [
         "scripts/internal/verify_v260_rule_suggestion_review.mjs",
-        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs"
+        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -55682,7 +56109,11 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/current_feature_registry.mjs",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "uiCases": [
         {
@@ -55701,7 +56132,11 @@
     {
       "id": "EVT-050",
       "sources": [
-        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
@@ -55721,7 +56156,8 @@
       ],
       "runners": [
         "scripts/internal/verify_v270_incident_triage_board.mjs",
-        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs"
+        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -55762,7 +56198,11 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/current_feature_registry.mjs",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "uiCases": [
         {
@@ -55781,7 +56221,11 @@
     {
       "id": "EVT-051",
       "sources": [
-        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
@@ -55801,7 +56245,8 @@
       ],
       "runners": [
         "scripts/internal/verify_v270_incident_decision_scorecard.mjs",
-        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs"
+        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -55842,7 +56287,11 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/current_feature_registry.mjs",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "uiCases": [
         {
@@ -55861,7 +56310,11 @@
     {
       "id": "EVT-052",
       "sources": [
-        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
@@ -55881,7 +56334,8 @@
       ],
       "runners": [
         "scripts/internal/verify_v270_operational_action_pack.mjs",
-        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs"
+        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -55922,7 +56376,11 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/current_feature_registry.mjs",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "uiCases": [
         {
@@ -55941,7 +56399,11 @@
     {
       "id": "EVT-053",
       "sources": [
-        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
@@ -55961,7 +56423,8 @@
       ],
       "runners": [
         "scripts/internal/verify_v270_rule_what_if_preview.mjs",
-        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs"
+        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -56002,7 +56465,11 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/current_feature_registry.mjs",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "uiCases": [
         {
@@ -56021,7 +56488,11 @@
     {
       "id": "EVT-054",
       "sources": [
-        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
@@ -56041,7 +56512,8 @@
       ],
       "runners": [
         "scripts/internal/verify_v270_operator_outcome_memory.mjs",
-        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs"
+        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -56082,7 +56554,11 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/current_feature_registry.mjs",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "uiCases": [
         {
@@ -56101,7 +56577,11 @@
     {
       "id": "EVT-055",
       "sources": [
-        "src/ingress/webrtc_http_server_ops_incidents.cpp"
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
@@ -56123,7 +56603,8 @@
         "scripts/internal/verify_v280_incident_action_readiness_queue.mjs",
         "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -56166,7 +56647,11 @@
         "scripts/internal/current_feature_registry.mjs",
         "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "uiCases": [
         {
@@ -56187,7 +56672,9 @@
       "sources": [
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
@@ -56209,7 +56696,8 @@
         "scripts/internal/verify_v320_unified_ops_events_workspace.mjs",
         "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -56254,7 +56742,9 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/managed_api_observations.mjs",
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "uiCases": [
         {
@@ -56275,7 +56765,9 @@
       "sources": [
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
@@ -56297,7 +56789,8 @@
         "scripts/internal/verify_v320_evidence_quality_layer.mjs",
         "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -56342,7 +56835,9 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/managed_api_observations.mjs",
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "uiCases": [
         {
@@ -56363,7 +56858,9 @@
       "sources": [
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
@@ -56385,7 +56882,8 @@
         "scripts/internal/verify_v320_ai_review_quality_context.mjs",
         "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -56430,7 +56928,9 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/managed_api_observations.mjs",
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "uiCases": [
         {
@@ -56539,7 +57039,9 @@
       "sources": [
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
@@ -56561,7 +57063,8 @@
         "scripts/internal/verify_v320_action_readiness_checklist.mjs",
         "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -56606,7 +57109,9 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/managed_api_observations.mjs",
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "uiCases": [
         {
@@ -56627,7 +57132,9 @@
       "sources": [
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
@@ -56649,7 +57156,8 @@
         "scripts/internal/verify_v320_resolution_search_metrics.mjs",
         "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -56694,7 +57202,9 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/managed_api_observations.mjs",
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "uiCases": [
         {
@@ -56715,7 +57225,9 @@
       "sources": [
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
@@ -56737,7 +57249,8 @@
         "scripts/internal/verify_v330_incident_source_correlation_layer.mjs",
         "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -56782,7 +57295,9 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/managed_api_observations.mjs",
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "uiCases": [
         {
@@ -56803,7 +57318,9 @@
       "sources": [
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
@@ -56825,7 +57342,8 @@
         "scripts/internal/verify_v330_operator_recheck_recovery_queue.mjs",
         "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -56870,7 +57388,9 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/managed_api_observations.mjs",
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "uiCases": [
         {
@@ -56892,7 +57412,8 @@
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
         "src/ingress/webrtc_http_server_ops_workflows.cpp",
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp"
       ],
       "consumers": [
         "src/ingress/webrtc_http_server_ops_incidents.cpp",
@@ -56914,7 +57435,8 @@
         "scripts/internal/verify_v350_incident_to_command_handoff.mjs",
         "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -56959,7 +57481,9 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/managed_api_observations.mjs",
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
-        "src/ingress/webrtc_http_server_runtime.cpp"
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/v390_ui_event_record_fixture_dispatch.cpp"
       ],
       "uiCases": [
         {
@@ -58916,6 +59440,85 @@
         "scripts/internal/verify_auth_workflow.sh",
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/managed_api_observations.mjs"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true
+    },
+    {
+      "id": "LAB-073",
+      "sources": [
+        "include/analysis/re_entry_scenario.h",
+        "src/analysis/re_entry_scenario.cpp",
+        "src/analysis/event_rule_engine.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/product_ui_page_scripts.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_ops_workflows.cpp",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/webrtc_http_server_detail.h"
+      ],
+      "consumers": [
+        "scripts/internal/verify_v260_scenario_cross_zone_reentry.mjs",
+        "server.sh",
+        "scripts/internal/current_feature_registry.mjs",
+        "docs/video-analysis.md",
+        "docs/ui-guide.md",
+        "docs/config-reference.md",
+        "docs/stream-verification.md",
+        "docs/project-feature-test-inventory.md",
+        "scripts/internal/script_dispatch_parser.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_v260_scenario_cross_zone_reentry.mjs",
+        "scripts/internal/analysis_state_smoke.cpp",
+        "scripts/internal/verify_va_replay_baselines.sh",
+        "scripts/internal/documentation_contract_lib.mjs",
+        "scripts/internal/source_block_assertion_utils.mjs",
+        "scripts/internal/webrtc_http_server_source_bundle.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/va_replay/re_entry_cross_zone_rules.json",
+        "test/fixtures/va_replay/re_entry_cross_zone_expected.json",
+        "test/fixtures/project_feature_implementation_evidence.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_v260_scenario_cross_zone_reentry.mjs"
+      ],
+      "action": "V260-S05 cross-zone re-entry replay/static guard",
+      "expect": {
+        "normal": "`verify-v260-scenario-cross-zone-reentry`가 ReEntryScenario source/destination 분리, EventRuleEngine parser, analysis-state A→B case, va-replay fixture, UI/docs/inventory wiring, schema/media/client 비범위를 검증함",
+        "error": "출발·도착 구역 검사를 누락하거나 재진입 대상이 지정한 도착 구역과 다르면 기존 계약이 이를 거부한다.",
+        "boundary": "기존 이벤트 유형과 외부 스키마, 미디어 경로 및 클라이언트의 노출 범위를 유지한다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/verify_v260_scenario_cross_zone_reentry.mjs",
+        "scripts/internal/current_feature_registry.mjs",
+        "scripts/internal/analysis_state_smoke.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "src/ingress/product_ui_page_scripts.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_ops_incidents.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "docs/ui-guide.md",
+        "docs/config-reference.md",
+        "docs/stream-verification.md",
+        "src/ingress/webrtc_http_server_detail.h"
       ],
       "uiCases": [],
       "version": "v4.6.0",

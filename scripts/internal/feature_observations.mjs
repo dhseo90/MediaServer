@@ -32,7 +32,7 @@ export const uiWindows=index({
     SRC-068 RULE-007 RULE-014 RULE-015 RULE-025 RULE-040 EVT-004 EVT-007 CLIENT-029 CLIENT-031
     CLIENT-032 CLIENT-040 CLIENT-041 CLIENT-042 SAFE-015 SAFE-019 SAFE-020 SAFE-140 UI-016 UI-017
     UI-025 UI-026 UI-028 UI-030 UI-032 UI-034 UI-039 UI-043 UI-044 UI-045
-    UI-046 UI-048 UI-050 UI-054 UI-056 UI-057 UI-058 UI-060 UI-062 UI-063
+    UI-046 UI-048 UI-050 UI-054 UI-056 UI-057 UI-058 UI-060 UI-062 UI-063 UI-064
     UI-066 UI-067 UI-069 UI-080 UI-081 UI-082 UI-085 UI-088 UI-089 UI-090
     UI-091 UI-092 UI-095 UI-096 UI-097 UI-099 UI-100 UI-101 UI-102 UI-104
     UI-105 UI-110 UI-111 UI-114 UI-115 EVT-030 SAFE-104 SAFE-138 UI-021 UI-072
@@ -950,6 +950,285 @@ export function verifyDomOwner(id,contract,d){
   assert.match(d.selector,new RegExp('^'+pattern+'$'),'exact DOM selector differs from registration');
 }
 
+// DOM 속성·렌더 텍스트의 지문과 API 투영이 잘못된 같은 값인 경우에도 독립 입력을 적용한다.
+// EventRecord와 review PUT으로 미리 정해지는 값만 고정한다. 장치 상태는 관측 시점에 결정된다.
+const resolutionSuffix=['ai-review-quality','operator-resolution-flow','action-readiness-checklist'];
+const detailKeys=['event','review','resolution','evidence-quality','source-reliability',
+  'incident-source-correlation','operator-recheck-recovery-queue','incident-command-handoff',...resolutionSuffix];
+const timelineKeys=['event-record','review-state','resolution-state','evidence-quality','source-reliability',...resolutionSuffix];
+const eventSeedProjections={
+  'active-and-archived-event-records':{ruleId:'v390-ui-exact-fixture-rule',scenarioName:'review4-exact'},
+  'alert-delivery-integrations':{kind:'webhook',enabled:true,label:'REVIEW4 EVT-017 delivery'},
+  'incident-brief-slots':{action:'operator-triage',object:'tracked object',context:'source 9001 rule unmapped-rule status open',
+    environment:'local EventRecord/review state only; VLM enrichment default-off'},
+  'vlm-summary-candidate-sidecar':{score:1,candidateCount:1},
+  'healthy-and-failed-source-events':{health:'offline',failureContext:'offline:no-subscriber',
+    recheckHint:'run source health recheck and inspect /ops/sources before final closure'},
+  'event-record-and-review':{reviewStatus:'reviewing',classification:'unclassified'},
+  'event-review-with-evidence':{reviewStatus:'reviewing'},
+  'matching-rule-suggestion-sidecar':{candidateStatus:'candidate-only-manual-rule-save',manualDraftRoute:'/ops/rules',
+    sourceCandidateCount:1,autoRuleApplied:false,ruleRegistryWritePerformed:false},
+  'cross-zone-track-timeline':{eventType:'re-entry',scenario:'confirmed',evidenceState:'snapshot+clip'},
+  'triage-lane-priority-fixtures':{lane:'in-progress',priority:'high',reviewState:'reviewing',incidentStatus:'new',sortRank:47},
+  'action-pack-evidence':{bundle:false,draft:true,dryRun:true,recheck:true,ruleRegistryWritePerformed:false,
+    externalDeliveryPerformed:false,sourceHealthWritePerformed:false},
+  'matching-rule-suggestion':{draftComparison:'candidate-ready',conditionPreview:'line-crossing',manualSaveRequired:true,
+    ruleRegistryWritePerformed:false},
+  'review-outcome-history':{accepted:2,dismissed:0,reviewNeeded:0,
+    deterministicHistoryHint:'accepted outcome history exists; prioritize confirmed operator action pattern',
+    auditActionRefs:['event-review-update','incident-action-update']},
+  'four-readiness-states':{readinessStatus:'ready',passStyled:true},
+  'staged-rule-draft-candidate':{noAutoSave:true,noAutoApply:true,ruleRegistryWritePerformed:false},
+  'field-evidence-readiness-states':{evidenceIntakeStatus:'blocked',sourceHealthReadiness:'not-run',fieldSmokeStatus:'not-run'},
+  'incident-runtime-window':{eventWindowMs:15000,sourceId:'9001'},
+  'selected-command-handoff':{commandPlanExecuted:false,sourceCause:'source-health-degraded',
+    continuityDrillCandidate:'continuity-drill-review-required',commandPlanDraft:'/ops/api/live-operations/command-plan'},
+  'two-resolution-states':{status:'triaged',reason:'unreviewed',detailSections:detailKeys,timelineMarkers:timelineKeys},
+  'complete-and-incomplete-evidence':{completeness:'partial',confidence:'medium',
+    replayCoverageHint:'bounded encoded clip or clip manifest is available'},
+  'corrected-and-uncertain-review':{correctionSignal:'evidence-uncertain',reviewSignal:'reviewing',
+    uncertaintyReason:'low-evidence-confidence',qualityBadge:'uncertain'},
+  'readiness-context-combinations':{ruleDraft:'needs-rule-draft',evidenceBundle:'needs-evidence-bundle',
+    notification:false,blockers:['evidence-bundle-not-ready','ai-quality-review-required','source-health-not-live',
+      'notification-review-required']},
+  'filtered-resolution-search':{savedViewMatches:['open-resolution','source-recheck','review-required'],
+    summary:[1,0,1,1,1]},
+  'source-failure-close-handoff':{sourceCause:'source-health-degraded',closureImpact:'review-closed-resolution'},
+  'failed-and-healthy-recheck-candidates':{retryCandidate:'source-health-recheck',dryRunStatus:'ready-not-run',
+    operatorNoteLink:'/ops/api/events/reviews/{eventId}',failedOnlyRecheck:true},
+};
+
+export function verifyEventProjection(projection,contract,seed,identity,id,fields){
+  assert.equal(projection?.fieldEvidence?.length,contract.fields.length,'missing event projection field');
+  for(const [i,[path,key,,,options]] of contract.fields.entries()){
+    const f=projection.fieldEvidence[i];
+    const raw=f.rawObservedValueDigest===f.observedValueDigest && f.rawObservedValueCount===f.observedValueCount;
+    const empty=options?.emptyPolicy==='optional-empty' && !f.observedValueCount && f.rawObservedValueCount===1 &&
+      contract.domFields?.[key]?.canonicalEmptyValues?.some(v=>mutationTextDigest(JSON.stringify([v]))===f.rawObservedValueDigest);
+    assert(raw || empty,'raw DOM value differs from normalized projection');
+    let value=eventSeedProjections[seed]?.[key];
+    if(seed==='active-and-archived-event-records' && key==='evidence')
+      value=[identity+'.snapshot.jpg','manifest.json'];
+    if(seed==='searchable-event-review'){
+      const eventId=identity.slice(contract.identityPrefix.length);
+      const terms=[...new Set(eventId.toLowerCase().match(/[a-z0-9]{2,}/g))].sort();
+      // 이 검색의 첫 세 매치 주위 42자 전부터 최대 120자까지 사용한다.
+      const first=['title EventRecord presence open','summary presence person','sourceKind event-record',
+        'recordId '+eventId,'eventId '+eventId,'incidentId incident:'+eventId,'sourceId 9001',
+        'eventType presence','status open','channelId 9001','className person','scenarioName '+eventId].join('\n');
+      value=key==='matchedTerms'?terms:terms.slice(0,3).map(term=>{
+        const start=Math.max(0,first.indexOf(term)-42);
+        return ((start?'...':'')+first.slice(start,start+120).trim()+'...').replace(/\s+/gu,' ');
+      });
+    }
+    if(key==='matchedTerms' && seed==='vlm-summary-candidate-sidecar')
+      value=[...new Set(identity.toLowerCase().match(/[a-z0-9]{2,}/g))];
+    if(seed==='base-related-and-unrelated-incidents'){
+      const pairs=fields.find(f=>f.path.endsWith('.related'))?.selected;
+      assert.equal(pairs?.length,3,'missing similarity groups');
+      const expected=[['scenario','source','event-status','incident-status'],['source','event-status','incident-status']];
+      value=key==='score'?expected.map(terms=>terms.reduce((n,k)=>n+scoreTerms.get(k),0)):expected.flat();
+    }
+    if(seed==='decision-scorecard-evidence'){
+      const [card]=fields.find(f=>f.path.endsWith('.scorecards'))?.selected.flat()??[];
+      assert(card?.sourceHealthBasis?.status==='offline' && card.eventRecordBasis?.status==='open' &&
+        card.similarIncidentBasis?.score===0 && card.vlmSummaryCandidateCount===0 &&
+        Number.isSafeInteger(card.operatorReviewAgeMs) && card.operatorReviewAgeMs>=0,'unexpected score basis');
+      const stale=card.operatorReviewAgeMs>=300000,aged=card.operatorReviewAgeMs>=60000;
+      const score=20+15+15+(stale?15:aged?10:5);
+      assert(card.score===score && card.scoreRank===1,'inconsistent decision score');
+      value=key==='score'?score:key==='scoreRank'?1:['event-record:open','offline',
+        'similar:9001|unmapped-rule|review4-exact|in-progress','vlm-summary:no-candidate',
+        'vlm-rule:candidate-only-manual-rule-save','operator-review-age:'+(stale?'stale-5m':aged?'aged-1m':'recent')];
+    }
+    if(seed==='matching-rule-suggestion' && key==='manualDraftRoute')
+      value='/ops/rules?draftEventId='+encodeURIComponent(identity)+'&whatIfPreview=1';
+    if(seed==='event-review-with-evidence' && key==='note')
+      value='REVIEW4 '+id+' '+seed+' acceptance-owned review fixture '+identity;
+    if(seed==='incident-runtime-window' && ['windowStartMs','windowEndMs'].includes(key)){
+      const rows=fields.find(f=>f.path==='runtimeEvidenceWindow.items')?.selected.flat();
+      const packet=rows?.length===1 && rows[0].runtimeEvidencePacket;
+      assert(Number.isSafeInteger(packet?.eventTimeMs) && packet.eventTimeMs>0,'missing independent interval');
+      value=packet.eventTimeMs+(key==='windowStartMs'?-15000:15000);
+    }
+    if(seed==='source-failure-close-handoff' && key==='correlationSignal'){
+      const source=fields.find(f=>f.path.endsWith('.incidentSourceCorrelation'))?.selected[0];
+      assert(source?.sourceHealthStatus==='offline' && source.reconnectCount===0,'wrong isolated source state');
+      value=['source-health:offline','recent-failure:offline:no-subscriber','resolution:resolved',
+        'recheck:required','audit:source-health-state-change'];
+    }
+    if(seed==='failed-and-healthy-recheck-candidates' && key==='recoveryChecklist')
+      value=['failed-only-recheck:required','retry-candidate:source-health-recheck','dry-run:ready-not-run',
+        'operator-note:present','source-health:offline'];
+    if(path==='$identity')value=identity;
+    if(seed==='filtered-resolution-search' && key==='activeFilters')value=['new',1,9001,identity,false,25];
+    assert.notEqual(value,undefined,'missing independent event expectation '+seed+' '+key);
+    const values=[value].flat().map(String);
+    assert(f.observedValueCount===values.length && f.observedValueDigest===mutationTextDigest(JSON.stringify(values)),
+      'unexpected seeded field '+seed+' '+key);
+  }
+}
+
+// 여섯 주 조작 모두 동일한 Ops 화면에서 큐·상세·타임라인과 영역별 내용을 관측한다.
+// 이 함수는 페이지 문맥에서 실행한다. 화면에 실제로 표시한 필드만 읽고 원문은 노드 밖에 보존하지 않는다.
+export const resolutionScreens=new Set(['UI-062','UI-063','UI-064','UI-065','UI-066','UI-069']);
+export function resolutionDisplay(root,inbox,page,styleOf=getComputedStyle){
+  const all=(parent,selector)=>Array.from(parent.querySelectorAll(selector));
+  function one(parent,selector){
+    const nodes=all(parent,selector);
+    if(nodes.length!==1)throw Error('missing unique resolution control '+selector);
+    return nodes[0];
+  }
+  function text(node){
+    const box=node.getBoundingClientRect(),style=styleOf(node);
+    if(!(box.width>0 && box.height>0 && style.visibility==='visible' && Number(style.opacity)>0 && node.innerText.trim()))
+      throw Error('hidden resolution control');
+    return node.innerText.trim();
+  }
+  const w=inbox.unifiedResolutionWorkspace,selected=w.selectedDetail;
+  const owner=node=>node.getAttribute('data-event-semantic-event-id');
+  const cards=all(root,'#opsV320ResolutionQueue [data-v320-resolution-event]').map(node=>{
+    text(node);
+    return [owner(node),node.getAttribute('data-v320-resolution-event'),node.classList.contains('is-active'),
+      node.getAttribute('data-event-semantic-status'),node.getAttribute('data-event-semantic-reason'),
+      text(one(node,'.table-cell-main span')),...all(node,'.badge-row .chip').slice(0,3).map(text)];
+  });
+  const detail=one(root,'#opsV320ResolutionDetail [data-v320-resolution-detail]');
+  const markers=all(root,'#opsV320ResolutionTimeline [data-v320-resolution-timeline-marker]').map(node=>{
+    text(node);
+    return [owner(node),node.getAttribute('data-v320-resolution-timeline-marker'),text(one(node,'strong'))];
+  });
+  const sections=all(detail,'[data-v320-resolution-detail-section]').map(node=>{
+    text(node);return node.getAttribute('data-v320-resolution-detail-section');
+  });
+  const panels=[
+    ['EvidenceQuality','evidence-quality',['evidenceCompleteness','evidenceConfidence','replayCoverage']],
+    ['SourceReliability','source-reliability',['sourceHealthStatus','recentFailureContext','operatorRecheckRoute']],
+    ['AiReviewQuality','ai-review-quality',['correctionReviewSignal','uncertaintyReason','qualityBadge']],
+    ['OperatorResolutionFlow','operator-resolution-flow',['assignmentTarget']],
+  ].map(([title,key,fields])=>{
+    const panel=one(detail,'#v320'+title+'Grid');
+    const model=selected[title[0].toLowerCase()+title.slice(1)];
+    const attribute='data-v320-'+key,flow=title==='OperatorResolutionFlow';
+    const values=all(panel,'p > span').map(text);
+    const note=flow && (model.operatorNotePresent || model.resolutionNotePresent);
+    const hint=title==='EvidenceQuality'?'replayCoverageHint':title==='SourceReliability'?'operatorRecheckHint':null;
+    return {schema:model.schema,rendered:panel.getAttribute(attribute+(flow?'':'-schema')),
+      id:flow?owner(detail):panel.getAttribute(attribute),fields:fields.map(f=>model[f]),
+      values:values.slice(0,fields.length),...(hint && {hint:model[hint],caption:text(all(panel,'p > small')[2])}),
+      ...(flow && {actions:values[2],note,noteDisplay:values[1],required:values[3],
+        audit:model.auditActions,chips:all(panel,'[data-v320-operator-resolution-audit]').map(node=>
+          [node.getAttribute('data-v320-operator-resolution-audit'),text(node)])})};
+  });
+  const metrics=one(detail,'#v320ResolutionSearchMetricsGrid');
+  const search=w.resolutionSearchMetricsSummary,summary=search.operationsMetricSummary;
+  const filters=search.activeResolutionFilters;
+  const result={schema:metrics.getAttribute('data-v320-resolution-search-metrics-schema'),
+    applied:filters.queryApplied,archived:filters.includeArchives,limit:filters.limit,
+    forbidden:[search.savedViewsPersisted,search.savedViewWritePerformed,summary.metricWritePerformed,
+      selected.sourceReliability.sourceRegistryWritePerformed,selected.aiReviewQuality.runtimeProviderCallPerformed,
+      w.viewerClientExposureAdded,w.sourceUrlExposed,w.rawJsonExposed,w.debugMaterialExposed],
+    filters:all(metrics,'[data-v320-resolution-filter]').map(node=>[node.getAttribute('data-v320-resolution-filter'),
+      text(one(node,'[data-event-semantic-field="activeFilters"]'))]),
+    saved:search.savedViews.map(view=>[view.id,view.label]),
+    matched:selected.resolutionSearchMetrics.savedViewMatches,
+    visibleMatches:all(metrics,'[data-v320-saved-view]').filter(node=>
+      node.getAttribute('data-event-semantic-field')==='savedViewMatches').map(node=>[node.getAttribute('data-v320-saved-view'),text(node)]),
+    // 동일한 속성을 사용하는 선택 사건의 매칭 칩을 프리셋 목록에 합치지 않는다.
+    displayed:all(metrics,'[data-v320-saved-view]').filter(node=>
+      node.getAttribute('data-event-semantic-field')!=='savedViewMatches').map(node=>[node.getAttribute('data-v320-saved-view'),text(node)])};
+  const counts=all(metrics,'[data-v320-resolution-metric]').map(node=>
+    [node.getAttribute('data-v320-resolution-metric'),text(one(node,'strong'))]);
+  const event=row=>[row.event.eventId,row.review.resolution.status,row.review.resolution.reason];
+  const model=r=>[r.eventId,r.sourceId,r.queueStatus,r.resolutionState.status,r.resolutionState.reason,r.eventId+' · '+r.sourceId];
+  return {search:result,state:page.state,reviewError:page.reviewError,records:page.reviews.map(event),
+    api:inbox.records.map(event),schema:w.schema,rows:w.resolutionQueue.map(model),cards,
+    selected:model(selected),detail:[owner(detail),detail.getAttribute('data-v320-resolution-detail'),
+      text(one(detail,':scope > .table-cell-main strong'))],
+    sections,keys:selected.detailSections.map(r=>r.key),markers,
+    series:w.resolutionTimeline.flatMap(r=>r.timelineMarkers.map(m=>[r.eventId,m.key,m.status])),
+    panels,counts,metrics:metrics.getAttribute('data-v320-resolution-search-metrics'),
+    totals:[summary.matchedQueueCount,summary.readyForApprovalCount,summary.blockedActionCount,
+      summary.sourceRecheckCount,summary.reviewRequiredCount]};
+}
+
+// 식별자, 담당자, 경로 등 화면 원문은 내보내지 않는다. 전후로 같은 독립 필드를 비교한다.
+export function resolutionDigests(sample){
+  const scrub=v=>typeof v==='string'?mutationTextDigest(v):Array.isArray(v)?v.map(scrub):
+    v && typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,scrub(x)])):v;
+  return scrub(sample);
+}
+
+export function verifyResolutionDisplay(caseId,sample){
+  const hash=mutationTextDigest;
+  const key=s=>/^[0-9a-f]{64}$/.test(s);
+  assert(sample?.state===hash('ready') && sample.reviewError===false &&
+    sample.schema===hash('media-server.ops.v320-unified-events-workspace.v1'),'missing incident screen response');
+  const {records,api,rows,cards,selected,detail,sections,keys,markers,series,panels,counts,metrics,totals}=sample;
+  assert.deepEqual(records,api,'different screen review rows');
+  assert(rows.length===1 && records.length===1,'wrong resolution rows');
+  assert.deepEqual(selected,rows[0],'wrong resolution selection');
+  assert.deepEqual(cards,rows.map(([id,source,queue,status,reason,caption],i)=>{
+    const record=records.filter(row=>row[0]===id);
+    assert([id,source,queue,status,reason,caption].every(key) && record.length===1,'unknown resolution owner');
+    assert.deepEqual(record[0],[id,status,reason],'unrelated resolution review');
+    return [id,id,i===0,status,reason,caption,queue,status,reason];
+  }),'wrong visible resolution queue');
+  const [id,source,queue,status,reason]=selected;
+  const fixture=registeredExactCase(caseId).workflow.setup.find(r=>r.kind==='seed-reviewed-state');
+  assert(fixture?.fixtureId && id===hash(fixture.fixtureId) && source===hash('9001') &&
+    queue===hash('needs-resolution') && status===hash('open') && reason===hash('unreviewed'),'wrong seeded resolution');
+  assert.equal(selected[5],hash(fixture.fixtureId+' · 9001'),'wrong incident caption');
+  const search=sample.search;
+  assert(search.schema===hash('media-server.ops.v320-resolution-search-metrics.v1') &&
+    search.applied===false && search.archived===false && search.limit===hash('25') &&
+    search.forbidden.length===9 && search.forbidden.every(v=>v===false),'resolution side effect or wrong query');
+  assert.deepEqual(search.filters,[[hash('includeArchives'),hash('false')],[hash('limit'),search.limit]],'wrong active filters');
+  assert.deepEqual(search.saved.map(([k])=>k),['open-resolution','ready-for-approval','source-recheck',
+    'review-required'].map(hash),'wrong saved views');
+  assert.deepEqual(search.saved.map(([,v])=>v),['Open resolutions','Ready for approval','Source recheck',
+    'Review required'].map(hash),'wrong saved view labels');
+  assert.deepEqual(search.displayed,search.saved,'wrong visible saved views');
+  // 한 건의 미검토·소스 재확인 사건은 승인 준비 보기에 포함되지 않는다.
+  assert.deepEqual(search.matched,['open-resolution','source-recheck','review-required'].map(hash),'wrong saved view membership');
+  assert.deepEqual(search.visibleMatches,search.matched.map(key=>[key,key]),'wrong visible match chips');
+  assert.deepEqual(detail,[id,id,id],'wrong visible detail');
+  assert.deepEqual(keys,detailKeys.map(hash),'missing detail fields');
+  assert.deepEqual(sections,keys,'wrong displayed sections');
+  assert.deepEqual(series.map(r=>r[1]),timelineKeys.map(hash),'missing timeline changes');
+  assert(series.every(([owner,,value])=>owner===id && key(value)) && series[2][2]===status,'wrong timeline owner');
+  assert.deepEqual(markers,series,'wrong rendered timeline');
+  // 단일 미검토 사건에는 영상 증거와 구독자가 없다. 상태값 자체가 등록 입력과 맞아야 한다.
+  assert.deepEqual(series.map(r=>r[2]),['recorded','new','open','low','offline','uncertain',
+    'triage-lane','needs-evidence-bundle'].map(hash),'wrong seeded timeline');
+  const names=['evidence-quality','source-reliability-context','ai-review-quality-context','operator-resolution-flow'];
+  assert.equal(panels.length,names.length,'missing resolution grid');
+  panels.forEach((p,i)=>{
+    assert(p.id===id && p.schema===hash('media-server.ops.v320-'+names[i]+'.v1') && p.rendered===p.schema &&
+      p.fields.length===(i===3?1:3) && p.fields.every(key),'wrong detail panel');
+    assert.deepEqual(p.values,p.fields,'wrong displayed incident values');
+  });
+  for(const p of panels.slice(0,2))assert(key(p.hint) && p.hint===p.caption,'wrong visible incident hint');
+  assert.deepEqual(panels[0].fields,['missing','low','missing'].map(hash),'wrong event evidence');
+  assert.equal(panels[0].hint,hash('no event evidence reference is available'),'wrong replay hint');
+  assert.deepEqual(panels[1].fields,['offline','offline:no-subscriber','/ops/api/source-health'].map(hash),
+    'wrong incident source');
+  assert.equal(panels[1].hint,hash('run source health recheck and inspect /ops/sources before final closure'),
+    'wrong incident recheck hint');
+  assert.deepEqual(panels[2].fields,['evidence-uncertain','low-evidence-confidence','uncertain'].map(hash),'wrong quality');
+  const flow=panels[3];
+  assert(flow.fields[0]===hash('operator-triage') && flow.actions===hash('close available · reopen locked') &&
+    flow.required===hash('required') && flow.note===false && flow.noteDisplay===hash('missing'),'wrong resolution controls');
+  assert.deepEqual(flow.audit,['event-review-update','incident-action-update','resolution-state-update',
+    'operator-resolution-flow-update'].map(hash),'wrong resolution audit');
+  assert.deepEqual(flow.chips,flow.audit.map(v=>[v,v]),'wrong displayed audit trail');
+  assert.equal(metrics,id,'wrong metrics owner');
+  assert.deepEqual(totals,[1,0,1,1,1],'wrong summary totals');
+  assert.deepEqual(counts,['matchedQueueCount','readyForApprovalCount','blockedActionCount','sourceRecheckCount',
+    'reviewRequiredCount'].map((name,i)=>[hash(name),hash(String(totals[i]))]),'wrong visible resolution counts');
+}
+
+
 function verifyScreen(id,oracle){
   assert(oracle && oracle.caseId===id && oracle.responses.length && oracle.dom.length,'missing exact response or screen');
   const {dom: contracts,route}=exactRuntimeOracleFor(id);
@@ -968,6 +1247,7 @@ function verifyScreen(id,oracle){
   for(const [index,d] of oracle.dom.entries()){
     const contract=contracts[index];
     verifyDomOwner(id,contract,d);
+    if(resolutionScreens.has(id))verifyResolutionDisplay(id,d.resolution);
     const screen=d.screen;
     assert(d.responseCount===oracle.responses.length && Array.isArray(d.displayed) && Array.isArray(d.terms));
     assert(d.displayed.every(v=>typeof v.value==='string' && typeof v.present==='boolean'));
@@ -1846,6 +2126,11 @@ export function verifyWindow(id,child) {
       assert.deepEqual(after.files,before.files,'protected data changed');
       assert.deepEqual(after.media,before.media,'media directory changed');
       assert.deepEqual(after.counters,before.counters,'activity changed');
+    }
+    if(resolutionScreens.has(id)){
+      assert(before.files.events?.length>0,'missing resolution event input');
+      assert.deepEqual(after.files,before.files,'changed resolution data');
+      assert.deepEqual(after.media,before.media,'changed resolution media');
     }
     const oracle=observation?.actual?.exactRuntimeOracle;
     if(['protected','display','intake'].includes(window.kind)){

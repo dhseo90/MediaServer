@@ -1181,7 +1181,7 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
   });
 
   test('UI ownership keeps independent functional and named measurements',()=>{
-    const id='CASE',kind='error',definition={id,areas:['actual-ui','stabilization'],uiCases:[{id}],
+    const id='CASE',kind='error',definition={id,runners:[],areas:['actual-ui','stabilization'],uiCases:[{id}],
       stabilizationCommands:['verify-case'],expect:{error:'진입 화면의 독립 판독',boundary:'서버 상태'}};
     assert.deepEqual(stabilizationCommands([definition,definition]),['verify-case']);
     assert.deepEqual(stabilizationCommands([{stabilizationCommands:['verify-vlm-privacy-transfer-guard',
@@ -1219,7 +1219,7 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
     const supervision={area:'stabilization',raw:JSON.stringify({stages:[{id:'feature-gates',checks:[gate]}]})};
     for(const id of ['EVT-038','EVT-048']){
       const normal={sources:[{file,sha256:pin,lines:[1,3]}],observed:JSON.stringify([bytes.toString()])};
-      const def={id,areas:['stabilization'],stabilizationCommands:['verify-case']};
+      const def={id,runners:[],areas:['stabilization'],stabilizationCommands:['verify-case']};
       assert.throws(()=>compareChecks(()=>bytes,new Map([[file,pin]]),{featureId:id,checks:{normal}},
         supervision,def),/transport link/);
     }
@@ -2476,7 +2476,15 @@ test('development projection retains only registered rule variants and source st
   const gate=(id,i)=>({id,logPath:'feature-gates-'+i+'-'+id+'.log',command:'./server.sh verify-'+id,
     status:'PASS',exitCode:0,actualExitCode:0});
   const endpoints=[gate(api,54),gate(permission,105)];
-  const accept=(before,viewer='viewer',effect=sha,cacheControl='no-store')=>{
+  const contract=[
+    'Ops server builds the v3.8 approval decision gate model',
+    'approval decision gate preserves no-execution, no-persist, and no-schema-change boundaries',
+    'Ops API exposes the approval decision gate as guarded no-store JSON',
+    '현행 계약 식별자·기능 정의·검증 명령 연결',
+    '현행 실행·등록 연결 1','SAFE-184 canonical bounded product boundary',
+  ];
+  const accept=(before,viewer='viewer',effect=sha,cacheControl='no-store',assertions=contract,
+    totals=['- pass: '+assertions.length,'- fail: 0'])=>{
     const response=project('GET',route,200,before,null,'admin',cacheControl);
     assert(!JSON.stringify(response).includes('readiness-required'));
     const denied=project('GET',route,403,{error:'operator role and ops:read scope required'},null,viewer);
@@ -2486,18 +2494,23 @@ test('development projection retains only registered rule variants and source st
         method:i%2?'HEAD':'GET',bodyBytes:i%2?0:100,contentLength:100})),sample('2',effect),response,
       {comparedProjection:route,previous:sha,next:sha}];
     const raw=[Buffer.from(lines.map(x=>JSON.stringify(x)).join('\n')),
-      Buffer.from('[pass] approval decision contract\n- schema: '+schema+'\n- pass: 1\n- fail: 0')];
+      Buffer.from([...assertions.map(s=>'[pass] '+s),'- schema: '+schema,...totals].join('\n'))];
     const src=(i,start,end)=>({file:endpoints[i].logPath,lines:[start,end],sha256:digest(raw[i])});
     const files=new Map(endpoints.map((e,i)=>[e.logPath,digest(raw[i])]));
     const get=file=>raw[endpoints.findIndex(e=>e.logPath===file)];
     const checks={};
-    for(const [kind,sources] of Object.entries({normal:[src(1,1,4),src(0,1,1)],error:[src(0,2,3)],boundary:[src(0,4,lines.length)]})){
+    for(const [kind,sources] of Object.entries({normal:[src(1,1,assertions.length+1+totals.length),src(0,1,1)],error:[src(0,2,3)],boundary:[src(0,4,lines.length)]})){
       checks[kind]={expected:d.expect[kind],sources,observed:JSON.stringify(sources.map(s=>readMeasurement(get,s)))};
     }
     compareChecks(get,files,{featureId:d.id,checks},{area:'stabilization',
       raw:JSON.stringify({stages:[{id:'feature-gates',checks:endpoints}]})},d);
   };
   accept(body);
+  for(const totals of [[],['- fail: 1'],['- pass: 6','- fail: 0','- fail: 1'],['- pass: 7','- fail: 0']])
+    assert.throws(()=>accept(body,'viewer',sha,'no-store',contract,totals),/contract totals/);
+  for(const wrong of [contract.slice(1),contract.toReversed(),contract.with(2,'unrelated assertion'),
+    contract.with(1,contract[0]),['approval decision contract']])
+    assert.throws(()=>accept(body,'viewer',sha,'no-store',wrong),/assertions differ from runner/);
   for(const cache of ['public',null])assert.throws(()=>accept(body,'viewer',sha,cache),/wrong action cache/);
   assert.throws(()=>accept(body,'admin'),/projection response/);
   assert.throws(()=>accept(body,'viewer',digest('write')),/projection effect window/);

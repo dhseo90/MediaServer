@@ -1,5 +1,5 @@
 // 파일 용도: 승인된 현행 기능 집합과 개별 정의·독립 결정·실행 원자료를 각각 대조한다.
-import {registeredExactCase,ruleControls,requireRuleControl,checkControlObservation,gateWindows,incidentViews,readGateWindow,uiWindows,verifyWindow,verifyDomOwner,verifyRetainedEventFields,verifyMeasuredSelection,verifyViewerProjection} from './feature_observations.mjs';
+import {registeredExactCase,ruleControls,requireRuleControl,checkControlObservation,gateWindows,incidentViews,readGateWindow,uiWindows,verifyWindow,verifyDomOwner,verifyEventProjection,verifyRetainedEventFields,verifyMeasuredSelection,verifyViewerProjection} from './feature_observations.mjs';
 import {createRequire} from "node:module";
 import assert from 'node:assert/strict';
 import {isDeepStrictEqual} from 'node:util';
@@ -328,8 +328,11 @@ const staticRunners=new Map([
 function staticCommands(def){
   return def.areas?.includes('stabilization')?(def.runners??[]).map(path=>staticRunners.get(path)).filter(Boolean):[];
 }
+// 실제 조작이 있는 계약은 안정화의 별도 원본과 현재 기능의 화면 참조를 함께 요구한다.
+const operatorScreens=new Set(['UI-018','UI-079','UI-108','UI-109','UI-112','EVT-061','SRC-036','SRC-037']);
+const recoveryScreens=new Set(['SRC-036','SRC-037']);
 function needsUiNormal(def){
-  return def.normalByArea?.['actual-ui'] || inactiveRuleFeatures.includes(def.id) || staticCommands(def).length>0 ||
+  return operatorScreens.has(def.id) || def.normalByArea?.['actual-ui'] || inactiveRuleFeatures.includes(def.id) || staticCommands(def).length>0 ||
     pairedScreens.has(def.id) || accountScreens.has(def.id);
 }
 // 화면이 없는 계약도 별도 실행에서 확인해야 하는 동작을 정적 판정으로 대체하지 않는다.
@@ -2088,7 +2091,134 @@ function compareActionProjection(body,list){
   }
 }
 
+// #54의 순서와 실제 응답을 함께 사용한다. 표본 횟수와 줄 번호는 실행마다 달라진다.
+function recoveryRange(records){
+  const health='/ops/api/source-health',reviews='/ops/api/events/reviews',taps='/lab/analysis/taps';
+  const ok=(row,route,method='GET')=>row?.method===method && row.role==='admin' &&
+    row.route===route && row.status===200 && hashPattern.test(row.sha256);
+  const end=records.findIndex(r=>r.incidentRecovery);
+  assert(end>0 && records.findLastIndex(r=>r.incidentRecovery)===end,'missing or repeated recovery');
+  const find=(predicate,stop=end)=>records.findIndex((r,i)=>i<stop && predicate(r,i));
+  const reverse=(predicate,stop)=>records.findLastIndex((r,i)=>i<stop && predicate(r,i));
+  const live=reverse((r,i)=>ok(r,health) && ok(records[i+1],reviews),end);
+  const open=reverse(r=>ok(r,taps,'POST'),live);
+  const offline=reverse((r,i)=>ok(r,health) && ok(records[i+1],reviews),open);
+  const denied=reverse(r=>r.role==='viewer' && r.method==='GET' && r.route===reviews && r.status===403,end);
+  const tapId=records[open]?.observed?.tapId;
+  assert(offline>=0 && offline+1<open && open<live && live+1<denied && denied<end && message(tapId),
+    'missing ordered source recovery requests');
+  const route=taps+'/'+encodeURIComponent(tapId);
+  const frame=reverse(r=>ok(r,route),live);
+  const close=find((r,i)=>i>denied && ok(r,route,'DELETE'));
+  const released=find((r,i)=>i>close && ok(r,taps));
+  const audit=(start,stop)=>find((r,i)=>i>start && ok(r,'/ops/api/audit'),stop)>start;
+  const sample=records[frame]?.observed?.tap;
+  assert(frame>open && sample?.tapId===tapId && sample.decodedFrames>0 && sample.hasLatestFrame===true &&
+    close>denied && released>close && records[close].observed?.activeTaps===0 &&
+    records[released].observed?.activeTaps===0 && records[released].observed.taps?.length===0 &&
+    audit(offline+1,open) && audit(live+1,close),'missing source decode, audit or tap return');
+  const denial=records[denied+1];
+  assert(denial?.viewerDenied===reviews && denial.error==='operator role and ops:read scope required' &&
+    isDeepStrictEqual(denial.fields,['error']),'missing viewer denial');
+  const result=records[end].incidentRecovery;
+  assert(result.before?.length===3 && result.before.every(v=>hashPattern.test(v)) &&
+    isDeepStrictEqual(result.before,result.after),'source recovery changed stored state');
+  assert.deepEqual(result.audit,{action:'source-health-state-change',target:'source:1',
+    from:['offline','no-subscriber'],to:['live','receiving']},'wrong source change');
+  for(const [at,state] of [[offline,result.offline],[live,result.live]]){
+    const queue=records[at+1].observed?.unifiedResolutionWorkspace?.resolutionQueue;
+    const sources=records[at].observed?.sourceHealth;
+    const count=at===live?2:3;
+    assert(queue?.length===3 && Array.isArray(sources) && state?.rows?.length===3 &&
+      state.queued===count && state.cleared===3-count && state.retries===count &&
+      state.recheckRequired===count && state.sourceClear===3-count,'wrong failed-only queue totals');
+    for(const sourceId of ['1','900000','999999']){
+      const eventId='source-proof-'+sourceId;
+      const item=queue.find(r=>r.eventId===eventId && r.sourceId===sourceId);
+      const missing=sourceId==='999999',clear=sourceId==='1' && at===live;
+      const status=missing?'not-registered':clear?'live':'offline';
+      const reason=missing?'source-health-missing':clear?'receiving':sourceId==='1'?'no-subscriber':'disabled';
+      const selected=sources.filter(r=>r.sourceId===sourceId);
+      const r=item?.sourceReliability,c=item?.incidentSourceCorrelation,q=item?.operatorRecheckRecoveryQueue;
+      assert((missing?!selected.length:selected.length===1 && selected[0].status===status &&
+        selected[0].reason===reason && !selected[0].warnings?.length) && r?.sourceHealthPresent===!missing &&
+        [r,c].every(x=>x?.sourceId===sourceId && x.sourceHealthStatus===status && x.sourceHealthReason===reason) &&
+        c.eventId===eventId && c.sourceHealthAuditLinked===true && c.sourceRecheckRequired===!clear &&
+        q?.sourceId===sourceId && q.eventId===eventId && q.failedOnlyRecheck===true &&
+        [r,c,q].every(x=>x.sourceRegistryWritePerformed===false && x.sourceUrlExposed===false &&
+          x.viewerClientExposureAdded===false) && [c,q].every(x=>x.credentialMaterialExposed===false) &&
+        (!Object.hasOwn(r,'credentialMaterialExposed') || r.credentialMaterialExposed===false) &&
+        q.recoveryQueueWritePerformed===false && q.autoRecoveryApplied===false,'wrong recovery response or side effect');
+      const expected={eventId,sourceId,health:status,reason,present:!missing,
+        cause:missing?'source-context-missing':clear?'source-clear':'source-health-degraded',
+        required:!clear,queue:clear?'cleared':'queued-operator-note-required',
+        retry:missing?'source-mapping-recheck':clear?'none':'source-health-recheck',
+        available:!clear,dryRun:clear?'not-required':'blocked-not-run'};
+      assert.deepEqual(state.rows.find(row=>row.eventId===eventId),expected,'wrong recheck selection');
+      assert(q.queueStatus===expected.queue && q.retryCandidate===expected.retry &&
+        q.retryCandidateAvailable===expected.available && q.dryRunResultStatus===expected.dryRun,
+        'recheck response differs from recovery');
+    }
+  }
+  return [[offline,live+1],[denied,denied+1],[live+2,end]];
+}
+
+// 기록된 원본에서 화면별 실제 측정 구간을 찾아 발급과 최종 판독에 사용한다.
+function operatorMeasurements(def,{files,read}){
+  const result={normal:[],error:[],boundary:[]},kinds=Object.keys(result);
+  const load=name=>{
+    const matches=[...files.keys()].filter(file=>path.basename(file).endsWith('-'+name+'.log'));
+    assert.equal(matches.length,1,'missing or ambiguous operator gate '+name);
+    const [file]=matches,sha256=files.get(file),bytes=read(file);
+    assert.equal(digest(bytes),sha256,'operator source changed');
+    const lines=bytes.toString('utf8').trimEnd().split(/\r?\n/);
+    const add=(kind,start,last=start)=>{
+      assert(start>=0 && last>=start && last<lines.length,'missing operator measurement: '+kind);
+      result[kind].push({file,sha256,lines:[start+1,last+1]});
+    };
+    return {lines,add};
+  };
+  for(const command of stabilizationCommands([def])){
+    const {lines,add}=load(command.slice(7));
+    if(command==='verify-v260-scenario-cross-zone-reentry'){
+      add('error',lines.indexOf('[pass] ReEntryScenario separates source and destination zones for configured-zones'),
+        lines.indexOf('[pass] analysis state and replay baselines include A-to-B re-entry evidence'));
+      add('boundary',lines.indexOf('[pass] S05 keeps event type, external schema, media path, and client exposure side effects absent'));
+    }
+    add('normal',0,lines.length-1);
+    if(command==='verify-v390-onvif-source-view-atomicity'){
+      add('error',lines.indexOf('[pass] byte-exact-update-second-write-failure'));
+      add('boundary',lines.indexOf('[pass] rollback-failure-restart-recovery'),lines.indexOf('[pass] restart-pair-consistency'));
+    }
+    if(command==='verify-v310-operator-feature-correction'){
+      add('error',lines.indexOf('[pass] ops review state persists correction, aliases, and reanalysis request separately'));
+      add('boundary',lines.indexOf('[pass] review update API accepts correction payload and writes correction audit'),
+        lines.indexOf('[pass] ops review API returns V310 operator correction view model with boundary flags'));
+    }
+  }
+  if(recoveryScreens.has(def.id) || projectionContracts.has(def.id)){
+    const {lines,add}=load('ops-source-registry-api');
+    const records=lines.map(line=>line.startsWith('{')?JSON.parse(line):{});
+    if(recoveryScreens.has(def.id))recoveryRange(records).forEach(([a,b],i)=>add(kinds[i],a,b));
+    else{
+      const route='/ops/api/'+projectionContracts.get(def.id)[0];
+      const match=(role,status)=>r=>r.route===route && r.role===role && r.method==='GET' && r.status===status;
+      const denied=records.findIndex(match('viewer',403));
+      const asset=records.findIndex(r=>r.bundleAsset);
+      const before=records.findLastIndex((r,i)=>i<asset && r.effects);
+      const after=records.findIndex((r,i)=>i>asset && match('admin',200)(r) && records[i+1]?.comparedProjection===route);
+      assert(denied<before && before<asset && asset<after,'wrong operator projection sequence');
+      add('normal',records.findIndex(match('admin',200)));
+      add('error',denied,denied+1);
+      add('boundary',before,after+1);
+    }
+  }
+  return result;
+}
+
 const projectionContracts=new Map([
+  ['UI-108',['onvif/credential-provider-status','v390-onvif-credential-provider-status','providerReadiness','credentialLookupPerformed']],
+  ['UI-112',['source-registry/staging-restore-validation-handoff','v390-staging-restore-validation-handoff','stagingRestoreValidationChecklist','productionRestorePerformed']],
   ...actionCatalog.map(([suffix,model,key],i)=>['LAB-'+(111+i),['actions/'+suffix,'v380-'+model,key,'actionExecutionPerformed']]),
   ['SRC-033',['source-registry/snapshot','v330-source-registry-snapshot-identity','sourceIdentity','viewerClientExposureAdded']],
   ['RULE-109',['live-operations/simulation/rule-va-what-if-replay-pack','v360-rule-va-what-if-replay-pack','whatIfReplayCandidates','ruleRegistryWritePerformed']],
@@ -2104,7 +2234,7 @@ const projectionContracts=new Map([
 ]);
 
 // 같은 모델의 사건 참조는 화면 또는 규칙의 부속 로그가 아닌 같은 API 응답에 귀속한다.
-for(const [id,base] of [['EVT-076','SRC-048'],['EVT-078','RULE-109'],['EVT-082','RULE-110'],
+for(const [id,base] of [['UI-079','SRC-043'],['EVT-076','SRC-048'],['EVT-078','RULE-109'],['EVT-082','RULE-110'],
   ['EVT-084','LAB-119'],['EVT-085','LAB-120']])projectionContracts.set(id,projectionContracts.get(base));
 
 function compareProjection(id,windows){
@@ -2120,11 +2250,25 @@ function compareProjection(id,windows){
   const body=before.observed,flags=body?.boundaries??body?.drillBoundaries;
   const simulation=flags?.whatIfOnly===true;
   const snapshot=list==='sourceIdentity';
-  assert(body?.ok===true && body.schema==='media-server.ops.'+schema+'.v1' && Array.isArray(body[list]) &&
-    body[list].length>0 && (snapshot || flags?.readOnly===true) && flags?.opsOnly===true && flags[guard]===false,
+  const provider=list==='providerReadiness';
+  assert(body?.ok===true && body.schema==='media-server.ops.'+schema+'.v1' &&
+    (provider || Array.isArray(body[list]) && body[list].length>0) && (snapshot || flags?.readOnly===true) && flags?.opsOnly===true && flags[guard]===false,
     'wrong model or forbidden projection side effect: '+id);
   const rows=body[list];
   const unchanged=(object,keys)=>assert(keys.split(' ').every(k=>object[k]===false),'unexpected model effect: '+id);
+  if(provider){
+    assert(rows?.primaryProviderReady===false && rows.fallbackProviderReady===true && rows.statusSummaryOnly===true &&
+      flags.statusSummaryOnly===true && body.redactionSummary?.referenceValueExposed===false,'wrong provider readiness');
+    for(const row of [rows,flags])unchanged(row,'productPersistentSecretStoreEnabled externalSecretManagerEnabled');
+    for(const row of [flags,body.redactionSummary])
+      unchanged(row,'credentialLookupPerformed credentialReferenceValueIncluded credentialMaterialExposed secretMaterialStored sourceRegistrySecretFields publishedViewSecretFields clientViewerExposureAdded');
+  }
+  if(list==='stagingRestoreValidationChecklist'){
+    assert(flags.stagingOnly===true && rows.every(r=>r.status==='operator-required' && r.requiredEvidence?.length) &&
+      body.resultArtifactContract?.schema==='media-server.ops.v390-staging-restore-validation-result.v1' &&
+      body.resultArtifactContract.requiredFields?.length,'missing staging handoff');
+    unchanged(flags,'resultArtifactPersistedByRoute sourceRegistryWritePerformed publishedViewWritePerformed sourceHealthSnapshotPersisted productionRestorePerformed automaticRecoveryPerformed viewerScopeChanged viewerClientExposureAdded rawLocatorExposedToClient credentialMaterialExposed');
+  }
   if(simulation || list==='vlmAssistedOpsExplanations' || snapshot)
     unchanged(flags,'eventRecordSchemaChanged eventPostPayloadChanged webrtcDataChannelSchemaChanged sseMetadataSchemaChanged wsMetadataSchemaChanged rtspOrWebrtcMediaPathChanged');
   if(snapshot)unchanged(flags,'ruleProfilePayloadChanged');
@@ -2159,7 +2303,7 @@ function compareProjection(id,windows){
         row.scenarioCandidate===digest(scenario) && row.whatIfResultDelta===digest(delta),'wrong rule or scenario delta');
       assert.deepEqual(row.changedFields,fields.map(s=>digest(s)),'wrong what-if dimensions');
     }
-  }else{
+  }else if(!provider){
     assert(flags.sourceRegistryWritePerformed===false && flags.publishedViewWritePerformed===false,
       'projection writes to registry');
     if(snapshot){
@@ -2645,27 +2789,160 @@ function checkBulk(id,kind,rows){
     body.partialFailure===true && items.some(r=>!r.ok && r.reason==='not-found'),'bulk outcomes differ');
 }
 
-// 같은 리뷰 응답을 쓰는 기능도 등록된 정적 계약에서 독자적으로 실행한 단언은 보존한다.
-function incidentContracts(def,check,measured,assigned,gates,readBytes){
-  if(!incidentViews.has(def.id) && def.id!=='EVT-063')return;
+// 정적 직접 명령은 Runner의 check 선언과 순서를 그대로 사용한다. 실행 파일별
+// 요약이나 전체 PASS 줄 수가 같은 다른 로그로 개별 단언을 대체하지 않는다.
+function contractAssertions(command,runner){
+  const script=fs.readFileSync(path.join(projectRoot,runner),'utf8');
+  const title=script.match(/^console\.log\("(== [^"\n]+ 통과 ==)"\);/m)?.[1];
+  const tag=script.includes('console.log(`[PASS] ')?'[PASS] ':'[pass] ';
+  const declared=declaredAssertions(command,script).map(line=>tag+line.slice(7));
+  const totals=title?[title]:script.includes('- failures:')?['- failures: 0']:['- pass: '+declared.length,'- fail: 0'];
+  return {declared,totals};
+}
+function declaredAssertions(command,script){
+  if(command==='verify-v390-vlm-promotion-trust-boundary'){
+    const fixture='test/fixtures/v390_vlm_promotion_trust_boundary/cases.json';
+    const {cases}=JSON.parse(fs.readFileSync(path.join(projectRoot,fixture)));
+    return [...cases.map(c=>'[pass] '+c.id),'[pass] tampered-reload-profile-quarantined'];
+  }
+  if(command==='verify-v320-source-reliability-runtime-sample')
+    return Array.from(script.matchAll(/^[ \t]*console\.log\("(\[pass\] [^"\n]+)"\);/gm),m=>m[1]);
+  if(command==='verify-v390-onvif-source-view-atomicity'){
+    const entries=script.matchAll(/^  (?:console\.log\("\[pass\] ([^"\n]+)"\)|await assertPrevalidationFailure\("([^"\n]+)")|^    \["(after-[a-z-]+)", (?:true|false)\]/gm);
+    return Array.from(entries,m=>'[pass] '+(m[1]??m[2]??('crash-'+m[3]+'-recovery')));
+  }
+  let calls=command==='verify-ui-fulltest-evidence-policy-v4-contract'?script.replace(/^  check\(/gm,'check('):script;
+  if(['verify-ops-alert-delivery-integrations','verify-client-saved-views-layout-presets'].includes(command)){
+    // UI의 label/snippet 반복도 최상위 단언과 동일한 순서로 실행된다.
+    calls=calls.replace(/for \(const \[label, (?:snippet|forbidden)\] of \[([\s\S]*?)\n\]\) \{/g,
+      (_,rows)=>Array.from(rows.matchAll(/^  \["([^"\n]+)",/gm),m=>'check("'+m[1]+'",').join('\n'));
+  }
+  return Array.from(calls.matchAll(/^check\("([^"\n]+)",/gm),m=>'[pass] '+m[1]);
+}
+
+function verifyContractOutput(command,{declared,totals},log){
+  const tests=log.filter(s=>/^\[pass\] /i.test(s));
+  assert(declared.length && !log.some(s=>/^\s*\[fail(?:ed)?\]/i.test(s)),
+    'failed assertion or missing runner declarations: '+command);
+  assert.deepEqual(tests,declared,'incident assertions differ from runner: '+command);
+  const summaries=log.filter(s=>/^\s*-\s*(?:pass|fail(?:ures?)?)\s*:| (?:통과|실패) ==\s*$/i.test(s));
+  assert.deepEqual(summaries,totals,'wrong contract totals: '+command);
+  assert(log.indexOf(summaries[0])>log.lastIndexOf(tests.at(-1)),'premature contract totals: '+command);
+  return tests;
+}
+
+// 이 묶음은 네 자식의 원래 출력과 별도 JSON 보고서를 함께 보존한다.
+function checkVlmBundle(report,{commitSha:head,branch},output){
+  // 실행별 표준 출력의 모든 요약 필드를 보존 JSON 및 해당 모드와 대조한다.
+  const compareOutput=(lines,title,fields)=>{
+    const actual=lines.filter(line=>line.trim() && !line.startsWith('[pass] '));
+    const pass=lines.filter(line=>line.startsWith('[pass] ')).length;
+    assert.deepEqual(actual,['== '+title+' summary ==',
+      ...Object.entries({...fields,pass,fail:0}).map(([k,v])=>'- '+k+': '+v)],'wrong VLM output: '+title);
+  };
+  const parent='verify-v230-vlm-opt-in-operational-evidence';
+  const declared=name=>contractAssertions(name,'scripts/internal/'+name.replaceAll('-','_')+'.mjs');
+  const log=output.trim().split(/\r?\n/);
+  assert(report.schema==='media-server.v230-vlm-opt-in-operational-evidence.v1' && report.status==='pass' &&
+    report.head===head && report.branch===branch && message(branch) && report.targetStep==='V230-S05','wrong VLM report owner');
+  const tests=verifyContractOutput(parent,declared(parent),log);
+  compareOutput(log,'v2.3.0 VLM opt-in operational evidence',{schema:report.schema,targetStep:report.targetStep,branch,head});
+  assert.deepEqual(report.checks,tests.map(line=>({name:line.slice(7),status:'pass'})),'VLM report differs from stdout');
+  const {runtimeOptInContract:opt,localRuntimeSmoke:local,cloudProviderGate:cloud,privacyTransferGuard:guard}=report.runtimeEvidence;
+  const names=['runtime-opt-in-contract','local-runtime-smoke','cloud-provider-field-smoke-gate','privacy-transfer-guard'];
+  assert.equal(report.executions.length,names.length,'missing VLM child');
+  for(const [i,part] of [opt,local,cloud,guard].entries()){
+    const row=report.executions[i],command='verify-vlm-'+names[i];
+    assert(row.script===command.replaceAll('-','_')+'.mjs' && row.exit===0 && row.signal===null &&
+      part.status==='pass' && part.command==='./server.sh '+command,'wrong VLM child: '+command);
+    const lines=row.stdout.trim().split(/\r?\n/);
+    verifyContractOutput(command,declared(command),lines);
+    if(part===opt || part===guard){
+      assert.equal(part.schema,'media-server.vlm-'+names[i]+'.v1','wrong child schema');
+      compareOutput(lines,part===opt?'VLM runtime opt-in contract':'VLM privacy/transfer guard',
+        {uiFulltest:'not-run-by-this-command',longrun30Or120:'not-run-by-this-command'});
+    }
+    if(part===cloud || part===local)assert(part.cleanup?.status==='complete' &&
+      isDeepStrictEqual(part.execution,row),'wrong VLM child or cleanup: '+command);
+  }
+  assert([opt.defaultEnabled,opt.runtimeCallAllowed,opt.providerCallAllowed,cloud.providerApiCalled,cloud.releasePassEligible,
+    guard.credentialMaterialStored,guard.rawPromptStored,guard.rawProviderResponseStored,
+    guard.sourceUrlStored,guard.rawFrameBytesStored].every(value=>value===false) &&
+    cloud.fieldSmokeStatus==='not-run','VLM opt-in or disclosure changed');
+  assert(local.connectedCases===3 && local.timeoutCases===1 && local.missingRuntimeCases===1 &&
+    local.invalidOutputCases===1,'incomplete local runtime observations');
+  // 보존한 하위 보고서를 같은 실행의 출력·요약과 원래 fixture의 각 사례로 검산한다.
+  for(const [part,kind] of [[local,'local_runtime_smoke'],[cloud,'cloud_provider_field_smoke_gate']]){
+    const file='test/fixtures/vlm_'+kind+'/cases.json';
+    const fixture=JSON.parse(fs.readFileSync(path.join(projectRoot,file),'utf8'));
+    const detail=part.report;
+    assert(detail?.fixturePath===file && detail.targetStep===fixture.targetStep &&
+      detail.schema==='media-server.vlm-'+kind.replaceAll('_','-')+'-report.v1','missing or wrong VLM child report');
+    const passes=part.execution.stdout.split(/\r?\n/).filter(s=>s.startsWith('[pass] '));
+    assert.deepEqual(detail.checks,passes.map(s=>({name:s.slice(7),status:'pass'})),'wrong VLM child checks');
+    if(part===local){
+      assert.equal(detail.status,'pass');
+      compareOutput(part.execution.stdout.split(/\r?\n/),'VLM local runtime smoke',{
+        schema:detail.schema,cases:detail.cases.length,'connected cases':local.connectedCases,
+        'missing-runtime cases':local.missingRuntimeCases,'timeout cases':local.timeoutCases,
+        'invalid-output cases':local.invalidOutputCases,'cleanup ok':detail.summary.cleanupOk});
+      assert.deepEqual(detail.scope,{runtimeBoundary:'loopback-fixture-only',actualLocalHttpRoundtrip:true,
+        actualUserModelQualityChecked:false,cloudProviderApiCalled:false,providerCredentialStored:false,
+        sidecarWritten:false,eventOrMetadataSchemaChanged:false,mediaPathChanged:false},'wrong local runtime scope');
+      assert.deepEqual(detail.summary,{cases:fixture.cases.length,connectedCases:local.connectedCases,
+        missingRuntimeCases:local.missingRuntimeCases,timeoutCases:local.timeoutCases,
+        invalidOutputCases:local.invalidOutputCases,cleanupOk:fixture.cases.length},'wrong local runtime summary');
+      assert.deepEqual(detail.cases,fixture.cases.map(({id,endpointKind,responseKind,expected})=>({
+        id,endpointKind,responseKind,...expected,expectedOutcome:expected.outcome,statusCode:expected.runtimeConnected?200:0,
+        serverCleanup:'cleanup-ok',credentialHeaderSeen:false,sideEffects:[]})),'wrong local runtime or cleanup');
+      assert(!/"(?:rawPromptStored|rawProviderResponseStored|rawLocatorStored)":true/.test(JSON.stringify(detail)),
+        'local runtime material stored');
+    }else{
+      const field=detail.fieldSmoke;
+      assert(detail.gateStatus==='pass' && field?.status===cloud.fieldSmokeStatus &&
+        field.providerApiCalled===cloud.providerApiCalled && field.releasePassEligible===cloud.releasePassEligible &&
+        field.manualApprovalFlag===false && typeof field.envApproval==='boolean' &&
+        ['env','missing'].includes(field.credentialSource) && message(field.provider) && message(field.model) &&
+        field.reason==='manual flag and env approval are both required' && field.httpStatus===null &&
+        field.latencyMs===null && field.responseShape==='not-run','wrong cloud field status');
+      compareOutput(part.execution.stdout.split(/\r?\n/),'VLM cloud provider field smoke gate',{
+        schema:detail.schema,gateStatus:detail.gateStatus,provider:field.provider,model:field.model,
+        fieldSmokeStatus:field.status,providerApiCalled:field.providerApiCalled,releasePassEligible:field.releasePassEligible});
+      assert.deepEqual(detail.redaction,fixture.cases[0].redaction,'wrong cloud redaction');
+      const cases=fixture.cases.map(({id,manualApprovalFlag,envApproval,credentialPresent,expected})=>{
+        const {gateStatus,...values}=expected;
+        return {id,status:gateStatus,manualApprovalFlag,envApproval,credentialPresent,...values};
+      });
+      assert.deepEqual(detail.cases,cases,'wrong cloud fixture cases');
+      assert.deepEqual(detail.summary,{fixtureCases:cases.length,
+        releaseEligibleFixtureCases:cases.filter(c=>c.releasePassEligible).length,
+        notRunFixtureCases:cases.filter(c=>c.fieldSmokeStatus==='not-run').length,
+        failNotEligibleFixtureCases:cases.filter(c=>c.fieldSmokeStatus==='fail' && !c.releasePassEligible).length},
+      'wrong cloud fixture summary');
+    }
+  }
+}
+
+function registeredContracts(def,check,measured,assigned,gates,readBytes){
+  const incident=incidentViews.has(def.id) || def.id==='EVT-063';
   for(const command of stabilizationCommands([def])){
-    const name=command.slice(7);
+    const name=command.slice(7),runner='scripts/internal/'+command.replaceAll('-','_')+'.mjs';
+    if(!def.runners.includes(runner)){
+      assert(!incident,'unregistered incident contract: '+name);
+      continue;
+    }
+    // 셸·중첩 실행 및 실제 HTTP 실행기는 각각의 원본 판독을 유지한다.
+    if(command==='verify-whep-local-signaling' || command==='verify-v230-vlm-opt-in-operational-evidence')continue;
+    const declared=contractAssertions(command,runner);
     const gate=gates.filter(g=>g.id===name && g.command==='./server.sh '+command);
     const refs=check.sources.filter(s=>assigned.has(s) && s.file.endsWith('-'+name+'.log'));
-    assert(gate.length===1 && refs.length===1,'missing incident contract: '+name);
+    assert(gate.length===1 && refs.length===1,'missing registered contract: '+name);
     const log=measured[check.sources.indexOf(refs[0])].trim().split(/\r?\n/);
     assert(refs[0].lines?.[0]===1 && readBytes(refs[0].file).toString('utf8').trim()===log.join('\n'),
       'partial incident contract: '+name);
-    const tests=log.filter(s=>s.startsWith('[pass] '));
-    assert(tests.length>0 && tests.length===new Set(tests).size && !log.some(s=>s.startsWith('[fail] ')),
-      'missing incident assertions: '+name);
-    // 등록된 단독 정적 명령은 각각 최상위 check 호출 하나당 한 줄을 순서대로 출력한다.
-    // 이름을 별도 목록에 복제하지 않고 해당 Runner 선언과 전체 출력을 연결한다.
-    const runner='scripts/internal/'+command.replaceAll('-','_')+'.mjs';
-    assert(def.runners.includes(runner),'unregistered incident contract: '+name);
-    const script=fs.readFileSync(path.join(projectRoot,runner),'utf8');
-    const declared=Array.from(script.matchAll(/^check\("([^"\n]+)",/gm),m=>'[pass] '+m[1]);
-    assert.deepEqual(tests,declared,'incident assertions differ from runner: '+name);
+    const tests=verifyContractOutput(command,declared,log);
+    if(!incident)continue;
+    assert.equal(new Set(tests).size,tests.length,'duplicate incident assertion');
     const schema={
       'v320-resolution-state-contract':'resolution-state',
       'v320-operator-resolution-flow':'v320-operator-resolution-flow',
@@ -3016,6 +3293,17 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
   if(registered){
     assert(observations.featureId===definition.id && definition.areas.includes(supervision.area) &&
       (observations.area===undefined || observations.area===supervision.area),'foreign feature or area');
+    if(supervision.area==='stabilization' && (operatorScreens.has(definition.id) || definition.id==='LAB-073')){
+      const expected=operatorMeasurements(definition,{files:runFiles,read:readBytes});
+      for(const kind of ['normal','error','boundary']){
+        if(expected[kind].length)assert.deepEqual(observations.checks[kind].sources,expected[kind],
+          'wrong operator source: '+definition.id+' '+kind);
+        if(!operatorScreens.has(definition.id))continue;
+        const links=observations.checks[kind].supplements?.filter(l=>l.id===definition.id && l.area==='actual-ui' && l.kind===kind);
+        assert(links?.length===1 && hashPattern.test(links[0].observationsSha256) && message(links[0].observed) &&
+          message(links[0].reason),'missing operator screen observation: '+kind);
+      }
+    }
     if(supervision.area==='stabilization' && gateWindows.has(definition.id) && definition.uiCases){
       const files=[...runFiles.keys()].filter(file=>/^feature-gates-\d+-ops-source-registry-api\.log$/.test(path.basename(file)));
       assert.equal(files.length,1,'missing role gate');
@@ -3039,22 +3327,24 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
         const file=path.join(path.dirname(files[0]),'vlm-operational.json');
         const raw=readBytes(file);
         assert.equal(digest(raw),runFiles.get(file),'VLM evidence digest differs');
-        const report=JSON.parse(raw);
-        assert.equal(report.status,'pass');
-        if(command!==name){
-          const fileName=name.replaceAll('-','_')+'.mjs';
-          const children=report.executions.filter(c=>c.script===fileName);
-          assert(children.length===1 && children[0].exit===0 && !children[0].signal &&
-            children[0].stdout.includes('- fail: 0'),'unbound VLM child command: '+name);
-          files[0]=file;
-        }
+        const bytes=readBytes(files[0]);
+        assert.equal(digest(bytes),runFiles.get(files[0]),'VLM log digest differs');
+        checkVlmBundle(JSON.parse(raw),summary.sourceProvenance,bytes.toString('utf8'));
+        if(command!==name)files[0]=file;
+        else assert(observations.checks.normal.sources?.some(s=>s.file===files[0] && s.lines?.[0]===1 &&
+          readMeasurement(readBytes,s).trim()===bytes.toString('utf8').trim()),'partial VLM contract');
       }else if(command!==name && files.length===1){
         const raw=readBytes(files[0]);
         assert.equal(digest(raw),runFiles.get(files[0]));
         const samples=raw.toString().split(/\r?\n/).filter(line=>line.startsWith('{"command":"'+name+'"')).map(line=>JSON.parse(line));
         assert(samples.length===1 && samples[0].exit===0 && !samples[0].signal &&
-          message(samples[0].stdout) && (name!=='verify-v320-source-reliability-runtime-sample' ||
-          samples[0].stdout.includes('[pass] fixture item contains sourceReliability schema')),'unbound child command: '+name);
+          message(samples[0].stdout),'unbound child command: '+name);
+        const runner='scripts/internal/'+name.replaceAll('-','_')+'.mjs';
+        assert(definition.runners.includes(runner),'unregistered child command: '+name);
+        const child=raw.toString().split(/\r?\n/).findIndex(line=>line.startsWith('{"command":"'+name+'"'))+1;
+        assert(observations.checks.normal.sources?.some(row=>row.file===files[0] &&
+          row.lines?.[0]===child && row.lines[1]===child),'missing child command coordinate: '+name);
+        verifyContractOutput(name,contractAssertions(name,runner),samples[0].stdout.trim().split(/\r?\n/));
       }
       assert(files.length===1 && Object.values(observations.checks).some(check=>
         check.sources?.some(source=>source.file===files[0])), 'required command has no measurement: '+name);
@@ -3216,15 +3506,17 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
           used=kind==='normal'?[delivery.payload]:[delivery.recovery,delivery.decoderProgress];
         }
       }
+      if(kind==='normal'){
+        verifyOperationalPart(definition,check,product,assigned);
+        registeredContracts(definition,check,measured,assigned,gates,readBytes);
+      }
       if(projectionContracts.has(definition.id)){
         const matches=check.sources.filter(s=>assigned.has(s) && s.file.endsWith('-ops-source-registry-api.log'));
         assert(matches.length===1 && matches[0].lines,'missing projection coordinate');
         if(kind==='normal')for(const command of definition.stabilizationCommands??[]){
           const contract=check.sources.findIndex(s=>assigned.has(s) && s.file.endsWith('-'+command.slice(7)+'.log'));
           const lines=contract<0?[]:measured[contract].split(/\r?\n/);
-          const passes=lines.filter(v=>v.startsWith('[pass] ')).length;
-          assert(passes>0 && lines.includes('- pass: '+passes) && lines.includes('- fail: 0') &&
-            lines.includes('- schema: media-server.ops.'+projectionContracts.get(definition.id)[1]+'.v1'),
+          assert(lines.includes('- schema: media-server.ops.'+projectionContracts.get(definition.id)[1]+'.v1'),
             'missing projection contract assertions: '+command);
         }
         apiWindows[kind]=product;
@@ -3237,8 +3529,6 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
         if(!auth && used===product && product.some(row=>row.method && row.route))apiWindows[kind]=product;
         if(kind==='boundary')compareApiWindows(definition,apiWindows);
       }
-      if(kind==='normal')verifyOperationalPart(definition,check,product,assigned);
-      if(kind==='normal')incidentContracts(definition,check,measured,assigned,gates,readBytes);
       if(definition.id==='EVT-063'){
         // 같은 호출 묶음에서 최초 미해결과 마지막 재개 원본을 각각 가리켜야 한다.
         const name='-ops-source-registry-api.log';
@@ -3896,14 +4186,14 @@ export function verifyScreenLinks(def,qualified){
       [p.action.summarySha256,p.action.traceSha256,p.action.valueSha256].every(value=>hashPattern.test(value)),
       'missing distinct official intake action');
   }
-  if(paired || gateWindows.has(id)){
+  if(paired || gateWindows.has(id) || operatorScreens.has(id)){
     compareUiExecution(stage.receipt,ui.receipt,ui.focused);
     assert.deepEqual(ui.receipt.expect,expectationsForArea(def,'actual-ui'),'screen expectations differ');
   }
   if(paired){
     assert.equal(ui.focused,pairedScreens.has(id) || id==='AUTH-026','wrong screen execution mode');
   }
-  for(const kind of gateWindows.has(id) || paired?['normal','error','boundary']:['normal']){
+  for(const kind of gateWindows.has(id) || paired || operatorScreens.has(id)?['normal','error','boundary']:['normal']){
     const linked=stage.checks[kind].supplements?.filter(link=>link.id===id && link.kind===kind && link.area==='actual-ui');
     assert.equal(linked?.length,1,'missing qualified UI link for '+kind);
     compareSupplement(linked[0],qualified);
@@ -4912,7 +5202,10 @@ function compareExactReadback(id,oracle){
       const row=screen.semanticEvidence[j];
       assert(row.operator===operator && bound(target,row.target) && /^(?:[a-f0-9]{8}|[a-f0-9]{64})$/.test(row.responseValueDigest),
         'different screen assertion: '+id);
-      const contract=responseDerivedDomProjectionContractFor({caseId:id,operator,target});
+      const contract=responseDerivedDomProjectionContractFor({caseId:id,operator,target:row.target});
+      if(target==='{fixtureId}')assert.equal(row.target,
+        registeredExactCase(id).workflow.setup.find(s=>s.kind==='seed-reviewed-state')?.fixtureId,
+        'different selected event');
       const evidence=row.compositeEvidence;
       // 추이·경계 전용 연산은 실제 표본에서 바로 계산하므로 복합 응답 투영을 생성하지 않는다.
       if(['samples-derived-from-responses','delta-equals-baseline','history-bounded',
@@ -4938,6 +5231,7 @@ function compareExactReadback(id,oracle){
         const setup=registeredExactCase(id).workflow.setup.find(s=>s.kind==='seed-reviewed-state');
         const identity=(contract.identityPrefix||'')+setup.fixtureId+(contract.collectionPath==='integrations'?'-delivery':'');
         const owner=digest(contract.collectionPath+'\n'+identity);
+        verifyEventProjection(p,contract,spec.seed?.kind,identity,id,oracle.responses.flatMap(r=>r.fields??[]));
         assert(p?.fieldEvidence?.every((f,i)=>f.responseOwnerDigest===owner &&
           f.nameDigest===digest(event.normalizedProjectionKey(contract.fields[i]?.[1])) &&
           f.observedValueDigest===f.projectedValueDigest && f.observedValueCount===f.projectedValueCount),
@@ -5099,7 +5393,7 @@ export function measurementReferences(definition,area,{collection,receipt,sealed
       const {checks}=JSON.parse(uiObservations);
       const kinds=area==='stabilization' && registryMedia.has(id)?
         (id==='MEDIA-004'?['normal','error']:['normal','error','boundary']):
-        area==='stabilization' && (gateWindows.has(id) || accountScreens.has(id))?
+        area==='stabilization' && (gateWindows.has(id) || accountScreens.has(id) || operatorScreens.has(id))?
         ['normal','error','boundary']:support?['normal']:screenConditions(definition,area);
       if((area==='stabilization' ? needsUiNormal(definition)
         : !definition.areas.includes('stabilization')) && !kinds.includes('normal'))kinds.push('normal');
@@ -5138,6 +5432,15 @@ export function attachMeasurementReferences(draft,definition,area,inputs){
   for(const [key,ref] of Object.entries(references)){
     if(Object.hasOwn(result,key))assert.deepEqual(result[key],ref,'conflicting observation source');
     result[key]=ref;
+  }
+  if(area==='stabilization' && (operatorScreens.has(definition.id) || definition.id==='LAB-073') && inputs.sealed?.files){
+    for(const [kind,sources] of Object.entries(operatorMeasurements(definition,inputs.sealed))){
+      if(!sources.length)continue;
+      const check=result.checks[kind],observed=JSON.stringify(sources.map(s=>readMeasurement(inputs.sealed.read,s)));
+      if(check.sources)assert.deepEqual(check.sources,sources,'conflicting operator measurement');
+      if(Object.hasOwn(check,'observed'))assert.equal(check.observed,observed);
+      Object.assign(check,{sources,observed});
+    }
   }
   if(references.roleSources && inputs.sealed?.read){
     for(const [kind,check] of Object.entries(result.checks)){

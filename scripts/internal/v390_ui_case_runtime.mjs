@@ -1,6 +1,6 @@
 // 파일 용도: exact 424 각 case의 fresh role session, runtime secret, persisted fixture snapshot/복구를 소유한다.
 
-import { ruleViewBinding, assertRegisteredRuleFields, registeredExactCase, fixtureViewerScopes, expectedChannelInput, mutationFields, mutationSourceWitness, mutationTextDigest, ruleControls, ruleControlFixture, ruleReferenceWarning, numericRuleFields, checkControlObservation, ruleSavedDisplayPlan, verifyRuleSavedDisplay, deliveryFixtureAttempt, integrationMutationSurface, verifyIntegrationMutationSurface, uiWindows, publicFields } from "./feature_observations.mjs";
+import { resolutionScreens, ruleViewBinding, assertRegisteredRuleFields, registeredExactCase, fixtureViewerScopes, expectedChannelInput, mutationFields, mutationSourceWitness, mutationTextDigest, ruleControls, ruleControlFixture, ruleReferenceWarning, numericRuleFields, checkControlObservation, ruleSavedDisplayPlan, verifyRuleSavedDisplay, deliveryFixtureAttempt, integrationMutationSurface, verifyIntegrationMutationSurface, uiWindows, publicFields } from "./feature_observations.mjs";
 import crypto from "node:crypto";
 import { appendedReview, domSnapshotDigest, profileSelection, reviewFields, validReviewChain } from "./v390_ui_completion_oracle_lib.mjs";
 import { execFile, execFileSync } from "node:child_process";
@@ -1551,7 +1551,7 @@ export function createV390UiCaseRuntime({
             sourceId: descriptor.auth?.defaultViewId || "9001",
           });
           context.transientStateSeeded = true;
-        } else if (["UI-052", "UI-064", "UI-065", "UI-066", "UI-067", "UI-068", "UI-069", "UI-070", "UI-071", "UI-080"].includes(item.caseId)) {
+        } else if (resolutionScreens.has(item.caseId) || ["UI-052", "UI-067", "UI-068", "UI-070", "UI-071", "UI-080"].includes(item.caseId)) {
           const sourceIdentity = item.caseId === "UI-068"
             ? { ...defaultPublishedSourceIdentity(descriptor), status: "closed" }
             : { sourceId: descriptor.auth?.defaultViewId || "9001" };
@@ -1729,7 +1729,7 @@ export function createV390UiCaseRuntime({
           matchedFixture: true,
           itemCount: preview.items.length,
         };
-      } else if (["UI-064", "UI-065", "UI-066", "UI-067", "UI-069", "UI-070", "UI-071", "UI-080"].includes(item.caseId)) {
+      } else if (resolutionScreens.has(item.caseId) || ["UI-067", "UI-070", "UI-071", "UI-080"].includes(item.caseId)) {
         const response = await requestEndpoint(
           "GET",
           `/ops/api/events/reviews?eventId=${encodeURIComponent(context.fixtureId)}&limit=25`,
@@ -6984,7 +6984,17 @@ function validateUnifiedWorkspaceCaseReadback(caseId, { workspace, detail, sourc
     value?.sourceUrlExposed === false &&
     value?.rawJsonExposed === false &&
     value?.debugMaterialExposed === false;
-  if (caseId === "UI-064") {
+  if (caseId === "UI-062" || caseId === "UI-063") {
+    const evidence=detail.evidenceQuality;
+    assert(detail.sourceId===sourceId && workspace.selectedDetail?.eventId===detail.eventId &&
+      workspace.resolutionTimeline?.[0]?.eventId===detail.eventId && commonBoundary(workspace) &&
+      detail.resolutionState?.status==="open" && detail.resolutionState?.reason==="unreviewed" &&
+      evidence?.schema==="media-server.ops.v320-evidence-quality.v1" &&
+      evidence.evidenceCompleteness==="missing" && evidence.evidenceConfidence==="low" &&
+      evidence.replayCoverage==="missing" && evidence.fullReplayEngineExecuted===false &&
+      evidence.rawEvidenceMaterialExposed===false,
+    `${caseId} transient resolution identity or empty event evidence mismatch`);
+  } else if (caseId === "UI-064") {
     const value = detail.sourceReliability;
     const summary = workspace.sourceReliabilitySummary;
     assert(value?.schema === "media-server.ops.v320-source-reliability-context.v1" &&
@@ -7524,7 +7534,7 @@ async function validateV390Ui092To105Readback(
 
 function caseNeedsRuntimeOwner(item) {
   const exactSpec = exactRuntimeOracleFor(item.caseId);
-  return Boolean(exactSpec?.seed || exactSpec?.setup?.fixtures?.length || ruleControlFixture(item.caseId,item)) || ["RULE-103", "RULE-104", "RULE-111", "SAFE-038", "UI-036", "UI-046", "UI-052", "UI-053", "UI-064", "UI-065", "UI-066", "UI-067", "UI-068", "UI-069", "UI-070", "UI-071", "UI-072", "UI-073", "UI-074", "UI-075", "UI-080", "UI-088", "UI-089", "UI-090", "UI-091", "UI-092", "UI-093", "UI-094", "UI-095", "UI-096", "UI-097", "UI-098", "UI-099", "UI-100", "UI-101", "UI-102", "UI-103", "UI-104", "UI-105"].includes(item.caseId) ||
+  return resolutionScreens.has(item.caseId) || Boolean(exactSpec?.seed || exactSpec?.setup?.fixtures?.length || ruleControlFixture(item.caseId,item)) || ["RULE-103", "RULE-104", "RULE-111", "SAFE-038", "UI-036", "UI-046", "UI-052", "UI-053", "UI-064", "UI-065", "UI-066", "UI-067", "UI-068", "UI-069", "UI-070", "UI-071", "UI-072", "UI-073", "UI-074", "UI-075", "UI-080", "UI-088", "UI-089", "UI-090", "UI-091", "UI-092", "UI-093", "UI-094", "UI-095", "UI-096", "UI-097", "UI-098", "UI-099", "UI-100", "UI-101", "UI-102", "UI-103", "UI-104", "UI-105"].includes(item.caseId) ||
     (item.workflow.inputs || []).some(input => input.kind === "rejected-endpoint-fixture") ||
     (item.workflow.inputs || []).some(input => input.kind === "exact-runtime-fixture") ||
     (item.workflow.setup || []).some(setup => setup.kind === "bind-action-role-session" ||
