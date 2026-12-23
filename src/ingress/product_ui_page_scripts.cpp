@@ -3495,8 +3495,6 @@ void AppendOpsShellScript(std::ostringstream& out,
         document.querySelectorAll('[data-delete-vlm-profile]').forEach(button => { button.textContent = '삭제'; });
         opsVlmSelectedOptionId = '';
         opsVlmSelectedEvaluationCandidateId = '';
-        const profileId = document.getElementById('opsVlmProfileId');
-        if (profileId.dataset.userEdited === 'evaluation') delete profileId.dataset.userEdited;
         document.getElementById('opsVlmEvaluationStatus').value = 'not-run';
         document.getElementById('opsVlmExternalTransferWarningAck').checked = false;
         document.getElementById('opsVlmProviderLoggingReviewed').checked = false;
@@ -3710,44 +3708,38 @@ void AppendOpsShellScript(std::ostringstream& out,
       }
       const applyOpsVlmEvaluationCandidate = candidate => {
         if (!candidate) return;
-        if (candidate?.selection?.profileDraftAllowed !== true) {
+        // 표시 중인 서버 원문만 수락한다. 기존 활성화나 전송 동의를 다른 후보에 옮기지 않는다.
+        if (!opsVlmEvaluationCandidates().includes(candidate) || !candidate.id ||
+            !opsVlmEvaluationPayload?.catalogRevision || !candidate.provenanceRef?.candidateDigest ||
+            !candidate.promptProfile?.id || !['passed', 'review-required'].includes(candidate.evaluation?.status) ||
+            candidate.selection?.profileDraftAllowed !== true || candidate.selection.enabledDefault !== false ||
+            candidate.selection.activationDefault !== 'pending-evaluation' ||
+            document.getElementById('opsVlmProfileEnabled')?.checked ||
+            document.getElementById('opsVlmActivationStatus')?.value === 'active' ||
+            document.getElementById('opsVlmExternalTransferWarningAck')?.checked ||
+            document.getElementById('opsVlmProviderLoggingReviewed')?.checked) {
           setText('opsVlmEvaluationSelectionSummary', `${candidate.id || '-'} 평가 결과는 profile draft 반영 대상이 아닙니다.`);
           return;
         }
         const options = Array.isArray(opsVlmLastPayload?.options) ? opsVlmLastPayload.options : [];
         const matchingOption = options.find(option =>
           option?.selectable === true &&
-          String(option?.id || '') === String(candidate.selectedOptionId || ''));
+          option.id === candidate.selectedOptionId && option.model === candidate.model &&
+          !opsVlmOptionUsesExternalTransfer(option) &&
+          opsVlmLastPayload.decision?.selectableOptionIds?.includes(option.id));
         if (!matchingOption) {
           setText('opsVlmEvaluationSelectionSummary', `${candidate.id || '-'} 평가 후보와 일치하는 선택 가능 option이 없습니다.`);
           return;
         }
-        resetVlmSelection();
-        opsVlmSelectedEvaluationCandidateId = candidate.id || '';
+        opsVlmSelectedEvaluationCandidateId = candidate.id;
         opsVlmSelectedOptionId = matchingOption.id;
-        const profileId = document.getElementById('opsVlmProfileId');
-        if (profileId) {
-          profileId.value = `vlm-eval-${opsVlmSlug(candidate.selectedOptionModel || candidate.model)}-${opsVlmSlug(candidate.promptProfile?.id || 'prompt')}`;
-          profileId.dataset.userEdited = 'evaluation';
-        }
         const prompt = document.getElementById('opsVlmPromptProfile');
         if (prompt && candidate.promptProfile?.id) prompt.value = candidate.promptProfile.id;
         const evaluation = document.getElementById('opsVlmEvaluationStatus');
         if (evaluation) evaluation.value = `${candidate.evaluation?.status || 'review-required'} (server catalog)`;
-        const activation = document.getElementById('opsVlmActivationStatus');
-        if (activation) activation.value = candidate.selection?.activationDefault || 'pending-evaluation';
-        const enabled = document.getElementById('opsVlmProfileEnabled');
-        if (enabled) enabled.checked = candidate.selection?.enabledDefault === true;
-        const disabledReason = document.getElementById('opsVlmDisabledReason');
-        if (disabledReason) {
-          disabledReason.value = candidate.evaluation?.status === 'passed'
-            ? 'operator-pending-activation'
-            : `evaluation-${candidate.evaluation?.status || 'review-required'}`;
-        }
         renderOpsVlmOptions(opsVlmLastPayload);
         renderOpsVlmEvaluationResults();
         renderOpsVlmEvaluationPromotionGuard();
-        syncOpsVlmProfileDraft(opsVlmSelectedOption(), opsVlmLastPayload);
       };
       async function refreshOpsVlmEvaluationResults(signal) {
         return requestJson('/ops/api/vlm/evaluation-results', {signal});
@@ -3854,7 +3846,7 @@ void AppendOpsShellScript(std::ostringstream& out,
       };
       const syncOpsVlmProfileDraft = (selected, payload) => {
         const idInput = document.getElementById('opsVlmProfileId');
-        if (idInput && selected) {
+        if (!opsVlmSelectedEvaluationCandidateId && idInput && selected) {
           const suggested = `vlm-${opsVlmSlug(selected.id || selected.model)}`;
           const edited = Boolean(idInput.dataset.userEdited);
           if (!edited || !String(idInput.value || '').trim()) {
@@ -3862,7 +3854,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           }
         }
         const disabledReason = document.getElementById('opsVlmDisabledReason');
-        if (disabledReason && !String(disabledReason.value || '').trim()) {
+        if (!opsVlmSelectedEvaluationCandidateId && disabledReason && !String(disabledReason.value || '').trim()) {
           disabledReason.value = 'evaluation-not-run';
         }
         const activation = document.getElementById('opsVlmActivationStatus');
@@ -8140,12 +8132,24 @@ void AppendOpsShellScript(std::ostringstream& out,
         opsRulesUpdateTrackingPolicyUi();
         opsRulesUpdateReviewLoop();
       }
+      // 서버가 직접 소비하는 event를 우선한다. 구형 VA 문서만 템플릿 위에 geometry를 얹는다.
+      function opsRulesStoredVaGeometry(item) {
+        const region = item?.event?.region ?? item?.geometry;
+        if (region == null) return null;
+        const points = region.points;
+        const valid = Array.isArray(points) && (region.type === 'line'
+          ? points.length === OPS_RULES_LINE_MAX_POINTS
+          : region.type === 'polygon' && points.length >= 3 && points.length <= OPS_RULES_POLYGON_MAX_POINTS) &&
+          points.every(point => [point?.x, point?.y].every(v => Number.isFinite(v) && v >= 0 && v <= 1));
+        return valid ? region : { invalid: true };
+      }
       function opsRulesVaGeometryTypeFromItem(item = {}) {
+        const saved = opsRulesStoredVaGeometry(item);
+        if (saved?.type) return saved.type;
         const templateId = String(document.getElementById('opsVaRuleTemplateSeedSelect')?.value || item?.templateStart?.ruleId || '').trim();
         const template = templateId ? findOpsEventTemplateById(templateId) : null;
         const templateType = template?.event?.region?.type || (opsRulesIsLineEventType(template?.scenario?.type || template?.event?.type) ? 'line' : '');
-        const currentType = String(item?.event?.region?.type || '').trim();
-        return templateType || currentType || 'polygon';
+        return templateType || 'polygon';
       }
       function opsRulesGeometryKindLabel() {
         return String(document.getElementById('opsVaRuleGeometryKindText')?.value || '영역') === '라인' ? '라인' : '영역';
@@ -8216,10 +8220,13 @@ void AppendOpsShellScript(std::ostringstream& out,
       function opsRulesCurrentLineDirection() {
         const templateId = String(document.getElementById('opsVaRuleTemplateSeedSelect')?.value || opsRulesCurrentRecord?.item?.templateStart?.ruleId || '').trim();
         const template = templateId ? findOpsEventTemplateById(templateId) : null;
+        const current = opsRulesCurrentRecord?.item;
+        const initial = current && opsVaRuleStartMeta(current).templateRuleId;
+        const saved = current && (!initial || templateId === initial) ? opsRulesStoredVaGeometry(current) : null;
         return String(
+          saved?.direction ||
           template?.event?.region?.direction ||
           template?.scenario?.triggerLine?.direction ||
-          opsRulesCurrentRecord?.item?.event?.region?.direction ||
           'any'
         );
       }
@@ -8546,9 +8553,9 @@ void AppendOpsShellScript(std::ostringstream& out,
         if (!kindInput || !pointsInput) return;
         const type = opsRulesVaGeometryTypeFromItem(item);
         const isLine = type === 'line';
-        const points = Array.isArray(item?.event?.region?.points) && item.event.region.points.length > 0
-          ? item.event.region.points
-          : (isLine ? opsRulesDefaultLinePoints() : opsRulesDefaultPolygonPoints());
+        const region = opsRulesStoredVaGeometry(item);
+        const points = region ? (region.points || []) :
+          (isLine ? opsRulesDefaultLinePoints() : opsRulesDefaultPolygonPoints());
         kindInput.value = isLine ? '라인' : '영역';
         pointsInput.value = opsRulesFormatGeometryPoints(points);
         opsRulesClearGeometryUndo();
@@ -8905,10 +8912,16 @@ void AppendOpsShellScript(std::ostringstream& out,
           payload.priority = existingPriority;
         }
         payload.templateStart = { ruleId: selectedTemplateId };
+        // 다른 필드만 저장해도 기존 방향과 점 순서를 보존한다. 새 문서는 한 좌표계만 기록한다.
+        const originalTemplate = opsVaRuleStartMeta(baseRecord).templateRuleId;
+        const previous = !originalTemplate || selectedTemplateId === originalTemplate
+          ? opsRulesStoredVaGeometry(baseRecord) : null;
+        delete payload.geometry;
         payload.event = {
           ...(base.event || {}),
           region: {
             ...(base.event?.region || {}),
+            ...(previous?.type === geometryType ? previous : {}),
             type: geometryType,
             points
           }
@@ -9772,7 +9785,8 @@ void AppendOpsShellScript(std::ostringstream& out,
         </div>`;
       }
       function opsRulesGeometryHtml(item) {
-        const region = item?.event?.region || {};
+        const region = opsRulesStoredVaGeometry(item);
+        if (region?.invalid) return '<div class="ops-rule-value-stack"><strong>좌표 오류</strong></div>';
         const points = Array.isArray(region?.points) ? region.points.filter(point => point && Number.isFinite(Number(point.x)) && Number.isFinite(Number(point.y))) : [];
         const type = String(region?.type || '').trim();
         if (type === 'line') {

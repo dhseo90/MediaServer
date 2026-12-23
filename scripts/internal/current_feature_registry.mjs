@@ -343,7 +343,7 @@ function needsUiNormal(def){
     pairedScreens.has(def.id) || accountScreens.has(def.id);
 }
 // 화면이 없는 계약도 별도 실행에서 확인해야 하는 동작을 정적 판정으로 대체하지 않는다.
-const supportingScreen=new Map([['SAFE-202','AUTH-033'],['OPS-169','AUTH-033']]);
+const supportingScreen=new Map([['LAB-072','UI-048'],['SAFE-202','AUTH-033'],['OPS-169','AUTH-033']]);
 const supportingApi=new Map([['EVT-034',['ops-source-registry-api','v390-review4-lab-core-api']],
   ['EVT-063',['ops-source-registry-api']],['LAB-051',['v390-review4-lab-core-api']]]);
 
@@ -2367,9 +2367,11 @@ function labQueryMeasurements(id,load){
 }
 
 // 기록된 원본에서 화면별 실제 측정 구간을 찾아 발급과 최종 판독에 사용한다.
+const metadataOwners=new Set(['SAFE-002','SAFE-003','SAFE-004']);
 function hasOperatorMeasurement(id){
+  if(id==='LAB-072'||metadataOwners.has(id))return true;
   return vlmWindows.has(id) || assertionOwners.has(id) || operationGroups.has(id) || ['LAB-007','LAB-008'].includes(id) ||
-    id==='SRC-029' || clientSummaries.has(id) || operatorScreens.has(id) || id==='CLIENT-004' || id==='LAB-073' || labQueries.has(id) || identityCases.has(id) || registryRules.has(id);
+    id==='SRC-029' || clientSummaries.has(id) || operatorScreens.has(id) || id==='CLIENT-004' || id==='LAB-059' || id==='LAB-073' || labQueries.has(id) || identityCases.has(id) || registryRules.has(id);
 }
 // 응답 코드가 같은 서로 다른 동작을 구분한다. 반환되는 좌표는 봉인한 명령 원본에서만 고른다.
 const operationGroups=new Map(Object.entries({
@@ -3004,6 +3006,34 @@ function operatorMeasurements(def,{files,read}){
     };
     return {lines,add,records,file,sha256,assertions};
   };
+  if(def.id==='LAB-072'){
+    const gate=load('v260-runtime-dashboard-trends');
+    gate.add('normal',0,gate.lines.length-1);
+    for(const [kind,phrase] of [['error','page-local'],['boundary','without persistent storage']])
+      gate.add(kind,gate.lines.findIndex(l=>l.startsWith('[pass] ') && l.includes(phrase)));
+    return result;
+  }
+  if(metadataOwners.has(def.id)){
+    const gate=load(labGate),rows=gate.records(),transport=mediaOperations.get(def.id);
+    // 같은 명령에서 다른 스트림 또는 별도 자산 요청의 결과를 가져올 수 없다.
+    let indices=rows.flatMap((v,i)=>v.command===transport?[i]:[]);
+    if(transport==='SSE'){
+      // 기본 탭은 이미 반환됐다. 선택 규칙으로 연 탭의 번들 직전과 직후에 수신한 두 표본만 짝짓는다.
+      const windows=rows.flatMap((v,i)=>v.activeTapAssets?[i]:[]);
+      assert.equal(windows.length,1,'missing owned asset interval');
+      const [end]=windows,window=rows[end].activeTapAssets;
+      const route='/lab/analysis/taps/'+encodeURIComponent(window.before.tapId)+'/metadata/stream';
+      const owned=rows.flatMap((v,i)=>i<end && v.method==='SSE' && v.route===route?[i]:[]);
+      const assets=rows.flatMap((v,i)=>i>owned[0] && i<end && v.bundleAsset?[i]:[]);
+      assert(assets.length===12 && window.requests===assets.length,'missing selected tap asset requests');
+      const first=owned.findLast(i=>i<assets[0]),last=owned.at(-1);
+      assert(first>=0 && last>assets.at(-1) && !owned.some(i=>i>first && i<assets.at(-1)),
+        'missing SSE samples around assets');
+      indices=[first,last,end];
+    }else assert.equal(indices.length,1,'missing owned metadata samples');
+    for(const kind of kinds)for(const i of indices)gate.add(kind,i);
+    return result;
+  }
   if(vlmWindows.has(def.id)){
     vlmMeasurements(def,load,result,files);
     return result;
@@ -3080,6 +3110,10 @@ function operatorMeasurements(def,{files,read}){
   for(const command of stabilizationCommands([def])){
     if(identityCases.has(def.id) && command==='verify-auth-routes')continue;
     const {lines,add}=load(command.slice(7));
+    if(command==='verify-vlm-evaluation-result-workflow'){
+      add('error',lines.indexOf('[pass] Ops VLM script sends candidate references without client-owned result fields'));
+      add('boundary',lines.indexOf('[pass] S06 workflow does not touch Event POST or client/viewer VLM exposure'));
+    }
     if(command==='verify-v260-scenario-cross-zone-reentry'){
       add('error',lines.indexOf('[pass] ReEntryScenario separates source and destination zones for configured-zones'),
         lines.indexOf('[pass] analysis state and replay baselines include A-to-B re-entry evidence'));
@@ -3475,13 +3509,17 @@ function protectedTransport(id,kind,samples,rows){
   const timing='videoFramePtsMs analysisPtsMs syncDeltaMs syncStatus syncToleranceMs metadataSequence sentAtMs frameWidth frameHeight coordinateSpace';
   const shape=meta=>{
     assert(meta?.forbidden===0,'private material in metadata');
+    assert(meta.invalid===false,'invalid metadata shape');
     const fields=data || meta.keys?.includes('metadataSequence') ? base.concat(timing.split(' ')):[...base];
     assert.deepEqual(meta.keys,fields.sort(),'wrong metadata wire fields');
     return meta.keys;
   };
   if(data){
     const keys=shape(value.metadataShape);
-    assert(value.metadataSequenceFirst>0 && value.metadataSequenceLast>=value.metadataSequenceFirst &&
+    assert(value.metadataMessageCount>=2 && value.metadataStreamStable===true &&
+      value.metadataFrameLast>value.metadataFrameFirst && hashPattern.test(value.ownerSha256) &&
+      value.productVideo?.session===value.ownerSha256,'foreign or stale metadata owner');
+    assert(value.metadataSequenceFirst>0 && value.metadataSequenceLast>value.metadataSequenceFirst &&
       value.metadataSequenceLast===value.metadataSequence && value.tracksCount>=0 && value.eventsCount>=0,
       'incomplete receiver sequence');
     return [{normal:[value.metadataSchema,value.metadataFieldTypes],error:[keys,value.metadataShape.forbidden],
@@ -3489,6 +3527,9 @@ function protectedTransport(id,kind,samples,rows){
   }
   const frames=ws?[value.temporary,value.first,value.selected]:samples;
   const keys=frames.map(frame=>shape(frame.metadata));
+  if(ws)assert(value.first.stream===value.selected.stream && hashPattern.test(value.selected.stream),
+    'foreign WebSocket stream');
+  else assert(new Set(samples.map(s=>s.sha256)).size===samples.length,'replayed SSE frame');
   if(kind==='normal')return frames.map(row=>({schema:(ws?row:row.observed).schema,frameId:(ws?row:row.observed).frameId}));
   if(kind==='error')return keys;
   const window=ws?value.assetWindow:rows.find(row=>row.activeTapAssets)?.activeTapAssets;
@@ -4517,6 +4558,12 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
       for(const kind of ['normal','error','boundary']){
         if(expected[kind].length)assert.deepEqual(observations.checks[kind].sources,expected[kind],
           'wrong operator source: '+definition.id+' '+kind);
+        if(definition.id==='LAB-072'){
+          const links=observations.checks[kind].supplements;
+          assert(links?.length===1 && links[0].id==='UI-048' && links[0].kind===kind &&
+            links[0].area==='actual-ui' && hashPattern.test(links[0].observationsSha256) && message(links[0].observed),
+            'missing dashboard re-entry observation');
+        }
         if(!operatorScreens.has(definition.id) &&
           !(kind==='normal' && definition.uiCases?.length && (operationGroups.has(definition.id) || assertionOwners.has(definition.id))))continue;
         const links=observations.checks[kind].supplements?.filter(l=>l.id===definition.id && l.area==='actual-ui' && l.kind===kind);
@@ -6896,13 +6943,13 @@ export function measurementReferences(definition,area,{collection,receipt,sealed
       result.roleSources=sealed.roles.get(id);
       assert(result.roleSources?.length,'missing sealed role observations');
     }
-    const support=directActions.get(id)?.[0]??(area==='stabilization' && staticCommands(definition).length?
+    const support=directActions.get(id)?.[0]??(area==='stabilization' && (id==='LAB-072'||staticCommands(definition).length)?
       supportingScreen.get(id):undefined);
     if((definition.uiCases.length || support) && uiReceipt){
       assert(uiReceipt.id===(support??id) && uiReceipt.area==='actual-ui' && uiReceipt.commit===receipt.commit &&
         uiReceipt.tree===receipt.tree && digest(uiObservations)===uiReceipt.observations.sha256);
       const {checks}=JSON.parse(uiObservations);
-      const kinds=area==='stabilization' && registryMedia.has(id)?
+      const kinds=id==='LAB-072'?['normal','error','boundary']:area==='stabilization' && registryMedia.has(id)?
         (id==='MEDIA-004'?['normal','error']:['normal','error','boundary']):
         area==='stabilization' && (gateWindows.has(id) || accountScreens.has(id) || operatorScreens.has(id) || scopedSources.has(id) || vlmWindows.has(id))?
         ['normal','error','boundary']:support?['normal']:screenConditions(definition,area);
@@ -6958,6 +7005,13 @@ export function attachMeasurementReferences(draft,definition,area,inputs){
       if(!roleAnchor(definition,kind) || screenConditions(definition,area).includes(kind) || check.sources)continue;
       const source=roleResponse(references.roleSources,inputs.sealed.read,definition,kind);
       const sources=kind==='normal'?[source,...ruleSupport(definition.id,inputs.sealed.files,inputs.sealed.read)]:[source];
+      if(kind==='normal' && incidentViews.has(definition.id)){
+        for(const command of staticCommands(definition)){
+          const [file,...other]=[...inputs.sealed.files.keys()].filter(f=>f.endsWith('-'+command.slice(7)+'.log'));
+          assert(file && !other.length,'missing incident contract '+command);
+          sources.push({file,sha256:inputs.sealed.files.get(file),lines:[1,inputs.sealed.read(file).toString().trimEnd().split(/\r?\n/).length]});
+        }
+      }
       if(kind==='normal' && definition.id==='RULE-018'){
         const files=inputs.sealed.files;
         const matches=[...files.keys()].filter(f=>f.endsWith('-v390-review4-lab-core-api.log'));

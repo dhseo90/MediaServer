@@ -26313,7 +26313,8 @@
         "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
-        "scripts/internal/va_metadata_stream_smoke.py"
+        "scripts/internal/va_metadata_stream_smoke.py",
+        "scripts/internal/managed_api_observations.test.mjs"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -26346,7 +26347,8 @@
         "scripts/internal/current_feature_registry.mjs",
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/va_metadata_stream_smoke.py"
+        "scripts/internal/va_metadata_stream_smoke.py",
+        "scripts/internal/managed_api_observations.test.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -26367,7 +26369,8 @@
         "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_ws_va_metadata.mjs"
+        "scripts/internal/verify_ws_va_metadata.mjs",
+        "scripts/internal/managed_api_observations.test.mjs"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -26400,7 +26403,8 @@
         "scripts/internal/verify_ws_va_metadata.mjs",
         "scripts/internal/current_feature_registry.mjs",
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/managed_api_observations.test.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -30920,7 +30924,8 @@
         "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_v250_ops_events_semantic_search_ui.mjs"
+        "scripts/internal/verify_v250_ops_events_semantic_search_ui.mjs",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -30959,7 +30964,8 @@
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "uiCases": [
         {
@@ -31159,7 +31165,8 @@
         "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_v250_similar_incident_lookup.mjs"
+        "scripts/internal/verify_v250_similar_incident_lookup.mjs",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -31200,7 +31207,8 @@
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "uiCases": [
         {
@@ -31319,7 +31327,8 @@
         "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_v250_ops_events_semantic_search_ui.mjs"
+        "scripts/internal/verify_v250_ops_events_semantic_search_ui.mjs",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -31358,7 +31367,8 @@
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "scripts/internal/managed_api_observations.mjs"
       ],
       "uiCases": [
         {
@@ -39339,7 +39349,10 @@
         "src/ingress/product_ui_page_scripts.cpp"
       ],
       "runners": [
-        "scripts/internal/verify_v260_runtime_dashboard_trends.mjs"
+        "scripts/internal/verify_v260_runtime_dashboard_trends.mjs",
+        "scripts/internal/feature_observations.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -39365,7 +39378,10 @@
         "contract"
       ],
       "changedPaths": [
-        "src/ingress/product_ui_page_scripts.cpp"
+        "src/ingress/product_ui_page_scripts.cpp",
+        "scripts/internal/feature_observations.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -53430,7 +53446,8 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/verify_vlm_evaluation_result_workflow.mjs"
       ],
       "uiCases": [
         {
@@ -62318,7 +62335,8 @@
         "test/vms/events_browser.mjs",
         "scripts/internal/duration_observations.py",
         "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
-        "scripts/internal/verify_v390_test_acceptance_bundle.mjs"
+        "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
+        "scripts/internal/managed_api_observations.test.mjs"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -62379,7 +62397,8 @@
         "scripts/internal/duration_observations.py",
         "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
         "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
-        "test/vms/events_cases.json"
+        "test/vms/events_cases.json",
+        "scripts/internal/managed_api_observations.test.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -63813,6 +63832,63 @@
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
       "implemented": true
+    },
+    {
+      "id": "LAB-059",
+      "sources": [
+        "src/ingress/vlm_evaluation_promotion.cpp",
+        "src/ingress/product_ui_page_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp"
+      ],
+      "consumers": [
+        "server.sh",
+        "scripts/internal/verify_ops_client_ui_smoke.mjs",
+        "scripts/internal/verify_vlm_profile_storage.mjs",
+        "scripts/internal/verify_vlm_recommendation_engine.mjs",
+        "src/analysis/event_post_dispatcher.cpp",
+        "scripts/internal/current_feature_registry.mjs"
+      ],
+      "runners": [
+        "scripts/internal/verify_vlm_evaluation_result_workflow.mjs"
+      ],
+      "fixtures": [
+        "test/fixtures/vlm_evaluation_result_workflow/cases.json"
+      ],
+      "oracles": [
+        "scripts/internal/verify_vlm_evaluation_result_workflow.mjs"
+      ],
+      "action": "VLM evaluation result workflow fixture",
+      "expect": {
+        "normal": "1차 선택값, fallback, 제외 사유와 latency, JSON, explanation, hallucination, language 평가 축 및 초안 전용 불변 조건을 확인한다.",
+        "error": "클라이언트의 평가 상태 선언과 활성화 덮어쓰기를 거부하고 서버 검증 출처만 사용한다.",
+        "boundary": "외부 Event POST와 viewer 비노출 계약 및 자동 저장·호출 금지를 유지한다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L3"
+      ],
+      "impacts": [
+        "contract"
+      ],
+      "changedPaths": [
+        "scripts/internal/current_feature_registry.mjs",
+        "scripts/internal/verify_vlm_evaluation_result_workflow.mjs",
+        "src/ingress/product_ui_page_scripts.cpp",
+        "src/ingress/product_ui_server_pages.cpp",
+        "scripts/internal/verify_ops_client_ui_smoke.mjs",
+        "src/analysis/event_post_dispatcher.cpp"
+      ],
+      "uiCases": [],
+      "version": "v4.6.0",
+      "owner": "V460-VMS implementation",
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-vlm-evaluation-result-workflow"
+      ]
     }
   ]
 }

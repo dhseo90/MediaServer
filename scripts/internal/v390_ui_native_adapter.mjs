@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { scopeScreens, uiWindows, mutationFields } from "./feature_observations.mjs";
+import { scopeScreens, uiWindows, mutationFields, previewDraft } from "./feature_observations.mjs";
 import { isolatedChromeArgs } from "./official_test_browser.mjs";
 // 파일 용도: 설치 없는 bundled Playwright를 찾아 wait/click/fill/select/screenshot 네이티브 UI 동작을 제공한다.
 
@@ -4347,9 +4347,18 @@ async function createNativePage(playwright, {
         const origin = new URL(httpBase).origin;
         const auxiliary = await browser.newContext({storageState, viewport:{width,height},colorScheme,serviceWorkers:"block"});
         try {
+          let preview=false;
           const rejected = [];
           await auxiliary.route("**/*", async interception => {
             const request=interception.request();
+            // 같은 출처의 미리보기 단 한 건만 허용한다. 저장·실전송·redirect는 열지 않는다.
+            if (!preview && route==="/ops/events" && scopeScreens.get(caseId)==="delivery" &&
+                request.url()===origin+"/ops/api/alerts/deliveries/dry-run" && request.method()==="POST" &&
+                !request.redirectedFrom()) {
+              assert.deepEqual(request.postDataJSON(),previewDraft(caseId),"foreign preview");
+              preview=true;
+              return interception.continue();
+            }
             if (new URL(request.url()).origin !== origin || request.method() !== "GET") {
               rejected.push(request.method());
               return interception.abort("blockedbyclient");

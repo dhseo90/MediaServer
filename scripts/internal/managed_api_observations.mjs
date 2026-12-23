@@ -110,7 +110,13 @@ export function metadataShape(frame) {
       if(typeof value==='object')pending.push(value);
     }
   }
-  return {keys:Object.keys(frame).sort(),forbidden};
+  // SSE·WS·DataChannel의 실제 JSON에서 투영 전에 동일 대상과 시간, 배열 형식을 검사한다.
+  const invalid=!frame || typeof frame.streamId!=='string' || !frame.streamId ||
+    !['channelId','profileKey'].every(k=>typeof frame[k]==='string') ||
+    !['frameId','timestampMs','pts'].every(k=>Number.isFinite(frame[k])) ||
+    !Array.isArray(frame.tracks) || !Array.isArray(frame.events) ||
+    (frame.schema==='media-server.va.runtime-metadata.v1' && !Array.isArray(frame.scenarios));
+  return {keys:Object.keys(frame).sort(),forbidden,invalid:Boolean(invalid)};
 }
 
 // 같은 서버의 소유 프로필에서 거부 직후의 원본을 읽는다. 기존 schema 거부와 정상 갱신은 앞에서 완료된다.
@@ -470,10 +476,27 @@ function checkResolutionWindows(windows,open,steps){
   }
 }
 
-// 격리된 세 사건 중 하나만 조작한다. 본문과 파일에서 이 시나리오의 필드만 남긴다.
+// 같은 명령에서 쓰는 표준 ZIP 판독으로 목록과 실제 항목, CRC를 확인한다.
+export function inspectEvidenceBundle(bytes,entry=''){
+  return JSON.parse(execFileSync('python3',['-B','-c',`
+import io, json, sys, zipfile, hashlib
+with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
+    if len(z.infolist()) not in (1,3) or any(i.file_size > 1048576 for i in z.infolist()):
+        raise ValueError("unexpected bundle contents")
+    m = json.loads(z.read("manifest.json"))
+    if m.get("releaseSafe"):
+        if z.namelist() != ["manifest.json"]:
+            raise ValueError("unexpected release attachment")
+        print(json.dumps([m]))
+    else:
+        entries = ["event-record.json",sys.argv[1]]
+        if sorted(z.namelist()) != sorted(["manifest.json",*entries]) or m["entries"] != entries:
+            raise ValueError("different bundle entries")
+        print(json.dumps([m,hashlib.sha256(z.read(sys.argv[1])).hexdigest(),json.loads(z.read(entries[0]))]))
+`,entry],{input:bytes,stdio:['pipe','pipe','pipe']}));
+}
 
-// 인증 자료와 원래 파일 경로를 로그로 내보내지 않는다. 격리 LAB 입력의 두 사건은
-// 파일 내용이 같을 수 있으므로 ZIP 안에서 실제로 선택된 항목의 이름까지 확인한다.
+// 파일 내용이 같을 수 있으므로 ZIP에서 선택된 항목의 이름과 원본도 확인한다.
 export async function observeEvidenceAccess({rows},request,now=Date.now()){
   const [item,other]=rows,root='/lab/analysis/events/evidence';
   const {eventId,snapshotPath}=item,expiresAtMs=now+60000;
@@ -497,24 +520,7 @@ export async function observeEvidenceAccess({rows},request,now=Date.now()){
     Object.entries(input).every(([k,v])=>link.searchParams.get(k)===v),'unbound evidence link');
   const bytes=await call(issued.bundleUrl);
   const entry='evidence/snapshot/'+path.basename(snapshotPath);
-  // 같은 명령에서 쓰는 표준 ZIP 판독으로 목록과 실제 항목, CRC를 확인한다.
-  const inspect=bytes=>JSON.parse(execFileSync('python3',['-B','-c',`
-import io, json, sys, zipfile, hashlib
-with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
-    if len(z.infolist()) not in (1,3) or any(i.file_size > 1048576 for i in z.infolist()):
-        raise ValueError("unexpected bundle contents")
-    m = json.loads(z.read("manifest.json"))
-    if m.get("releaseSafe"):
-        if z.namelist() != ["manifest.json"]:
-            raise ValueError("unexpected release attachment")
-        print(json.dumps([m]))
-    else:
-        entries = ["event-record.json",sys.argv[1]]
-        if sorted(z.namelist()) != sorted(["manifest.json",*entries]) or m["entries"] != entries:
-            raise ValueError("different bundle entries")
-        print(json.dumps([m,hashlib.sha256(z.read(sys.argv[1])).hexdigest(),json.loads(z.read(entries[0]))]))
-`,entry],{input:bytes,stdio:['pipe','pipe','pipe']}));
-  const [manifest,content,record]=inspect(bytes);
+  const [manifest,content,record]=inspectEvidenceBundle(bytes,entry);
   assert(manifest.schema==='media-server.va.event-evidence-bundle.v1' && manifest.eventId===eventId &&
     manifest.snapshotPath===snapshotPath && manifest.clipPath==='' && record.eventId===eventId &&
     record.channelId===item.channelId && record.snapshotPath===snapshotPath &&
@@ -531,7 +537,7 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
   assert(safe.releaseSafe && safe.bundleUrl.startsWith(root+'/bundle?') && signed.get('releaseSafe')==='1' &&
     signed.get('eventId')===eventId && signed.get('token')===safe.token && safe.token!==issued.token &&
     signed.get('snapshotPath')===snapshotPath && safe.expiresAtMs===expiresAtMs,'different release request');
-  const [redacted]=inspect(await call(safe.bundleUrl));
+  const [redacted]=inspectEvidenceBundle(await call(safe.bundleUrl));
   const excluded=['rawEvidenceIncluded','sourceLocatorIncluded','credentialIncluded','providerMaterialIncluded',
     'debugMaterialIncluded','encodedClipMediaIncluded','eventPostPayloadChanged'];
   const json=JSON.stringify(redacted);

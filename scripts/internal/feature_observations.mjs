@@ -7,7 +7,7 @@ import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import {exactRuntimeOracleFor} from './v390_ui_exact_oracle_catalog.mjs';
 import {responseDerivedDomProjectionContractFor} from './v390_ui_exact_event_oracle_evaluator.mjs';
-import {domSnapshotDigest, reviewFields, validatesPersistedMutationReadback} from './v390_ui_completion_oracle_lib.mjs';
+import {domSnapshotDigest, validReviewChain, reviewFields, validatesPersistedMutationReadback} from './v390_ui_completion_oracle_lib.mjs';
 
 let exactCases;
 export function registeredExactCase(id) {
@@ -30,6 +30,9 @@ function index(groups) {
 // 공식 주 조작의 화면과 같은 사용자의 공개 응답을 연결한다. 본문과 자격 자료 대신
 // 해당 조작에 필요한 공개 값, 화면 좌표, 비노출 대조 건수만 원래 주 조작 원본에 둔다.
 export const scopeScreens=index({
+  trend:'UI-048 SAFE-055',
+  delivery:'UI-038 SAFE-042',
+  incidents:'EVT-028 EVT-030 EVT-037 UI-059 UI-060 UI-054 SAFE-062 UI-039 SAFE-045 UI-042 SAFE-048 UI-043 SAFE-050 UI-044',
   rules:'RULE-002 RULE-007 RULE-015 RULE-016 RULE-022 RULE-025 RULE-040 RULE-092 SAFE-056 UI-049',
   vlm:'UI-022 UI-023 UI-024 UI-025 UI-026 UI-027 UI-028 UI-029 UI-030 UI-033 UI-034 UI-111',
   account:'AUTH-012 AUTH-013 AUTH-018 AUTH-019',
@@ -408,11 +411,27 @@ export function verifyVlmPanel(id,r,m){
     'not-run','missing-model','local-only','default-off'],'wrong runtime status');
   if(['UI-022','UI-024','UI-027'].includes(id)){
     const {states,steps,selected,writes}=r.cloud;
-    assert(r.dry.cells.guard.includes('not-applicable') && r.dry.cells.guard.includes('enforced'),'wrong local disclosure');
+    const verifyGuard=(v,key,a,b,blocked)=>{
+      const remote=key===cloud;
+      const expected=[['외부 전송',remote?(a?'acknowledged':'ack-required'):'not-applicable'],
+        ['Provider logging',remote?(b?'accepted':'review-required'):'not-applicable'],['Redaction','enforced']];
+      const warnings=[remote?'cloud provider 후보는 profile 저장 전 외부 전송 경고 확인과 provider policy 검토가 필요합니다.':
+        'local 후보는 외부 provider 전송을 만들지 않습니다.',remote?
+        'provider logging/retention/terms 검토는 저장 payload의 privacyGuard에 accepted 상태로 남깁니다.':
+        'local runtime 후보에는 provider logging review가 적용되지 않습니다.',
+        'credential, prompt, raw response, source URL, raw frame bytes는 profile, sidecar, viewer/client에 저장하거나 노출하지 않습니다.'];
+      assert.deepEqual(v.cards,expected.map(([title,status],i)=>[[title],[status],true,[warnings[i]]]),'wrong privacy badge or warning');
+      assert.deepEqual(v.buttons,[key],'wrong privacy selection');
+      assert.deepEqual(v.checks,[[a,!remote],[b,!remote]],'wrong privacy consent');
+      assert(v.mode===(remote?'cloud-allowed':'local-only') && v.opt===(remote?'acknowledged':'not-acknowledged') &&
+        v.blocked===blocked,'wrong privacy gate');
+    };
+    verifyGuard(r.local,local,false,false,false);
+    assert(writes===0 && steps.length===3 && states.length===2 && r.dry.optIn==='not-acknowledged' &&
+      states[0].optIn==='not-acknowledged' && states[1].optIn==='acknowledged' && selected.optIn==='acknowledged',
+      'wrong consent generation or write');
     check(states[0],local,false);check(states[1],local,true);check(selected,cloud,true);
-    assert.deepEqual(steps.map(v=>v[0]),[true,true,false],'wrong privacy gate');
-    assert(writes===0 && steps[0][1].includes('ack-required') && steps[0][1].includes('review-required') &&
-      steps[1][1].includes('acknowledged') && steps[2][1].includes('accepted'),'missing provider review');
+    steps.forEach((v,i)=>verifyGuard(v,cloud,i>0,i===2,i!==2));
   }
   if(mutation){
     const key=id.toLowerCase()+'-review4-fixture',c=r.change,save=id==='UI-023';
@@ -442,8 +461,16 @@ export function verifyVlmPanel(id,r,m){
         p.prompt===prompt && p.language==='ko-en' && p.evaluation===(active?'passed':'not-run') &&
         p.runtime===false && p.provider===false && p.reason===reason,'wrong saved activation');
       const [label,where,state,detail]=p.cells;
+      assert(p.cells.length===5 && p.cells[4].trim()==='삭제','wrong saved profile action');
+      assert(p.providerName==='user-supplied-local-runtime' && p.engine===(active?'ollama':'not-configured') &&
+        where.trim().replace(/\s+/g,' ')===model+' '+p.providerName+' · '+p.engine,'wrong profile model or runtime');
       assert(label.split(/\s+/).join(' ')===key+' '+local && where.includes(model) &&
-        state.trim().split(/\s+/).join(' ')===p.evaluation+' '+mode && detail.trim()===p.reason,'wrong profile row');
+        detail.trim()===p.reason,'wrong profile row');
+      // 저장 행의 평가 셀에서만 읽는다. 별도 후보 표의 이름이나 축으로 채우지 않는다.
+      const [status,activation,...planning]=state.trim().split(/[\s·,]+/);
+      assert(status===p.evaluation && activation===mode,'wrong profile status');
+      assert.deepEqual(planning.sort(),id==='UI-030'?[prompt,'ko-en','jsonStability:passed','languageQuality:passed'].sort():[],
+        'missing or conflicting saved profile planning display');
       if(id==='UI-030')assert(p.candidate===r.evaluation.catalog[0][0] && p.dimensions.jsonStability==='passed' && p.dimensions.languageQuality==='passed' &&
         isDeepStrictEqual(p.dimensions,r.evaluation.catalog[0][4]),'wrong saved evaluation dimensions');
     }
@@ -457,13 +484,22 @@ export function verifyVlmPanel(id,r,m){
     const dimensions=['latency','jsonStability','explanationQuality','hallucinationRisk','languageQuality'];
     assert(catalog.length===cases.length && view.rows.length===cases.length,'missing evaluation candidate');
     for(const [i,[key,name,task,result,quality]] of cases.entries()){
-      const [target,button,locked,title,description,axes,status]=view.rows[i];
+      const [target,button,locked,title,description,axes,status,badges,visible,action]=view.rows[i];
+      assert.equal(action,i===0?'반영됨':'profile draft 반영','wrong evaluation action');
+      const [total,p50,p95,reason]=catalog[i].slice(6);
+      assert.deepEqual([total,p50,p95],[[0.93,8200,9700],[0.82,6100,6100],[0.18,34000,34000]][i],'wrong evaluation score');
+      assert.deepEqual(badges,[result],'wrong evaluation badge');
+      assert(visible && reason && status.replace(/\s+/g,' ').trim()===result+' '+reason &&
+        !/(?:benchmark|벤치마크)(?:\s+(?:test|result|status|결과))?\s*[:=-]?\s*(?:PASS(?:ED)?\b|통과)(?!\s*(?:가?\s*아[닌님니닙]|하지|한 것이 아|없음))/i.test(
+          reason.replace(/\b(?:no|not a|not|without)\s+benchmark\s+pass(?:ed)?\b/gi,'')),'wrong evaluation claim');
       assert.deepEqual(catalog[i].slice(0,4),[key,name,task,result],'wrong evaluation source');
       assert(target===key && button===key && locked===(result===fail) && title===name &&
         description.trim().split(/\s+/).join(' ')===name+' '+task+' · '+['ko-en','ko','en'][i] &&
         catalog[i][5]===['ko-en','ko','en'][i] && status.split(/\s/)[0]===result,'wrong evaluation row');
-      dimensions.forEach((axis,j)=>assert(catalog[i][4][axis]===quality[j] && axes.includes(axis+':'+quality[j]),
-        'wrong evaluation quality '+axis));
+      assert.deepEqual(catalog[i][4],Object.fromEntries(dimensions.map((axis,j)=>[axis,quality[j]])),'wrong evaluation source axes');
+      const line=dimensions.map((axis,j)=>axis+':'+quality[j]).join(' · ');
+      assert.equal(axes.trim().replace(/\s+/g,' '),line+' score '+total+' · latency P50 '+p50+'ms / P95 '+p95+'ms',
+        'wrong evaluation axes or score');
     }
     if(id==='UI-034'){
       const {before,after}=r.evaluation;
@@ -476,10 +512,184 @@ export function verifyVlmPanel(id,r,m){
       view.summary.includes(model+' · '+prompt+' · passed') && view.state==='passed (server catalog)' &&
       view.enabled===false && view.activation==='pending-evaluation' && !view.guard.includes('not-loaded') &&
       ['serverVerification=true','clientDeclaredEvaluationRejected=true','runtimeCall=false','providerCall=false']
-      .every(t=>view.guard.includes(t)),'wrong promotion guard');
+      .every(t=>view.guard.split(' / ').filter(x=>x===t).length===1 && view.guard.split(' / ').filter(x=>x.startsWith(t.split('=')[0]+'=')).length===1),'wrong promotion guard');
     assert.deepEqual(view.payload,{candidateId:cases[0][0],expectedCatalogRevision:revision,expectedProvenanceDigest:digest},
       'wrong evaluation provenance');
   }
+}
+
+// 세 표본은 첫 진입, 같은 문서 갱신, 이탈 후 새 문서 순서다. 장시간 추세로 쓰지 않는다.
+function verifyPageTrend({samples,away,unexpected}){
+  assert(samples.length===3 && away.route==='/ops' && unexpected===0,'invalid dashboard lifecycle');
+  const [a,b,c]=samples.map(s=>s.display.time);
+  assert(a>0 && a===b && b<away.time && away.time<c,'missing dashboard re-entry');
+  let last=-1;
+  const metrics=({values:v})=>[...v.slice(0,3),v[3]+v[4]+v[5]];
+  for(const [i,row] of samples.entries()){
+    const {indices,values:v,display:d}=row;
+    assert(indices.length===3 && new Set(indices).size===3 && indices.every(n=>Number.isSafeInteger(n)&&n>last) &&
+      v.length===9 && v.every(n=>Number.isSafeInteger(n)&&n>=0) && v[7]<=v[8] && d.route==='/ops/dashboard','stale dashboard sample');
+    last=Math.max(...indices);
+    const slice=i===1?samples.slice(0,2):[row],base=metrics(slice[0]),latest=metrics(row);
+    const totals=slice.map(s=>metrics(s).reduce((a,b)=>a+b,s.values[6]));
+    assert.deepEqual(d.bars,totals.map((n,j)=>['sample '+(j+1)+' value '+n,Math.max(12,Math.round(n/Math.max(1,...totals)*100))+'%']),
+      'wrong page session sparkline');
+    assert.deepEqual(d.badges,['sample '+slice.length+'/12','page-session-only','longrun evidence 아님'],'wrong trend badges');
+    assert.equal(d.delta,['세션','스트림','분석','메타데이터'].map((label,j)=>{
+      const diff=latest[j]-base[j];
+      return label+' '+(diff===0?'변동 없음':diff>0?'+'+diff:diff);
+    }).join(' · '),'wrong dashboard delta');
+    assert.equal(d.baseline,'baseline '+base.slice(0,3).join('/')+' · latest '+latest.slice(0,3).join('/')+
+      ' · source '+v[7]+'/'+v[8]+' · EventRecord '+v[6],'wrong trend baseline');
+  }
+}
+
+export function previewDraft(id){
+  const endpoint='https://alerts.example.invalid/hook';
+  return {id:id.toLowerCase()+'-review4-fixture',kind:'webhook',label:'review4 preview',enabled:true,
+    endpoint,webhookUrl:endpoint,retryMax:3,retryBackoffMs:2000};
+}
+
+function verifyDelivery(id,d){
+  const key=id.toLowerCase()+'-review4-fixture',mask='[redacted-alert-target]',schema='media-server.ops.alert-delivery-payload-preview.v1';
+  assert.deepEqual(d.body,previewDraft(id),'wrong dry-run draft');
+  assert(d.path==='/ops/api/alerts/deliveries/dry-run' && d.method==='POST' && d.status===200 &&
+    /^alert-dry-run-\d+$/.test(d.eventId),'wrong dry-run target');
+  assert.deepEqual(d.payload,['media-server.ops.alert-delivery-dry-run.v1',true,false,false,'alert-delivery-dry-run',true]);
+  assert.deepEqual(d.target,[schema,key,'review4 preview','webhook',mask,true,mask,false,false,'intrusion','sample']);
+  assert.deepEqual(d.attempt.slice(0,7),[key,d.eventId,'dry-run','dry-run',true,false,false],'wrong delivery attempt');
+  assert(Number.isSafeInteger(d.attempt[7]) && d.attempt[7]>0 && d.before.length===2 && d.before.every(n=>/^[0-9a-f]{64}$/.test(n)),'missing attempt log');
+  assert.deepEqual(d.after,d.before,'dry-run changed event or target');
+  assert.equal(d.preview,'schema '+schema+' | target '+key+' · webhook · '+mask+' | event '+d.eventId+
+    ' · intrusion · sample | payload redacted yes · Event POST 변경 없음','wrong preview');
+  assert.equal(d.result,'dry-run true · attempts 1 | external delivery not performed | attempt log recorded · audit alert-delivery-dry-run');
+}
+
+// 보존하는 근거는 해당 조작의 선택 사건과 공개 투영이다. API와 DOM이 함께 틀린 경우에도
+// 실행 전 소유한 사건 파일, 예정된 검토 상태와 저장된 요청으로 기준을 잡는다.
+function verifyIncident(item,r,m){
+  const id=item.caseId,v=r.incident,key=item.workflow.setup.find(s=>s.kind==='seed-reviewed-state')?.fixtureId||id.toLowerCase()+'-fixture';
+  const [target,source,stream,channel,time,updated,type]=v.seed;
+  assert(key===target && v.owner===key && v.target===key && source && stream && channel===source && time>0 && updated>=time &&
+    type==='presence' && v.path==='/ops/api/events/reviews' && v.writes===0 && v.forbidden===0,'wrong incident identity');
+  assert.deepEqual(v.detail,v.seed,'wrong incident detail');
+  assert.deepEqual(v.source,v.seed,'stale incident list');
+  if(id==='EVT-028'||id==='EVT-030'){
+    const proof=id==='EVT-028';
+    assert.equal(v.cards.length,proof?1:2,'missing VLM pair');
+    for(const [i,c] of v.cards.entries()){
+      assert(c.key===(i?key+'-related-1':key) && c.seed[0]===c.key && c.seed[1]===source && c.seed[4]>0,'wrong sidecar owner');
+      assert.deepEqual(c.event,c.seed);
+      assert.deepEqual(c.flags,[true,!i,proof,proof],'wrong sidecar state');
+      assert.deepEqual(c.labels,['EventRecord',proof?'snapshot':'snapshot 없음',proof?'short clip':'clip 없음',i?'VLM 대기':'VLM 설명']);
+      assert.deepEqual(c.query,[c.key,true,true,''],'wrong observation query');
+      const term=item.workflow.inputs.find(v=>v.kind==='literal-control-value' && typeof v.actualValue==='string')?.actualValue||key;
+      const summary=('REVIEW4 exact local rule draft candidate '+term.trim()).trim();
+      const detail=('test-owned manual draft candidate '+term.trim()).trim();
+      assert.deepEqual(c.sidecars,i?[]:[[key,source,key+'-observation',mutationTextDigest(summary),mutationTextDigest(detail),
+        proof?[mutationTextDigest('tree')]:[],proof?[mutationTextDigest('object?')]:[]]],'wrong owned sidecar');
+      const expected=i?['VLM explanation pending for this EventRecord',
+        'Ops review shows EventRecord evidence first; VLM observation text appears here when the side storage has a matching eventId.',
+        'Check snapshot and clip evidence before classifying this event.',
+        'Does the snapshot and short clip support the rule/scenario decision?']:
+        [summary,detail,proof?'tree':'No false-positive hint was attached to the matching VLM observation.',
+          proof?'object?':'No operator question was attached to the matching VLM observation.'];
+      assert.deepEqual(c.explanation,expected.map(mutationTextDigest),'wrong sidecar explanation');
+      assert.deepEqual(c.expected,[expected[0],expected[1],'오탐: '+expected[2],'확인: '+expected[3]].map(mutationTextDigest),
+        'wrong observation display basis');
+      assert.deepEqual(c.displayed,c.expected,'wrong VLM evidence');
+    }
+  }
+  if(id==='EVT-037'){
+    assert(validReviewChain(id,m?.reviewChain) && m.reviewChain.eventId===key && v.extra.length===0,'missing incident action separation');
+    assert.deepEqual(v.review,m.reviewChain.response,'wrong review after update');
+  }
+  if(id==='UI-054'||id==='SAFE-062'){
+    assert.equal(v.history.length,3,'incomplete outcome series');
+    const hints=['accepted outcome history exists; prioritize confirmed operator action pattern',
+      'dismissed outcome history exists; inspect false-positive or tuning context before action',
+      'review-needed outcome remains; keep incident in operator triage lane'];
+    for(const [i,h] of v.history.entries()){
+      assert(h.key===(i?key+'-related-'+i:key) && h.sourceId===source && h.review===['confirmed','dismissed','needs-follow-up'][i] &&
+        h.state===['accept','dismiss','review-needed'][i] && h.hint===hints[i],'wrong review outcome');
+      const b=h.basis,a=h.audit,c=h.counts;
+      assert(b.reviewStatus===h.review && b.updatedAtMs>0 && b.operatorNoteIncluded===false &&
+        a.area==='events' && a.rawAuditBodyIncluded===false && a.eventReviewUpdate==='event-review-update' &&
+        a.incidentActionUpdate==='incident-action-update','wrong audit basis');
+      assert([c.acceptedCount,c.dismissedCount,c.reviewNeededCount].every(n=>Number.isSafeInteger(n)&&n>0),'missing outcome history');
+      assert.deepEqual(h.badges,[h.state,'accepted '+c.acceptedCount,'dismissed '+c.dismissedCount,'review-needed '+c.reviewNeededCount]);
+      assert.deepEqual(h.hints,[h.hint,[h.review,'new','unclassified','not-reviewed'].join(' · '),a.eventReviewUpdate,a.incidentActionUpdate]);
+    }
+  }
+  if(id==='UI-059'||id==='UI-060'){
+    const p=v.panel,search=id==='UI-059';
+    assert(p.id===key && p.source===source && p.timeline.length && p.review &&
+      p.header===key+' · '+p.source+' · review '+p.review,'wrong evidence timeline owner');
+    assert.deepEqual(p.points,p.timeline.map(o=>[o.phase,o.status,(search?o.reason:o.label)||o.ref||(search?'local evidence':'evidence ref')]));
+    if(search){
+      assert(p.indexed===true && p.reasons.length && p.retry.retryWritePerformed===false && p.pin.pinWritePerformed===false &&
+        p.retention.retentionCleanupExecuted===false && p.retry.status && p.retention.status,'missing indexed evidence');
+      assert.deepEqual(p.shown,p.reasons.map(o=>[o.field,String(o.value||'-')]));
+      assert.deepEqual(p.states,[p.retry.status+' · write not-run',(p.pin.pinned?'pinned':'eligible')+' · write not-run',
+        p.retention.status+' · cleanup not-run']);
+    }else{
+      const clip=p.artifacts[3];
+      assert.deepEqual(p.shown,['eventFrame','representativeImage','frameBundle','encodedClip'].map((k,i)=>{
+        const a=p.artifacts[i];
+        return [k,a.status||(a.available?'present':'missing'),a.storageKey||a.encodedClipManifestPath||a.encodedClipMediaPath||'not-available'];
+      }));
+      assert(Object.hasOwn(p.mapping,'eventClipPtsMs'),'missing frame reference');
+      assert.equal(p.note,'FrameRef/PTS eventClipPtsMs '+(p.mapping.eventClipPtsMs??'-')+' · encodedClipMediaPath '+
+        (clip.encodedClipMediaPath||'not-available')+' · sourceUrlExposed false · rawJsonExposed false · debugMaterialExposed false');
+    }
+  }
+  if(['UI-039','SAFE-045','UI-044'].includes(id)){
+    const s=v.search,h=s.hit;
+    assert.deepEqual(s.params,['1',stream,'new',String(time-1),String(time+1),key],'wrong incident filters');
+    assert(s.provider===false && s.viewer===false && s.query===key && h.documentId==='event-record:'+key && h.sourceId===stream &&
+      h.sourceKind==='event-record' && h.score>0 && s.terms.length && s.fragments.length,'wrong incident search');
+    assert.deepEqual(s.terms,h.matchedTerms);
+    assert.deepEqual(s.fragments,h.highlightFragments);
+    const tokens=key.split('-');
+    assert(s.terms.every(t=>tokens.includes(t)) && s.marks.length && s.marks.every(mark=>s.terms.includes(mark.toLowerCase())) &&
+      s.fragments.some(f=>f.toLowerCase().includes(key)),'unrelated search highlight');
+  }
+  if(['UI-042','SAFE-048','UI-044'].includes(id)){
+    const s=v.similar;
+    assert(s.id===key && s.source===source && s.related.length>=2,'wrong similarity group');
+    const peers=s.related.filter(([k])=>[key+'-related-1',key+'-related-2'].includes(k));
+    assert.deepEqual(peers.map(([k])=>k),[key+'-related-1',key+'-related-2']);
+    for(const [i,[k,score,explanationTerms]] of s.related.entries()){
+      checkSimilarity({score,explanationTerms});
+      if(i)assert(s.related[i-1][1]>score || (s.related[i-1][1]===score && s.related[i-1][0]<k),'wrong similarity order');
+      if(peers.some(([v])=>v===k))assert.deepEqual(explanationTerms,['rule',...(k.endsWith('-1')?['scenario']:[]),'source','event-status','incident-status']);
+    }
+    assert.deepEqual(s.shown,s.related.map(([k,n,t])=>[k,String(n),t]),'wrong similarity panel');
+  }
+  if(id==='UI-044'){
+    const d=v.details;
+    assert(d.title && d.shown===d.title && d.span.some(([k,stage,title])=>k==='incident-timeline:'+key+':event-record' && stage==='event-record' && title==='event presence'),'missing selected timeline or brief');
+    assert.deepEqual(d.timeline,d.span);
+  }
+  if(['UI-043','SAFE-050','UI-044'].includes(id)){
+    const b=v.release,o=b.manifest;
+    assert.deepEqual(b.labels,['signed bundle zip','release-safe bundle']);
+    assert(/^[a-f0-9]{64}$/.test(b.digest) && o.schema==='media-server.v250.redacted-incident-evidence-bundle.v1' &&
+      o.releaseSafe===true && o.eventId===key && o.bundleFormat==='zip' && o.createdAtMs>0 &&
+      o.expiresAtMs===b.expiresAtMs && o.createdAtMs<o.expiresAtMs && o.inputEvidence.snapshotProvided===true &&
+      o.inputEvidence.clipProvided===false && o.searchResults.length===1 && o.searchResults[0].eventId===key &&
+      o.searchResults[0].summaryText==='presence person' && o.searchResults[0].terms.length,'wrong release evidence');
+    assert.deepEqual(o.timelineSummary,[{stage:'event-record',summaryText:o.searchResults[0].summaryText},
+      {stage:'release-safe-export',summaryText:'raw evidence files excluded'}]);
+    assert.deepEqual(o.redactionPolicy.excludedMaterials,['raw-evidence','snapshot-file','clip-frame-file','source-url','developer-url',
+      'credential','debug-counters','provider-prompt-response']);
+    for(const k of ['rawEvidenceIncluded','sourceLocatorIncluded','credentialIncluded','providerMaterialIncluded',
+      'debugMaterialIncluded','eventPostPayloadChanged','webrtcDataChannelSchemaChanged','sseMetadataSchemaChanged','wsMetadataSchemaChanged',
+      'rtspOrWebrtcMediaPathChanged','encodedClipIncluded','encodedClipManifestIncluded','encodedClipPathIncluded','encodedClipMediaIncluded'])
+      assert(o[k]===false,'unexpected export field '+k);
+  }
+  assert(!/https?:\/\/|rtsp:\/\/|Bearer\s|"(?:password|token|sourceUrl|developerUrl|credential|debugCounters|rawJson|rawProviderResponse|snapshotPath|clipPath|rawLocator|operatorNote|frameBytes)"\s*:/i.test(JSON.stringify(v)),
+    'private incident material');
 }
 
 export function verifyScopeReadback(item,observed){
@@ -489,6 +699,9 @@ export function verifyScopeReadback(item,observed){
   assert(r?.id===id && r.route===primary.route && r.role===primary.accountRole && r.action===observed.action.correlationId &&
     r.forbidden===0 && r.closed===true,'missing scoped primary observation: '+id);
   const m=observed.semanticReadback.observation.runtimeMutationReadback;
+  if(group==='incidents')verifyIncident(item,r,m);
+  if(group==='trend')verifyPageTrend(r.trend);
+  if(group==='delivery')verifyDelivery(id,r.preview);
   if(group==='rules')verifyRulePanel(id,r,m);
   if(group==='vlm')verifyVlmPanel(id,r,m);
   if(group==='account')verifyAccountScreen(id,m,r);
@@ -512,7 +725,7 @@ export function verifyScopeReadback(item,observed){
     'wrong provider gate display');
     assert.deepEqual(r.badges,['source:write','reference-only','secret store off']);
   }
-  if(group==='diagnostics' || group==='vlm' || id==='UI-032'){
+  if(['diagnostics','vlm','incidents','delivery','trend'].includes(group) || id==='UI-032'){
     assert(r.viewer?.role==='viewer' && r.viewer.target && r.viewer.path==='/client/dashboard' &&
       r.viewer.exposed===0 && r.viewer.denied===403 && r.viewer.writes===0 && r.exposed===0,'diagnostic leak');
     if(id==='SAFE-028')assert(['credentialMaterialStored','promptStored','rawProviderResponseStored','sourceUrlStored','rawFrameBytesStored']

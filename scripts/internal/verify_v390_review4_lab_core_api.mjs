@@ -676,7 +676,7 @@ async function observeMediaTransports() {
         assert(observed.sessionId && starts.length===1,"unbound product video track");
         observed.productVideo=starts[0];
       }
-      const fields=["metadataShape","ownerSha256","trackKinds","productVideo","tracksCount","eventsCount",
+      const fields=["metadataShape","metadataStreamStable","metadataFrameFirst","metadataFrameLast","ownerSha256","trackKinds","productVideo","tracksCount","eventsCount",
         "metadataSequenceFirst","metadataSequenceLast","offerVideo","offerH264","answerVideo","answerAccepted","acceptedIce","decodedFrames","videoCodec",
         "offerH264Pts","answerH264Pts","videoPayloadType","missingAnswer","emptyAnswer",
         "videoTrack","connectionState","iceConnectionState","deleteStatus","retiredStatus","dataChannelLabel",

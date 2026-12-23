@@ -1,6 +1,7 @@
 // 파일 용도: exact 424 각 case의 fresh role session, runtime secret, persisted fixture snapshot/복구를 소유한다.
 
 import { providerRoute, scopeScreens, sourceDisplay, pendingEventCases, stageUnpublishedMedia, resolutionScreens, ruleViewBinding, assertRegisteredRuleFields, registeredExactCase, fixtureViewerScopes, expectedChannelInput, mutationFields, mutationSourceWitness, mutationTextDigest, ruleControls, ruleControlFixture, ruleReferenceWarning, numericRuleFields, checkControlObservation, ruleSavedDisplayPlan, verifyRuleSavedDisplay, deliveryFixtureAttempt, integrationMutationSurface, verifyIntegrationMutationSurface, uiWindows, publicFields } from "./feature_observations.mjs";
+import { inspectEvidenceBundle } from "./managed_api_observations.mjs";
 import crypto from "node:crypto";
 import { appendedReview, domSnapshotDigest, profileSelection, reviewFields, validReviewChain } from "./v390_ui_completion_oracle_lib.mjs";
 import { execFile, execFileSync } from "node:child_process";
@@ -1864,18 +1865,34 @@ export async function observeVlmPanel(main,id,auxiliary){
         return [tr.dataset.vlmOptionRow,b.dataset.vlmOptionId,tr.querySelector("strong").innerText.trim(),
           b.disabled,b.innerText.trim(),tr.cells[2].innerText,tr.cells[3].innerText,!!tr.getClientRects().length];
       });
-      return {rows,guard:text("PrivacyGuardList"),disabled:Array.from(document.querySelectorAll("#opsVlmDisabledList article"),n=>
+      return {rows,disabled:Array.from(document.querySelectorAll("#opsVlmDisabledList article"),n=>
         [n.querySelector("strong").innerText,n.querySelector("p").innerText,n.innerText]),
         selection:text("SelectionSummary"),hardware:text("HardwareSummary"),transfer:text("TransferSummary"),
         runtime:["ProviderStatus","RuntimeConnectionStatus","LastEvaluationStatus","FailureReason","PrivacyModeStatus","DefaultOffStatus"].map(text)};
     });
-    return {hardware:pcCapability.hardwareClass,privacy:dry.privacy.mode,
+    return {hardware:pcCapability.hardwareClass,privacy:dry.privacy.mode,optIn:dry.privacy.cloudOptInState,
       disabled:dry.disabledOptions.map(o=>[o.model,o.reason,o.disabledReason]),
       options:options.map(o=>[o.id,o.model,o.selectable,o.actionType,o.impact?.localRuntimeReadiness?.status??null]),
       single:decision.singleSelectionRequired,selectable:decision.selectableOptionIds,contractInvariants,cells};
   };
   const r={dry:await model(main)};
   if(["UI-022","UI-024","UI-027"].includes(id)){
+    // 각 카드의 직접 배지만 기록한다. 안내문은 상태의 근거가 아니다.
+    const guard=screen=>screen.page.evaluate(()=>{
+      const control=key=>document.getElementById("opsVlm"+key);
+      const visible=n=>!!n.getClientRects().length && getComputedStyle(n).visibility==="visible";
+      const cards=Array.from(control("PrivacyGuardList").querySelectorAll(":scope > article"),n=>{
+        const children=s=>Array.from(n.querySelectorAll(s),v=>visible(v)?v.innerText.trim():null);
+        return [children(":scope > div > strong"),children(":scope > span"),visible(n),
+          children(":scope > div > p")];
+      });
+      const buttons=Array.from(control("OptionRows").querySelectorAll("[data-vlm-option-id]"))
+        .filter(b=>visible(b)&&b.innerText.trim()==="선택됨").map(b=>b.dataset.vlmOptionId);
+      return {cards,buttons,mode:control("PrivacyMode").value,opt:control("CloudOptIn").value,
+        checks:["ExternalTransferWarningAck","ProviderLoggingReviewed"].map(k=>[control(k).checked,control(k).disabled]),
+        blocked:control("SaveProfile").disabled};
+    });
+    r.local=await guard(main);
     r.cloud=await auxiliary(async screen=>{
       const p=screen.page;
       const ready=()=>p.locator('[data-vms-integrations="vlm"][data-state="ready"]').waitFor({state:"attached"});
@@ -1895,13 +1912,15 @@ export async function observeVlmPanel(main,id,auxiliary){
         states.push(await model(screen,start));
       }
       await button.click();
-      const guard=async()=>[await p.locator("#opsVlmSaveProfile").isDisabled(),await p.locator("#opsVlmPrivacyGuardList").innerText()];
-      const steps=[await guard()];
+      const generation=screen.calls.filter(c=>c.path===route);
+      const steps=[await guard(screen)];
       for(const key of ["ExternalTransferWarningAck","ProviderLoggingReviewed"]){
         await p.locator("#opsVlm"+key).check();
-        steps.push(await guard());
+        steps.push(await guard(screen));
       }
-      return {states,steps,selected:await model(screen),writes:screen.calls.filter(x=>x.method!=="GET").length};
+      const selected=await model(screen);
+      assert(generation.length===screen.calls.filter(c=>c.path===route).length,"privacy generation changed");
+      return {states,steps,selected,writes:screen.calls.filter(x=>x.method!=="GET").length};
     });
   }
   if(["UI-030","UI-034","UI-111"].includes(id)){
@@ -1911,7 +1930,8 @@ export async function observeVlmPanel(main,id,auxiliary){
     const guard=await main.reply("/ops/api/vlm/evaluation-promotion-guard");
     r.evaluation={revision:catalog.catalogRevision,digest:choice.provenanceRef.candidateDigest,
       verification:guard.workflowContract.serverVerificationRequired,
-      catalog:catalog.profileCandidates.map(c=>[c.id,c.model,c.promptProfile.id,c.evaluation.status,c.dimensions,c.promptProfile.language])};
+      catalog:catalog.profileCandidates.map(c=>[c.id,c.model,c.promptProfile.id,c.evaluation.status,c.dimensions,c.promptProfile.language,
+        c.score.total,c.latencyMs.p50,c.latencyMs.p95,c.selection.reason])};
     // 평가 초안의 입력 변경 범위를 같은 화면에서 전후 대조한다. 자유 입력 원문은 저장하지 않는다.
     const draft=async()=> (await page.evaluate(()=>["ProfileId","FallbackProfileId","DisabledReason","ActivationStatus",
       "ProfileEnabled","HardwareClass","RuntimeReadiness","PrivacyMode","CloudOptIn",
@@ -1927,7 +1947,9 @@ export async function observeVlmPanel(main,id,auxiliary){
       const rows=Array.from(el("EvaluationRows").querySelectorAll("[data-vlm-evaluation-row]"),tr=>{
         const b=tr.querySelector("button");
         return [tr.dataset.vlmEvaluationRow,b.dataset.vlmEvaluationCandidateId,b.disabled,
-          tr.querySelector("strong").innerText,tr.cells[1].innerText,tr.cells[2].innerText,tr.cells[3].innerText];
+          tr.querySelector("strong").innerText,tr.cells[1].innerText,tr.cells[2].innerText,tr.cells[3].innerText,
+          Array.from(tr.cells[3].querySelectorAll(":scope > span:not(.ops-rule-note)"),n=>n.getClientRects().length?n.innerText:null),
+          !!tr.getClientRects().length,tr.cells[0].innerText];
       });
       return {rows,selected:buildOpsVlmProfilePayload().selectedOptionId,prompt:el("PromptProfile").value,state:el("EvaluationStatus").value,
         readonly:el("EvaluationStatus").readOnly,summary:el("EvaluationSelectionSummary").innerText,
@@ -1971,7 +1993,7 @@ export async function observeVlmPanel(main,id,auxiliary){
       const cells=await row.locator("td").allInnerTexts();
       const a=p.activation;
       r.display.push({id:p.id,visible:await row.isVisible(),state:a.status,enabled:a.enabled,
-        option:p.selectedOptionId,model:p.model,prompt:p.promptProfile.id,language:p.promptProfile.language,
+        option:p.selectedOptionId,model:p.model,providerName:p.provider,engine:p.runtime,prompt:p.promptProfile.id,language:p.promptProfile.language,
         evaluation:p.evaluation.status,candidate:p.evaluation.candidateId,dimensions:p.evaluation.dimensions,reason:a.fallbackProfileId||a.disabledReason||"-",
         runtime:p.runtimeContract.runtimeCallAllowed,provider:p.runtimeContract.providerCallAllowed,cells});
     }
@@ -1980,7 +2002,256 @@ export async function observeVlmPanel(main,id,auxiliary){
   return r;
 }
 
-export async function observeScope(item,context,browser,observed,{descriptor,requestEndpoint,scopeRuntimeViewerToViews,freshRoleStorageState,roleSecrets}){
+// 새로고침은 같은 문서에서, 재진입은 중간 Home을 거쳐 같은 탭의 새 문서에서 수집한다.
+export async function observePageTrend({page,calls,reply}){
+  const samples=[],origin=new URL(page.url()).origin;
+  async function read(start,count){
+    await page.locator("#dashRuntimeTrendSparkline .runtime-spark-bar").nth(count-1).waitFor({state:"visible"});
+    const display=await page.evaluate(()=>{
+      const node=k=>document.getElementById("dashRuntimeTrend"+k);
+      return {time:performance.timeOrigin,route:location.pathname,
+        bars:Array.from(node("Sparkline").children,b=>[b.getAttribute("aria-label"),b.style.height]),
+        badges:Array.from(node("Badges").children,b=>b.innerText.trim()),
+        delta:node("Text").innerText,baseline:node("Baseline").innerText};
+    });
+    const paths=["/ops/api/runtime/status","/ops/api/source-health","/ops/api/events/status"];
+    const [runtime,health,status]=await Promise.all(paths.map(path=>reply(path,start)));
+    const s=runtime.sessionManager,h=runtime.webrtcHttp,side=h.metadataSideChannel;
+    const values=[s.activeSessions,s.registryActiveStreams??s.resourceActiveStreams,s.activeAnalysisTaps??runtime.analysisMatching?.activeTapCount,
+      side?.activeSseClients??0,side?.activeWebSocketClients??0,h.metadataDataChannel?.channels?.length??0,
+      status.records.records.length,health.summary.live,health.summary.total];
+    const indices=paths.map(path=>calls.findLastIndex(c=>c.path===path && c.status===200 && c.method==="GET"));
+    assert(indices.every(i=>i>=start),"missing current dashboard responses");
+    samples.push({display,values,indices});
+  }
+  await read(0,1);
+  const start=calls.length;
+  await page.locator("#opsDashboardRefresh").click();
+  await read(start,2);
+  const navigate=async path=>{
+    const response=await page.goto(origin+path,{waitUntil:"domcontentloaded"});
+    assert(response?.status()===200 && new URL(page.url()).pathname===path,"trend navigation failed");
+  };
+  await navigate("/ops");
+  await page.locator('[data-testid="ops-home-page"]').waitFor({state:"visible"});
+  const away=await page.evaluate(()=>({time:performance.timeOrigin,route:location.pathname}));
+  const next=calls.length;
+  await navigate("/ops/dashboard");
+  await read(next,1);
+  return {samples,away,unexpected:calls.filter(c=>c.method!=="GET"||c.path.startsWith("/ops/api/runtime-trend")).length};
+}
+
+// 보조 UI 문맥은 저장 경로를 열지 않는다. 이 초안만 한 번 서버의 로컬 preview로 보낸다.
+export async function observeDelivery({page,calls},id,storage){
+  const draft=id.toLowerCase()+"-review4-fixture",endpoint="https://alerts.example.invalid/hook";
+  const snapshot=()=>["alert_deliveries","events"].map(k=>crypto.createHash("sha256").update(storage(k)).digest("hex"));
+  const before=snapshot(),attempts=storage("alert_delivery_attempts");
+  await page.locator('[data-vms-integrations="alerts"][data-state="ready"]').waitFor({state:"attached"});
+  await page.locator("#alertDeliveryId").fill(draft);
+  await page.locator("#alertDeliveryLabel").fill("review4 preview");
+  await page.locator("#alertDeliveryEndpoint").fill(endpoint);
+  await page.locator("#alertDeliveryDryRun").click();
+  await page.waitForFunction(()=>document.getElementById("alertDeliveryDryRunResult").innerText.includes("attempt log recorded"));
+  const writes=calls.filter(c=>c.method!=="GET"),[write]=writes;
+  assert(writes.length===1 && write.path==="/ops/api/alerts/deliveries/dry-run" &&
+    write.status===200 && write.method==="POST","unexpected delivery request");
+  const body=write.request.postDataJSON(),p=await write.response.json();
+  const bytes=storage("alert_delivery_attempts");
+  assert(bytes.subarray(0,attempts.length).equals(attempts),"overwritten delivery log");
+  const appended=bytes.subarray(attempts.length).toString().trim().split("\n").map(JSON.parse);
+  assert(appended.length===1 && p.attempts.length===1 && stableJson(appended[0])===stableJson(p.attempts[0]),
+    "missing exact attempt");
+  const preview=await page.locator("#alertDeliveryPayloadPreview").innerText();
+  const result=await page.locator("#alertDeliveryDryRunResult").innerText();
+  assert(!JSON.stringify([p,preview,result]).includes(endpoint),"delivery endpoint disclosure");
+  const [v]=p.payloadPreviews,[a]=appended;
+  assert(p.payloadPreviews.length===1 && stableJson(v)===stableJson(a.payloadPreview),"wrong attempt preview");
+  return {before,after:snapshot(),body,method:write.method,path:write.path,status:write.status,preview,result,
+    payload:[p.schema,p.dryRun,p.externalDeliveryPerformed,p.eventPostPayloadChanged,p.audit.action,p.contract.separateFromEventPostPayload],
+    target:[v.schema,v.deliveryId,v.label,v.kind,v.endpointMasked,v.payloadRedacted,v.body.endpoint,v.externalDeliveryPerformed,
+      v.eventPostPayloadChanged,v.event.eventType,v.event.sourceId],eventId:v.event.eventId,
+    attempt:[a.deliveryId,a.eventId,a.status,a.transport,a.dryRun,a.externalDeliveryPerformed,a.eventPostPayloadChanged,a.attemptedAtMs]};
+}
+
+// 주 조작 전에 생성한 사건만 채택한다. 파일과 응답에서 공개 필드만 뽑아 같은 화면의 행과 묶는다.
+const eventKey=e=>[e.eventId,e.sourceId,e.streamId,e.channelId,e.startTime,e.updateTime,e.eventType,e.status];
+const historyCases=new Set(["UI-054","SAFE-062"]);
+const bundleCases=new Set(["UI-043","SAFE-050","UI-044"]);
+const searchCases=new Set(["UI-039","SAFE-045","UI-044"]);
+const similarCases=new Set(["UI-042","SAFE-048","UI-044"]);
+function ownedRow(rows,key,value){
+  const matches=rows.filter(r=>r[key]===value);
+  assert(matches.length===1,"missing or duplicate "+key+" "+value);
+  return matches[0];
+}
+
+export async function prepareIncidentScope(item,context,descriptor,put){
+  const id=item.caseId,key=context.fixtureId,file=descriptor.eventStoragePath;
+  const source=defaultPublishedSourceIdentity(descriptor);
+  assert(context.snapshots.some(s=>s.path===path.resolve(file)),"missing EventRecord restore owner");
+  assert(/^[a-z0-9-]+$/.test(key),"invalid event key");
+  context.transientStateSeeded=true;
+  const events=fs.existsSync(file)?fs.readFileSync(file,"utf8").split("\n").filter(Boolean).map(JSON.parse):[];
+  const snapshot=()=>{
+    const dir=fs.realpathSync(descriptor.artifactPaths.snapshots);
+    assert(dir.startsWith(fs.realpathSync(descriptor.temporaryRoot)+path.sep),"foreign evidence directory");
+    const name=path.join(dir,key+".ppm");
+    fs.writeFileSync(name,"P3\n1 1\n255\n255 0 0\n",{mode:0o600,flag:"wx"});
+    context.eventRecordFixtureArtifacts.push(name);
+    return name;
+  };
+  const count=historyCases.has(id)||similarCases.has(id)?3:1;
+  for(let i=0;i<count;i++){
+    const eventId=i?key+"-related-"+i:key;
+    assert(!events.some(e=>e.eventId===eventId),"existing fixture owner");
+    const review=historyCases.has(id)?["confirmed","dismissed","needs-follow-up"][i]:"reviewing";
+    const proof=id==="UI-059"||id==="UI-060";
+    seedEventRecordFixture(file,{eventId,sourceId:source.sourceId,streamId:source.streamId,status:"open",
+      eventType:i===2&&similarCases.has(id)?"enter":"presence",scenarioName:i===2&&similarCases.has(id)?"other-scenario":key,metadata:{ruleId:"1"},
+      snapshotPath:!i&&(bundleCases.has(id)||proof)?snapshot():"",clipPath:proof?"clips/"+eventId+".mp4":""});
+    const response=await put("/ops/api/events/reviews/"+eventId,{reviewStatus:review,classification:"unclassified",
+      incidentId:"incident:"+eventId,incidentStatus:"new",note:"REVIEW4 "+eventId});
+    assert(response.status===200,"missing seed review");
+  }
+}
+
+async function releaseEvidence(page,target,seed){
+  const actions=await page.locator('#eventRecordRows tr[data-event-semantic-event-id="'+target+'"] .event-evidence-actions [data-evidence-bundle]').evaluateAll((nodes,id)=>nodes.map(n=>({
+    label:n.innerText.trim(),visible:n.checkVisibility(),args:JSON.parse(n.dataset.evidenceBundle),
+    release:n.hasAttribute("data-release-safe-evidence-bundle")})).filter(a=>a.args.eventId===id && a.visible),target);
+  const raw=ownedRow(actions,"release",false),safe=ownedRow(actions,"release",true);
+  for(const a of [raw,safe])assert(a.args.snapshotPath===seed.snapshotPath && !a.args.clipPath && a.args.download==="1" &&
+    a.args.releaseSafe===(a.release?"1":undefined),"different evidence file");
+  const zip=await page.evaluate(async args=>{
+    const root="/lab/analysis/events/evidence/bundle";
+    const issued=await fetch(root+"-token?"+new URLSearchParams(args),{redirect:"error"});
+    if(!issued.ok)throw Error("missing release grant");
+    const grant=await issued.json(),url=new URL(grant.bundleUrl,location.origin);
+    if(!grant.releaseSafe||url.origin!==location.origin||url.pathname!==root||!grant.token||
+      url.searchParams.get("token")!==grant.token||Object.entries(args).some(([k,v])=>url.searchParams.get(k)!==v))
+      throw Error("wrong release grant");
+    const response=await fetch(url,{redirect:"error"});
+    if(!response.ok)throw Error("missing release");
+    return Array.from(new Uint8Array(await response.arrayBuffer()));
+  },safe.args);
+  const bytes=Buffer.from(zip),[manifest]=inspectEvidenceBundle(bytes);
+  return {labels:[raw.label,safe.label],digest:crypto.createHash("sha256").update(bytes).digest("hex"),
+    expiresAtMs:Number(safe.args.expiresAtMs),manifest};
+}
+
+export async function observeIncident(screen,id,target,events,eventPath){
+  const {page,calls}=screen,route="/ops/api/events/reviews",seed=ownedRow(events,"eventId",target);
+  const row=async selector=>{
+    const node=page.locator(selector);
+    await node.waitFor({state:"visible"});
+    assert(await node.count()===1,"ambiguous incident row");
+    return node;
+  };
+  const selected=key=>row('[data-event-review-row][data-event-id="'+key+'"]');
+  await selected(target);
+  let first=0,params;
+  if(searchCases.has(id)){
+    // 먼저 설정한 제약과 실제 마지막 검색 요청의 값을 함께 읽는다.
+    const controls=["RuleFilter","SourceFilter","StatusFilter","StartTime","EndTime","Input"];
+    const values=["1",seed.streamId,"new",String(seed.startTime-1),String(seed.startTime+1),target];
+    for(const [i,k] of controls.entries()){
+      const input=page.locator("#opsIncidentSearch"+k);
+      if(k==="Input")first=calls.length;
+      if(k==="StatusFilter")await input.selectOption(values[i]);else await input.fill(values[i]);
+    }
+    await row('[data-incident-memory-hit="event-record:'+target+'"]');
+    const call=calls.slice(first).findLast(r=>r.path===route && r.method==="GET" && r.status===200);
+    const query=new URL(call.response.url()).searchParams;
+    params=["ruleId","sourceId","incidentStatus","startTimeMs","endTimeMs","q"].map(k=>query.get(k));
+  }
+  const payload=await screen.reply(route,first),status=await screen.reply("/ops/api/events/status",first);
+  const records=payload.records.map(v=>({...v,eventId:v.event.eventId}));
+  const record=ownedRow(records,"eventId",target);
+  const owner=await (await selected(target)).getAttribute("data-event-id");
+  const result={target,owner,path:route,seed:eventKey(seed),detail:eventKey(record.event),
+    source:eventKey(ownedRow(status.records.records,"eventId",target)),writes:calls.filter(c=>c.method!=="GET").length};
+  if(id==="EVT-028"||id==="EVT-030"){
+    const originals=fs.readFileSync(vlmObservationStoragePath(eventPath),"utf8").split("\n").filter(Boolean).map(JSON.parse);
+    result.cards=[];
+    for(const key of id==="EVT-030"?[target,target+"-related-1"]:[target]){
+      const {vlmReview:v,event}=ownedRow(records,"eventId",key),e=v.explanation;
+      const card=(await selected(key)).locator('[data-testid="ops-vlm-event-review-card"]');
+      const actual=await card.evaluate(n=>[...Array.from(n.querySelectorAll(".badge-row .chip"),x=>x.innerText),
+        ...["summary","eventExplanation","falsePositiveHints","operatorReviewQuestions"].map(k=>
+          n.querySelector('[data-event-semantic-field="'+k+'"]').innerText)]);
+      const fields=[e.summary||"VLM explanation pending",e.eventExplanation||"EventRecord evidence와 matching observation이 있으면 설명을 표시합니다.",
+        "오탐: "+(e.falsePositiveHints.slice(0,2).join(" · ")||"오탐 힌트 없음"),
+        "확인: "+(e.operatorReviewQuestions.slice(0,2).join(" · ")||"운영자 질문 없음")];
+      const sidecars=originals.filter(o=>o.eventId===key).map(o=>[o.eventId,o.sourceId,o.observationId,
+        mutationTextDigest(o.summary),mutationTextDigest(o.eventExplanation),o.falsePositiveHints.map(mutationTextDigest),
+        o.operatorReviewQuestions.map(mutationTextDigest)]);
+      assert(e.falsePositiveHints.length===1 && e.operatorReviewQuestions.length===1,"mixed observation hints");
+      result.cards.push({key,event:eventKey(event),seed:eventKey(ownedRow(events,"eventId",key)),labels:actual.slice(0,4),
+        sidecars,query:[v.eventId,v.observationStoreExists,v.observationQueryOk,v.observationError],
+        flags:[v.eventRecordPresent,v.observationPresent,v.evidence.snapshotPathPresent,v.evidence.clipPathPresent],
+        explanation:[e.summary,e.eventExplanation,e.falsePositiveHints[0],e.operatorReviewQuestions[0]].map(mutationTextDigest),
+        displayed:actual.slice(4).map(mutationTextDigest),expected:fields.map(mutationTextDigest)});
+    }
+  }
+  if(id==="EVT-037"){
+    result.review=reviewFields(record.review);
+    result.extra=["incidentId","incidentStatus","actionTarget","vlmAction","incidentAction"].filter(k=>Object.hasOwn(record.event,k));
+  }
+  if(historyCases.has(id)){
+    result.history=[];
+    for(const key of [target,target+"-related-1",target+"-related-2"]){
+      const v=ownedRow(payload.operatorOutcomeMemory.items,"eventId",key);
+      const card=await row('[data-operator-outcome-memory-event="'+key+'"]');
+      result.history.push({key,sourceId:v.sourceId,state:v.currentOutcome,basis:v.reviewStateBasis,counts:v.outcomeCounts,
+        audit:v.auditActionRefs,hint:v.deterministicHistoryHint.deterministicHistoryHint,
+        review:ownedRow(records,"eventId",key).review.reviewStatus,
+        badges:await card.locator(".badge-row .chip").allInnerTexts(),
+        hints:await card.locator(".operator-outcome-memory-hint span").allInnerTexts()});
+    }
+  }
+  if(id==="UI-059"||id==="UI-060"){
+    const search=id==="UI-059",model=search?payload.eventEvidenceSearch:payload.replayTimeline;
+    const v=ownedRow(model.items,"eventId",target);
+    const card=await row((search?'[data-v300-event-evidence-card="':'[data-v310-replay-event="')+target+'"]');
+    const cols=(css,fields)=>card.locator(css).evaluateAll((nodes,fields)=>nodes.map(n=>fields.map(k=>n.querySelector(k).innerText)),fields);
+    result.panel={id:v.eventId,source:v.sourceId,header:await card.locator(".table-cell-main span").innerText(),review:v.reviewState,
+      timeline:search?v.evidenceTimeline:v.timelinePoints,
+      points:await cols(search?"[data-v300-evidence-phase]":"[data-v310-replay-phase]",["span","strong","p"])};
+    if(search)Object.assign(result.panel,{indexed:model.featureSearchIndexBacked,reasons:v.featureReasons,retry:v.retryActions,
+      pin:v.pinStatus,retention:v.retentionStatus,shown:await cols("[data-v300-feature-reason]",["strong","span"]),
+      states:await card.locator(".v300-retention-status-grid span").allInnerTexts()});
+    else Object.assign(result.panel,{artifacts:["eventFrame","representativeImage","frameBundle","encodedClip"].map(k=>v[k]),
+      shown:await cols("[data-v310-replay-artifact]",["strong","span","small"]),mapping:v.frameRefPtsMapping,
+      note:await card.locator("p.ops-rule-note").innerText()});
+  }
+  if(searchCases.has(id)){
+    const model=payload.memorySearch,hit=ownedRow(model.hits,"documentId","event-record:"+target);
+    const node=await row('[data-incident-memory-hit="'+hit.documentId+'"]');
+    result.search={params,query:model.query,hit,provider:model.modelProviderDependency,viewer:model.viewerClientExposureAdded,
+      terms:await node.locator('[data-event-semantic-field="matchedTerms"]').allInnerTexts(),
+      fragments:await node.locator(".incident-memory-fragments p").allInnerTexts(),marks:await node.locator("mark").allInnerTexts()};
+  }
+  if(similarCases.has(id)){
+    const group=ownedRow(payload.similarIncidents.groups,"baseEventId",target);
+    const node=await row('[data-similar-incident-group="'+target+'"]');
+    result.similar={id:group.baseEventId,source:group.baseSourceId,related:group.related.map(q=>[q.eventId,q.score,q.explanationTerms]),
+      shown:await node.locator("[data-similar-incident-related]").evaluateAll(nodes=>nodes.map(n=>[n.dataset.similarIncidentRelated,
+        n.querySelector(".similar-incident-score").innerText,Array.from(n.querySelectorAll(".chip"),c=>c.innerText)]))};
+  }
+  if(id==="UI-044"){
+    const brief=ownedRow(payload.incidentBrief.briefs,"eventId",target);
+    const node=await row('[data-incident-brief-card="'+target+'"]');
+    result.details={title:brief.title,shown:await node.locator(".table-cell-main strong").innerText(),
+      span:payload.timelineGraph.nodes.map(n=>[n.id,n.stage,n.title||n.id]),
+      timeline:await page.locator("[data-incident-timeline-node]").evaluateAll(nodes=>nodes.map(n=>[
+        n.dataset.incidentTimelineNode,n.dataset.stage,n.querySelector("strong").innerText]))};
+  }
+  if(bundleCases.has(id))result.release=await releaseEvidence(page,target,seed);
+  result.forbidden=await restrictedScreen(page,[]);
+  return result;
+}
+
+export async function observeScope(item,context,browser,observed,{descriptor,requestEndpoint,scopeRuntimeViewerToViews,freshRoleStorageState,roleSecrets,reviewBytes}){
   const id=item.caseId,group=scopeScreens.get(id),auth=descriptor.auth;
   const base=String(auth.defaultViewId),registry=descriptor.registrySeedPayloadPaths;
   const request=(method,path,payload,statuses=[200],options={})=>
@@ -1996,6 +2267,16 @@ export async function observeScope(item,context,browser,observed,{descriptor,req
       assign:scopeRuntimeViewerToViews,username:auth.usernames.viewer,
       login:(ids,disabled)=>freshRoleStorageState("viewer",id+"-assigned",ids,disabled),visit,
       assigned:target!==base?[base,target]:blocked && id!=="SRC-023"?[base,blocked]:[base],target,blocked});
+    if(group==="incidents"){
+      const events=fs.readFileSync(descriptor.eventStoragePath,"utf8").split("\n").filter(Boolean).map(JSON.parse);
+      r.incident=await visit(context.primaryRoleStatePath,"/ops/events",p=>observeIncident(p,id,context.fixtureId,events,descriptor.eventStoragePath));
+    }
+    if(group==="trend")r.trend=await visit(context.primaryRoleStatePath,"/ops/dashboard",observePageTrend);
+    if(group==="delivery"){
+      const store=k=>k==="events"?(fs.existsSync(descriptor.eventStoragePath)?fs.readFileSync(descriptor.eventStoragePath):Buffer.alloc(0)):
+        reviewBytes(k);
+      r.preview=await visit(context.primaryRoleStatePath,"/ops/events",screen=>observeDelivery(screen,id,store));
+    }
     if(group==="rules"){
       // 보조 페이지의 임시 draft와 중복 행은 원래 주 조작과 저장소에 영향을 주지 않는다.
       Object.assign(r,await visit(context.primaryRoleStatePath,"/ops/rules",
@@ -2110,7 +2391,7 @@ export async function observeScope(item,context,browser,observed,{descriptor,req
       Object.assign(r,id==="UI-047"?await read(main):await visit(context.primaryRoleStatePath,"/ops/sources",read));
       r.viewer=(await request("GET",providerRoute,null,[403],{roleOverride:"viewer",freshRole:true})).status;
     }
-    if(group==="diagnostics" || group==="vlm" || id==="UI-032"){
+    if(group==="diagnostics" || ["vlm","delivery","incidents","trend"].includes(group) || id==="UI-032"){
       const restricted=["rawResponse","rawPrompt","rawProviderResponse","credentialRef","frameBase64","rawFrameBytes","passwordHash"];
       const onlyOperator=[];
       if(id==="UI-032"){
@@ -2132,7 +2413,11 @@ export async function observeScope(item,context,browser,observed,{descriptor,req
         const payload=await main.reply("/ops/api/vlm/install-connection/dry-run");
         onlyOperator.push(JSON.stringify(payload),JSON.stringify(payload,null,2));
       }
-      const route=id==="UI-032"?"/ops/api/events/reviews":"/ops/api/vlm/install-connection/dry-run";
+      const route=id==="UI-032"||group==="incidents"?"/ops/api/events/reviews":
+        group==="delivery"?"/ops/api/alerts/deliveries":group==="trend"?"/ops/api/runtime/status":"/ops/api/vlm/install-connection/dry-run";
+      if(group==="incidents")onlyOperator.push("opsIncidentSearchInput","deterministicHistoryHint","release-safe bundle");
+      if(group==="trend")onlyOperator.push("page-session-only","longrun evidence");
+      if(group==="delivery")onlyOperator.push("alert-delivery-dry-run","redacted-alert-target");
       if(id==="SAFE-028"||group==="vlm"){
         const dry=await get(route);
         const protection=dry.privacyTransferGuard?.redaction;
@@ -2141,7 +2426,7 @@ export async function observeScope(item,context,browser,observed,{descriptor,req
         onlyOperator.push(JSON.stringify(dry),JSON.stringify(dry,null,2));
       }
       const storage=await freshRoleStorageState("viewer",id+"-diagnostic");
-      r.exposed=await restrictedScreen(main.page,restricted.concat(id==="UI-032"?[]:onlyOperator));
+      r.exposed=await restrictedScreen(main.page,restricted.concat(group==="vlm"||group==="diagnostics"?onlyOperator:[]));
       r.viewer=await visit(storage,"/client/dashboard#view="+base,async p=>{
         const data=await p.reply("/client/api/views/"+base+"/dashboard");
         await p.page.locator('[data-testid="client-dashboard-shell"]').waitFor();
@@ -2285,6 +2570,9 @@ export function createV390UiCaseRuntime({
         await prepareAuthFixture(item, context);
         await prepareEndpointActionFixture(item, context);
         await captureEventReviewCleanupOriginal(item, context);
+        if(scopeScreens.get(item.caseId)==="delivery")context.transientStateSeeded=true;
+        if(scopeScreens.get(item.caseId)==="incidents"&&!item.caseId.startsWith("EVT-"))
+          await prepareIncidentScope(item,context,descriptor,(url,data)=>requestEndpoint("PUT",url,data,item,context,[200]));
         if (item.caseId.startsWith("EVT-")) {
           await materializeEventExactSeed(item, context, exactRuntimeOracleFor(item.caseId));
         }
@@ -3976,7 +4264,7 @@ export function createV390UiCaseRuntime({
     verifyMutationReadback,
     observeMutationDependency,
     observeEffects,
-    observeScope:(...args)=>observeScope(...args,{descriptor,requestEndpoint,scopeRuntimeViewerToViews,freshRoleStorageState,roleSecrets}),
+    observeScope:(...args)=>observeScope(...args,{descriptor,requestEndpoint,scopeRuntimeViewerToViews,freshRoleStorageState,roleSecrets,reviewBytes}),
     endpointActionRequest,
     verifyEndpointActionReadback,
     verifyRejectedActionReadback,
@@ -4690,6 +4978,7 @@ export function createV390UiCaseRuntime({
         observations.push(seedVlmRuleSuggestionFixture(observationPath, {
           eventId,
           sourceId: source.sourceId,
+          reviewHints: item.caseId === "EVT-028",
           searchTerm: searchQuery,
         }));
       }
@@ -8391,7 +8680,7 @@ async function validateV390Ui092To105Readback(
 
 function caseNeedsRuntimeOwner(item) {
   const exactSpec = exactRuntimeOracleFor(item.caseId);
-  return panelSeeds.has(item.caseId) || resolutionScreens.has(item.caseId) || Boolean(exactSpec?.seed || exactSpec?.setup?.fixtures?.length || ruleControlFixture(item.caseId,item)) || ["RULE-103", "RULE-104", "RULE-111", "SAFE-038", "UI-036", "UI-046", "UI-052", "UI-053", "UI-064", "UI-065", "UI-066", "UI-067", "UI-068", "UI-069", "UI-070", "UI-071", "UI-072", "UI-073", "UI-074", "UI-075", "UI-080", "UI-088", "UI-089", "UI-090", "UI-091", "UI-092", "UI-093", "UI-094", "UI-095", "UI-096", "UI-097", "UI-098", "UI-099", "UI-100", "UI-101", "UI-102", "UI-103", "UI-104", "UI-105"].includes(item.caseId) ||
+  return scopeScreens.has(item.caseId) || panelSeeds.has(item.caseId) || resolutionScreens.has(item.caseId) || Boolean(exactSpec?.seed || exactSpec?.setup?.fixtures?.length || ruleControlFixture(item.caseId,item)) || ["RULE-103", "RULE-104", "RULE-111", "SAFE-038", "UI-036", "UI-046", "UI-052", "UI-053", "UI-064", "UI-065", "UI-066", "UI-067", "UI-068", "UI-069", "UI-070", "UI-071", "UI-072", "UI-073", "UI-074", "UI-075", "UI-080", "UI-088", "UI-089", "UI-090", "UI-091", "UI-092", "UI-093", "UI-094", "UI-095", "UI-096", "UI-097", "UI-098", "UI-099", "UI-100", "UI-101", "UI-102", "UI-103", "UI-104", "UI-105"].includes(item.caseId) ||
     (item.workflow.inputs || []).some(input => input.kind === "rejected-endpoint-fixture") ||
     (item.workflow.inputs || []).some(input => input.kind === "exact-runtime-fixture") ||
     (item.workflow.setup || []).some(setup => setup.kind === "bind-action-role-session" ||
@@ -9301,7 +9590,7 @@ function rewriteEventRecordFixtureFields(eventStoragePath, eventId, fields = {})
   fs.chmodSync(eventStoragePath, 0o600);
 }
 
-export function seedVlmRuleSuggestionFixture(observationPath, { eventId, sourceId = "9001", searchTerm = "" } = {}) {
+export function seedVlmRuleSuggestionFixture(observationPath, { eventId, sourceId = "9001", searchTerm = "", reviewHints = false } = {}) {
   assert(observationPath, "runtime VLM observation path is unavailable");
   assert(eventId, "runtime VLM rule suggestion fixture ID is required");
   const record = {
@@ -9315,8 +9604,8 @@ export function seedVlmRuleSuggestionFixture(observationPath, { eventId, sourceI
     inputEvidenceRefs: {},
     summary: `REVIEW4 exact local rule draft candidate ${String(searchTerm || "").trim()}`.trim(),
     eventExplanation: `test-owned manual draft candidate ${String(searchTerm || "").trim()}`.trim(),
-    falsePositiveHints: [],
-    operatorReviewQuestions: [],
+    falsePositiveHints: reviewHints ? ["tree"] : [],
+    operatorReviewQuestions: reviewHints ? ["object?"] : [],
     ruleSuggestion: {
       kind: "line-crossing",
       candidateId: vlmRuleSuggestionCandidateId(eventId),

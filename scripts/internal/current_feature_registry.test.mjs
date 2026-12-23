@@ -1567,12 +1567,12 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
           syncToleranceMs:'number',coordinateSpace:'string'},
         isolation:{before:{open:true,sent:4,frames:12,failed:0},after:{open:false,connection:'connected',frames:22,failed:1}}}};
     const timing='videoFramePtsMs analysisPtsMs syncDeltaMs syncStatus syncToleranceMs metadataSequence sentAtMs frameWidth frameHeight coordinateSpace';
-    const metadataShape={forbidden:0,keys:('schema streamId channelId profileKey frameId pts timestampMs tracks events '+timing).split(' ').sort()};
+    const metadataShape={forbidden:0,invalid:false,keys:('schema streamId channelId profileKey frameId pts timestampMs tracks events '+timing).split(' ').sort()};
     const track={track:digest('track'),line:digest('line'),session:digest('session')};
     for(const [id,terms,invalid,why] of [
-      ['SAFE-002',{metadataShape,metadataSequenceFirst:1,metadataSequenceLast:2,tracksCount:0,eventsCount:1},
-        [{metadataShape:{...metadataShape,forbidden:1}},{metadataShape:{...metadataShape,keys:metadataShape.keys.slice(1)}}],
-        /private material|metadata wire fields/],
+      ['SAFE-002',{metadataShape,metadataStreamStable:true,metadataFrameFirst:8,metadataFrameLast:10,ownerSha256:track.session,productVideo:track,metadataSequenceFirst:1,metadataSequenceLast:2,tracksCount:0,eventsCount:1},
+        [{metadataStreamStable:false},{metadataFrameLast:8},{metadataShape:{...metadataShape,invalid:true}},{metadataShape:{...metadataShape,forbidden:1}},{metadataShape:{...metadataShape,keys:metadataShape.keys.slice(1)}}],
+        /private material|metadata wire fields|metadata owner|metadata shape/],
       ['SAFE-009',{productVideo:track,trackKinds:['video'],ownerSha256:track.session},
         [{trackKinds:['audio']},{productVideo:null},{ownerSha256:digest('different')}],/product track/],
       ['MEDIA-015',{offerH264Pts:[96,97],answerH264Pts:[97],videoPayloadType:97},
@@ -2861,7 +2861,9 @@ async function scopedPanelFixture(id,mutation){
   const axes=['latency','jsonStability','explanationQuality','hallucinationRisk','languageQuality'];
   const candidates=['passed','review','failed'].map((k,i)=>{
     const c=vlm.candidates[k],scores=['ppppp','ppppr','ffrfp'][i];
-    return {...c,evaluation:{status:c.status},provenanceRef:{candidateDigest:c.digest},
+    const [total,p50,p95]=[[0.93,8200,9700],[0.82,6100,6100],[0.18,34000,34000]][i];
+    return {...c,evaluation:{status:c.status},provenanceRef:{candidateDigest:c.digest},score:{total},
+      latencyMs:{p50,p95},selection:{reason:'No benchmark PASS. 벤치마크 미실시'},
       dimensions:Object.fromEntries(axes.map((a,j)=>[a,({p:'passed',f:'failed',r:'review-required'})[scores[j]]]))};
   });
   const selected=candidates[0],profileRoot='/ops/api/vlm/profiles',stored=new Map();
@@ -2929,8 +2931,9 @@ async function scopedPanelFixture(id,mutation){
     activation:{status:'disabled',enabled:false,fallbackProfileId:'',disabledReason:'review4-runtime-fixture'},
     evaluation:{status:'not-run'},runtimeContract:{runtimeCallAllowed:false,providerCallAllowed:false}};
   const saved={...prior,activation:{...prior.activation,status:'pending-evaluation',disabledReason:'evaluation-not-run'}};
-  const cells=p=>[p.id+'\n'+p.selectedOptionId,p.model,p.evaluation.status+' '+p.activation.status,
-    p.activation.fallbackProfileId||p.activation.disabledReason||'-'];
+  const cells=p=>[p.id+'\n'+p.selectedOptionId,p.model+'\n'+p.provider+' · '+p.runtime,p.evaluation.status+' '+p.activation.status+
+    (id==='UI-030'?'\nevent-review-default · ko-en · jsonStability:passed · languageQuality:passed':''),
+    p.activation.fallbackProfileId||p.activation.disabledReason||'-','삭제'];
   function screen(route){
     let privacy='local-only',opt='not-acknowledged',choice=id==='UI-026'?'local-qwen3-vl-4b':option,ack=0;
     const calls=[];
@@ -2943,7 +2946,7 @@ async function scopedPanelFixture(id,mutation){
       const options=[option,'local-qwen3-vl-4b',...(privacy==='local-only'?[]:[cloud])].map((id,i)=>({id,
         actionType:i===2?'cloud-api-connection-dry-run':'local-model-install-dry-run',model:i===2?'gemini-2.5-flash':candidates[i].model,
         selectable:i!==2||opt==='acknowledged',impact:{localRuntimeReadiness:{status:'missing'}}}));
-      return {options,disabledOptions,pcCapability:{hardwareClass:'local-standard'},privacy:{mode:privacy},
+      return {options,disabledOptions,pcCapability:{hardwareClass:'local-standard'},privacy:{mode:privacy,cloudOptInState:opt},
         contractInvariants:Object.fromEntries('installPerformed connectionPerformed runtimeVlmCallPerformed profileStored sidecarStored cloudProviderApiCalled credentialsStored modelArtifactDownloaded viewerClientExposureAdded'.split(' ').map(k=>[k,false])),
         decision:{singleSelectionRequired:true,selectableOptionIds:options.filter(o=>o.selectable).map(o=>o.id)}};
     };
@@ -2963,13 +2966,28 @@ async function scopedPanelFixture(id,mutation){
         calls.push({method:'GET',path:'/ops/api/vlm/install-connection/dry-run',response:{url:()=>url}});
       },
       locator:s=>({waitFor(){},count:()=>0,click(){if(s.includes(cloud))choice=cloud;},isDisabled:()=>ack<2,
-        innerText:()=>['ack-required review-required','acknowledged review-required','acknowledged accepted'][ack],
-        check(){ack++;},isVisible:()=>true,locator:()=>({allInnerTexts:()=>cells(stored.get(s.split('"')[1]))})}),
+        check(){ack++;},isVisible:()=>true,
+        locator:()=>({allInnerTexts:()=>cells(stored.get(s.split('"')[1]))})}),
       evaluate:async(fn,arg)=>{
         const code=String(fn);
         if(code.includes('whoami'))return route.startsWith('/client')?'viewer':{role:item.accountRole,username:'user',authenticated:true};
         if(code.includes('document.body.innerText'))return 'scoped page';
         if(code.includes('opsVaRuleRows'))return Function(...Object.keys(dom),'id','return ('+code+')(id)')(...Object.values(dom),arg);
+        if(code.includes('control("PrivacyGuardList")')){
+          const remote=choice===cloud;
+          const chip=innerText=>({...el(innerText),checked:false});
+          const cards=[['외부 전송',remote?(ack?'acknowledged':'ack-required'):'not-applicable'],
+            ['Provider logging',remote?(ack===2?'accepted':'review-required'):'not-applicable'],['Redaction','enforced']]
+            .map(([title,status])=>({...el(),querySelectorAll:s=>[chip(s.endsWith('strong')?title:s.endsWith('span')?status:
+              title==='외부 전송'?(remote?'cloud provider 후보는 profile 저장 전 외부 전송 경고 확인과 provider policy 검토가 필요합니다.':'local 후보는 외부 provider 전송을 만들지 않습니다.'):
+              title==='Redaction'?'credential, prompt, raw response, source URL, raw frame bytes는 profile, sidecar, viewer/client에 저장하거나 노출하지 않습니다.':
+              remote?'provider logging/retention/terms 검토는 저장 payload의 privacyGuard에 accepted 상태로 남깁니다.':'local runtime 후보에는 provider logging review가 적용되지 않습니다.')]}));
+          const nodes={PrivacyGuardList:{querySelectorAll:()=>cards},OptionRows:{querySelectorAll:()=>[
+            {...chip('선택됨'),dataset:{vlmOptionId:choice}}]},PrivacyMode:el(privacy),CloudOptIn:el(opt),
+            ExternalTransferWarningAck:{checked:ack>0,disabled:!remote},ProviderLoggingReviewed:{checked:ack>1,disabled:!remote},
+            SaveProfile:{disabled:remote&&ack<2}};
+          return Function('document','getComputedStyle','return ('+code+')()')({getElementById:id=>nodes[id.slice(6)]},()=>({visibility:'visible'}));
+        }
         if(code.includes('opsVlmOptionRows')){
           const {options}=dry(),picked=options.find(o=>o.id===choice);
           return {hardware:'local-standard',transfer:privacy==='local-only'?'local only':'cloud allowed',guard,
@@ -2979,12 +2997,21 @@ async function scopedPanelFixture(id,mutation){
             selection:picked.model+' · '+picked.actionType};
         }
         if(code.includes('FallbackProfileId'))return ['test','','reason','pending-evaluation',false,'a','b','c','d',false,false];
-        if(code.includes('buildOpsVlmProfilePayload'))return {selected:option,
-          rows:candidates.map(c=>[c.id,c.id,c.status==='failed',c.model,c.model+'\n'+c.promptProfile.id+' · '+c.promptProfile.language,
-            axes.map(k=>k+':'+c.dimensions[k]).join(' · '),c.status]),prompt:selected.promptProfile.id,
-          summary:selected.model+' · event-review-default · passed',state:'passed (server catalog)',enabled:false,readonly:true,
-          activation:'pending-evaluation',guard:'serverVerification=true clientDeclaredEvaluationRejected=true runtimeCall=false providerCall=false',
-          payload:{candidateId:selected.id,expectedCatalogRevision:vlm.catalogRevision,expectedProvenanceDigest:selected.digest}};
+        if(code.includes('buildOpsVlmProfilePayload')){
+          const rows=candidates.map(c=>{
+            const b={dataset:{vlmEvaluationCandidateId:c.id},disabled:c.status==='failed'};
+            const cells=[el(c.id===selected.id?'반영됨':'profile draft 반영'),el(c.model+'\n'+c.promptProfile.id+' · '+c.promptProfile.language),
+              el(axes.map(k=>k+':'+c.dimensions[k]).join(' · ')+'\nscore '+c.score.total+' · latency P50 '+c.latencyMs.p50+'ms / P95 '+c.latencyMs.p95+'ms'),
+              {...el(c.status+'\n'+c.selection.reason),querySelectorAll:()=>[el(c.status)]}];
+            return {...el(),dataset:{vlmEvaluationRow:c.id},cells,querySelector:s=>s==='button'?b:el(c.model)};
+          });
+          const controls={EvaluationRows:{querySelectorAll:()=>rows},PromptProfile:el(selected.promptProfile.id),
+            EvaluationStatus:{...el('passed (server catalog)'),readOnly:true},ActivationStatus:el('pending-evaluation'),
+            EvaluationSelectionSummary:el(selected.model+' · event-review-default · passed'),ProfileEnabled:{checked:false},
+            EvaluationPromotionGuardStatus:el('serverVerification=true / clientDeclaredEvaluationRejected=true / runtimeCall=false / providerCall=false')};
+          return Function('document','buildOpsVlmProfilePayload','return ('+code+')()')({getElementById:id=>controls[id.slice(6)]},
+            ()=>({selectedOptionId:option,evaluation:{candidateId:selected.id,expectedCatalogRevision:vlm.catalogRevision,expectedProvenanceDigest:selected.digest}}));
+        }
         if(code.includes('tr.dataset.vlmProfileRow'))return [key,...cells(saved)];
         if(code.includes('missing VLM profile'))return structuredClone(stored.get(arg.split('/').at(-1)));
         if(code.includes('redirect'))return 403;
@@ -3018,7 +3045,7 @@ test('Rule and VLM panels bind the selected registration, displayed result and t
     'SAFE-056':r=>r.panel.zone.destination=['zone-c'],
     'UI-022':r=>r.cloud.states[0].options[2][2]=true,
     'UI-023':r=>r.change.after[3]='different',
-    'UI-024':r=>r.cloud.steps[1][0]=false,
+    'UI-024':r=>r.cloud.steps[1].blocked=false,
     'UI-025':r=>r.dry.cells.disabled[0][1]='',
     'UI-026':r=>r.dry.cells.rows[0][4]='선택됨',
     'UI-027':r=>r.cloud.writes++,
@@ -3037,8 +3064,20 @@ test('Rule and VLM panels bind the selected registration, displayed result and t
     check(observed);
     for(const change of [mutate,r=>r.role='viewer',r=>r.closed=false,r=>r.action='foreign',
       ...(id==='RULE-015'?[r=>r.panel.table[1][3]='92020',r=>r.panel.table[1][4]='91020']:[]),
+      ...(id==='UI-024'?[
+        r=>r.cloud.steps[2].cards[1][1]=['review-required'],r=>{r.cloud.steps[2].cards[0][1]=['ack-required'];r.cloud.steps[2].cards[1][1]=['review-required']},
+        r=>r.cloud.steps[2].cards.reverse(),r=>r.cloud.steps[0].cards[0][3]=r.local.cards[0][3],r=>r.cloud.steps[2].cards[1][1].push('accepted'),
+        r=>r.cloud.steps[2].cards[1][1]=[],r=>r.local.cards[0][1]=['ack-required'],r=>r.cloud.steps.reverse(),
+        r=>r.cloud.steps[2].cards[1][1]=['not-accepted'],r=>r.cloud.steps[1].checks[0][0]=false,
+        r=>r.cloud.selected.contractInvariants.credentialsStored=true,r=>r.cloud.selected.contractInvariants.cloudProviderApiCalled=true]:[]),
+      ...(['UI-030','UI-034','UI-111'].includes(id)?[
+        r=>r.evaluation.view.rows[0][5]+=' · jsonStability:failed',
+        r=>r.evaluation.view.rows[0][5]=r.evaluation.view.rows[0][5].replace('latency:passed','jsonStability:passed'),
+        r=>r.evaluation.view.rows[0][6]+=' benchmark PASS',r=>r.evaluation.view.rows[0][7].push('failed'),
+        r=>{r.evaluation.catalog[0][4].latency='failed';r.evaluation.view.rows[0][5]=r.evaluation.view.rows[0][5].replace('latency:passed','latency:failed')},
+        r=>r.evaluation.view.rows[0][0]+='0',r=>r.evaluation.view.rows[0][4]+=' other',r=>r.evaluation.catalog[0][6]=1]:[]),
       ...(id==='UI-034'?[r=>r.evaluation.after[0]=r.evaluation.after[1],r=>r.evaluation.view.selected='other']:[]),
-      ...(id==='UI-030'?[r=>r.evaluation.view.rows[0][4]=r.evaluation.view.rows[0][4].replace('ko-en',''),
+      ...(id==='UI-030'?[r=>r.display[0].cells[2]='passed active',r=>r.display[0].cells[2]+=' jsonStability:failed',r=>r.display[0].cells[1]+=' benchmark PASS',r=>r.display[0].cells[4]+=' benchmark PASS',r=>r.evaluation.view.rows[0][4]=r.evaluation.view.rows[0][4].replace('ko-en',''),
         r=>r.display[0].candidate=r.evaluation.catalog[1][0]]:[]),
       ...('dry' in observed.scopeReadback?[r=>r.viewer.denied=200,r=>r.exposed++,
         r=>{r.dry.options[0][1]=r.dry.cells.rows[0][2]='unrelated';}]:[])]){
@@ -3102,4 +3141,338 @@ test('privacy transfer acceptance needs the guard screen from the same UI invoca
   guard.receipt.invocationId=receipt.invocationId;
   guard.receipt.commit='other';
   assert.throws(check,/support execution differs/);
+});
+
+// 실제 내장 JS만 추출한다. DOM·서버 응답은 비제품 입력이며 전송과 저장 진입점은 제공하지 않는다.
+function offlineProduct(source) {
+  const definitions=source.split(/(?=^      (?:async )?(?:function|const|let) \w+)/m);
+  const bind=(names,globals)=>{
+    const code=names.map(n=>definitions.find(s=>s.startsWith('      function '+n+'(')||s.startsWith('      const '+n+' ='))??'').join('\n');
+    return Function(...Object.keys(globals),code+'\nreturn {'+names.filter(n=>code.includes(n)).join(',')+'}')(...Object.values(globals));
+  };
+  const inputs={},node=id=>inputs[id]??={value:'',dataset:{},checked:false,setAttribute(){}};
+  const document={getElementById:node,querySelectorAll:()=>[]};
+  const seed=JSON.parse(fs.readFileSync('test/fixtures/manual_ui_fulltest_va_seed_matrix.json'));
+  const va=seed.vaRules[0].payload;
+  node('opsVaRuleTemplateSeedSelect').value=va.templateStart.ruleId;
+  const rules=bind(('StoredVaGeometry GeometryHtml FillVaGeometryForm VaGeometryTypeFromItem FormatGeometryPoints '+
+    'DefaultPolygonPoints DefaultLinePoints ReadVaRuleForm CurrentGeometryPoints ParseGeometryPoints IsLineEventType')
+    .split(' ').map(n=>'opsRules'+n),{document,escapeHtml:String,OPS_RULES_POLYGON_MAX_POINTS:12,OPS_RULES_LINE_MAX_POINTS:2,
+    opsVaRuleStartMeta:item=>({templateRuleId:item?.templateStart?.ruleId}),
+    findOpsEventTemplateById:id=>seed.eventTemplates.find(x=>x.id===id)?.payload,opsRulesClearGeometryUndo(){},
+    opsRulesRenderVaGeometryPreview(){},opsRulesClone:structuredClone,opsRulesFindChannelById:()=>({source:va.source}),
+    opsRulesSourcePayload:structuredClone,opsRulesCurrentTrackingPolicy:()=>({}),opsRulesPreferredProfileId:()=>va.analysis.profileId});
+  const data=JSON.parse(fs.readFileSync('test/fixtures/v390_vlm_promotion_trust_boundary/cases.json'));
+  const profileCandidates=Object.values(data.candidates).map(c=>({...c,evaluation:{status:c.status},provenanceRef:{candidateDigest:c.digest},
+    selection:{profileDraftAllowed:c.status!=='failed',enabledDefault:false,activationDefault:'pending-evaluation'}}));
+  const options=profileCandidates.slice(0,2).map(c=>({id:c.selectedOptionId,model:c.model,selectable:true}));
+  const payload={options,decision:{selectableOptionIds:options.map(x=>x.id)}};
+  const vlm=bind(('applyOpsVlmEvaluationCandidate resetVlmSelection syncOpsVlmProfileDraft renderOpsVlmOptions '+
+    'opsVlmSelectedOption opsVlmOptionUsesExternalTransfer opsVlmSelectedEvaluationCandidate opsVlmEvaluationCandidates '+
+    'opsVlmSlug opsVlmControlValue opsVlmRuntimeForOption buildOpsVlmProfilePayload buildOpsVlmRuntimeContract '+
+    'renderOpsVlmPrivacyTransferGuard renderOpsVlmEvaluationResults opsVlmEvaluationDimensionText').split(' '),
+    {document,opsVlmLastPayload:payload,opsVlmEvaluationPayload:{profileCandidates,catalogRevision:data.catalogRevision},
+      opsVlmSelectedOptionId:'',opsVlmSelectedEvaluationCandidateId:'',opsVlmPendingDelete:'',opsVlmWritable:true,
+      opsVlmProfileStatus(){},setText:(id,v)=>node(id).innerText=v,renderBadges(){},badge:v=>'<span>'+v+'</span>',
+      renderOpsVlmEvaluationPromotionGuard(){},opsVlmResourceText:()=>'',escapeHtml:String});
+  node('opsVlmActivationStatus').value='pending-evaluation';
+  vlm.renderOpsVlmOptions(payload);
+  return {node,va,vlm,rules,payload,profileCandidates};
+}
+
+test('Stored VA geometry survives inspection, unrelated edits, explicit edits and template readback',()=>{
+  const {node,va,rules:r}=offlineProduct(fs.readFileSync('src/ingress/product_ui_page_scripts.cpp','utf8'));
+  const points=node('opsVaRuleGeometryPointsInput'),copy=structuredClone(va);
+  const line={type:'line',direction:'reverse',points:va.geometry.points.slice(0,2)};
+  for(const value of [va,{event:{region:line}},{...va,event:{region:line}},{...va,geometry:line}]){
+    const wanted=value.event?.region??value.geometry;
+    r.opsRulesFillVaGeometryForm(value);
+    assert.match(r.opsRulesGeometryHtml(value),wanted===line?/역방향/:/4점/);
+    assert.equal(points.value,wanted.points.map(p=>p.x+','+p.y).join('\n'));
+    node('opsVaRuleNameInput').value='renamed';
+    const save=()=>r.opsRulesReadVaRuleForm(value,'9301').payload;
+    const payload=save();
+    assert.equal(payload.templateStart.ruleId,'9201');assert(!('geometry' in payload));
+    assert.deepEqual(payload.event.region.points,wanted.points);
+    if(wanted===line)assert.equal(payload.event.region.direction,'reverse');
+    points.value='0.32,0.46\n'+points.value.split('\n').slice(1).join('\n');
+    r.opsRulesFillVaGeometryForm(save());
+    assert.match(points.value,/^0\.32,0\.46\n/);
+  }
+  assert.deepEqual(va,copy);
+  r.opsRulesFillVaGeometryForm({});assert.match(points.value,/^0\.2,0\.22/);
+  for(const geometry of [{},{type:'line',points:[{}]},{...line,type:'other'},{...line,points:[{x:2,y:1},line.points[1]]}]){
+    r.opsRulesFillVaGeometryForm({geometry});assert.equal(points.value,'');assert.match(r.opsRulesGeometryHtml({geometry}),/오류/);
+  }
+});
+
+test('Server evaluation changes the reference and prompt only, without resetting draft, consent or activation',()=>{
+  const {node,profileCandidates:cs,vlm:v,payload}=offlineProduct(fs.readFileSync('src/ingress/product_ui_page_scripts.cpp','utf8'));
+  const fields='ProfileId FallbackProfileId DisabledReason ActivationStatus ProfileEnabled HardwareClass RuntimeReadiness PrivacyMode CloudOptIn ExternalTransferWarningAck ProviderLoggingReviewed'.split(' ');
+  const state=()=>fields.map(k=>{const el=node('opsVlm'+k);return [el.value,el.checked]});
+  const apply=c=>v.applyOpsVlmEvaluationCandidate(c);
+  const build=()=>v.buildOpsVlmProfilePayload();
+  assert.equal(build().id,'vlm-local-qwen3-vl-8b');
+  for(const c of [cs[0],cs[0],cs[1]]){
+    const before=state();apply(c);assert.deepEqual(state(),before);
+    assert.deepEqual(build().evaluation,{candidateId:c.id,expectedCatalogRevision:'v390-add1-03-2026-07-10',expectedProvenanceDigest:c.digest});
+    assert.equal(build().promptProfile.id,c.promptProfile.id);assert.equal(build().model,c.model);
+    node('opsVlmProfileId').value='custom';node('opsVlmDisabledReason').value='operator';
+  }
+  for(const c of [cs[2],{...cs[2],evaluation:{status:'passed'}},null]){
+    const original=build();apply(c);assert.deepEqual(build(),original);
+  }
+  for(const k of ['ProfileEnabled','ProviderLoggingReviewed','ExternalTransferWarningAck']){
+    const el=node('opsVlm'+k);el.checked=true;const before=state();apply(cs[0]);
+    assert.deepEqual(state(),before);assert.equal(build().evaluation.candidateId,cs[1].id);el.checked=false;
+  }
+  v.resetVlmSelection();v.renderOpsVlmOptions(payload);
+  assert.equal(build().evaluation.candidateId,'');assert.equal(build().id,'vlm-local-qwen3-vl-8b');
+});
+
+// 실제 관측기의 입력 경계에서만 Playwright와 로컬 JSON 응답을 대역으로 바꾼다.
+async function incidentPanelFixture(id,mutation,alter=()=>{}){
+  const j=await import('./v390_ui_case_runtime.mjs');
+  const {reviewFields}=await import('./v390_ui_completion_oracle_lib.mjs');
+  const item=registeredExactCase(id),target=id.toLowerCase()+'-review4-fixture';
+  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'owned-review-')),write=(key,v)=>{
+    const file=path.join(temp,key);fs.writeFileSync(file,JSON.stringify(v));return file;
+  };
+  const descriptor={temporaryRoot:temp,artifactPaths:{snapshots:temp+'/snapshots'},eventStoragePath:temp+'/events',
+    auth:{usernames:{operator:'op'},defaultViewId:'9001'},registrySeedPayloadPaths:{
+      views:write('views',{views:[{viewId:'9001',sourceId:'1'}]}),sources:write('sources',{sources:[{sourceId:'1',canonicalSourceKey:'sample'}]})}};
+  fs.mkdirSync(temp+'/snapshots');
+  const context={fixtureId:target,snapshots:[{path:descriptor.eventStoragePath}],eventRecordFixtureArtifacts:[]};
+  const calls=[],status={records:{records:[]}},reviews=[],map=new Map(),params=new URLSearchParams();
+  const reviewPath='/ops/api/events/reviews',data={records:reviews},tabs=[],store=new Map();
+  const reply=async key=>key===reviewPath?data:status;
+  const fixture={status,data,map,calls,store,tabs};
+  const body=k=>store.get(k)||Buffer.alloc(0);
+  const controls={'#alertDeliveryDryRunResult':'dry-run true · attempts 1 | external delivery not performed | attempt log recorded · audit alert-delivery-dry-run'};
+  const lookup=(selector,values)=>map.set(selector,values);
+  let location='/ops/events',time=10,count=0;
+  const dashboard=()=>{
+    location='/ops/dashboard';
+    const values=[1+count,1,0,0,0,0,0,1,1],score=2+count++;
+    for(const path of ['/ops/api/runtime/status','/ops/api/source-health','/ops/api/events/status'])calls.push({path,status:200,method:'GET'});
+    tabs.push({time,route:location,bars:count===1?[['sample 1 value 2','100%']]:[['sample 1 value 2','67%'],['sample 2 value 3','100%']],
+      badges:['sample '+count+'/12','page-session-only','longrun evidence 아님'],
+      delta:'세션 '+(count===1?'변동 없음':'+1')+' · 스트림 변동 없음 · 분석 변동 없음 · 메타데이터 변동 없음',
+      baseline:'baseline 1/1/0 · latest '+(score-1)+'/1/0 · source 1/1 · EventRecord 0'});
+    status.runtime={sessionManager:{activeSessions:values[0],registryActiveStreams:1,activeAnalysisTaps:0},webrtcHttp:{}};
+  };
+  function preview(){
+    const draft={id:target,kind:'webhook',label:'review4 preview',enabled:true,retryBackoffMs:2000,retryMax:3,
+      endpoint:'https://alerts.example.invalid/hook',webhookUrl:'https://alerts.example.invalid/hook'};
+    const eventId='alert-dry-run-12345',deliveryId=target,endpointMasked='[redacted-alert-target]';
+    const v={schema:'media-server.ops.alert-delivery-payload-preview.v1',deliveryId,kind:'webhook',label:draft.label,endpointMasked,
+      payloadRedacted:true,body:{endpoint:endpointMasked},event:{eventId,eventType:'intrusion',sourceId:'sample'},
+      externalDeliveryPerformed:false,eventPostPayloadChanged:false};
+    const a={status:'dry-run',transport:'dry-run',deliveryId,dryRun:true,eventId,payloadPreview:v,
+      externalDeliveryPerformed:false,eventPostPayloadChanged:false,attemptedAtMs:12346};
+    const p={schema:'media-server.ops.alert-delivery-dry-run.v1',dryRun:true,externalDeliveryPerformed:false,eventPostPayloadChanged:false,
+      audit:{action:'alert-delivery-dry-run'},contract:{separateFromEventPostPayload:true},payloadPreviews:[v],attempts:[a]};
+    store.set('alert_delivery_attempts',Buffer.from(JSON.stringify(a)+'\n'));
+    controls['#alertDeliveryPayloadPreview']='schema '+v.schema+' | target '+target+' · webhook · '+endpointMasked+
+      ' | event '+eventId+' · intrusion · sample | payload redacted yes · Event POST 변경 없음';
+    calls.push({method:'POST',path:'/ops/api/alerts/deliveries/dry-run',status:200,request:{postDataJSON:()=>draft},response:{json:()=>p}});
+    alter(fixture);
+  }
+  const locator=(key,root='')=>{
+    const get=()=>map.get(root+key)??map.get(key);
+    const input=value=>{
+      const name=({Input:'q',StartTime:'startTimeMs',EndTime:'endTimeMs',SourceFilter:'sourceId',RuleFilter:'ruleId',
+        StatusFilter:'incidentStatus'})[key.slice('#opsIncidentSearch'.length)];
+      if(!name)return;
+      params.set(name,value);
+      calls.push({path:reviewPath,method:'GET',status:200,response:{url:()=>String(new URL('http://offline'+reviewPath+'?'+params))}});
+    };
+    return {waitFor(){},nth(){return this;},count:()=>1,getAttribute:()=>target,
+      fill:input,selectOption:input,click:()=>key==='#opsDashboardRefresh'?dashboard():preview(),locator:k=>locator(k,key),
+      innerText:()=>controls[key]??get(),allInnerTexts:get,evaluateAll:get,evaluate:get};
+  };
+  const page={url:()=>'http://offline'+location,locator,waitForFunction(){},goto(url){
+    time+=10;location=new URL(url).pathname;
+    if(location==='/ops/dashboard'){count=0;dashboard();}
+    return {status:()=>200};
+  },evaluate:fn=>{
+    const src=String(fn);
+    if(src.includes('performance.timeOrigin'))return src.includes('Sparkline')?tabs.at(-1):{time,route:location};
+    if(src.includes('zip')||src.includes('bundle-token')||src.includes('missing release grant'))return fixture.zip;
+    return '';
+  }};
+  const screen={page,calls,reply:async k=>k.endsWith('runtime/status')?status.runtime:
+    k.endsWith('source-health')?{summary:{total:1,live:1}}:reply(k)};
+  try{
+    let result;
+    if(['UI-048','SAFE-055'].includes(id)){
+      dashboard();alter(fixture);result={trend:await j.observePageTrend(screen)};
+    }else if(['SAFE-042','UI-038'].includes(id))result={preview:await j.observeDelivery(screen,id,body)};
+    else{
+      const seeds=new Map();
+      if(!id.startsWith('EVT-'))await j.prepareIncidentScope(item,context,descriptor,async(route,value)=>{
+        seeds.set(route.split('/').at(-1),value);return {status:200};
+      });
+      else for(const eventId of id==='EVT-030'?[target,target+'-related-1']:[target]){
+        j.seedEventRecordFixture(descriptor.eventStoragePath,{eventId,sourceId:'1',streamId:'sample',status:'open'});
+      }
+      const events=fs.readFileSync(descriptor.eventStoragePath,'utf8').trim().split('\n').map(JSON.parse);
+      status.records.records=structuredClone(events);
+      data.operatorOutcomeMemory={items:[]};
+      for(const [i,e] of events.entries()){
+        const eventId=e.eventId,proof=id==='EVT-028',review=seeds.get(eventId)||{reviewStatus:'reviewing',incidentStatus:'in-progress'};
+        const vlmReview={eventId,eventRecordPresent:true,observationPresent:!i,observationStoreExists:true,
+          observationQueryOk:true,observationError:'',evidence:{snapshotPathPresent:proof,clipPathPresent:proof}};
+        reviews.push({event:structuredClone(e),review,vlmReview});
+        if(proof||id==='EVT-030'){
+          const row='[data-event-review-row][data-event-id="'+eventId+'"]';
+          const original=i?null:j.seedVlmRuleSuggestionFixture(temp+'/events.vlm-observations.jsonl',
+            {eventId,sourceId:'1',searchTerm:target,reviewHints:proof});
+          const summary=original?.summary??'VLM explanation pending for this EventRecord';
+          const reason=original?.eventExplanation??'Ops review shows EventRecord evidence first; VLM observation text appears here when the side storage has a matching eventId.';
+          const hint=i?'Check snapshot and clip evidence before classifying this event.':
+            original.falsePositiveHints[0]??'No false-positive hint was attached to the matching VLM observation.';
+          const question=i?'Does the snapshot and short clip support the rule/scenario decision?':
+            original.operatorReviewQuestions[0]??'No operator question was attached to the matching VLM observation.';
+          vlmReview.explanation={summary,eventExplanation:reason,falsePositiveHints:[hint],operatorReviewQuestions:[question]};
+          lookup(row+'[data-testid="ops-vlm-event-review-card"]',['EventRecord',proof?'snapshot':'snapshot 없음',proof?'short clip':'clip 없음',
+            i?'VLM 대기':'VLM 설명',summary,reason,'오탐: '+hint,'확인: '+question]);
+        }
+        if(id==='EVT-037'){
+          const input=item.workflow.inputs.find(x=>x.actualValue?.reviewStatus)?.actualValue;
+          Object.assign(review,{classification:'unclassified',correctedFeatureLabel:'',featureAliases:[],reanalysisRequested:false,reanalysisReason:''},input);
+          if(!mutation){
+            const req=reviewFields(review),chain={caseId:id,eventId,role:'operator',path:reviewPath+'/'+target,method:'PUT',status:200,
+              requestId:'owned',actionInvocationId:'go',correlationId:'selected',caseRequestIdentity:id+':request-1',
+              beforeStatus:'new',expected:req,auditAction:'incident-action-update',eventBefore:digest('event'),eventAfter:digest('event'),auditIdSha256:digest('audit')};
+            for(const k of ['selected','submitted','request','response','storage','file','audit'])chain[k]=structuredClone(req);
+            mutation={reviewChain:chain};
+          }
+        }
+        if(['UI-054','SAFE-062'].includes(id)){
+          const currentOutcome=['accept','dismiss','review-needed'][i],hint=['accepted outcome history exists; prioritize confirmed operator action pattern',
+            'dismissed outcome history exists; inspect false-positive or tuning context before action',
+            'review-needed outcome remains; keep incident in operator triage lane'][i];
+          data.operatorOutcomeMemory.items.push({eventId,sourceId:'1',currentOutcome,reviewStateBasis:{...review,updatedAtMs:12,operatorNoteIncluded:false},
+            deterministicHistoryHint:{deterministicHistoryHint:hint},outcomeCounts:{acceptedCount:1,dismissedCount:1,reviewNeededCount:1},
+            auditActionRefs:{area:'events',eventReviewUpdate:'event-review-update',incidentActionUpdate:'incident-action-update',rawAuditBodyIncluded:false}});
+          const root='[data-operator-outcome-memory-event="'+eventId+'"]';
+          lookup(root+'.badge-row .chip',[currentOutcome,'accepted 1','dismissed 1','review-needed 1']);
+          lookup(root+'.operator-outcome-memory-hint span',[hint,review.reviewStatus+' · new · unclassified · not-reviewed',
+            'event-review-update','incident-action-update']);
+        }
+      }
+      const base={eventId:target,sourceId:'1',reviewState:'reviewing'},phase={phase:'event',status:'ready',reason:'frame',label:'frame'};
+      data.eventEvidenceSearch={featureSearchIndexBacked:true,items:[{...base,evidenceTimeline:[phase],featureReasons:[{field:'kind',value:'event'}],
+        retryActions:{status:'retryable',retryWritePerformed:false},pinStatus:{pinned:false,pinWritePerformed:false},
+        retentionStatus:{status:'seven-day-window',retentionCleanupExecuted:false}}]};
+      const artifact={status:'missing'},artifacts=['eventFrame','representativeImage','frameBundle','encodedClip'];
+      data.replayTimeline={items:[{...base,timelinePoints:[phase],...Object.fromEntries(artifacts.map(k=>[k,artifact])),
+        frameRefPtsMapping:{eventClipPtsMs:37}}]};
+      lookup('.table-cell-main span',target+' · 1 · review reviewing');
+      for(const key of ['[data-v300-evidence-phase]','[data-v310-replay-phase]'])lookup(key,[['event','ready','frame']]);
+      lookup('[data-v300-feature-reason]',[['kind','event']]);
+      lookup('.v300-retention-status-grid span',['retryable · write not-run','eligible · write not-run','seven-day-window · cleanup not-run']);
+      lookup('[data-v310-replay-artifact]',artifacts.map(k=>[k,'missing','not-available']));
+      lookup('p.ops-rule-note','FrameRef/PTS eventClipPtsMs 37 · encodedClipMediaPath not-available · sourceUrlExposed false · rawJsonExposed false · debugMaterialExposed false');
+      data.memorySearch={query:target,modelProviderDependency:false,viewerClientExposureAdded:false,hits:[{documentId:'event-record:'+target,
+        sourceKind:'event-record',sourceId:'sample',matchedTerms:['fixture'],highlightFragments:[target],score:2}]};
+      lookup('[data-event-semantic-field="matchedTerms"]',['fixture']);lookup('.incident-memory-fragments p',[target]);lookup('mark',['fixture']);
+      const related=[1,2].map(n=>({eventId:target+'-related-'+n,score:n===1?96:71,explanationTerms:['rule',...(n===1?['scenario']:[]),'source','event-status','incident-status']}));
+      data.similarIncidents={groups:[{baseEventId:target,baseSourceId:'1',related}]};
+      lookup('[data-similar-incident-related]',related.map(v=>[v.eventId,String(v.score),structuredClone(v.explanationTerms)]));
+      data.incidentBrief={briefs:[{eventId:target,title:'brief'}]};lookup('.table-cell-main strong','brief');
+      data.timelineGraph={nodes:[{id:'incident-timeline:'+target+':event-record',stage:'event-record',title:'event presence'}]};
+      lookup('[data-incident-timeline-node]',[['incident-timeline:'+target+':event-record','event-record','event presence']]);
+      if(['SAFE-050','UI-043','UI-044'].includes(id)){
+        const args={eventId:target,snapshotPath:events[0].snapshotPath,expiresAtMs:'123',download:'1'};
+        lookup('#eventRecordRows tr[data-event-semantic-event-id="'+target+'"] .event-evidence-actions [data-evidence-bundle]',
+          [{label:'signed bundle zip',args,release:false},{label:'release-safe bundle',args:{...args,releaseSafe:'1'},release:true}]);
+        const manifest={schema:'media-server.v250.redacted-incident-evidence-bundle.v1',releaseSafe:true,createdAtMs:100,expiresAtMs:123,
+          eventId:target,bundleFormat:'zip',inputEvidence:{snapshotProvided:true,clipProvided:false},searchResults:[{eventId:target,summaryText:'presence person',terms:['presence']}],
+          timelineSummary:[{stage:'event-record',summaryText:'presence person'},{stage:'release-safe-export',summaryText:'raw evidence files excluded'}],
+          redactionPolicy:{excludedMaterials:['raw-evidence','snapshot-file','clip-frame-file','source-url','developer-url','credential','debug-counters','provider-prompt-response']}};
+        for(const k of 'rawEvidenceIncluded sourceLocatorIncluded credentialIncluded providerMaterialIncluded debugMaterialIncluded eventPostPayloadChanged webrtcDataChannelSchemaChanged sseMetadataSchemaChanged wsMetadataSchemaChanged rtspOrWebrtcMediaPathChanged encodedClipIncluded encodedClipManifestIncluded encodedClipPathIncluded encodedClipMediaIncluded'.split(' '))manifest[k]=false;
+        fixture.zip=execFileSync('python3',['-IB','-c','import io,sys,zipfile\nb=io.BytesIO()\nwith zipfile.ZipFile(b,"w") as z: z.writestr("manifest.json",sys.stdin.buffer.read())\nsys.stdout.buffer.write(b.getvalue())'],{input:JSON.stringify(manifest)});
+      }
+      alter(fixture);
+      result={incident:await j.observeIncident(screen,id,target,events,descriptor.eventStoragePath)};
+    }
+    const scopeReadback={...result,id,action:item.oracle.primaryActionCorrelationId,route:item.workflow.primaryControl.route,
+      role:item.accountRole,forbidden:0,closed:true,viewer:{role:'viewer',target:'9001',path:'/client/dashboard',exposed:0,denied:403,writes:0},exposed:0};
+    return JSON.parse(JSON.stringify({action:{correlationId:scopeReadback.action},scopeReadback,semanticReadback:{observation:{runtimeMutationReadback:mutation}}}));
+  }finally{fs.rmSync(temp,{force:true,recursive:true});}
+}
+
+test('Event, evidence, delivery and trend producers bind each registered screen to the selected operation',async()=>{
+  const {scopeScreens,verifyScopeReadback}=await import('./feature_observations.mjs');
+  const ids=[...scopeScreens].filter(([,k])=>['incidents','delivery','trend'].includes(k)).map(([id])=>id);
+  assert.equal(ids.length,18);
+  for(const id of ids){
+    const input=await incidentPanelFixture(id);
+    const verify=value=>verifyScopeReadback(registeredExactCase(id),value);
+    verify(input);
+    const reject=mutate=>{
+      const v=structuredClone(input),s=v.scopeReadback;
+      mutate(s,s.incident);
+      assert.throws(()=>verify(v),e=>e.code==='ERR_ASSERTION',id);
+    };
+    reject(r=>r.viewer.denied=200);reject(r=>r.action='foreign');reject(r=>r.closed=false);
+    if(input.scopeReadback.preview){
+      reject(r=>r.preview.attempt[1]='other');reject(r=>r.preview.target[4]='secret');
+      reject(r=>r.preview.payload[2]=true);reject(r=>r.preview.after[0]='other');
+      await assert.rejects(()=>incidentPanelFixture(id,null,({store})=>store.set('alert_delivery_attempts',Buffer.from('{}'))),/missing exact attempt/);
+    }else if(input.scopeReadback.trend){
+      reject(r=>r.trend.samples[2].indices=[1,2,3]);reject(r=>r.trend.samples[2].display.time=10);
+      reject(r=>r.trend.samples[0].values[0]++);reject(r=>r.trend.samples[2].display.bars.push(['old','100%']));
+    }else{
+      reject((r,v)=>v.detail[0]+='1');reject((r,v)=>v.source[4]++);reject((r,v)=>v.seed[1]='2');
+      const v=input.scopeReadback.incident;
+      if(v.history)reject((r,v)=>v.history[2].audit.area='other');
+      if(v.cards){
+        reject((r,v)=>v.cards.at(-1).flags[1]=!v.cards.at(-1).flags[1]);
+        reject((r,v)=>v.cards[0].sidecars[0][1]='foreign');
+        for(const index of v.cards.keys())reject((r,v)=>{
+          const c=v.cards[index];
+          c.explanation[0]=c.expected[0]=c.displayed[0]=digest('foreign');
+        });
+      }
+      if(v.review)reject((r,v)=>v.review.incidentId='foreign');
+      if(v.panel)reject((r,v)=>v.panel.shown.pop());
+      if(v.release)reject((r,v)=>v.release.manifest.searchResults[0].eventId='foreign');
+      if(v.search)reject((r,v)=>v.search.marks=[]);
+      if(v.similar)reject((r,v)=>{v.similar.related[0][1]++;v.similar.shown[0][1]='97';});
+    }
+  }
+});
+
+// 기본 탭 반환 뒤 새 탭에서 자산을 읽는다. 자산 양쪽의 같은 탭 표본만 사용할 수 있다.
+test('SSE asset interval uses the selected tap, not the retired tap or a repeated frame',async()=>{
+  const id='SAFE-003',area='stabilization',gateId='v390-review4-lab-core-api';
+  const def=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features.find(d=>d.id===id);
+  const file='feature-gates-55-'+gateId+'.log';
+  const gate={id:gateId,command:fixtureCommand('verify-'+gateId),status:'PASS',exitCode:0,actualExitCode:0,logPath:file};
+  const raw=JSON.stringify({stages:[{id:'feature-gates',checks:[gate]}]});
+  const {metadataShape}=await import('./managed_api_observations.mjs');
+  const sample=(tap,frameId)=>{
+    const observed={schema:'media-server.va.runtime-metadata.v1',frameId,pts:10*frameId,streamId:tap,channelId:'1',
+      profileKey:'one',timestampMs:90,source:{},scenarios:[],tracks:[],events:[],metrics:{},trackingIssueReport:{}};
+    return {role:'development-off',method:'SSE',route:'/lab/analysis/taps/'+tap+'/metadata/stream',
+      status:200,mime:'text/event-stream',stream:digest(tap),observed,sha256:digest(JSON.stringify(observed)),metadata:metadataShape(observed)};
+  };
+  const a=sample('selected',1),b=sample('selected',2),old=sample('retired',6);
+  const mark=s=>({...s.observed,stream:s.stream,metadata:s.metadata});
+  const assets={activeTapAssets:{before:{tapId:'selected'},after:{tapId:'selected'},requests:12,first:mark(a),last:mark(b)}};
+  const requests=Array.from({length:12},(_,i)=>({bundleAsset:'asset-'+Math.floor(i/2),method:i%2?'HEAD':'GET'}));
+  const read=rows=>{
+    const data=Buffer.from(rows.map(r=>JSON.stringify(r)).join('\n')),files=new Map([[file,digest(data)]]),read=()=>data;
+    const checks=Object.fromEntries(Object.entries(def.expect).map(([kind,expected])=>[kind,{expected}]));
+    const issued=attachMeasurementReferences({featureId:id,area,checks},def,area,{sealed:{files,read}});
+    compareChecks(read,files,issued,{area,raw},def);
+  };
+  read([old,a,...requests,a,b,assets]);
+  assert.throws(()=>read([old,...requests,a,b,assets]),/missing selected tap|missing SSE/);
+  assert.throws(()=>read([a,...requests,old,assets]),/missing SSE/);
+  assert.throws(()=>read([a,...requests,a,assets]),/same-tap SSE progression/);
+  assert.throws(()=>read([a,...requests,sample('selected',3),assets]),/foreign SSE tap/);
 });

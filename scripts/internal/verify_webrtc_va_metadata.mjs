@@ -338,6 +338,7 @@ function buildBrowserVerificationExpression() {
   return `
     (async () => {
       const metadataShape = ${metadataShape.toString()};
+      let firstMetadataStream;
       const startedAt = Date.now();
       const timeoutMs = ${JSON.stringify(timeoutMs)};
       const state = {
@@ -477,7 +478,16 @@ function buildBrowserVerificationExpression() {
               state.messageBytesMax = Math.max(state.messageBytesMax, new TextEncoder().encode(rawMessage).length);
               const payload = JSON.parse(rawMessage);
               const observedShape=metadataShape(payload);
-              if (!state.metadataShape) state.metadataShape=observedShape;
+              // 최초 전송과 같은 스트림에 속한 수신 표본만 마지막 진척으로 기록한다.
+              if (!state.metadataShape) {
+                state.metadataShape=observedShape;
+                firstMetadataStream=JSON.stringify([payload.streamId,payload.channelId,payload.profileKey]);
+                state.metadataFrameFirst=payload.frameId;
+                state.metadataStreamStable=true;
+              }
+              state.metadataFrameLast=payload.frameId;
+              if (observedShape.invalid || JSON.stringify([payload.streamId,payload.channelId,payload.profileKey])!==firstMetadataStream ||
+                  payload.schema!=='media-server.webrtc.va-metadata.v1') state.metadataStreamStable=false;
               if (observedShape.forbidden || observedShape.keys.join(',')!==state.metadataShape.keys.join(',')) {
                 state.parseErrors.push('private or changing metadata fields');
               }

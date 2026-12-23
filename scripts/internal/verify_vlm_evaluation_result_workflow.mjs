@@ -97,10 +97,13 @@ check("Ops VLM script sends candidate references without client-owned result fie
   ]) {
     assertIncludes(pageScript, snippet, "Ops VLM script");
   }
-  assert(pageScript.includes("enabled.checked = candidate.selection?.enabledDefault === true"),
-    "candidate selection must not force enabled=true");
-  assert(pageScript.includes("activation.value = candidate.selection?.activationDefault || 'pending-evaluation'"),
-    "candidate selection must use activation default");
+  // 초기화 대입을 강제하지 않고 기존 초안 보호와 서버의 비활성 기본값을 함께 검사한다.
+  const selection = pageScript.slice(pageScript.indexOf("const applyOpsVlmEvaluationCandidate ="),
+    pageScript.indexOf("async function refreshOpsVlmEvaluationResults"));
+  assert(selection.includes("candidate.selection.enabledDefault !== false") &&
+    selection.includes("candidate.selection.activationDefault !== 'pending-evaluation'") &&
+    !/resetVlmSelection\(|(?:activation|disabledReason|profileId)\.value\s*=|enabled\.checked\s*=/.test(selection),
+    "candidate selection must keep activation and operator draft unchanged");
   assert(!/evaluation:\s*\{\s*status:/s.test(pageScript), "profile draft payload must not declare evaluation.status");
   assert(promotion.includes("profileDraftMayCopyEvaluationStatus") && promotion.includes(":false"), "server policy must forbid client status copy");
   assert(promotion.includes("serverDerivesEvaluationAndProvenance") && promotion.includes(":true"), "server policy must own result/provenance");

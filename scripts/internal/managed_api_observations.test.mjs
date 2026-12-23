@@ -107,9 +107,13 @@ test('owned token fixture and retained POST original use separate roots', async 
 
 test('wire metadata scans nested fields before projection and retains no values',()=>{
   const frame={tracks:[{label:'person'}],events:[],schema:'test'};
-  assert.deepEqual(metadataShape(frame),{keys:['events','schema','tracks'],forbidden:0});
+  assert.deepEqual(metadataShape(frame),{keys:['events','schema','tracks'],forbidden:0,invalid:true});
+  const valid={...frame,streamId:'sample',channelId:'1',profileKey:'1',frameId:5,timestampMs:1000,pts:33};
+  assert.equal(metadataShape(valid).invalid,false);
+  for(const k of ['streamId','profileKey','channelId','events','frameId','pts','timestampMs'])
+    assert.equal(metadataShape({...valid,[k]:null}).invalid,true);
   frame.tracks.push({headers:{authorization:'Bearer offline'},body:'<script>test</script>'});
-  assert.deepEqual(metadataShape(frame),{keys:['events','schema','tracks'],forbidden:2});
+  assert.deepEqual(metadataShape(frame),{keys:['events','schema','tracks'],forbidden:2,invalid:true});
 });
 
 test('제품 시작 순서와 중복을 보존하고 트랙 없는 타 세션은 사용할 수 없다',()=>{
