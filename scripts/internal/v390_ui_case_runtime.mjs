@@ -1726,6 +1726,260 @@ async function readEventScreen(id,screen){
     noteLinked:!cause && (await element.textContent()).includes("linked "+String(q.operatorNoteLinked))};
 }
 
+// 응답과 실제 렌더링을 따로 수집한다. 보조 페이지에서는 읽기와 저장하지 않은 폼 조작만 허용한다.
+export async function observeRulePanel(screen,id,generated,conflict){
+  const {page}=screen,route="/ops/api/rules/catalog";
+  const catalog=await screen.reply(route);
+  const ids=rows=>rows.map(v=>v.id);
+  const after=async()=>{
+    const n=screen.calls.length;
+    await page.evaluate(async path=>{
+      const response=await fetch(path,{cache:"no-store"});
+      if(!response.ok)throw Error("catalog reread failed");
+      await response.json();
+    },route);
+    const fresh=await screen.reply(route,n);
+    return stableJson(fresh)===stableJson(catalog);
+  };
+  const r={catalogRoute:route,va:ids(catalog.vaRules),events:ids(catalog.rules),profiles:ids(catalog.profiles)};
+  const va=catalog.vaRules.find(v=>v.id==="9301");
+  const profile=catalog.profiles.find(v=>v.id==="9101");
+  const item=catalog.rules.find(v=>v.id==="9249");
+  const region=va.event?.region||va.geometry;
+  const point=p=>[p.x,p.y];
+  const binding={file:va.source.file,profile:va.analysis.profileId,template:va.templateStart.ruleId,
+    tracker:va.analysis.trackingPolicy.tracker,reid:va.analysis.trackingPolicy.reid,
+    enabled:va.enabled!==false,shape:region.type,points:region.points.map(point)};
+  const fields=p=>[p.detector,p.fps,p.maxQueue,p.inputWidth,p.inputHeight];
+  if(["RULE-007","RULE-015","RULE-025"].includes(id))r.savedRows=catalog.vaRules.map(v=>
+    [v.id,v.source.file,v.templateStart?.ruleId,v.analysis.profileId,v.analysis.trackingPolicy?.tracker,
+      v.analysis.trackingPolicy?.reid,v.enabled!==false]);
+  r.binding=binding;
+  r.profile=fields(profile);
+  r.types=catalog.rules.map(t=>[t.id,t.scenario?.type||t.event.type,t.scenario?.enabled===true]);
+  if(generated)r.generated=generated;
+  if(conflict)r.conflict=conflict;
+  if(id==="RULE-022")r.saved=fields(catalog.profiles.find(x=>x.id==="3920022"));
+  if(id==="SAFE-056"||id==="UI-049")r.scenario={id:item.id,type:item.scenario.type,
+    mode:item.scenario.reEntryMode,window:item.scenario.reEntryWindowMs,from:item.scenario.restrictedZoneIds,to:item.scenario.reEntryZoneIds};
+  await page.waitForFunction(()=>document.querySelector('#opsVaRuleRows [data-ops-rule-id="9301"]'));
+  r.panel=await page.evaluate(async id=>{
+    const el=x=>document.getElementById(x);
+    const text=x=>el(x).textContent.trim();
+    const visible=node=>Boolean(node?.getClientRects().length);
+    const entries=(table,action)=>[...el(table).querySelectorAll('button[data-ops-rule-action="'+action+'"]')]
+      .map(b=>[b.dataset.opsRuleId,...Array.from(b.closest("tr").cells,c=>c.textContent.trim().replace(/\s+/g," "))]);
+    const rows=entries("opsVaRuleRows","view-va");
+    const events=entries("opsEventRuleRows","view-event-template");
+    const profiles=entries("opsProfileRows","view-profile");
+    const result={va:rows.map(x=>x[0]),events:events.map(x=>x[0]),profiles:profiles.map(x=>x[0])};
+    if(["RULE-007","RULE-015","RULE-025"].includes(id))result.table=rows.map(x=>x.slice(0,9));
+    if(id==="RULE-002"){
+      await openOpsRulesEditor("event-rule","view","9201");
+      result.table=events.map(x=>x.slice(0,4));
+      result.eventVisible=visible(el("opsEventRuleRows"));
+    }else if(id==="RULE-092"){
+      // 실제 카탈로그의 같은 행을 격리 페이지에만 한 번 더 공급한다. 제품의 충돌 계산·렌더러를 그대로 사용한다.
+      const lists=[opsCatalogVaRules,opsCatalogEventTemplates,opsCatalogProfiles];
+      const keys=["9301","9201","9101"];
+      const originals=lists.map(a=>a.length);
+      const read=()=>Array.from(el("opsRulesValidationList").querySelectorAll("article.validation-item.bad"))
+        .filter(a=>a.querySelector(".chip")?.textContent==="duplicate")
+        .map(a=>[a.querySelector("strong").textContent,visible(a)]);
+      result.before=read();
+      try{
+        lists.forEach((a,i)=>a.push(structuredClone(a.find(x=>x.id===keys[i]))));
+        opsRulesRenderValidationIssues(opsRulesBuildValidationIssues());
+        result.duplicates=read();
+      }finally{
+        lists.forEach((a,i)=>a.length=originals[i]);
+        opsRulesRenderValidationIssues(opsRulesBuildValidationIssues());
+      }
+      result.after=read();
+    }else if(id==="SAFE-056"||id==="UI-049"){
+      await openOpsRulesEditor("event-rule","edit","9249");
+      const input=(key,value)=>{
+        const node=el("opsEventRule"+key);
+        node.value=value;
+        node.dispatchEvent(new Event(node.tagName==="SELECT"?"change":"input",{bubbles:true}));
+        return node.value;
+      };
+      const mode=input("ReEntryModeSelect","configured-zones");
+      const from=input("RestrictedZonesInput","zone-a");
+      const to=input("ReEntryZonesInput","zone-b");
+      opsRulesUpdateReviewLoop();
+      const draft=opsRulesBuildDraftReview("event-rule").payload;
+      const s=draft.scenario;
+      result.zone={mode,from,to,option:el("opsEventRuleReEntryModeSelect").selectedOptions[0].textContent,
+        id:text("opsEventRuleIdDisplay"),draft:draft.id,kind:s.type,enabled:s.enabled,window:s.reEntryWindowMs,
+        source:s.restrictedZoneIds,destination:s.reEntryZoneIds,basis:s.reEntryMode,
+        shown:visible(el("opsEventRuleReEntryModeSelect"))&&visible(el("opsEventRuleReEntryZonesInput")),
+        summary:text("opsEventRuleDetailSummary"),note:text("opsEventRulePresetSummary"),
+        review:text("opsRulesReviewEventTypeDetail")};
+    }else{
+      await openOpsRulesEditor("va-rule",id==="RULE-040"?"edit":"view","9301");
+      const val=k=>el("opsVaRule"+k).value;
+      const channel=opsRulesFindChannelById(val("ChannelSelect"));
+      result.row=rows.find(x=>x[0]==="9301").slice(1,9);
+      result.detail={id:text("opsVaRuleIdDisplay"),shown:visible(el("opsVaRuleIdDisplay")),
+        file:channel?.source.file,label:channel?.displayName,template:val("TemplateSeedSelect"),
+        profile:val("ProfileSelect"),enabled:val("EnabledInput"),tracker:val("TrackerSelect"),
+        reid:val("ReidSelect"),points:val("GeometryPointsInput")};
+      if(id==="RULE-040"){
+        const set=(name,value)=>{
+          const n=el(name);n.value=value;n.dispatchEvent(new Event("change",{bubbles:true}));
+        };
+        set("opsVaRuleTrackerSelect","lite");set("opsVaRuleReidSelect","assist");
+        result.initial=[val("TrackerSelect"),val("ReidSelect")];
+        set("opsVaRuleTrackerSelect","none");
+        const policy=opsRulesBuildDraftReview("va-rule").payload.analysis.trackingPolicy;
+        result.normalized=[val("TrackerSelect"),val("ReidSelect"),el("opsVaRuleReidSelect").disabled,
+          policy.tracker,policy.reid];
+      }
+      if(id==="RULE-025"||id==="RULE-022"){
+        const target=id==="RULE-022"?"3920022":"9101";
+        await openOpsRulesEditor("profile","view",target);
+        result.policy={id:text("opsProfileIdDisplay"),shown:visible(el("opsProfileIdDisplay")),
+          fields:["DetectorSelect","FpsInput","QueueInput","InputWidthInput","InputHeightInput"]
+            .map(k=>el("opsProfile"+k).value)};
+      }
+    }
+    return result;
+  },id);
+  r.unchanged=await after();
+  r.writes=screen.calls.filter(c=>c.method!=="GET").length;
+  return r;
+}
+
+// 실제 설정 화면이 소비한 응답과 동일 행을 함께 읽는다. 외부 전송·저장 없이 보조 탭에서만 후보를 바꾼다.
+export async function observeVlmPanel(main,id,auxiliary){
+  const {page}=main,route="/ops/api/vlm/install-connection/dry-run",list="/ops/api/vlm/profiles";
+  const model=async(screen,start=0)=>{
+    const dry=await screen.reply(route,start);
+    const {options,pcCapability,decision,contractInvariants}=dry;
+    const cells=await screen.page.evaluate(()=>{
+      const text=key=>document.getElementById("opsVlm"+key).innerText.trim();
+      const rows=Array.from(document.querySelectorAll("#opsVlmOptionRows [data-vlm-option-row]"),tr=>{
+        const b=tr.querySelector("[data-vlm-option-id]");
+        return [tr.dataset.vlmOptionRow,b.dataset.vlmOptionId,tr.querySelector("strong").innerText.trim(),
+          b.disabled,b.innerText.trim(),tr.cells[2].innerText,tr.cells[3].innerText,!!tr.getClientRects().length];
+      });
+      return {rows,guard:text("PrivacyGuardList"),disabled:Array.from(document.querySelectorAll("#opsVlmDisabledList article"),n=>
+        [n.querySelector("strong").innerText,n.querySelector("p").innerText,n.innerText]),
+        selection:text("SelectionSummary"),hardware:text("HardwareSummary"),transfer:text("TransferSummary"),
+        runtime:["ProviderStatus","RuntimeConnectionStatus","LastEvaluationStatus","FailureReason","PrivacyModeStatus","DefaultOffStatus"].map(text)};
+    });
+    return {hardware:pcCapability.hardwareClass,privacy:dry.privacy.mode,
+      disabled:dry.disabledOptions.map(o=>[o.model,o.reason,o.disabledReason]),
+      options:options.map(o=>[o.id,o.model,o.selectable,o.actionType,o.impact?.localRuntimeReadiness?.status??null]),
+      single:decision.singleSelectionRequired,selectable:decision.selectableOptionIds,contractInvariants,cells};
+  };
+  const r={dry:await model(main)};
+  if(["UI-022","UI-024","UI-027"].includes(id)){
+    r.cloud=await auxiliary(async screen=>{
+      const p=screen.page;
+      const ready=()=>p.locator('[data-vms-integrations="vlm"][data-state="ready"]').waitFor({state:"attached"});
+      await ready();
+      const button=p.locator('[data-vlm-option-id="cloud-gemini-2-5-flash"]');
+      const states=[];
+      for(const opt of ["not-acknowledged","acknowledged"]){
+        const start=screen.calls.length;
+        if(!states.length)await p.selectOption("#opsVlmPrivacyMode","cloud-allowed");
+        else await p.selectOption("#opsVlmCloudOptIn",opt);
+        await ready();
+        const current=screen.calls.slice(start).filter(x=>x.path===route);
+        assert(current.length===1 && new URL(current[0].response.url()).searchParams.get("cloudOptIn")===opt &&
+          new URL(current[0].response.url()).searchParams.get("privacyMode")==="cloud-allowed","wrong dry-run generation");
+        await p.waitForFunction(locked=>document.querySelector('[data-vlm-option-id="cloud-gemini-2-5-flash"]')?.disabled===locked,
+          opt==="not-acknowledged");
+        states.push(await model(screen,start));
+      }
+      await button.click();
+      const guard=async()=>[await p.locator("#opsVlmSaveProfile").isDisabled(),await p.locator("#opsVlmPrivacyGuardList").innerText()];
+      const steps=[await guard()];
+      for(const key of ["ExternalTransferWarningAck","ProviderLoggingReviewed"]){
+        await p.locator("#opsVlm"+key).check();
+        steps.push(await guard());
+      }
+      return {states,steps,selected:await model(screen),writes:screen.calls.filter(x=>x.method!=="GET").length};
+    });
+  }
+  if(["UI-030","UI-034","UI-111"].includes(id)){
+    const catalog=await main.reply("/ops/api/vlm/evaluation-results");
+    const selected="eval-qwen8b-event-review-default";
+    const choice=catalog.profileCandidates.find(x=>x.id===selected);
+    const guard=await main.reply("/ops/api/vlm/evaluation-promotion-guard");
+    r.evaluation={revision:catalog.catalogRevision,digest:choice.provenanceRef.candidateDigest,
+      verification:guard.workflowContract.serverVerificationRequired,
+      catalog:catalog.profileCandidates.map(c=>[c.id,c.model,c.promptProfile.id,c.evaluation.status,c.dimensions,c.promptProfile.language])};
+    // 평가 초안의 입력 변경 범위를 같은 화면에서 전후 대조한다. 자유 입력 원문은 저장하지 않는다.
+    const draft=async()=> (await page.evaluate(()=>["ProfileId","FallbackProfileId","DisabledReason","ActivationStatus",
+      "ProfileEnabled","HardwareClass","RuntimeReadiness","PrivacyMode","CloudOptIn",
+      "ExternalTransferWarningAck","ProviderLoggingReviewed"].map(key=>{
+      const control=document.getElementById("opsVlm"+key);
+      return control.type==="checkbox"?control.checked:control.value;
+    }))).map(v=>typeof v==="boolean"?v:mutationTextDigest(JSON.stringify(v)));
+    if(id==="UI-034")r.evaluation.before=await draft();
+    await page.locator('[data-vlm-evaluation-candidate-id="'+selected+'"]').click();
+    if(id==="UI-034")r.evaluation.after=await draft();
+    r.evaluation.view=await page.evaluate(()=>{
+      const el=key=>document.getElementById("opsVlm"+key);
+      const rows=Array.from(el("EvaluationRows").querySelectorAll("[data-vlm-evaluation-row]"),tr=>{
+        const b=tr.querySelector("button");
+        return [tr.dataset.vlmEvaluationRow,b.dataset.vlmEvaluationCandidateId,b.disabled,
+          tr.querySelector("strong").innerText,tr.cells[1].innerText,tr.cells[2].innerText,tr.cells[3].innerText];
+      });
+      return {rows,selected:buildOpsVlmProfilePayload().selectedOptionId,prompt:el("PromptProfile").value,state:el("EvaluationStatus").value,
+        readonly:el("EvaluationStatus").readOnly,summary:el("EvaluationSelectionSummary").innerText,
+        guard:el("EvaluationPromotionGuardStatus").innerText,payload:buildOpsVlmProfilePayload().evaluation,
+        enabled:el("ProfileEnabled").checked,activation:el("ActivationStatus").value};
+    });
+  }
+  if(["UI-023","UI-029"].includes(id)){
+    const key=id.toLowerCase()+"-review4-fixture",url=list+"/"+key;
+    const writes=main.calls.filter(x=>x.path.startsWith(list)&&x.method!=="GET");
+    const change=writes.find(x=>x.path===url);
+    const first=await main.calls.find(x=>x.path===list&&x.method==="GET").response.json();
+    const last=await main.reply(list,main.calls.indexOf(change)+1);
+    const byId=rows=>rows.profiles.find(x=>x.id===key);
+    const other=rows=>stableJson(rows.profiles.filter(x=>x.id!==key));
+    const project=p=>p?[p.id,p.selectedOptionId,p.model,p.promptProfile?.id,p.promptProfile?.language,
+      p.activation?.status,p.activation?.enabled,p.activation?.fallbackProfileId,p.activation?.disabledReason,
+      p.runtimeContract?.runtimeCallAllowed,p.runtimeContract?.providerCallAllowed]:null;
+    r.change={path:change.path,method:change.method,status:change.status,count:writes.length,others:other(first)===other(last),
+      before:project(byId(first)),after:project(byId(last))};
+    if(id==="UI-023"){
+      const posted=change.request.postDataJSON(),stored=(await change.response.json()).vlmProfile;
+      Object.assign(r.change,{request:project(posted),stored:project(stored),evaluation:stored.evaluation.status,
+        row:await page.evaluate(key=>{
+          const tr=document.querySelector('#opsVlmProfileRows [data-vlm-profile-row="'+key+'"]');
+          return [tr.dataset.vlmProfileRow,...Array.from(tr.cells,c=>c.innerText.trim())];
+        },key)});
+    }
+  }
+  if(id==="UI-028"||id==="UI-030"){
+    const profiles=(await main.reply(list)).profiles;
+    r.display=[];
+    for(const p of profiles.filter(v=>v.id.startsWith(id.toLowerCase()+"-"))){
+      const detail=await page.evaluate(async url=>{
+        const response=await fetch(url,{cache:"no-store"});
+        if(!response.ok)throw Error("missing VLM profile");
+        return (await response.json()).vlmProfile;
+      },list+"/"+p.id);
+      assert(stableJson(p)===stableJson(detail),"profile list and detail mismatch");
+      const row=page.locator('#opsVlmProfileRows [data-vlm-profile-row="'+p.id+'"]');
+      const cells=await row.locator("td").allInnerTexts();
+      const a=p.activation;
+      r.display.push({id:p.id,visible:await row.isVisible(),state:a.status,enabled:a.enabled,
+        option:p.selectedOptionId,model:p.model,prompt:p.promptProfile.id,language:p.promptProfile.language,
+        evaluation:p.evaluation.status,candidate:p.evaluation.candidateId,dimensions:p.evaluation.dimensions,reason:a.fallbackProfileId||a.disabledReason||"-",
+        runtime:p.runtimeContract.runtimeCallAllowed,provider:p.runtimeContract.providerCallAllowed,cells});
+    }
+  }
+  r.writes=main.calls.filter(x=>x.method!=="GET"&&x.path.startsWith("/ops/api/vlm/")).length;
+  return r;
+}
+
 export async function observeScope(item,context,browser,observed,{descriptor,requestEndpoint,scopeRuntimeViewerToViews,freshRoleStorageState,roleSecrets}){
   const id=item.caseId,group=scopeScreens.get(id),auth=descriptor.auth;
   const base=String(auth.defaultViewId),registry=descriptor.registrySeedPayloadPaths;
@@ -1742,6 +1996,13 @@ export async function observeScope(item,context,browser,observed,{descriptor,req
       assign:scopeRuntimeViewerToViews,username:auth.usernames.viewer,
       login:(ids,disabled)=>freshRoleStorageState("viewer",id+"-assigned",ids,disabled),visit,
       assigned:target!==base?[base,target]:blocked && id!=="SRC-023"?[base,blocked]:[base],target,blocked});
+    if(group==="rules"){
+      // 보조 페이지의 임시 draft와 중복 행은 원래 주 조작과 저장소에 영향을 주지 않는다.
+      Object.assign(r,await visit(context.primaryRoleStatePath,"/ops/rules",
+        screen=>observeRulePanel(screen,id,context.generatedRule,context.duplicateConflict)));
+    }
+    if(group==="vlm")Object.assign(r,await observeVlmPanel(main,id,
+      callback=>visit(context.primaryRoleStatePath,"/ops/vlm",callback)));
     if(group==="channel"){
       const target=mutation?.fixtureId||base;
       const readPair=async()=>({sources:(await get("/ops/api/sources")).sources.map(sourceFields),
@@ -1849,7 +2110,7 @@ export async function observeScope(item,context,browser,observed,{descriptor,req
       Object.assign(r,id==="UI-047"?await read(main):await visit(context.primaryRoleStatePath,"/ops/sources",read));
       r.viewer=(await request("GET",providerRoute,null,[403],{roleOverride:"viewer",freshRole:true})).status;
     }
-    if(group==="diagnostics" || id==="UI-032"){
+    if(group==="diagnostics" || group==="vlm" || id==="UI-032"){
       const restricted=["rawResponse","rawPrompt","rawProviderResponse","credentialRef","frameBase64","rawFrameBytes","passwordHash"];
       const onlyOperator=[];
       if(id==="UI-032"){
@@ -1872,7 +2133,7 @@ export async function observeScope(item,context,browser,observed,{descriptor,req
         onlyOperator.push(JSON.stringify(payload),JSON.stringify(payload,null,2));
       }
       const route=id==="UI-032"?"/ops/api/events/reviews":"/ops/api/vlm/install-connection/dry-run";
-      if(id==="SAFE-028"){
+      if(id==="SAFE-028"||group==="vlm"){
         const dry=await get(route);
         const protection=dry.privacyTransferGuard?.redaction;
         r.privacy=Object.fromEntries(["credentialMaterialStored","promptStored","rawProviderResponseStored","sourceUrlStored","rawFrameBytesStored"]
@@ -1904,6 +2165,51 @@ export async function observeScope(item,context,browser,observed,{descriptor,req
   return {...result,closed:true};
 }
 
+
+// 판독용 초기 상태도 제품 저장 API에 넣고 소유한 키만 기존 역순 정리에 등록한다.
+const panelSeeds=new Set(["UI-028","UI-030","SAFE-056","UI-049"]);
+export async function preparePanelRecords(id,request,context){
+  const vlm=panelSeeds.has(id) && scopeScreens.get(id)==="vlm",zone=panelSeeds.has(id) && scopeScreens.get(id)==="rules";
+  if(!vlm&&!zone)return;
+  const base=vlm?"/ops/api/vlm/profiles":"/lab/analysis/rules";
+  const api=async(method,url,value,status)=> (await request(method,url,value,status,{roleOverride:"operator"})).json;
+  const seed=async payload=>{
+    const endpoint=base+"/"+payload.id;
+    await api("GET",endpoint,null,[404]);
+    context.transientStateSeeded=true;
+    context.transientApiCleanup.push(endpoint);
+    await api("PUT",endpoint,payload,[200,201]);
+    const detail=await api("GET",endpoint,null,[200]);
+    const record=vlm?detail.vlmProfile:detail.rule;
+    assert(record.id===payload.id,"different prepared record");
+    return record;
+  };
+  if(zone){
+    const entry=(await api("GET","/ops/api/rules/catalog",null,[200])).rules.find(r=>r.id==="9208");
+    assert(entry?.scenario?.type==="re-entry" && entry.scenario.reEntryMode==="same-zone","wrong zone seed");
+    const copy=await seed({...entry,id:"9249",ruleId:"9249",name:"review4 configured re-entry",
+      scenario:{...entry.scenario,reEntryMode:"configured-zones",restrictedZoneIds:["zone-a"],reEntryZoneIds:["zone-b"]}});
+    assert(copy.scenario.reEntryMode==="configured-zones","configured re-entry not stored");
+    return;
+  }
+  const result=await api("GET","/ops/api/vlm/evaluation-results",null,[200]);
+  const candidate=result.profileCandidates.find(c=>c.id==="eval-qwen8b-event-review-default");
+  for(const status of id==="UI-028"?["active","fallback","disabled"]:["active"]){
+    const key=id.toLowerCase()+"-"+status,active=status==="active";
+    const profile=fixturePayload(registeredExactCase("UI-029"),key,{});
+    Object.assign(profile.activation,{status,enabled:active,fallbackProfileId:status==="fallback"?"ui-028-active":"",
+      disabledReason:status==="disabled"?"operator-disabled":""});
+    if(active){
+      profile.runtime="ollama";
+      Object.assign(profile.runtimeContract,{mode:"local-runtime",status:"local-runtime",operatorOptInAcknowledged:true});
+      profile.evaluation={candidateId:candidate.id,expectedCatalogRevision:result.catalogRevision,
+        expectedProvenanceDigest:candidate.provenanceRef.candidateDigest};
+    }
+    const stored=await seed(profile);
+    assert(stored.activation.status===status && stored.runtimeContract.runtimeCallAllowed===false &&
+      stored.runtimeContract.providerCallAllowed===false,"wrong VLM display seed");
+  }
+}
 
 export function createV390UiCaseRuntime({
   rootDir,
@@ -1983,6 +2289,8 @@ export function createV390UiCaseRuntime({
           await materializeEventExactSeed(item, context, exactRuntimeOracleFor(item.caseId));
         }
         await preparePersistedFixture(item, context);
+        await preparePanelRecords(item.caseId,(method,url,value,status,options)=>
+          requestEndpoint(method,url,value,item,context,status,options),context);
         if (/^RULE-0(2[6-9]|3[0-3])$/.test(item.caseId))
           context.auditBaseline = new Set(reviewLines("ops_audit").map(row => row.id));
         if (context.beforeRecordEndpoint.startsWith("/ops/api/events/reviews/")) {
@@ -8083,7 +8391,7 @@ async function validateV390Ui092To105Readback(
 
 function caseNeedsRuntimeOwner(item) {
   const exactSpec = exactRuntimeOracleFor(item.caseId);
-  return resolutionScreens.has(item.caseId) || Boolean(exactSpec?.seed || exactSpec?.setup?.fixtures?.length || ruleControlFixture(item.caseId,item)) || ["RULE-103", "RULE-104", "RULE-111", "SAFE-038", "UI-036", "UI-046", "UI-052", "UI-053", "UI-064", "UI-065", "UI-066", "UI-067", "UI-068", "UI-069", "UI-070", "UI-071", "UI-072", "UI-073", "UI-074", "UI-075", "UI-080", "UI-088", "UI-089", "UI-090", "UI-091", "UI-092", "UI-093", "UI-094", "UI-095", "UI-096", "UI-097", "UI-098", "UI-099", "UI-100", "UI-101", "UI-102", "UI-103", "UI-104", "UI-105"].includes(item.caseId) ||
+  return panelSeeds.has(item.caseId) || resolutionScreens.has(item.caseId) || Boolean(exactSpec?.seed || exactSpec?.setup?.fixtures?.length || ruleControlFixture(item.caseId,item)) || ["RULE-103", "RULE-104", "RULE-111", "SAFE-038", "UI-036", "UI-046", "UI-052", "UI-053", "UI-064", "UI-065", "UI-066", "UI-067", "UI-068", "UI-069", "UI-070", "UI-071", "UI-072", "UI-073", "UI-074", "UI-075", "UI-080", "UI-088", "UI-089", "UI-090", "UI-091", "UI-092", "UI-093", "UI-094", "UI-095", "UI-096", "UI-097", "UI-098", "UI-099", "UI-100", "UI-101", "UI-102", "UI-103", "UI-104", "UI-105"].includes(item.caseId) ||
     (item.workflow.inputs || []).some(input => input.kind === "rejected-endpoint-fixture") ||
     (item.workflow.inputs || []).some(input => input.kind === "exact-runtime-fixture") ||
     (item.workflow.setup || []).some(setup => setup.kind === "bind-action-role-session" ||

@@ -113,6 +113,38 @@ export function metadataShape(frame) {
   return {keys:Object.keys(frame).sort(),forbidden};
 }
 
+// 같은 서버의 소유 프로필에서 거부 직후의 원본을 읽는다. 기존 schema 거부와 정상 갱신은 앞에서 완료된다.
+export async function observeVlmRefusals(request,profile){
+  const route='/ops/api/vlm/profiles/'+encodeURIComponent(profile.id);
+  const get=async()=> (await request('GET',route,undefined,200)).json.vlmProfile;
+  const original=await get();
+  assert.equal(original.id,profile.id);
+  const changes={provider:'unsupported',model:'unsupported',runtime:'unsupported',promptProfile:{id:''},
+    evaluation:{},activation:{...profile.activation,status:'unsupported'},privacyGuard:{schema:'invalid'},
+    runtimeContract:{...profile.runtimeContract,runtimeCallAllowed:true}};
+  for(const [field,value] of Object.entries(changes)){
+    const payload={...profile,[field]:value};
+    const response=await request('PUT',route,payload,400);
+    const readback=await get();
+    assert.deepEqual(readback,original,'invalid VLM '+field+' modified profile');
+    assert.equal(response.status,400);
+  }
+  // 설치 계획과 실제 실행 허용 상태를 분리한다. 임시 상태는 다음 번들 요청 전에 되돌린다.
+  const missing={...profile,runtimeContract:{...profile.runtimeContract,mode:'local-runtime',status:'missing-model'}};
+  try{
+    const dry=(await request('GET','/ops/api/vlm/install-connection/dry-run?hardwareClass=local-standard&privacyMode=local-only&cloudOptIn=not-acknowledged&runtimeReadiness=missing',undefined,200)).json;
+    const option=dry.options.find(o=>o.id===profile.selectedOptionId);
+    assert.equal(option.impact.localRuntimeReadiness.status,'missing');
+    await request('PUT',route,missing,200);
+    const observed=await get();
+    assert.equal(observed.runtimeContract.status,'missing-model');
+    assert.equal(observed.runtimeContract.runtimeCallAllowed,false);
+  }finally{
+    await request('PUT',route,profile,200);
+    assert.deepEqual(await get(),original,'VLM profile restoration failed');
+  }
+}
+
 export function observeResponse(method, route, status, bytes, {mime, role, request, fixturePorts, cacheControl} = {}) {
   if (process.env.MEDIA_SERVER_API_OBSERVATIONS !== '1') return;
   const fields = /^(?:id|sourceIds?|viewIds?|allowedRuleIds|allowedOverlayModes|overlayMode|profileId|ruleId|vaRuleId|tapId|eventId|schema|eventType|kind|status|role|mode|type|operation|result|tracker|effectiveTracker|reid|direction|evidenceFileDeletePermission|reason|resultSourceId|resultViewId|rollbackMode|rollbackSourceId|candidateType|sourceChangeCandidate|ruleChangeCandidate|readinessState|readinessStateCatalog|blockers|blockedReason|crossSiteImpact|affectedSourceIds|sourceHealthStatus|sourceHealthReason|queueStatus|retryCandidate|dryRunResultStatus)$/;
@@ -128,6 +160,8 @@ export function observeResponse(method, route, status, bytes, {mime, role, reque
     if (typeof value !== 'string') return value;
     if (/^(?:candidateId|planId|diffId|readinessId|auditTargets?|affectedClientRefs)$/.test(key) &&
         /^[A-Za-z0-9_.-]+(?::[A-Za-z0-9_.-]+)*$/.test(value) && value.length <= 128) return value;
+    if(key==='runtimeReadiness' && role==='development-off' && route.startsWith('/ops/api/vlm/install-connection/') &&
+      ['missing','ready'].includes(value))return value;
     if(key==='disabledReason' && role==='development-off' && route.startsWith('/ops/api/vlm/profiles') &&
       ['review4-created','review4-updated'].includes(value))return value;
     if(key==='ruleKind' && role==='development-off' && /^\/lab\/analysis\/rules(?:\/\d+)?$/.test(route))
@@ -193,6 +227,9 @@ export function observeResponse(method, route, status, bytes, {mime, role, reque
     // 필터 토큰과 담당자 원문은 저장하지 않는다. 바로 뒤의 생명주기 표본과 연결한다.
     resolutionSha256:role==='admin' && method==='GET' && route==='/ops/api/events/reviews' &&
       parsed?.unifiedResolutionWorkspace ? resolutionDigest(parsed.unifiedResolutionWorkspace) : undefined,
+    // 고정된 소유 요청만 해시로 남겨 값이 제거된 잘못된 필드도 실제 요청과 대조한다.
+    ...(role==='development-off' && method==='PUT' && /^\/ops\/api\/vlm\/profiles\/review4-\d{9}$/.test(route) &&
+      {profileInput:Object.fromEntries(Object.entries(input).map(([k,v])=>[k,resolutionDigest(v)]))}),
     request:project(input),length:Buffer.byteLength(bytes),
     sha256:createHash('sha256').update(bytes).digest('hex'),observed:project(parsed)}));
 }
@@ -246,6 +283,26 @@ async function bundleHead(target, headers) {
 }
 
 // 같은 격리 서버에서 제품 상태를 읽는 두 시점 사이에 번들 자산만 요청한다.
+// 정적 번들 읽기 경로의 호출 집합을 실제 서버와 내장 자산 생성식에 결속한다.
+// 프로필의 호출 허용 플래그와 서버가 노출하지 않는 런타임 호출 횟수를 구분한다.
+export function bundleDispatch(rootDir){
+  const read=file=>fs.readFileSync(path.join(rootDir,file),'utf8');
+  const service=read('src/ingress/webrtc_http_server_runtime.cpp');
+  const start=service.indexOf('const bool ops_asset =');
+  const route=service.slice(start,service.indexOf('return response;',start));
+  assert(start>=0 && route.includes('/ops/assets/vms/') && route.includes('/client/assets/vms/') &&
+    route.includes('FindVmsAsset(request.path)') && route.includes('response.body.assign(asset->contents)'),
+    'unexpected bundle dispatch');
+  const calls=Array.from(route.matchAll(/(\w+)\s*\(/g),m=>m[1]).filter(k=>k!=='if');
+  assert.deepEqual(calls,['rfind','rfind','require_ops_principal','require_client_shell_principal','move',
+    'PlainTextResponse','FindVmsAsset','assign','PlainTextResponse'],'bundle dispatch has non-asset calls');
+  const code=read('packaging/frontend/embed_bundle.py');
+  const lookup=code.slice(code.indexOf('const VmsAsset* FindVmsAsset(')).split("'}'")[0];
+  assert(/\{',\s*'\s*for \(const auto& asset : assets\) if \(asset.path == path\) return &asset;',\s*'\s*return nullptr;',\s*$/.test(lookup),
+    'asset lookup is not a static table read');
+  return createHash('sha256').update(route).update(lookup).digest('hex');
+}
+
 export async function observeBundleAssets(base, rootDir, {headers = {}, role = 'development-off'} = {}) {
   const origin = new URL(base);
   if (origin.protocol !== 'http:' || origin.hostname !== '127.0.0.1' || !origin.port) throw new Error('expected loopback bundle server');

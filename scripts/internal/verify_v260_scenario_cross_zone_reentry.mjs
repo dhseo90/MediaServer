@@ -141,6 +141,35 @@ check("docs and inventory track S05 without claiming full UI or longrun evidence
   assertIncludes(serverSh, "verify_v260_scenario_cross_zone_reentry.mjs", "server.sh S05 script target");
 });
 
+// 시나리오 옵션은 후보 선별에서 끝나야 한다. 실제 공통 생성과 전송 경로를 함께 읽는다.
+check("configured and same-zone candidates share the existing event and metadata projections", () => {
+  const block = extractCppFunctionBlock;
+  const evaluate = block(scenario, "ScenarioUpdate ReEntryScenario::Evaluate(");
+  const event = block(scenario, "AnalysisEvent ReEntryScenario::BuildEvent(");
+  const fields = [...event.matchAll(/event\.(\w+)\s*=/g)].map(m => m[1]).sort();
+  const expected = "box class_id event_type highlight_color highlight_duration_ms highlight_enabled label post_enabled rule_id scenario_name score track_id zone_id";
+  assert(fields.join(" ") === expected && scenario.includes('kScenarioId = "re-entry";') &&
+    event.includes("event.event_type = kScenarioId;") && event.includes("event.post_enabled = false;") &&
+    event.includes("event.zone_id = zone_id;") && event.includes("event.scenario_name = kScenarioId;") &&
+    !/options_|ConfiguredZoneMode|if\s*\(/.test(event), "configured mode changed event projection");
+  const writes = evaluate.match(/update\.event\s*=\s*[^;]+;/g) || [];
+  assert(writes.length > 0 && writes.every(s => /^update\.event = BuildEvent\(track_context, (previous_instance->)?zone_id\);$/.test(s)),
+    "bypassed common re-entry event");
+  const post = block(readText("src/analysis/event_post_dispatcher.cpp"), "void DispatchEventPosts(");
+  const metadata = block(readText("src/analysis/va_runtime_metadata.cpp"), "VaRuntimeEvent BuildRuntimeEvent(");
+  const wire = readText("src/ingress/va_metadata_application_service.cpp");
+  const client = block(server, "std::string ClientViewEventsJson(");
+  assert(post.includes("if (!event.post_enabled || event.post_url.empty())") &&
+    metadata.includes("output.event_type = event.event_type;") && metadata.includes("output.zone_id = event.zone_id;") &&
+    wire.includes("options.schema = analysis::kVaRuntimeMetadataSchema;") &&
+    wire.includes("options.schema = analysis::kWebRtcVaMetadataSchema;") &&
+    client.includes("AppendClientEventSummaryJson(out,") && client.includes("AppendClientViewIdentityJson(out, access);"),
+    "lost shared dispatch, wire schema or scoped event summary");
+  for (const part of [post, metadata, wire, client])
+    assert(!/reEntry(?:Mode|ZoneId)|re_entry_(?:mode|zone_id)|configured-zones|re-entry/.test(part),
+      "mode-specific external path");
+});
+
 check("S05 keeps event type, external schema, media path, and client exposure side effects absent", () => {
   for (const forbidden of [
     "cross-zone-re-entry",

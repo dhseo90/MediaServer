@@ -1271,7 +1271,7 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
       {area:'stabilization',raw:JSON.stringify({stages:[{id:'feature-gates',checks:[gate]}]})},definition);
     consume();
     assert.throws(()=>compareSupplement(link,new Map()),/unqualified/);
-    for(const [id,reason] of [['UI-067',/access boundary/],['UI-093',/access boundary/],['LAB-038',/profile lifecycle/],
+    for(const [id,reason] of [['UI-067',/access boundary/],['UI-093',/access boundary/],['LAB-038',/missing or ambiguous operator gate v230-vlm-opt-in-operational-evidence/],
       ['EVT-038',/managed POST/],['EVT-048',/managed POST/],['UI-004',/role gate/]]){
       assert.throws(()=>compareChecks(read,files,{checks,featureId:id},
         {area:'stabilization',raw:JSON.stringify({stages:[{id:'feature-gates',checks:[gate]}]})},
@@ -2048,8 +2048,9 @@ for iteration in (1,2):
           '#opsRulesReviewConflictDetail':{selector:'#opsRulesReviewConflictDetail',text:'이미 사용 중'}},
         rejectedActionReadback:{schema:'media-server.v390-ui-rejected-action-readback.v1',fixtureId:'9201',method:'POST',
           endpoint:'/lab/analysis/rules',httpStatus:400,errorMatched:true,registryUnchanged:true,beforeCount:1,afterCount:1}};
+      const {scopeReadback}=await scopedPanelFixture(caseId);
       const check=()=>verifyPrimaryAction(item,{caseId,actionId,route:primary.route,role:primary.accountRole,
-        observed:{action:{actionId,actionKind:action.kind,controlSelector:primary.selector,correlationId},
+        observed:{scopeReadback,action:{actionId,actionKind:action.kind,controlSelector:primary.selector,correlationId},
         semanticReadback:{schema:'media-server.v390-ui-semantic-readback.v2',identity:completion.readback.identity,
           expectedBehaviorSha256:completion.expectedBehaviorSha256,correlationId,actionId,observationSource:'browser-dom',
           selector:primary.selector,observation,observationSha256:domSnapshotDigest(observation)}}});
@@ -2290,7 +2291,8 @@ for iteration in (1,2):
       const supervision={area:'stabilization',raw:JSON.stringify({stages:[{id:'feature-gates',checks:[gate]}]})};
       const normal={observed:JSON.stringify([bytes.toString()]),sources:[{file,lines:[1,1],sha256:digest(bytes)}]};
       assert.throws(()=>compareChecks(()=>bytes,new Map([[file,digest(bytes)]]),{featureId:id,checks:{normal}},
-        supervision,def),/missing actual/);
+        supervision,def),['EVT-034','LAB-051'].includes(id)
+          ? /missing or ambiguous operator gate v390-review4-lab-core-api/ : /missing actual/);
       if(!['CLIENT-026','OPS-169','SAFE-202'].includes(id))continue;
       const target=id==='CLIENT-026'?'VMS-USERS':'AUTH-033',receipt={commit:'candidate',tree:'tree'};
       const uiObservations=Buffer.from(JSON.stringify({checks:{normal:{observed:'screen'}}}));
@@ -2754,7 +2756,9 @@ test('assigned viewer selects the newly saved pair and recovers the owned store 
   const name=input.displayName,username='assigned',scopes=assigned.flatMap(fixtureViewerScopes);
   const list='/client/api/views',dashboard=id=>list+'/'+id+'/dashboard';
   const views=[{viewId:base,displayName:'Initial'},{viewId:target,displayName:name}];
-  const load=async interrupt=>{
+  const load=async (interrupt,change='')=>{
+    const wrong=views[0].displayName;
+    const shown=field=>change==='all'||change===field?wrong:name;
     const get=path=>({method:'GET',path,status:200});
     const calls=[get(list),get(dashboard(base)),get(dashboard(target))];
     let active=base;
@@ -2765,19 +2769,23 @@ test('assigned viewer selects the newly saved pair and recovers the owned store 
         assert.equal(state,username);assert.equal(route,'/client/dashboard#view='+base);
         return read({calls,reply:async(path,after=0)=>{
           assert(calls.slice(after).some(c=>c.path===path),'missing post-click response');
-          return path===list?{views}:{view:views.find(v=>v.viewId===active)};
+          const response=path===list?{views:[views[0],{...views[1],displayName:shown('list')}]}:
+            {view:active===target?{...views[1],displayName:shown('detail')}:views[0]};
+          return JSON.parse(JSON.stringify(response));
         },page:{
           url:()=> 'http://fixture.invalid/client/dashboard#view='+active,
-          waitForFunction:async(_,data)=>assert.equal(data.name,name),
+          waitForFunction:async(_,data)=>assert.equal(data.name,shown('detail')),
           evaluate:async fn=>String(fn).includes('whoami')?{username,role:'viewer',scopes}:'public',
           locator:s=>({
-            waitFor:async()=>{},innerText:async()=>name,
+            waitFor:async()=>{},innerText:async()=>shown('title'),
             getAttribute:async()=>s.includes('data-view-id="')?target:active,
             evaluateAll:async fn=>fn(s.startsWith('#views')?views.map(dataset=>({dataset})):[]),
             click:async()=>{
               assert.equal(s,'#views button[data-view-id="'+target+'"]');
               if(interrupt)throw Error('before selection');
-              active=target;calls.push(get(list),get(dashboard(target)));
+              active=target;
+              if(change!=='missing-list')calls.push(get(list));
+              if(change!=='prefetch')calls.push(get(dashboard(target)));
             },
           }),
         }});
@@ -2795,7 +2803,17 @@ test('assigned viewer selects the newly saved pair and recovers the owned store 
     writes:['sources','views'].map(x=>({id:target,returned:target,method:'POST',status:201,path:'/ops/api/'+x,name:source.name}))};
   const check=scopeReadback=>verifyScopeReadback(item,{scopeReadback,action:{correlationId:'case'},
     semanticReadback:{observation:{runtimeMutationReadback:{method:'POST',changed:true,fixtureId:target}}}});
-  check(r);
+  const wire=data=>JSON.parse(JSON.stringify(data));
+  check(wire(r));
+  for(const change of ['list','detail','title','all']){
+    const sample=wire({...r,viewer:await load(false,change)});
+    assert.equal(sample.stored.view.name,digest(name));
+    assert.throws(()=>check(sample),change==='all'?/saved view name/:/viewer/);
+  }
+  for(const change of ['missing-list','prefetch']){
+    await assert.rejects(load(false,change),/missing post-click response/);
+    assert.equal(fs.readFileSync(file,'utf8'),initial);
+  }
   for(const field of ['before','selected','clicked','hash','restored','read','role','principal']){
     assert.throws(()=>check({...r,viewer:{...viewer,[field]:field==='before'?target:base}}),/viewer|dashboard|new view/);
   }
@@ -2822,4 +2840,266 @@ test('source audit navigation uses the displayed source in both the response and
   assert.throws(check,/wrong timeline display/);
   r.items[0].audit=r.displayed[0][4];
   assert.throws(check,/wrong source audit target/);
+});
+
+// 독립 목록·편집기·네트워크 입력을 직렬화해 같은 객체를 바꿔 기대값까지 바뀌는 일을 막는다.
+async function scopedPanelFixture(id,mutation){
+  const {observeScope,preparePanelRecords,createV390UiCaseRuntime}=await import('./v390_ui_case_runtime.mjs');
+  const item=registeredExactCase(id),key=id.toLowerCase()+'-review4-fixture';
+  const fixture=name=>JSON.parse(fs.readFileSync(path.join('test/fixtures',name+'.json')));
+  const seed=fixture('manual_ui_fulltest_va_seed_matrix');
+  const raw=rows=>rows.map(r=>structuredClone(r.payload));
+  const catalog={vaRules:raw(seed.vaRules),rules:raw(seed.eventTemplates),profiles:raw(seed.profiles)};
+  const context={transientApiCleanup:[]};
+  if(id==='RULE-016'){
+    context.generatedRule={id:'1',label:'1',prior:catalog.vaRules.map(v=>v.id),type:'hidden',generated:'va-rule',visible:true};
+    catalog.vaRules.push({...catalog.vaRules[0],id:'1'});
+  }
+  if(id==='RULE-022')catalog.profiles.push({...catalog.profiles[0],id:'3920022',fps:9,maxQueue:3});
+  if(id==='RULE-092')context.duplicateConflict={id:'9201',shown:true,detail:'이벤트 템플릿 ID 9201는 이미 사용 중입니다.'};
+  const vlm=fixture('v390_vlm_promotion_trust_boundary/cases');
+  const axes=['latency','jsonStability','explanationQuality','hallucinationRisk','languageQuality'];
+  const candidates=['passed','review','failed'].map((k,i)=>{
+    const c=vlm.candidates[k],scores=['ppppp','ppppr','ffrfp'][i];
+    return {...c,evaluation:{status:c.status},provenanceRef:{candidateDigest:c.digest},
+      dimensions:Object.fromEntries(axes.map((a,j)=>[a,({p:'passed',f:'failed',r:'review-required'})[scores[j]]]))};
+  });
+  const selected=candidates[0],profileRoot='/ops/api/vlm/profiles',stored=new Map();
+  const request=async(method,path,payload,status)=>{
+    const target=path.split('/').at(-1);
+    if(path.endsWith('/catalog'))return {json:structuredClone(catalog)};
+    if(path.endsWith('/evaluation-results'))return {json:{profileCandidates:candidates,catalogRevision:vlm.catalogRevision}};
+    if(method==='PUT'){
+      assert(!stored.has(target) && status.includes(200));
+      const record=structuredClone(payload);
+      if(path.startsWith(profileRoot)){
+        const active=record.activation.enabled;
+        record.evaluation={candidateId:record.evaluation.candidateId,status:active?'passed':'not-run',dimensions:active?selected.dimensions:{}};
+      }else catalog.rules.push(record);
+      stored.set(target,record);
+    }
+    assert(status.includes(stored.has(target)?200:404));
+    return {json:{[path.startsWith(profileRoot)?'vlmProfile':'rule']:structuredClone(stored.get(target))}};
+  };
+  if(['UI-028','UI-030','UI-049','SAFE-056'].includes(id)){
+    const runtime=createV390UiCaseRuntime({rootDir:process.cwd(),httpBase:'http://fixture.invalid'});
+    await assert.rejects(runtime.prepareCase(item),/requires a self-contained runtime descriptor/);
+  }
+  await preparePanelRecords(id,request,context);
+  assert.deepEqual(context.transientApiCleanup.map(x=>x.split('/').at(-1)),[...stored.keys()]);
+  const el=(v='')=>({innerText:v,textContent:v,value:v,disabled:false,getClientRects:()=>[{}],dispatchEvent(){}});
+  const labels=['감지','진입','이탈','라인 통과','라인 통과','라인 통과','침입 후 체류','재진입','역방향 이동',
+    '라인 통과 후 영역 침입','배회','영역 점유'];
+  const tables={
+    opsVaRuleRows:catalog.vaRules.map(v=>[v.id,'Channel '+v.source.file,v.templateStart.ruleId+' 감지',v.analysis.profileId,
+      ({none:'Tracking off',lite:'Lite tracker',bytetrack:'ByteTrack','kalman-lite':'Kalman-lite'})[v.analysis.trackingPolicy.tracker]+
+        ' Re-ID '+v.analysis.trackingPolicy.reid,'영역 4점','출력',v.enabled?'활성':'비활성']),
+    opsProfileRows:catalog.profiles.map(p=>[p.id]),
+    opsEventRuleRows:catalog.rules.map((v,i)=>[v.id,v.scenario?'시나리오':'이벤트',labels[i]||'재진입']),
+  };
+  const nodes={};
+  for(const [t,entries] of Object.entries(tables))nodes[t]={...el(),querySelectorAll:()=>entries.map(row=>({
+    dataset:{opsRuleId:row[0]},closest:()=>({cells:row.map(el)})}))};
+  const profile=catalog.profiles.find(p=>p.id===(id==='RULE-022'?'3920022':'9101'));
+  const inputs={opsProfileIdDisplay:profile.id,opsProfileDetectorSelect:'yolo',opsProfileFpsInput:profile.fps,
+    opsProfileQueueInput:profile.maxQueue,opsProfileInputWidthInput:640,opsProfileInputHeightInput:640,
+    opsVaRuleIdDisplay:9301,opsVaRuleChannelSelect:9001,opsVaRuleTemplateSeedSelect:9201,opsVaRuleProfileSelect:9101,
+    opsVaRuleEnabledInput:'true',opsVaRuleTrackerSelect:'none',opsVaRuleReidSelect:'off',
+    opsVaRuleGeometryPointsInput:'0.18,0.18\n0.82,0.18\n0.82,0.78\n0.18,0.78',
+    opsEventRuleIdDisplay:9249,opsEventRuleDetailSummary:'A→B 지정 영역 · 영역 zone-a · 재진입 zone-b',
+    opsEventRulePresetSummary:'source zone 이탈 후 reEntryZoneIds destination 진입',
+    opsRulesReviewEventTypeDetail:'저장 후 EventRecord eventType 후보는 re-entry입니다.'};
+  for(const [k,v] of Object.entries(inputs))nodes[k]=el(String(v));
+  nodes.opsEventRuleReEntryModeSelect={...el(),selectedOptions:[el('A→B')]};
+  nodes.opsVaRuleTrackerSelect.dispatchEvent=()=>{
+    const n=nodes.opsVaRuleReidSelect;n.disabled=nodes.opsVaRuleTrackerSelect.value==='none';if(n.disabled)n.value='off';
+  };
+  const lists=[catalog.vaRules,catalog.rules,catalog.profiles];
+  nodes.opsRulesValidationList={querySelectorAll:()=>lists.flatMap((list,i)=>list.length===new Set(list.map(x=>x.id)).size?[]:
+    [{...el(),querySelector:s=>el(s==='.chip'?'duplicate':['중복 채널 분석 설정 ID 9301','중복 이벤트 템플릿 ID 9201','중복 분석 프로파일 ID 9101'][i])}])};
+  const dom={document:{getElementById:k=>nodes[k]??=el()},openOpsRulesEditor:()=>{},opsCatalogVaRules:lists[0],
+    opsCatalogEventTemplates:lists[1],opsCatalogProfiles:lists[2],opsRulesRenderValidationIssues(){},opsRulesBuildValidationIssues(){},
+    opsRulesFindChannelById:()=>({displayName:'Channel',source:{file:'va_four_scene_sample.mp4'}}),opsRulesUpdateReviewLoop(){},
+    opsRulesBuildDraftReview:()=>({payload:id==='RULE-040'?catalog.vaRules[0]:stored.get('9249')})};
+  const option='local-qwen3-vl-8b',cloud='cloud-gemini-2-5-flash',guard='not-applicable enforced';
+  const disabledOptions=[['gemini-2.5-flash','no transfer','privacy-mode-disallows-cloud'],
+    ['Gemma family','review required','custom-terms-license-review-required']].map(([model,reason,disabledReason])=>({model,reason,disabledReason}));
+  const combined=['UI-023','UI-029'].includes(id);
+  const prior={id:key,model:selected.model,selectedOptionId:option,promptProfile:selected.promptProfile,
+    activation:{status:'disabled',enabled:false,fallbackProfileId:'',disabledReason:'review4-runtime-fixture'},
+    evaluation:{status:'not-run'},runtimeContract:{runtimeCallAllowed:false,providerCallAllowed:false}};
+  const saved={...prior,activation:{...prior.activation,status:'pending-evaluation',disabledReason:'evaluation-not-run'}};
+  const cells=p=>[p.id+'\n'+p.selectedOptionId,p.model,p.evaluation.status+' '+p.activation.status,
+    p.activation.fallbackProfileId||p.activation.disabledReason||'-'];
+  function screen(route){
+    let privacy='local-only',opt='not-acknowledged',choice=id==='UI-026'?'local-qwen3-vl-4b':option,ack=0;
+    const calls=[];
+    if(combined && route==='/ops/vlm'){
+      const get=p=>({method:'GET',path:profileRoot,response:{json:()=>({profiles:p})}});
+      calls.push(get([prior]),{method:id==='UI-023'?'PUT':'DELETE',path:profileRoot+'/'+key,status:200,
+        request:{postDataJSON:()=>structuredClone(saved)},response:{json:()=>({vlmProfile:saved})}},get(id==='UI-023'?[saved]:[]));
+    }
+    const dry=()=>{
+      const options=[option,'local-qwen3-vl-4b',...(privacy==='local-only'?[]:[cloud])].map((id,i)=>({id,
+        actionType:i===2?'cloud-api-connection-dry-run':'local-model-install-dry-run',model:i===2?'gemini-2.5-flash':candidates[i].model,
+        selectable:i!==2||opt==='acknowledged',impact:{localRuntimeReadiness:{status:'missing'}}}));
+      return {options,disabledOptions,pcCapability:{hardwareClass:'local-standard'},privacy:{mode:privacy},
+        contractInvariants:Object.fromEntries('installPerformed connectionPerformed runtimeVlmCallPerformed profileStored sidecarStored cloudProviderApiCalled credentialsStored modelArtifactDownloaded viewerClientExposureAdded'.split(' ').map(k=>[k,false])),
+        decision:{singleSelectionRequired:true,selectableOptionIds:options.filter(o=>o.selectable).map(o=>o.id)}};
+    };
+    const reply=async p=>{
+      if(p.endsWith('/catalog'))return structuredClone(catalog);
+      if(p.endsWith('/dashboard'))return {view:{viewId:'9001'}};
+      if(p.endsWith('dry-run'))return dry();
+      if(p===profileRoot)return {profiles:[...stored.values(),...(id==='UI-023'?[saved]:[])]};
+      if(p.endsWith('guard'))return {workflowContract:{serverVerificationRequired:true}};
+      if(p.endsWith('results'))return {profileCandidates:candidates,catalogRevision:vlm.catalogRevision};
+      assert.fail('unexpected panel call '+p);
+    };
+    const page={url:()=>new URL(route,'http://fixture.invalid').href,waitForFunction:async()=>{},
+      selectOption:async(s,v)=>{
+        if(s==='#opsVlmPrivacyMode')privacy=v;else opt=v;
+        const url='http://fixture.invalid/?privacyMode='+privacy+'&cloudOptIn='+opt;
+        calls.push({method:'GET',path:'/ops/api/vlm/install-connection/dry-run',response:{url:()=>url}});
+      },
+      locator:s=>({waitFor(){},count:()=>0,click(){if(s.includes(cloud))choice=cloud;},isDisabled:()=>ack<2,
+        innerText:()=>['ack-required review-required','acknowledged review-required','acknowledged accepted'][ack],
+        check(){ack++;},isVisible:()=>true,locator:()=>({allInnerTexts:()=>cells(stored.get(s.split('"')[1]))})}),
+      evaluate:async(fn,arg)=>{
+        const code=String(fn);
+        if(code.includes('whoami'))return route.startsWith('/client')?'viewer':{role:item.accountRole,username:'user',authenticated:true};
+        if(code.includes('document.body.innerText'))return 'scoped page';
+        if(code.includes('opsVaRuleRows'))return Function(...Object.keys(dom),'id','return ('+code+')(id)')(...Object.values(dom),arg);
+        if(code.includes('opsVlmOptionRows')){
+          const {options}=dry(),picked=options.find(o=>o.id===choice);
+          return {hardware:'local-standard',transfer:privacy==='local-only'?'local only':'cloud allowed',guard,
+            runtime:['user-supplied-local-runtime','missing-model','not-run','missing-model','local-only','default-off'],
+            disabled:disabledOptions.map(x=>[x.model,x.reason,x.disabledReason]),
+            rows:options.map(o=>[o.id,o.id,o.model,!o.selectable,choice===o.id?'선택됨':'선택',o.actionType,'resources',true]),
+            selection:picked.model+' · '+picked.actionType};
+        }
+        if(code.includes('FallbackProfileId'))return ['test','','reason','pending-evaluation',false,'a','b','c','d',false,false];
+        if(code.includes('buildOpsVlmProfilePayload'))return {selected:option,
+          rows:candidates.map(c=>[c.id,c.id,c.status==='failed',c.model,c.model+'\n'+c.promptProfile.id+' · '+c.promptProfile.language,
+            axes.map(k=>k+':'+c.dimensions[k]).join(' · '),c.status]),prompt:selected.promptProfile.id,
+          summary:selected.model+' · event-review-default · passed',state:'passed (server catalog)',enabled:false,readonly:true,
+          activation:'pending-evaluation',guard:'serverVerification=true clientDeclaredEvaluationRejected=true runtimeCall=false providerCall=false',
+          payload:{candidateId:selected.id,expectedCatalogRevision:vlm.catalogRevision,expectedProvenanceDigest:selected.digest}};
+        if(code.includes('tr.dataset.vlmProfileRow'))return [key,...cells(saved)];
+        if(code.includes('missing VLM profile'))return structuredClone(stored.get(arg.split('/').at(-1)));
+        if(code.includes('redirect'))return 403;
+        if(code.includes('catalog reread'))return;
+        assert.fail('unexpected screen evaluation '+code.slice(0,70));
+      }};
+    return {page,calls,reply,dry};
+  }
+  const main=screen(item.screenRoute);
+  const browser={readCaseScreens:fn=>fn(main,async(_,route,visit)=>visit(screen(route)))};
+  const deps={descriptor:{auth:{usernames:{[item.accountRole]:'user'},defaultViewId:'9001'}},
+    requestEndpoint:async()=>({json:main.dry()}),freshRoleStorageState:async()=>'/owned'};
+  const observed={action:{correlationId:item.oracle.primaryActionCorrelationId},
+    semanticReadback:{observation:{runtimeMutationReadback:mutation}}};
+  observed.scopeReadback=JSON.parse(JSON.stringify(await observeScope(item,context,browser,observed,deps)));
+  return observed;
+}
+
+test('Rule and VLM panels bind the selected registration, displayed result and the independent stored owner',async()=>{
+  const {verifyScopeReadback,scopeScreens}=await import('./feature_observations.mjs');
+  const variants={
+    'RULE-002':r=>r.panel.table[2][3]='generic',
+    'RULE-007':r=>r.panel.detail.points='0,0',
+    'RULE-015':r=>r.panel.table[6][8]='비활성',
+    'RULE-016':r=>r.generated.prior.push('1'),
+    'RULE-022':r=>r.panel.policy.fields[2]='1',
+    'RULE-025':r=>r.panel.table[4][5]='ByteTrack Re-ID assist',
+    'RULE-040':r=>r.panel.normalized[4]='assist',
+    'RULE-092':r=>r.panel.duplicates.pop(),
+    'UI-049':r=>r.panel.zone.summary='같은 영역',
+    'SAFE-056':r=>r.panel.zone.destination=['zone-c'],
+    'UI-022':r=>r.cloud.states[0].options[2][2]=true,
+    'UI-023':r=>r.change.after[3]='different',
+    'UI-024':r=>r.cloud.steps[1][0]=false,
+    'UI-025':r=>r.dry.cells.disabled[0][1]='',
+    'UI-026':r=>r.dry.cells.rows[0][4]='선택됨',
+    'UI-027':r=>r.cloud.writes++,
+    'UI-028':r=>r.display[1].cells[3]='foreign',
+    'UI-029':r=>r.change.after=r.change.before,
+    'UI-030':r=>r.display[0].dimensions.jsonStability='failed',
+    'UI-033':r=>r.dry.cells.runtime[1]='ready',
+    'UI-034':r=>r.evaluation.view.rows[1][5]='passed',
+    'UI-111':r=>r.evaluation.view.payload.status='passed',
+  };
+  assert.deepEqual(Object.keys(variants).sort(),[...scopeScreens].filter(([,g])=>g==='rules'||g==='vlm').map(([id])=>id).sort());
+  for(const [id,mutate] of Object.entries(variants)){
+    const key=id==='RULE-016'?'1':id==='RULE-022'?'3920022':id.toLowerCase()+'-review4-fixture';
+    const observed=await scopedPanelFixture(id,{fixtureId:key,changed:true,method:'PUT',rendered:{list:{id:key},detail:{id:key}}});
+    const check=o=>verifyScopeReadback(registeredExactCase(id),o);
+    check(observed);
+    for(const change of [mutate,r=>r.role='viewer',r=>r.closed=false,r=>r.action='foreign',
+      ...(id==='RULE-015'?[r=>r.panel.table[1][3]='92020',r=>r.panel.table[1][4]='91020']:[]),
+      ...(id==='UI-034'?[r=>r.evaluation.after[0]=r.evaluation.after[1],r=>r.evaluation.view.selected='other']:[]),
+      ...(id==='UI-030'?[r=>r.evaluation.view.rows[0][4]=r.evaluation.view.rows[0][4].replace('ko-en',''),
+        r=>r.display[0].candidate=r.evaluation.catalog[1][0]]:[]),
+      ...('dry' in observed.scopeReadback?[r=>r.viewer.denied=200,r=>r.exposed++,
+        r=>{r.dry.options[0][1]=r.dry.cells.rows[0][2]='unrelated';}]:[])]){
+      const x=structuredClone(observed);change(x.scopeReadback);
+      assert.throws(()=>check(x),{code:'ERR_ASSERTION'},id);
+    }
+  }
+});
+
+// 정적 계약 또는 비어 있는 번들 목록이 실제 거부·복원과 운영자 동의 화면을 대신할 수 없다.
+test('VLM profile refusals retain the same object and restore disabled state on errors',async()=>{
+  const {observeVlmRefusals,bundleDispatch}=await import('./managed_api_observations.mjs');
+  assert.match(bundleDispatch(projectRoot),/^[0-9a-f]{64}$/);
+  const initial={id:'owned',selectedOptionId:'local-qwen3-vl-8b',activation:{enabled:false},
+    runtimeContract:{mode:'disabled',status:'disabled',runtimeCallAllowed:false}};
+  for(const fault of ['','rejection','readback','restore']){
+    let state=structuredClone(initial),rejected=0,restored=0;
+    const request=async(method,path,value,status)=>{
+      if(path.includes('dry-run?'))return {json:{options:[{id:initial.selectedOptionId,impact:{localRuntimeReadiness:{status:'missing'}}}]}};
+      assert.equal(path,'/ops/api/vlm/profiles/owned');
+      if(method==='GET'){
+        if(fault==='readback'&&state.runtimeContract.status==='missing-model')throw Error('lost readback');
+        return {json:{vlmProfile:structuredClone(state)}};
+      }
+      assert.equal(method,'PUT');
+      if(status===400){
+        rejected++;
+        if(fault==='rejection')state.id='changed';
+      }else if(value.runtimeContract.status==='disabled'){
+        restored++;
+        if(fault!=='restore')state=structuredClone(value);
+      }else state=structuredClone(value);
+      return {status};
+    };
+    const run=()=>observeVlmRefusals(request,initial);
+    if(!fault)await run();
+    else await assert.rejects(run,({rejection:/modified profile/,readback:/lost readback/,restore:/restoration failed/})[fault]);
+    if(fault!=='rejection'){assert.equal(rejected,8);assert.equal(restored,1);}
+    if(!fault||fault==='readback')assert.deepEqual(state,initial);
+  }
+});
+
+test('privacy transfer acceptance needs the guard screen from the same UI invocation',()=>{
+  const d=JSON.parse(fs.readFileSync(definitionsFile)).features.find(x=>x.id==='SAFE-024');
+  const base={id:d.id,binary:'fixture',sdk:'fixture',platform:'offline',commit:'fixture',tree:'tree'};
+  const sha256=digest('screen'),checks={},links={};
+  for(const kind of ['normal','error','boundary']){
+    checks[kind]={observed:kind};
+    links[kind]={supplements:[{id:d.id,area:'actual-ui',kind,reason:'same screen',observationsSha256:sha256,observed:kind}]};
+  }
+  const receipt={...base,invocationId:'screen',observations:{sha256},expect:expectationsForArea(d,'actual-ui')};
+  const qualified=new Map([[d.id+'/actual-ui',{receipt,checks,sha256}],[d.id+'/stabilization',
+    {checks:links,receipt:{...base,invocationId:'stage'}}]]);
+  const check=()=>verifyScreenLinks(d,qualified);
+  assert.throws(check,/provider guard screen/);
+  const guard={sha256,receipt:{...receipt,id:'UI-024'}};
+  qualified.set('UI-024/actual-ui',guard);
+  check();
+  guard.receipt.invocationId='other';
+  assert.throws(check,/provider guard screen/);
+  guard.receipt.invocationId=receipt.invocationId;
+  guard.receipt.commit='other';
+  assert.throws(check,/support execution differs/);
 });

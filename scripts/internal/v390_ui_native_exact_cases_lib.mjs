@@ -4288,6 +4288,7 @@ function persistedMutationInputValues(caseId) {
   if (caseId === "RULE-030") {
     return { minConfidence: 0.75, expectedValidation: "accepted-range" };
   }
+  if (caseId === "RULE-022") return { detector: "yolo", fps: 9, maxQueue: 3, inputWidth: 640, inputHeight: 640 };
   if (caseId === "RULE-026") return { detector: "yolo" };
   if (caseId === "RULE-027") return { detector: "dummy" };
   if (caseId === "RULE-028") return { fps: 9, expectedValidation: "positive-integer" };
@@ -4372,6 +4373,8 @@ function formValues(caseId, form) {
 }
 
 function workflowFixtureId(caseId) {
+  // 격리 시드의 VA ID는 9301부터다. 첫 빈 번호는 요청·복구 대조에만 쓰며 폼에 쓰지 않는다.
+  if (caseId === "RULE-016") return "1";
   if (/^RULE-\d+$/.test(caseId)) {
     return String(3_920_000 + Number(caseId.replace(/\D/g, "")));
   }

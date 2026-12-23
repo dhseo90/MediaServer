@@ -2621,6 +2621,11 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
               id.value = '9201';
               if (typeof opsRulesUpdateReviewLoop === 'function') opsRulesUpdateReviewLoop();
             })()`);
+            caseContext.duplicateConflict=await browser.evaluate(`(()=>{
+              const panel=document.getElementById('opsRulesReviewConflictDetail');
+              return {shown:panel.getClientRects().length>0,detail:panel.textContent,
+                id:document.getElementById('opsEventRuleIdInput').value};
+            })()`);
             trace.setup.push({
               kind: "prepare-validation-no-write",
               mode: "event-rule",
@@ -4132,11 +4137,25 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
     // 격리된 생성 입력은 새 ID만 소유한다. 편집 가능한 필드는 제품 화면에서 조작한다.
     const value=input.actualValue;
     const idSelector={"va-rule":"#opsVaRuleIdInput","event-rule":"#opsEventRuleIdInput",profile:"#opsProfileIdInput"}[mode];
-    const opened=await browser.evaluate("(async ({mode,operation,fixtureId,idSelector})=>{"+
+    // 자동 번호는 제품의 새 항목 동작으로만 만든다. 기존 항목이나 다른 작성자의 번호는 소유하지 않는다.
+    const opened=item.caseId==="RULE-016" ? await browser.evaluate(`(async()=>{
+      const list=await fetch('/ops/api/rules/catalog');
+      if(list.status!==200)throw new Error('missing VA catalog before creation');
+      const prior=(await list.json()).vaRules.map(r=>r.id);
+      await openOpsRulesEditor('va-rule','new','');
+      const control=document.querySelector('#opsVaRuleIdInput');
+      const display=document.querySelector('#opsVaRuleIdDisplay');
+      return {prior,id:control.value,type:control.type,label:display.textContent.trim(),
+        generated:display.dataset.generatedId,visible:display.getClientRects().length>0};
+    })()`) : await browser.evaluate("(async ({mode,operation,fixtureId,idSelector})=>{"+
       "await openOpsRulesEditor(mode,operation==='create'?'new':'edit',fixtureId);"+
       "const el=document.getElementById(idSelector.slice(1)); if(operation==='create' && el.type==='hidden')el.value=fixtureId;"+
       "return el.value;})("+JSON.stringify({mode,operation,fixtureId,idSelector})+")");
-    assert(opened===fixtureId,"rule editor target differs");
+    if(item.caseId==="RULE-016"){
+      assert(opened.id===fixtureId && !opened.prior.includes(fixtureId) && opened.type==="hidden" &&
+        opened.label===fixtureId && opened.visible && opened.generated==="va-rule","automatic rule ID differs");
+      caseContext.generatedRule=opened;
+    }else assert(opened===fixtureId,"rule editor target differs");
     const fields=new Map();
     const set=async(selector,v,kind="fill")=>{
       if(v===undefined)return;

@@ -5,7 +5,7 @@
     "canonicalSha256": "1e4fa57709157e6f59cfc30525bb2a892236a503cf925b9ee0fc55ae51fa01f5",
     "implementationSchema": "media-server.feature-implementation-evidence.v2",
     "implementationBindingSchema": "media-server.v390-ui-native-generated-case-projection.v1",
-    "implementationProjectionSha256": "90e0c25ccc72a84281319b0213f07c24c9d564991a243af11c0ae5f01922c5ce",
+    "implementationProjectionSha256": "de3b9b31857020af9c91dac31b6a0dc7a1f63cdc7b988659c796750cdaeadb4c",
     "runtimeOracleCatalogSchema": "media-server.v390-ui-exact-runtime-oracle-catalog-validation.v1",
     "runtimeOracleCatalogSha256": "efc431c45da0fae23419bf9b0136a884108bc5337752cde4afbe92867dcf2b12",
     "selection": "canonical-exact-ordered-test-id"
@@ -134609,7 +134609,7 @@
             "schema": "media-server.v390-ui-persisted-lifecycle.v1",
             "adapter": "rule-va-save",
             "fixtureBinding": {
-              "fixtureId": "3920016",
+              "fixtureId": "1",
               "requestMethod": "PUT",
               "requestPathTemplate": "/lab/analysis/va-rules/{fixtureId}"
             },
@@ -134641,9 +134641,9 @@
               "correlationSource": "request-header",
               "method": "PUT",
               "urlPathTemplate": "/lab/analysis/va-rules/{fixtureId}",
-              "urlPath": "/lab/analysis/va-rules/3920016",
+              "urlPath": "/lab/analysis/va-rules/1",
               "pathParameters": {
-                "fixtureId": "3920016"
+                "fixtureId": "1"
               },
               "allowedStatuses": [
                 200
@@ -134754,7 +134754,7 @@
             "route": "/ops/rules",
             "semanticCallChainSha256": "ffca4420157e68bf249e084a2801617e8cc6d3976b406612faf170d750050b16",
             "persistedMutation": true,
-            "fixtureId": "3920016",
+            "fixtureId": "1",
             "beforeSnapshotRef": "RULE-016:before-product-state"
           }
         ],
@@ -134769,12 +134769,12 @@
             "inputId": "RULE-016:mutation-fixture",
             "kind": "reversible-fixture-record",
             "actualValue": {
-              "id": "3920016",
+              "id": "1",
               "displayName": "REVIEW4 RULE-016 fixture",
               "operation": "create"
             },
             "seedReference": {
-              "fixtureId": "3920016",
+              "fixtureId": "1",
               "accountRole": "operator",
               "route": "/ops/rules"
             },
@@ -134936,7 +134936,7 @@
               "schema": "media-server.v390-ui-persisted-lifecycle.v1",
               "adapter": "rule-va-save",
               "fixtureBinding": {
-                "fixtureId": "3920016",
+                "fixtureId": "1",
                 "requestMethod": "PUT",
                 "requestPathTemplate": "/lab/analysis/va-rules/{fixtureId}"
               },
@@ -134968,9 +134968,9 @@
                 "correlationSource": "request-header",
                 "method": "PUT",
                 "urlPathTemplate": "/lab/analysis/va-rules/{fixtureId}",
-                "urlPath": "/lab/analysis/va-rules/3920016",
+                "urlPath": "/lab/analysis/va-rules/1",
                 "pathParameters": {
-                  "fixtureId": "3920016"
+                  "fixtureId": "1"
                 },
                 "allowedStatuses": [
                   200
@@ -135093,9 +135093,9 @@
                 "correlationSource": "request-header",
                 "method": "PUT",
                 "urlPathTemplate": "/lab/analysis/va-rules/{fixtureId}",
-                "urlPath": "/lab/analysis/va-rules/3920016",
+                "urlPath": "/lab/analysis/va-rules/1",
                 "pathParameters": {
-                  "fixtureId": "3920016"
+                  "fixtureId": "1"
                 },
                 "allowedStatuses": [
                   200
@@ -135131,14 +135131,14 @@
           {
             "kind": "restore-fixture-state",
             "cleanupId": "RULE-016:restore-fixture",
-            "fixtureId": "3920016",
+            "fixtureId": "1",
             "strategy": "restore-before-snapshot",
             "beforeSnapshotRef": "RULE-016:before-product-state",
             "inverseAction": {
               "endpoint": null,
               "localAction": {
                 "type": "restore-product-fixture-snapshot",
-                "target": "3920016",
+                "target": "1",
                 "effect": "restore or remove the product-memory fixture, then restore every owned state file byte-for-byte"
               }
             },
@@ -139008,7 +139008,12 @@
             "actualValue": {
               "id": "3920022",
               "displayName": "REVIEW4 RULE-022 fixture",
-              "operation": "create"
+              "operation": "create",
+              "detector": "yolo",
+              "fps": 9,
+              "maxQueue": 3,
+              "inputWidth": 640,
+              "inputHeight": 640
             },
             "seedReference": {
               "fixtureId": "3920022",

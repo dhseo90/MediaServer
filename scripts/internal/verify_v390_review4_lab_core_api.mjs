@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 파일 용도: REVIEW4-53 LAB core API의 실제 HTTP mutation/readback/cleanup oracle을 검증한다.
 
-import { observeEvidenceAccess, observeDraftSelection, videoStarts, metadataShape, rejectedTrackerObservation, observeBundleAssets, observeResponse, captureOwnedOutput, finishOwnedApi } from "./managed_api_observations.mjs";
+import { bundleDispatch, observeVlmRefusals, observeEvidenceAccess, observeDraftSelection, videoStarts, metadataShape, rejectedTrackerObservation, observeBundleAssets, observeResponse, captureOwnedOutput, finishOwnedApi } from "./managed_api_observations.mjs";
 import { promisify } from "node:util";
 import { spawn, execFile } from "node:child_process";
 import crypto from "node:crypto";
@@ -230,6 +230,7 @@ try {
   const cloudBlocked = (await request("GET", "/ops/api/vlm/install-connection/dry-run?hardwareClass=local-standard&privacyMode=cloud-allowed&cloudOptIn=not-acknowledged&runtimeReadiness=ready", undefined, 200)).json;
   assert(dryRun.privacyTransferGuard?.schema === "media-server.vlm-privacy-transfer-guard.v1" && dryRun.privacyTransferGuard?.gate?.status === "pass" && cloudBlocked.privacyTransferGuard?.gate?.status === "blocked" && cloudBlocked.privacyTransferGuard?.gate?.providerCallAllowed === false, "LAB-042 VLM privacy transfer guard local/cloud readback failed");
 
+  if(eventInput)await observeVlmRefusals(request,vlmProfilePayload(vlmProfileId,"updated"));
   const summaryReview = (await request("GET", "/ops/api/events/reviews?q=review4", undefined, 200)).json;
   assert(summaryReview.memorySearch?.vlmSummaryCandidateReview?.sourceCandidateReport?.schema === "media-server.vlm-summary-search-candidates.v1" && Array.isArray(summaryReview.memorySearch.vlmSummaryCandidateReview.sourceCandidateReport.candidates), "LAB-043 VLM summary search candidate HTTP readback failed");
 
@@ -535,9 +536,21 @@ async function observeSelectedTap() {
   const project = row => ({metadata:metadataShape(row),frameId:row.frameId,pts:row.pts,
     stream:digest(row.streamId),schema:row.schema});
   const first = project(await stream());
+  // 같은 탭의 번들 요청을 공유하고 프로필, 사건 원장과 소유 sidecar의 변경을 따로 확인한다.
+  const vlmState=async()=>{
+    const profile=(await read("/ops/api/vlm/profiles/"+vlmProfileId)).vlmProfile;
+    const scoped=fs.readdirSync(managedWorkDir).filter(n=>/^(?:events\.jsonl|.*(?:vlm|sidecar))/i.test(n))
+      .sort().map(n=>path.join(managedWorkDir,n)).filter(p=>fs.lstatSync(p).isFile());
+    return {id:profile.id,profile:digest(JSON.stringify(profile)),files:scoped.map(p=>digest(fs.readFileSync(p))),
+      registry:registry(),runtime:profile.runtimeContract};
+  };
+  const prior=await vlmState();
   const before = await state();
   const requests = await observeBundleAssets(httpBase,process.cwd());
   const after = await state();
+  const returnedProfile=await vlmState();
+  console.log(JSON.stringify({vlmBundle:{prior,requests,returnedProfile,dispatch:bundleDispatch(process.cwd())}}));
+  assert(JSON.stringify(prior)===JSON.stringify(returnedProfile),"VLM state changed during bundle requests");
   const last = project(await stream());
   console.log(JSON.stringify({activeTapAssets:{before,requests,after,first,last}}));
   assert(requests === 12 && before.registry === original && JSON.stringify(before) === JSON.stringify(after),

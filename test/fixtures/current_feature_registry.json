@@ -1524,7 +1524,14 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "src/analysis/event_rule_engine.cpp",
+        "src/analysis/re_entry_scenario.cpp",
+        "src/analysis/event_post_dispatcher.cpp",
+        "src/analysis/va_runtime_metadata.cpp",
+        "src/ingress/va_metadata_application_service.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "scripts/internal/analysis_state_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_v260_scenario_cross_zone_reentry.mjs"
@@ -1571,7 +1578,10 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/current_feature_registry.mjs",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/verify_v260_scenario_cross_zone_reentry.mjs"
+        "scripts/internal/verify_v260_scenario_cross_zone_reentry.mjs",
+        "src/analysis/event_post_dispatcher.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "scripts/internal/analysis_state_smoke.cpp"
       ],
       "uiCases": [
         {
@@ -8737,7 +8747,8 @@
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
-        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs"
+        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -8788,7 +8799,8 @@
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "scripts/internal/v390_ui_case_runtime.mjs"
       ],
       "uiCases": [
         {
@@ -15834,7 +15846,8 @@
       ],
       "runners": [
         "scripts/internal/verify_ops_rules_roundtrip.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -15884,7 +15897,8 @@
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
-        "scripts/internal/v390_ui_exact_oracle_runtime.mjs"
+        "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs"
       ],
       "uiCases": [
         {
@@ -25959,7 +25973,8 @@
         "docs/stream-verification.md",
         "docs/vlm-privacy-transfer-guard.md",
         "docs/vlm-local-runtime-connection-smoke.md",
-        "docs/vlm-cloud-provider-field-smoke-gate.md"
+        "docs/vlm-cloud-provider-field-smoke-gate.md",
+        "packaging/frontend/embed_bundle.py"
       ],
       "runners": [
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
@@ -26014,7 +26029,8 @@
         "src/analysis/event_storage.cpp",
         "scripts/internal/verify_feature_inventory_coverage.mjs",
         "scripts/internal/verify_auth_workflow.sh",
-        "docs/stream-verification.md"
+        "docs/stream-verification.md",
+        "packaging/frontend/embed_bundle.py"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -26191,7 +26207,9 @@
         "src/ingress/webrtc_http_server_detail.h"
       ],
       "consumers": [
-        "src/ingress/webrtc_http_server_detail.h"
+        "src/ingress/webrtc_http_server_detail.h",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "packaging/frontend/embed_bundle.py"
       ],
       "runners": [
         "scripts/internal/verify_vlm_profile_storage.mjs"
@@ -26224,7 +26242,9 @@
       "changedPaths": [
         "src/ingress/webrtc_http_server_detail.h",
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "packaging/frontend/embed_bundle.py"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -27099,7 +27119,8 @@
         "docs/stream-verification.md",
         "docs/vlm-privacy-transfer-guard.md",
         "docs/vlm-local-runtime-connection-smoke.md",
-        "docs/vlm-cloud-provider-field-smoke-gate.md"
+        "docs/vlm-cloud-provider-field-smoke-gate.md",
+        "packaging/frontend/embed_bundle.py"
       ],
       "runners": [
         "scripts/internal/verify_auth_routes.sh",
@@ -27107,7 +27128,8 @@
         "scripts/internal/verify_vlm_runtime_opt_in_contract.mjs",
         "scripts/internal/verify_vlm_local_runtime_smoke.mjs",
         "scripts/internal/verify_vlm_cloud_provider_field_smoke_gate.mjs",
-        "scripts/internal/verify_vlm_privacy_transfer_guard.mjs"
+        "scripts/internal/verify_vlm_privacy_transfer_guard.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -27152,7 +27174,9 @@
         "src/analysis/event_post_dispatcher.cpp",
         "src/analysis/event_storage.cpp",
         "scripts/internal/verify_feature_inventory_coverage.mjs",
-        "docs/stream-verification.md"
+        "docs/stream-verification.md",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs",
+        "packaging/frontend/embed_bundle.py"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -42313,7 +42337,8 @@
         "scripts/internal/verify_v230_vlm_opt_in_operational_evidence.mjs",
         "scripts/internal/verify_vlm_runtime_opt_in_contract.mjs",
         "scripts/internal/verify_vlm_local_runtime_smoke.mjs",
-        "scripts/internal/verify_vlm_cloud_provider_field_smoke_gate.mjs"
+        "scripts/internal/verify_vlm_cloud_provider_field_smoke_gate.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -42372,7 +42397,8 @@
         "src/analysis/event_storage.cpp",
         "scripts/internal/verify_feature_inventory_coverage.mjs",
         "scripts/internal/verify_auth_workflow.sh",
-        "docs/stream-verification.md"
+        "docs/stream-verification.md",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [
         {
@@ -43266,10 +43292,17 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "src/analysis/event_rule_engine.cpp",
+        "src/analysis/event_post_dispatcher.cpp",
+        "src/analysis/va_runtime_metadata.cpp",
+        "src/ingress/va_metadata_application_service.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "scripts/internal/analysis_state_smoke.cpp"
       ],
       "runners": [
-        "scripts/internal/verify_vlm_queue_backpressure_stability.mjs"
+        "scripts/internal/verify_vlm_queue_backpressure_stability.mjs",
+        "scripts/internal/verify_v260_scenario_cross_zone_reentry.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -43311,7 +43344,11 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v260_scenario_cross_zone_reentry.mjs",
+        "src/analysis/event_post_dispatcher.cpp",
+        "src/ingress/webrtc_http_server.cpp",
+        "scripts/internal/analysis_state_smoke.cpp"
       ],
       "uiCases": [
         {
@@ -53437,7 +53474,8 @@
       "consumers": [
         "src/ingress/webrtc_http_server_ops_foundation.cpp",
         "scripts/internal/verify_vlm_install_connection_dry_run.mjs",
-        "server.sh"
+        "server.sh",
+        "scripts/internal/analysis_state_smoke.cpp"
       ],
       "runners": [
         "scripts/internal/verify_vlm_install_connection_dry_run.mjs"
@@ -53473,7 +53511,8 @@
         "scripts/internal/verify_vlm_install_connection_dry_run.mjs",
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/analysis_state_smoke.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",

@@ -339,7 +339,7 @@ const recoveryScreens=new Set(['SRC-036','SRC-037']);
 const scopedSources=new Set('AUTH-012 AUTH-013 AUTH-018 AUTH-019 SRC-023 SRC-001 SRC-006 SRC-009 SRC-016 SRC-017 SRC-018'.split(' '));
 function needsUiNormal(def){
   return Boolean(def.uiCases?.length && (operationGroups.has(def.id) || assertionOwners.has(def.id))) ||
-    scopedSources.has(def.id) || operatorScreens.has(def.id) || def.normalByArea?.['actual-ui'] || inactiveRuleFeatures.includes(def.id) || staticCommands(def).length>0 ||
+    scopedSources.has(def.id) || ['vlm','rules'].includes(scopeScreens.get(def.id)) || operatorScreens.has(def.id) || def.normalByArea?.['actual-ui'] || inactiveRuleFeatures.includes(def.id) || staticCommands(def).length>0 ||
     pairedScreens.has(def.id) || accountScreens.has(def.id);
 }
 // 화면이 없는 계약도 별도 실행에서 확인해야 하는 동작을 정적 판정으로 대체하지 않는다.
@@ -933,6 +933,8 @@ export function stabilizationProducers(definition){
   for(const gate of supportingApi.get(definition.id)??[])ids.add(gate);
   for(const command of definition.stabilizationCommands??[])ids.add((insideGate.get(command)??command).slice(7));
   const source='ops-source-registry-api',lab='v390-review4-lab-core-api',storage='storage-application-contracts';
+  if(['SAFE-056','UI-049','EVT-034'].includes(definition.id))ids.add('analysis-state');
+  if(['SAFE-025','SAFE-024','LAB-038','LAB-051'].includes(definition.id)){ids.add(source);ids.add(lab);}
   if(registryMedia.has(definition.id))ids.add(source);
   if(definition.id==='MEDIA-004')ids.add(lab);
   if(gateWindows.has(definition.id) || projectionContracts.has(definition.id))ids.add(source);
@@ -1843,7 +1845,7 @@ function gateRecords(sources,measured,assigned){
     for(const line of String(measured[i]).split(/\r?\n/)){
       if(!line.startsWith('{'))continue;
       const row=JSON.parse(line);
-      if(row.method || row.roleWindow || row.resolutionLifecycle || row.effects || row.command || row.bulkStage || row.bulkOperation ||
+      if(row.method || row.vlmBundle || row.roleWindow || row.resolutionLifecycle || row.effects || row.command || row.bulkStage || row.bulkOperation ||
         row.managedPost || row.incidentRecovery || row.bundleAsset || row.activeTapAssets || row.comparedProjection ||
         row.viewerDenied || row.query || row.selected || row.reviewAction || row.draftSelection || row.evidenceAccess || row.durationObservations || row.signaling || row.playback)rows.push(row);
     }
@@ -2366,7 +2368,7 @@ function labQueryMeasurements(id,load){
 
 // 기록된 원본에서 화면별 실제 측정 구간을 찾아 발급과 최종 판독에 사용한다.
 function hasOperatorMeasurement(id){
-  return assertionOwners.has(id) || operationGroups.has(id) || ['LAB-007','LAB-008'].includes(id) ||
+  return vlmWindows.has(id) || assertionOwners.has(id) || operationGroups.has(id) || ['LAB-007','LAB-008'].includes(id) ||
     id==='SRC-029' || clientSummaries.has(id) || operatorScreens.has(id) || id==='CLIENT-004' || id==='LAB-073' || labQueries.has(id) || identityCases.has(id) || registryRules.has(id);
 }
 // 응답 코드가 같은 서로 다른 동작을 구분한다. 반환되는 좌표는 봉인한 명령 원본에서만 고른다.
@@ -2774,6 +2776,212 @@ function operationMeasurements(def,load){
   }
 }
 
+// 역할 창과 다른 실행의 ID를 합치지 않는다. 격리 LAB 안에서만 저장·거부·복원·삭제 순서를 정한다.
+const vlmWindows=new Set(['EVT-034','LAB-051','LAB-038','SAFE-025','SAFE-024','UI-111']);
+function vlmMeasurements(def,load,result,files){
+  const id=def.id;
+  const whole=name=>{
+    const gate=load(name);
+    gate.add('normal',0,gate.lines.length-1);
+  };
+  if(id==='UI-111'){
+    whole('v390-vlm-promotion-trust-boundary');
+    return;
+  }
+  if(id==='EVT-034'||id==='LAB-051')whole(staticCommands(def)[0].slice(7));
+  else{
+    whole(operationalGate);
+    const matches=[...files.keys()].filter(file=>path.basename(file)==='vlm-operational.json');
+    assert.equal(matches.length,1,'missing operational report');
+    const [file]=matches;
+    result.normal.push({file,sha256:files.get(file),path:['runtimeEvidence',id==='SAFE-024'?'privacyTransferGuard':'runtimeOptInContract']});
+  }
+  const lab=load(labGate),rows=lab.records(),base='/ops/api/vlm/profiles';
+  const locate=(from,method,route,status)=>rows.findIndex((r,i)=>i>from && r.method===method && r.role==='development-off' &&
+    r.route===route && r.status===status);
+  const start=locate(-1,'POST',base,201),key=rows[start]?.request?.id;
+  assert(/^review4-\d{9}$/.test(key),'missing owned VLM profile');
+  const url=base+'/'+key,end=locate(locate(start,'DELETE',url,200),'GET',url,404);
+  const dry='/ops/api/vlm/install-connection/dry-run';
+  const blocked=locate(locate(start,'PUT',url,200),'GET',dry,200);
+  const cloud=locate(blocked,'GET',dry,200);
+  if(id==='SAFE-024'){
+    const first=locate(-1,'GET',dry,200),denied=locate(first,'GET',dry,400);
+    lab.add('normal',first,denied);
+    lab.add('normal',blocked);
+    return;
+  }
+  const first=locate(start,'GET',url,200),prior=locate(blocked,'GET',url,200);
+  const last=locate(cloud,'PUT',url,200);
+  const missing=locate(last,'GET',url,200),restore=locate(missing,'PUT',url,200);
+  const restored=locate(restore,'GET',url,200);
+  const bundle=rows.findIndex(r=>r.vlmBundle),tap=rows.findIndex(r=>r.activeTapAssets);
+  const deleted=locate(start,'DELETE',url,200);
+  assert(start<first && first<blocked && blocked<prior && prior<cloud && cloud<last && last<missing && missing<restore && restore<restored &&
+    restored<bundle && bundle<tap && tap<deleted && deleted<end,'missing VLM lifecycle');
+  const api=load(sourceGate);
+  if(id==='EVT-034'){
+    const post=api.records().findIndex(r=>r.managedPost);
+    api.add('normal',post);
+    const state=load('analysis-state');
+    const at=state.lines.indexOf('[pass] V300 S04 missing-runtime stays VLM-only');
+    assert(at>0 && state.lines[at+1]==='[pass] V300 S04 timeout drops VLM task without media backpressure',
+      'missing queue rejection or timeout');
+    state.add('error',at,at+1);
+  }
+  if(id==='LAB-038'){
+    const i=api.records().findIndex(r=>r.role==='viewer' && r.route===base && r.status===403);
+    api.add('normal',i);
+  }
+  lab.add('normal',start,first);
+  lab.add('normal',prior,restored);
+  lab.add('normal',deleted,locate(end,'GET',base,200));
+  if(id!=='LAB-051'){
+    const denied=locate(start,'PUT',url,400);
+    assert(denied>start && denied<first,'missing same-profile refusal');
+    lab.add('error',denied);
+  }
+  lab.add('error',id==='LAB-051'?prior:cloud,id==='LAB-051'?cloud-1:missing);
+  if(id==='EVT-034')lab.add('boundary',cloud,restored);
+  else{
+    assetMeasurements(load);
+    lab.add('boundary',bundle,tap);
+  }
+}
+
+// 동일 프로필의 실제 원본 좌표에서 잘못된 필드 한 개와 저장 전후의 동일성을 확인한다.
+function verifyVlmWrites(id,kind,rows){
+  const base='/ops/api/vlm/profiles';
+  if(kind==='boundary' && id!=='EVT-034'){
+    const data=rows.find(r=>r.vlmBundle)?.vlmBundle;
+    const prior=data?.prior;
+    assert(data?.requests===12 && /^review4-\d{9}$/.test(prior?.id) && hashPattern.test(prior.profile) &&
+      prior.files.length && prior.files.every(x=>hashPattern.test(x)) && prior.registry===rows.find(r=>r.activeTapAssets)?.activeTapAssets.before.registry &&
+      isDeepStrictEqual(prior,data.returnedProfile),'VLM bundle changed state');
+    checkAssetReturn(rows,true,true);
+    assert.deepEqual(data.dispatch,loadOperator('./managed_api_observations.mjs').bundleDispatch(projectRoot),
+      'wrong VLM bundle dispatch');
+    checkInactive(prior.runtime,'disabled');
+    return;
+  }
+  const calls=rows.filter(r=>r.role==='development-off' && r.route?.startsWith('/ops/api/vlm/'));
+  const key=calls.find(r=>r.observed?.vlmProfile)?.observed.vlmProfile.id;
+  const url=base+'/'+key;
+  assert(/^review4-\d{9}$/.test(key),'wrong profile owner');
+  function checkInactive(runtime,status){
+    assert(runtime?.status===status && runtime.defaultEnabled===false && runtime.runtimeCallAllowed===false &&
+      runtime.providerCallAllowed===false && ['runtimeVlmCallPerformed','sidecarStored','cloudProviderApiCalled',
+      'eventPostPayloadChanged','rtspOrWebrtcMediaPathChanged'].every(k=>runtime.sideEffects?.[k]===false),
+      'unexpected VLM activity');
+  }
+  const take=(method,status,path=url)=>{
+    const c=calls.shift();
+    assert(c?.route===path && c.method===method && c.status===status && hashPattern.test(c.sha256) &&
+      (!['PUT','POST'].includes(method)||c.request?.id===key),'wrong VLM transaction');
+    return c;
+  };
+  const read=(c,state)=>{
+    const p=c.observed.vlmProfile;
+    assert(p?.id===key && p.promptProfile.id==='event-review-default' && p.activation.enabled===false &&
+      p.evaluation.status==='not-run','wrong stored profile');
+    checkInactive(p.runtimeContract,state);
+    return p;
+  };
+  let valid;
+  if(kind==='normal'){
+    const created=read(take('POST',201,base),'disabled');
+    assert(created.activation.disabledReason==='review4-created' && take('PUT',400).request.schema==='invalid','wrong profile create/reject');
+    valid=take('PUT',200);
+    const updated=read(valid,'disabled');
+    assert.equal(updated.activation.disabledReason,'review4-updated');
+    assert.deepEqual(read(take('GET',200),'disabled'),updated,'wrong saved profile');
+  }
+  if(kind==='normal'||(kind==='error'&&id==='LAB-051')){
+    const original=take('GET',200);
+    const before=read(original,'disabled');
+    if(valid)assert.deepEqual(before,valid.observed.vlmProfile,'profile changed before refusal');
+    const changes={provider:'unsupported',model:'unsupported',runtime:'unsupported',promptProfile:{id:''},
+      evaluation:{},activation:{enabled:false,status:'unsupported',fallbackProfileId:'',disabledReason:'review4-updated'},
+      privacyGuard:{schema:'invalid'}};
+    let prior=valid?.profileInput;
+    for(const field of [...Object.keys(changes),'runtimeContract']){
+      const bad=take('PUT',400),after=take('GET',200);
+      const fields=bad.profileInput;
+      if(prior)assert.deepEqual([...new Set([...Object.keys(fields),...Object.keys(prior)])].filter(k=>fields[k]!==prior[k]),
+        [field],'wrong profile refusal field');
+      if(field==='runtimeContract')assert.equal(bad.request.runtimeContract.runtimeCallAllowed,true);
+      else assert.equal(fields[field],digest(JSON.stringify(changes[field])),'wrong rejected profile value');
+      assert.equal(original.sha256,after.sha256,'profile changed on refusal');
+      assert.deepEqual(after.observed,original.observed,'profile refusal readback differs');
+    }
+  }
+  if(kind==='error' && id!=='LAB-051')assert.equal(take('PUT',400).request.schema,'invalid');
+  if(kind==='normal'||id!=='LAB-051'){
+    const dry=take('GET',200,'/ops/api/vlm/install-connection/dry-run').observed;
+    assert(dry.pcCapability?.runtimeReadiness==='missing' &&
+      dry.options.some(o=>o.id==='local-qwen3-vl-8b' && o.impact?.localRuntimeReadiness?.status==='missing') &&
+      dry.contractInvariants.runtimeVlmCallPerformed===false,'missing-model recommendation differs');
+    const missing=take('PUT',200);
+    if(valid)assert.deepEqual(Object.keys(valid.profileInput).filter(field=>valid.profileInput[field]!==missing.profileInput?.[field]),
+      ['runtimeContract'],'missing model changed unrelated fields');
+    const refused=read(missing,'missing-model');
+    assert.deepEqual(read(take('GET',200),'missing-model'),refused,'missing-model readback differs');
+    if(kind!=='error'){
+      const reset=take('PUT',200);
+      if(valid)assert.deepEqual(reset.profileInput,valid.profileInput,'wrong restored profile');
+      const restored=read(take('GET',200),'disabled');
+      assert.deepEqual(restored,read(reset,'disabled'),'wrong restored state');
+      if(valid)assert.deepEqual(restored,valid.observed.vlmProfile,'restored different profile');
+    }
+  }
+  if(kind==='normal'){
+    take('DELETE',200);take('GET',404);
+    assert(!take('GET',200,base).observed.profiles.some(x=>x.id===key),'deleted VLM profile remains');
+  }
+  assert.equal(calls.length,0,'unconsumed VLM write');
+}
+
+// 역할별 주 요청에 붙는 별도 명령도 같은 실행의 봉인 파일과 실제 연속 행으로 제한한다.
+function ruleSupport(id,files,read){
+  const result=[];
+  function gate(name){
+    const matches=[...files.keys()].filter(f=>f.endsWith('-'+name+'.log'));
+    assert.equal(matches.length,1,'missing rule gate '+name);
+    const [file]=matches,lines=read(file).toString().trimEnd().split(/\r?\n/);
+    const add=(first,last)=>{
+      assert(first>=0 && last>=first && last<lines.length,'missing rule observations');
+      result.push({file,sha256:files.get(file),lines:[first+1,last+1]});
+    };
+    return {lines,add};
+  }
+  if(id==='RULE-092'){
+    const {lines,add}=gate(labGate),rows=lines.map(s=>s.startsWith('{')?JSON.parse(s):{});
+    // 프로필 중복은 validation panel이 담당하며 서버 재생성 거부는 두 규칙 종류에 적용한다.
+    for(const [collection,single] of [['rules','rule'],['va-rules','vaRule']]){
+      const path='/lab/analysis/'+collection;
+      const i=rows.findIndex(r=>r.route===path && r.method==='POST' && r.status===201);
+      const [create,denied,list]=rows.slice(i,i+3);
+      const key=create?.request?.id,item=create?.observed?.[single];
+      assert(key && item?.id===key && denied.request?.id===key && denied.status===400 && denied.method==='POST' &&
+        list.status===200 && list.method==='GET' && [create,denied,list].every(r=>r.role==='development-off'&&r.route===path) &&
+        isDeepStrictEqual(list.observed?.[single+'s']?.filter(x=>x.id===key),[item]),'wrong duplicate rejection '+collection);
+      add(i,i+2);
+    }
+  }
+  if(id==='UI-049'||id==='SAFE-056'){
+    const {lines,add}=gate('analysis-state'),prefix='[safe-056-cross-zone] ';
+    const i=lines.findIndex(s=>s.startsWith(prefix));
+    assert(i>=0 && lines[i+1]==='[pass] ReEntryScenario emits configured cross-zone re-entry candidate' &&
+      lines[i+2]==='[pass] ReEntryScenario filters configured cross-zone destinations','missing configured re-entry');
+    assert.deepEqual(JSON.parse(lines[i].slice(prefix.length)),{configuredZonesObserved:true,configuredZoneMode:'configured-zones',
+      eventType:'re-entry',WebRTCSchemaChanged:false,schemaChanged:false,mediaPathChanged:false,viewerClientExposureAdded:false});
+    add(i,i+2);
+    const contract=gate('v260-scenario-cross-zone-reentry');
+    contract.add(0,contract.lines.length-1);
+  }
+  return result;
+}
+
 function operatorMeasurements(def,{files,read}){
   const result={normal:[],error:[],boundary:[]},kinds=Object.keys(result);
   const load=name=>{
@@ -2796,6 +3004,10 @@ function operatorMeasurements(def,{files,read}){
     };
     return {lines,add,records,file,sha256,assertions};
   };
+  if(vlmWindows.has(def.id)){
+    vlmMeasurements(def,load,result,files);
+    return result;
+  }
   if(scopedSources.has(def.id)){
     const required=authOperations.get(def.id);
     if(required){
@@ -3901,6 +4113,17 @@ function registeredContracts(def,check,measured,assigned,gates,readBytes){
     assert(refs[0].lines?.[0]===1 && readBytes(refs[0].file).toString('utf8').trim()===log.join('\n'),
       'partial incident contract: '+name);
     const tests=verifyContractOutput(command,declared,log);
+    if(def.id==='UI-111'){
+      const lifecycle=log.filter(l=>l.startsWith('[lifecycle] ')).map(l=>JSON.parse(l.slice(12)));
+      assert.deepEqual(lifecycle.map(l=>l.phase),['start','health','exit','cleanup','start','health','exit','cleanup','artifacts'],
+        'wrong promotion lifecycle');
+      assert(lifecycle[0].pid!==lifecycle[4].pid && lifecycle[8].shutdownConfirmed===true &&
+        [0,4].every(i=>lifecycle[i+1].status===200 && lifecycle[i].pid===lifecycle[i+1].pid &&
+          lifecycle[i].pid===lifecycle[i+2].pid && lifecycle[i+2].code===0 && !lifecycle[i+2].signal) &&
+        ['HTTP cases: 14','structural save rejection cases: 7','reload quarantine cases: 13',
+        'client declared passed accepted: false','server canonical provenance stored: true'].every(k=>log.includes('- '+k)),
+        'missing promotion rejection or cleanup');
+    }
     if(!incident)continue;
     assert.equal(new Set(tests).size,tests.length,'duplicate incident assertion');
     const schema={
@@ -4387,6 +4610,15 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
     assert.equal(check.observed, JSON.stringify(measured), 'measurement differs: ' + kind);
     const product=registered && supervision.area==='stabilization'?gateRecords(check.sources,measured,assigned):null;
     if(product){
+      if(['LAB-038','LAB-051','EVT-034','SAFE-025'].includes(definition.id))verifyVlmWrites(definition.id,kind,product);
+      if(definition.id==='SAFE-024'){
+        const [local,invalid,blocked]=product.filter(r=>r.role==='development-off' && r.route==='/ops/api/vlm/install-connection/dry-run');
+        assert(local.status===200 && invalid.status===400 && blocked.status===200 &&
+          local.observed.privacyTransferGuard.externalTransfer===false &&
+          blocked.observed.privacyTransferGuard.externalTransfer===true &&
+          blocked.observed.privacyTransferGuard.gate.status==='blocked' &&
+          blocked.observed.privacyTransferGuard.gate.providerCallAllowed===false,'wrong privacy boundary');
+      }
       if(kind==='normal')checkRegistryStage(definition.id,check.sources,measured,assigned);
       if(kind==='normal' && definition.id==='SRC-065'){
         const records=check.sources.flatMap((s,i)=>assigned.has(s) && s.file.endsWith('-ops-source-registry-api.log')?
@@ -4475,6 +4707,13 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
         const actual=roleResponse(observations.roleSources,readBytes,definition,kind);
         assert([...assigned].some(s=>isDeepStrictEqual(s,actual)),'unrelated role observation: '+kind);
         facts.push(actual);
+        if(kind==='normal'){
+          for(const extra of ruleSupport(definition.id,runFiles,readBytes)){
+            assert([...assigned].some(s=>isDeepStrictEqual(s,extra)),'missing rule gate coordinate');
+            const gate=gates.find(g=>path.basename(g.logPath)===path.basename(extra.file));
+            assert(gate.command==='./server.sh verify-'+gate.id,'wrong rule gate command');
+          }
+        }
         if(kind==='normal' && definition.id==='RULE-018'){
           // 별도 사용자 동작은 기본 템플릿의 중복 거부·재조회와 같은 #55 원본을 참조한다.
           const sources=check.sources.filter(s=>assigned.has(s) && s.file.endsWith('-v390-review4-lab-core-api.log'));
@@ -5225,6 +5464,14 @@ export function verifyScreenLinks(def,qualified){
   const id=def.id,stage=qualified.get(id+'/stabilization'),ui=qualified.get(id+'/actual-ui');
   assert(stage && ui && stage.receipt.id===id && ui.receipt.id===id,'missing qualified screen pair');
   const paired=pairedScreens.has(id) || accountScreens.has(id);
+  if(id==='SAFE-024'){
+    // 같은 공식 UI 수집의 클라우드 검토 완료 화면을 사용한다. /ops 진입만으로는 확인되지 않는다.
+    const guard=qualified.get('UI-024/actual-ui');
+    assert(guard?.receipt.id==='UI-024' && !guard.focused && !ui.focused &&
+      guard.receipt.invocationId===ui.receipt.invocationId && guard.sha256===guard.receipt.observations.sha256 &&
+      hashPattern.test(guard.sha256),'missing transfer and provider guard screen');
+    compareUiExecution(stage.receipt,guard.receipt,false);
+  }
   if(intakeScreens.has(id)){
     const p=ui.primary;
     assert(ui.focused && p?.action?.caseId===id && p.invocationId!==ui.receipt.invocationId &&
@@ -5233,14 +5480,16 @@ export function verifyScreenLinks(def,qualified){
       [p.action.summarySha256,p.action.traceSha256,p.action.valueSha256].every(value=>hashPattern.test(value)),
       'missing distinct official intake action');
   }
-  if(paired || gateWindows.has(id) || operatorScreens.has(id) || scopedSources.has(id)){
+  const allConditions=paired || gateWindows.has(id) || operatorScreens.has(id) || scopedSources.has(id) ||
+    vlmWindows.has(id) || scopeScreens.get(id)==='vlm';
+  if(allConditions){
     compareUiExecution(stage.receipt,ui.receipt,ui.focused);
     assert.deepEqual(ui.receipt.expect,expectationsForArea(def,'actual-ui'),'screen expectations differ');
   }
   if(paired){
     assert.equal(ui.focused,pairedScreens.has(id) || id==='AUTH-026','wrong screen execution mode');
   }
-  for(const kind of gateWindows.has(id) || paired || operatorScreens.has(id) || scopedSources.has(id)?['normal','error','boundary']:['normal']){
+  for(const kind of allConditions?['normal','error','boundary']:['normal']){
     const linked=stage.checks[kind].supplements?.filter(link=>link.id===id && link.kind===kind && link.area==='actual-ui');
     assert.equal(linked?.length,1,'missing qualified UI link for '+kind);
     compareSupplement(linked[0],qualified);
@@ -6630,6 +6879,13 @@ export function measurementReferences(definition,area,{collection,receipt,sealed
     if(scopeScreens.has(id)){
       verifyScopeReadback(registeredExactCase(id),child.observed);
       refs.scopeReadback=primaryCoordinate(collection.children,owner,['scopeReadback']);
+      // 표시 분기는 동일 UI 수집본의 실제 저장·재조회와 함께 판독한다.
+      if(id==='UI-028'||id==='UI-030'){
+        const save=registeredExactCase('UI-023');
+        verifyPrimaryAction(save,collection.children.get(save.caseId));
+        refs.savedProfile=primaryCoordinate(collection.children,{id:save.caseId,role:save.accountRole,route:save.screenRoute},
+          ['scopeReadback','change']);
+      }
     }
     return refs;
   }
@@ -6648,7 +6904,7 @@ export function measurementReferences(definition,area,{collection,receipt,sealed
       const {checks}=JSON.parse(uiObservations);
       const kinds=area==='stabilization' && registryMedia.has(id)?
         (id==='MEDIA-004'?['normal','error']:['normal','error','boundary']):
-        area==='stabilization' && (gateWindows.has(id) || accountScreens.has(id) || operatorScreens.has(id) || scopedSources.has(id))?
+        area==='stabilization' && (gateWindows.has(id) || accountScreens.has(id) || operatorScreens.has(id) || scopedSources.has(id) || vlmWindows.has(id))?
         ['normal','error','boundary']:support?['normal']:screenConditions(definition,area);
       if((area==='stabilization' ? needsUiNormal(definition)
         : !definition.areas.includes('stabilization')) && !kinds.includes('normal'))kinds.push('normal');
@@ -6701,7 +6957,7 @@ export function attachMeasurementReferences(draft,definition,area,inputs){
     for(const [kind,check] of Object.entries(result.checks)){
       if(!roleAnchor(definition,kind) || screenConditions(definition,area).includes(kind) || check.sources)continue;
       const source=roleResponse(references.roleSources,inputs.sealed.read,definition,kind);
-      const sources=[source];
+      const sources=kind==='normal'?[source,...ruleSupport(definition.id,inputs.sealed.files,inputs.sealed.read)]:[source];
       if(kind==='normal' && definition.id==='RULE-018'){
         const files=inputs.sealed.files;
         const matches=[...files.keys()].filter(f=>f.endsWith('-v390-review4-lab-core-api.log'));
