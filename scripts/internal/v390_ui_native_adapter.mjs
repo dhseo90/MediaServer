@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-import { uiWindows, mutationFields } from "./feature_observations.mjs";
+import { scopeScreens, uiWindows, mutationFields } from "./feature_observations.mjs";
 import { isolatedChromeArgs } from "./official_test_browser.mjs";
 // 파일 용도: 설치 없는 bundled Playwright를 찾아 wait/click/fill/select/screenshot 네이티브 UI 동작을 제공한다.
 
+import assert from "node:assert/strict";
 import fs from "node:fs";
 import { domSnapshotDigest, reviewFields, profileSelection } from "./v390_ui_completion_oracle_lib.mjs";
 import { containsForbiddenResponseMaterial } from "./v390_ui_exact_oracle_runtime.mjs";
@@ -1648,6 +1649,25 @@ export async function acquireNativePage(create) {
   }
 }
 
+// 응답 본문은 현재 화면이 실제 소비한 요청에서만 읽고 비공개 비교에 사용한다.
+// 원본에는 판독기가 요구하는 필드와 비교 결과만 남긴다.
+function observeScreenResponses(page,httpBase) {
+  const calls=[];
+  page.on("response",response=>{
+    const url=new URL(response.url());
+    if(url.origin!==new URL(httpBase).origin || !/^\/(?:client|ops)\/api\//.test(url.pathname))return;
+    const request=response.request();
+    calls.push({method:request.method(),path:url.pathname,status:response.status(),response,request});
+  });
+  return {page,calls,async reply(path,after=0){
+    const match=()=>calls.slice(after).filter(r=>r.path===path && r.method==="GET").at(-1);
+    if(!match())await page.waitForResponse(()=>!!match());
+    const r=match();
+    assert(r?.status===200,"wrong screen response "+path);
+    return r.response.json();
+  }};
+}
+
 async function createNativePage(playwright, {
   httpBase,
   pagePath,
@@ -1944,6 +1964,7 @@ async function createNativePage(playwright, {
   }, colorScheme);
   if (fields.length) await context.addInitScript(observeErrorResponseConsumption);
   const page = await context.newPage();
+  const screen = scopeScreens.has(caseId) ? observeScreenResponses(page, httpBase) : null;
   page.setDefaultTimeout(timeoutMs);
   page.on("console", message => {
     const location = message.location();
@@ -4318,6 +4339,38 @@ async function createNativePage(playwright, {
       }finally{
         await probe.close();
       }
+    },
+    // 같은 브라우저에서만 보조 화면을 열고 주 조작의 세션과 요청 원장을 교체하지 않는다.
+    readCaseScreens: async read => {
+      assert(screen, "unregistered scope screen");
+      const visit = async (storageState, route, observe) => {
+        const origin = new URL(httpBase).origin;
+        const auxiliary = await browser.newContext({storageState, viewport:{width,height},colorScheme,serviceWorkers:"block"});
+        try {
+          const rejected = [];
+          await auxiliary.route("**/*", async interception => {
+            const request=interception.request();
+            if (new URL(request.url()).origin !== origin || request.method() !== "GET") {
+              rejected.push(request.method());
+              return interception.abort("blockedbyclient");
+            }
+            return interception.continue();
+          });
+          const probe=await auxiliary.newPage();
+          probe.setDefaultTimeout(timeoutMs);
+          const target=observeScreenResponses(probe,httpBase);
+          const response=await probe.goto(origin+route,{waitUntil:"domcontentloaded"});
+          assert(response?.status()===200 && new URL(probe.url()).pathname===route.split("#")[0],
+            "supplemental screen redirected");
+          const value=await observe(target);
+          await probe.close();
+          assert(!rejected.length,"unexpected supplemental request");
+          return value;
+        } finally {
+          await auxiliary.close();
+        }
+      };
+      return read(screen,visit);
     },
     evaluate: (expression, argument) => page.evaluate(expression, argument),
     observeRequestedObservedState: async ({

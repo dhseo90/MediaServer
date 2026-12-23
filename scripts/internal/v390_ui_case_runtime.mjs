@@ -1,6 +1,6 @@
 // 파일 용도: exact 424 각 case의 fresh role session, runtime secret, persisted fixture snapshot/복구를 소유한다.
 
-import { pendingEventCases, stageUnpublishedMedia, resolutionScreens, ruleViewBinding, assertRegisteredRuleFields, registeredExactCase, fixtureViewerScopes, expectedChannelInput, mutationFields, mutationSourceWitness, mutationTextDigest, ruleControls, ruleControlFixture, ruleReferenceWarning, numericRuleFields, checkControlObservation, ruleSavedDisplayPlan, verifyRuleSavedDisplay, deliveryFixtureAttempt, integrationMutationSurface, verifyIntegrationMutationSurface, uiWindows, publicFields } from "./feature_observations.mjs";
+import { providerRoute, scopeScreens, sourceDisplay, pendingEventCases, stageUnpublishedMedia, resolutionScreens, ruleViewBinding, assertRegisteredRuleFields, registeredExactCase, fixtureViewerScopes, expectedChannelInput, mutationFields, mutationSourceWitness, mutationTextDigest, ruleControls, ruleControlFixture, ruleReferenceWarning, numericRuleFields, checkControlObservation, ruleSavedDisplayPlan, verifyRuleSavedDisplay, deliveryFixtureAttempt, integrationMutationSurface, verifyIntegrationMutationSurface, uiWindows, publicFields } from "./feature_observations.mjs";
 import crypto from "node:crypto";
 import { appendedReview, domSnapshotDigest, profileSelection, reviewFields, validReviewChain } from "./v390_ui_completion_oracle_lib.mjs";
 import { execFile, execFileSync } from "node:child_process";
@@ -1442,6 +1442,469 @@ export async function waitForEvtReturn(record, first, observe, now = () => perfo
   }
 }
 
+
+// 동일한 격리 사용자 파일에서 일시적인 범위만 적용한다. 선택 실패나 창 종료 실패도 복원 후 전달한다.
+export function secondViewFixtureId(id){
+  assert(["MEDIA-017","SRC-011","SRC-020","SRC-023"].includes(id),"unregistered second view");
+  return id==="MEDIA-017"?"39017002":"39018"+id.slice(-3);
+}
+
+export async function observeAssignedDashboard({file,assign,login,visit,username,assigned,target,blocked}){
+  const snapshots=snapshotStateFiles([file]);
+  const result=await runAuthoritativeReadbackWithSnapshotRestore({snapshots,label:"assigned dashboard",readback:async()=>{
+    const inactive=blocked && assigned.includes(blocked);
+    assign(assigned);
+    const state=await login(assigned,inactive?blocked:undefined);
+    return visit(state,"/client/dashboard#view="+assigned[0],async screen=>{
+      const {page,calls}=screen;
+      const button=id=>'#views button[data-view-id="'+id+'"]';
+      const title='[data-testid="client-dashboard-shell"] h2';
+      const dashboard=id=>"/client/api/views/"+id+"/dashboard";
+      const active=()=>page.locator('#views button[aria-pressed="true"]').getAttribute("data-view-id");
+      const first=await screen.reply(dashboard(assigned[0]));
+      await page.locator(title).waitFor();
+      const before=await active(),start=calls.length;
+      let clicked;
+      if(target!==assigned[0]){
+        const control=page.locator(button(target));
+        clicked=await control.getAttribute("data-view-id");
+        await control.click();
+      }
+      // 비교 카드도 다른 View의 dashboard를 미리 요청한다. 새 목록 요청 뒤의 선택 응답만 쓴다.
+      const list=await screen.reply("/client/api/views",clicked?start:0);
+      const since=clicked?calls.findLastIndex(c=>c.path==="/client/api/views")+1:0;
+      const data=await screen.reply(dashboard(target),since);
+      await page.locator(button(target)+'[aria-pressed="true"]').waitFor();
+      await page.waitForFunction(({title,name})=>document.querySelector(title)?.innerText.trim()===name,
+        {title,name:data.view.displayName||target});
+      const who=await page.evaluate(async()=>await (await fetch("/auth/whoami")).json());
+      const request=calls.filter(c=>c.path===dashboard(target)).at(-1);
+      const info={assigned,role:who.role,username:mutationTextDigest(username),principal:mutationTextDigest(who.username),
+        scopes:[...who.scopes].sort(),route:new URL(page.url()).pathname,before,beforeDetail:first.view.viewId,
+        selected:await active(),hash:new URLSearchParams(new URL(page.url()).hash.slice(1)).get("view"),
+        visible:list.views.map(v=>v.viewId),buttons:await page.locator("#views button[data-view-id]").evaluateAll(
+          buttons=>buttons.map(b=>b.dataset.viewId)),title:mutationTextDigest((await page.locator(title).innerText()).trim()),
+        detail:{viewId:data.view.viewId,name:mutationTextDigest(data.view.displayName||data.view.viewId)},
+        listName:mutationTextDigest(list.views.find(v=>v.viewId===target)?.displayName||target),
+        method:request.method,path:request.path,read:request.status,
+        health:data.health?.status,healthDisplayed:await page.locator(".client-dashboard-head .chip").evaluateAll(
+          nodes=>nodes.map(n=>n.innerText.trim())),forbidden:await restrictedScreen(page),
+        writes:calls.filter(c=>c.method!=="GET").length};
+      if(clicked)info.clicked=clicked;
+      if(blocked){
+        info.deniedPath=dashboard(blocked);
+        info.denied=await page.evaluate(async path=>(await fetch(path,{redirect:"manual"})).status,info.deniedPath);
+      }
+      return info;
+    });
+  }});
+  return {...result,restored:stateSnapshotEqual(snapshots[0])};
+}
+
+async function restrictedScreen(page,extra=[]){
+  const text=await page.evaluate(()=>document.body.innerText+"\n"+
+    Array.from(document.querySelectorAll("input,textarea"),v=>v.value).join("\n"));
+  const client=new URL(page.url()).pathname.startsWith("/client/");
+  return [/passwordHash|passwordHistory|tokenHash|Bearer\s+\S+|-----BEGIN PRIVATE KEY/i,
+    ...(client? [/(?:rtsp|whep):\/\//i]:[]),...extra].filter(s=>s instanceof RegExp?s.test(text):s && text.includes(s)).length;
+}
+function accountFields(v){
+  return {username:mutationTextDigest(v.username),name:mutationTextDigest(v.displayName),
+    role:v.role,scopes:[...v.scopes].sort(),enabled:v.enabled};
+}
+function sourceFields(v){
+  return {sourceId:v.sourceId,name:mutationTextDigest(v.displayName),zone:mutationTextDigest(v.zone),kind:v.kind,enabled:v.enabled};
+}
+function viewFields(v){
+  return {sourceId:v.sourceId,viewId:v.viewId,name:mutationTextDigest(v.displayName),enabled:v.enabled,
+    groups:v.clientGroups??[],rules:v.allowedRuleIds??[]};
+}
+
+async function channelScreen(screen,target){
+  const {page}=screen;
+  const writes=[];
+  for(const c of screen.calls.filter(c=>["POST","PUT"].includes(c.method) &&
+    /^\/ops\/api\/(sources|views|onvif\/channels)(\/\d+)?$/.test(c.path))){
+    const sent=c.request.postDataJSON(),response=await c.response.json();
+    const value=sent.source||sent,record=response.source||response.view;
+    assert(response.ok && record.displayName===value.displayName,"wrong channel write response");
+    const row={method:c.method,path:c.path,status:c.status,id:value.viewId||value.sourceId,
+      returned:record.viewId||record.sourceId,name:mutationTextDigest(value.displayName),zone:mutationTextDigest(value.zone)};
+    if(sent.viewId){
+      assert(sent.sourceId===target && record.sourceId===target,"wrong paired source");
+      row.rules=sent.allowedRuleIds;row.groups=sent.clientGroups;
+    }
+    if(sent.publishedView){
+      assert(sent.publishedView.viewId===target && sent.publishedView.sourceId===target &&
+        response.transactionStatus==="committed" && response.partialSave===false && response.rollbackAttempted===false &&
+        response.sourceWriteSucceeded && response.publishedViewWriteSucceeded &&
+        response.publishedView.sourceId===target && response.publishedView.displayName===sent.publishedView.displayName,
+      "incomplete paired write");
+      row.paired=response.publishedView.viewId;
+    }
+    writes.push(row);
+  }
+  const selector='[data-view-channel="'+target+'"]';
+  await page.locator(selector).waitFor({state:"attached"});
+  const rows=await page.locator("#channels-body tr [data-view-channel]").evaluateAll(buttons=>buttons.map(b=>{
+    const tr=b.closest("tr");
+    return {id:b.dataset.viewChannel,name:tr.querySelector(".channel-name-stack strong").textContent.trim(),
+      location:tr.querySelector(".channel-name-stack span")?.textContent??"",
+      state:tr.querySelector(".channel-status-actions .chip").textContent.trim()};
+  }));
+  // 상세 버튼은 행의 메뉴 내부에 있다. 닫혀 있으면 같은 행의 메뉴를 먼저 연다.
+  await openRow(page.locator(selector));
+  const detail=await page.locator("#channel-form").evaluate(f=>{
+    const fields=f.elements,list=k=>{
+      const text=fields[k].value.trim();
+      return text.startsWith("[")?JSON.parse(text):text.split(/[\s,]+/).filter(Boolean);
+    };
+    return {id:fields.channelId.value,name:fields.displayName.value,zone:fields.zone.value,kind:fields.kind.value,
+      rules:list("allowedRuleIds"),groups:list("clientGroups")};
+  });
+  return {writes,rows:rows.map(row=>({id:row.id,name:mutationTextDigest(row.name),
+      enabled:enabledChip(row.state),hasZone:!!detail.zone && row.location.split(" / ").includes(detail.zone)})),
+    detail:{...detail,onvif:detail.kind==="onvif",kind:detail.kind==="onvif"?"rtsp":detail.kind,
+      name:mutationTextDigest(detail.name),zone:mutationTextDigest(detail.zone)}};
+}
+function enabledChip(text){
+  assert(["활성","비활성","Active","Inactive","Enabled","Disabled"].includes(text),"unknown enabled state");
+  return ["활성","Active","Enabled"].includes(text);
+}
+async function openRow(button){
+  if(!await button.isVisible()){
+    const menu=button.locator('xpath=ancestor::details[1]/summary');
+    if(await menu.count())await menu.click();
+  }
+  await button.click();
+}
+
+async function accountScreen(screen,target,stored,secrets){
+  const {page}=screen;
+  const list=await screen.reply("/ops/api/users");
+  const user=list.users.find(u=>u.username===target);
+  const button=page.locator('[data-user-view="'+target+'"]');
+  await button.waitFor({state:"attached"});
+  const row=await button.evaluate(b=>{
+    const tr=b.closest("tr");
+    return {username:tr.querySelector(".user-id-cell .table-identity-user").textContent.trim(),
+      name:tr.cells[1].textContent.trim(),role:tr.cells[2].textContent.trim(),
+      scope:tr.querySelector(".user-scope-cell strong").textContent.trim(),
+      note:tr.querySelector(".user-scope-cell .user-note")?.textContent.trim()||"",
+      enabled:tr.querySelector(".user-status-actions .chip").textContent.trim()};
+  });
+  const snapshot=()=>page.evaluate(()=>document.body.innerHTML+"\n"+
+    Array.from(document.querySelectorAll("input,textarea"),v=>v.value).join("\n"));
+  const initial=await snapshot();
+  await openRow(button);
+  await page.locator("#user-detail-panel").waitFor();
+  const detail=await page.locator("#user-form").evaluate(f=>({username:f.elements.username.value,
+    displayName:f.elements.displayName.value,role:f.elements.role.value,
+    scopes:f.elements.scopes.value.split(/[\n,]+/).map(x=>x.trim()).filter(Boolean),enabled:f.elements.enabled.checked}));
+  const content=[JSON.stringify(list),initial,await snapshot()];
+  const keys=content.filter(s=>/passwordHash|passwordHistory|tokenHash/.test(s)).length;
+  const values=content.filter(s=>secrets.some(secret=>secret && s.includes(secret))).length;
+  return {row:{username:mutationTextDigest(row.username),name:mutationTextDigest(row.name),enabled:enabledChip(row.enabled),
+    role:row.role,scope:row.scope,note:row.note},
+    account:accountFields(user),detail:accountFields(detail),stored:accountFields(stored),
+    hash:!!stored.passwordHash,history:stored.passwordHistory?.length||0,keys,values};
+}
+
+async function readSourceDisplay(id,screen){
+  const {owner,path,summary,counters}=sourceDisplay(id),{page}=screen;
+  const data=await screen.reply(path);
+  const result={path,status:200,summary:data[summary],writes:screen.calls.filter(c=>c.method!=="GET").length};
+  await page.waitForFunction(ids=>ids.every(id=>/^\d+$/.test(document.getElementById(id)?.textContent.trim())),counters);
+  result.counters=await page.evaluate(ids=>ids.map(id=>[id,document.getElementById(id).textContent.trim()]),counters);
+  const cards=(key,read)=>page.locator("["+key+"]:not(["+key+"=boundary])").evaluateAll(read);
+  const name=item=>mutationTextDigest(item.displayName||item.sourceId);
+  if(owner==="SRC-034"){
+    result.items=data.sourceOnboardingQuality.map(x=>({key:x.sourceId,name:name(x),kind:x.inputQuality.kind,
+      state:x.readinessStatus,ready:x.preSaveValidation.ready,issues:x.validationIssues.length,issueCount:x.preSaveValidation.issueCount,
+      quality:[x.sourceKind,x.inputQuality.kind,x.inputQuality.locatorScheme].map(v=>v||"-").join(" / "),
+      reason:mutationTextDigest(x.validationIssues.map(v=>v.message?.trim()||v.code?.trim()||"validation issue").join(" / ")||"review required")}));
+    result.displayed=(await cards("data-source-onboarding-quality",nodes=>nodes.map(n=>
+      [n.dataset.sourceOnboardingQuality,n.querySelector("strong").textContent,n.querySelector("span:last-of-type").textContent,
+        n.querySelector("small").textContent]))).map(([s,n,q,t])=>[s,mutationTextDigest(n),q,mutationTextDigest(t)]);
+  }else if(owner==="SRC-035"){
+    result.items=data.reliabilityTimeline.map(x=>({key:x.sourceId,name:name(x),status:x.currentHealthStatus,
+      audit:x.auditRoute,reconnect:x.reconnectCount,changes:x.statusTransitionCount,warnings:x.sourceWarningCount,history:x.healthHistory.map(h=>({
+        type:h.type,at:h.at,sourceId:h.sourceId,status:h.status,summary:mutationTextDigest(h.summary),auditId:h.auditId,auditTarget:h.auditTarget}))}));
+    result.displayed=(await cards("data-source-reliability-timeline",nodes=>nodes.map(n=>{
+      const summary=n.querySelector("small").textContent;
+      return [n.dataset.sourceReliabilityTimeline,n.querySelector("strong").textContent,
+        Number(summary.match(/^history (\d+)/)?.[1]),summary.split(" · latest ").at(-1),
+        n.querySelector("a")?.getAttribute("href"),Number(n.querySelector("p").textContent.match(/reconnect (\d+)$/)?.[1])];
+    }))).map(([s,n,c,h,a,v])=>[s,mutationTextDigest(n),c,mutationTextDigest(h),a,v]);
+  }else if(owner==="SRC-039"){
+    result.items=data.sourceReliabilitySearchResults.map(x=>({key:x.sourceId,name:name(x),health:x.healthStatus,
+      warnings:x.sourceWarningCount,reconnect:x.reconnectCount,audit:x.auditRoute}));
+    result.reconnect=data.reconnectMetricSummary.sources;
+    result.stale=data.staleMetricSummary.sources;
+    result.offline=data.offlineMetricSummary.sources;
+    const pair=x=>[x.key,x.matchedSourceCount];
+    result.filters=data.sourceHealthFilters.map(pair);
+    result.presets=data.savedReliabilityViews.map(x=>[...pair(x),x.route]);
+    result.displayed=[await cards("data-source-reliability-filter",ns=>ns.map(n=>[n.dataset.sourceReliabilityFilter,
+      parseInt(n.querySelector("span").textContent,10)])),
+    await cards("data-source-reliability-saved-view",ns=>ns.map(n=>[n.dataset.sourceReliabilitySavedView,
+      Number(n.querySelector("span").textContent.match(/(\d+) matches$/)?.[1]),n.getAttribute("href")]))];
+    result.results=(await cards("data-source-reliability-metric",ns=>ns.map(n=>[n.querySelector(".chip").textContent,
+      n.querySelector("strong").textContent,Number(n.querySelector("p").textContent.match(/reconnect (\d+)/)?.[1]),n.querySelector("a")?.getAttribute("href")])))
+      .map(([s,n,c,a])=>[s,mutationTextDigest(n),c,a]);
+  }else{
+    result.items=data.sourceHandoffInputs.map(x=>({key:x.key,status:x.validationStatus,route:x.route,affected:x.affectedSourceCount}));
+    result.plan=data.recoveryValidationPlan.map(x=>[x.key,x.status,x.route]);
+    result.stale=data.sourceHealthSnapshotSummary.stale;
+    result.offline=data.sourceHealthSnapshotSummary.offline;
+    result.displayed=[await cards("data-source-backup-handoff-input",ns=>ns.map(n=>[n.dataset.sourceBackupHandoffInput,
+      n.querySelector("span").textContent.split(" · ")[0],n.getAttribute("href"),
+      Number(n.querySelector("small").textContent.match(/affected (\d+)$/)?.[1])])),
+    await cards("data-source-recovery-validation-plan",ns=>ns.filter(n=>n.dataset.sourceRecoveryValidationPlan!=="boundary")
+      .map(n=>[n.dataset.sourceRecoveryValidationPlan,n.querySelector("span").textContent,n.getAttribute("href")]))];
+  }
+  return result;
+}
+
+async function clientStatus(screen,page,target){
+  const path="/client/api/views/"+target+(page==="dashboard"?"/dashboard":"/events");
+  const data=await screen.reply(path),d=data.events.sourceStatusDigest;
+  const selector='[data-testid="client-safe-source-status-digest"]';
+  await screen.page.locator(selector+" .client-safe-digest-item").first().waitFor({state:"attached"});
+  const displayed=await screen.page.locator(selector+" .client-safe-digest-item").evaluateAll(nodes=>nodes.map(n=>{
+    const [status,connection,video,metadata,...hint]=n.querySelector("div span").textContent.split(" · ");
+    return [status,connection,video.slice(6),metadata.slice(9),n.querySelector("strong").textContent,
+      n.querySelector(".chip").textContent,hint.join(" · ")];
+  }));
+  const project=row=>row.map(mutationTextDigest);
+  return {page,path,target:data.view.viewId,status:200,forbidden:await restrictedScreen(screen.page,
+    ["opsVlmRaw","vlmReview","/lab/analysis/","debugCounters","rawResponse"]),
+    controls:await screen.page.locator(selector+" :is(input,textarea,button,a,select)").count(),
+    safe:d.schema==="media-server.client.source-status-digest.v1" && d.viewerSafe && d.publishedViewScoped &&
+      ["sourceUrl","rawLocator","rawJson","debugMaterial","credentialMaterial","operatorMaterial","ruleEditor","actionControls"]
+        .every(k=>d[k+"Included"]===false),
+    displayed:displayed.map(project),items:d.digestItems.map(x=>project([x.sourceStatus,x.connectionStatus,
+      x.videoFrameStatus,x.metadataStatus,x.summaryText,x.severity,x.timelineHint]))};
+}
+
+async function readEventScreen(id,screen){
+  const {page}=screen,path="/ops/api/events/reviews";
+  const payload=await screen.reply(path);
+  const result={path,status:200,writes:screen.calls.filter(c=>c.method!=="GET").length};
+  if(id==="UI-032"){
+    const selector='[data-testid="ops-vlm-event-review-card"]';
+    const card=page.locator(selector).first();
+    await card.waitFor({state:"attached"});
+    const {owner,values,tags}=await card.evaluate(n=>({owner:n.closest("[data-event-review-row]").dataset.eventId,
+      values:["summary","eventExplanation","falsePositiveHints","operatorReviewQuestions"].map(k=>
+        n.querySelector('[data-event-semantic-field="'+k+'"]').textContent),
+      tags:Array.from(n.querySelectorAll(".badge-row .chip"),x=>x.textContent).slice(1,3)}));
+    const entry=payload.records.find(e=>(e.review?.eventId||e.event?.eventId)===owner);
+    const {explanation:e,evidence}=entry.vlmReview;
+    const expected=[e.summary||"VLM explanation pending",
+      e.eventExplanation||"EventRecord evidence와 matching observation이 있으면 설명을 표시합니다.",
+      "오탐: "+(e.falsePositiveHints.slice(0,2).join(" · ")||"오탐 힌트 없음"),
+      "확인: "+(e.operatorReviewQuestions.slice(0,2).join(" · ")||"운영자 질문 없음")];
+    return {...result,selector,owner,eventId:entry.event.eventId,values:values.map(mutationTextDigest),
+      expected:expected.map(mutationTextDigest),tags,evidence:[evidence.snapshotPathPresent?"snapshot":"snapshot 없음",
+        evidence.clipPathPresent?"short clip":"clip 없음"]};
+  }
+  const cause=id==="UI-070",key=cause?"incidentSourceCorrelation":"operatorRecheckRecoveryQueue";
+  const selector=cause?"#v330IncidentSourceCorrelationGrid":"#v330OperatorRecheckRecoveryQueueGrid";
+  const detail=payload.unifiedResolutionWorkspace.selectedDetail||payload.unifiedResolutionWorkspace.resolutionQueue[0];
+  const q=detail[key],element=page.locator(selector);
+  const fields=Object.fromEntries(["sourceUrlExposed","viewerClientExposureAdded","rawJsonExposed",
+    "debugMaterialExposed","sourceCauseCategory","resolutionClosureImpact","sourceAuditRoute","sourceRecheckRoute",
+    "resolutionDetailAttached","failedOnlyRecheck","retryCandidate","dryRunResultStatus","operatorNoteStatus",
+    "operatorNoteRoute","operatorNoteLinked","autoRecoveryApplied","externalRecoveryPerformed","recoveryChecklist"]
+    .filter(k=>k in q).map(k=>[k,q[k]]));
+  return {...result,selector,fields,eventId:detail.eventId,
+    owner:await element.getAttribute(cause?"data-v330-incident-source-correlation":"data-v330-operator-recheck-recovery-queue"),
+    values:(await element.locator(":scope > p > span").allTextContents()).slice(0,4),
+    handoff:(await element.textContent()).includes(cause?q.sourceRecheckRoute:q.operatorNoteRoute),
+    checklist:await element.locator("[data-v330-recovery-checklist-item]").allTextContents(),
+    noteLinked:!cause && (await element.textContent()).includes("linked "+String(q.operatorNoteLinked))};
+}
+
+export async function observeScope(item,context,browser,observed,{descriptor,requestEndpoint,scopeRuntimeViewerToViews,freshRoleStorageState,roleSecrets}){
+  const id=item.caseId,group=scopeScreens.get(id),auth=descriptor.auth;
+  const base=String(auth.defaultViewId),registry=descriptor.registrySeedPayloadPaths;
+  const request=(method,path,payload,statuses=[200],options={})=>
+    requestEndpoint(method,path,payload,item,context,statuses,options);
+  const get=async path=>(await request("GET",path,null)).json;
+  const mutation=observed.semanticReadback.observation.runtimeMutationReadback;
+  const result=await browser.readCaseScreens(async(main,visit)=>{
+    const role=await main.page.evaluate(async()=>await (await fetch("/auth/whoami")).json());
+    assert(role.authenticated && role.username===auth.usernames[item.accountRole],"primary principal changed");
+    const r={id,role:role.role,route:new URL(main.page.url()).pathname,action:observed.action.correlationId,
+      forbidden:await restrictedScreen(main.page)};
+    const viewer=(target,blocked)=>observeAssignedDashboard({file:auth.usersFile,
+      assign:scopeRuntimeViewerToViews,username:auth.usernames.viewer,
+      login:(ids,disabled)=>freshRoleStorageState("viewer",id+"-assigned",ids,disabled),visit,
+      assigned:target!==base?[base,target]:blocked && id!=="SRC-023"?[base,blocked]:[base],target,blocked});
+    if(group==="channel"){
+      const target=mutation?.fixtureId||base;
+      const readPair=async()=>({sources:(await get("/ops/api/sources")).sources.map(sourceFields),
+        views:(await get("/ops/api/views")).views.map(viewFields)});
+      const listed=await readPair();
+      Object.assign(r,{target},listed,await channelScreen(main,target));
+      if(mutation){
+        const saved=(key,field,project)=>{
+          const rows=readJson(registry[key])[key].filter(row=>row[field]===target);
+          assert(rows.length===1,"missing saved channel");
+          return project(rows[0]);
+        };
+        r.stored={source:saved("sources","sourceId",sourceFields),view:saved("views","viewId",viewFields)};
+      }
+      if(id==="SRC-066"){
+        const before=[registry.sources,registry.views].map(sha256FileOrMissing);
+        const bad=buildOnvifPairPayload(item,target);
+        bad.publishedView.sourceId=base;
+        r.rejection=(await request("PUT","/ops/api/onvif/channels/"+target,bad,[400])).status;
+        r.atomicUnchanged=stableJson(await readPair())===stableJson(listed) &&
+          stableJson(before)===stableJson([registry.sources,registry.views].map(sha256FileOrMissing));
+      }
+      if(id==="SRC-017"){
+        // 같은 viewer의 원래 배정에서는 방금 만든 대상에 접근할 수 없다.
+        const path="/client/api/views/"+target+"/dashboard";
+        r.unassigned={path,status:(await request("GET",path,null,[403],{roleOverride:"viewer",freshRole:true})).status};
+      }
+      if(id==="SRC-017" || context.blockedView){
+        if(context.blockedView)r.blocked=context.blockedView;
+        r.viewer=await viewer(target,r.blocked);
+      }
+    }
+    if(group==="account"){
+      const target=mutation?.fixtureId||auth.usernames.viewer;
+      const records=readJson(auth.usersFile).users;
+      const user=records.find(v=>v.username===target);
+      const secrets=records.flatMap(u=>[u.passwordHash,...(u.passwordHistory||[])]).concat(Object.values(roleSecrets.roles));
+      Object.assign(r,await accountScreen(main,target,user,secrets));
+      if(!mutation)r.viewer=mutationTextDigest(auth.usernames.viewer);
+      else{
+        const create=id==="AUTH-018",path="/ops/api/users",before=sha256FileOrMissing(auth.usersFile);
+        const method=create?"POST":"PUT";
+        const rejection=await request(method,create?path:path+"/"+target,{username:target,displayName:"Rejected",
+          role:"viewer",scopes:["ops:read"],enabled:true},[400]);
+        const after=(await get(path)).users.find(u=>u.username===target);
+        r.reject={method,target:mutationTextDigest(target),status:rejection.status,
+          unchanged:before===sha256FileOrMissing(auth.usersFile) && stableJson(accountFields(after))===stableJson(r.account)};
+      }
+    }
+    if(group==="health"){
+      Object.assign(r,await readSourceDisplay(id,main));
+      if(id==="SRC-012"){
+        const mapping=(await get("/ops/api/views")).views.find(v=>v.viewId===base);
+        const listed=(await get("/ops/api/sources")).sources.find(s=>s.sourceId===mapping.sourceId);
+        r.target=base;r.source=listed.sourceId;r.viewSource=mapping.sourceId;r.kind=listed.kind;
+        const sample=async()=>{
+          const h=(await get("/ops/api/source-health")).sourceHealth.find(x=>x.sourceId===r.source);
+          return {id:h.sourceId,status:h.status,reason:h.reason};
+        };
+        const first=await sample();
+        const dashboard=await visit(context.primaryRoleStatePath,"/ops/dashboard",async p=>{
+          const body=await p.reply("/ops/api/source-health");
+          const h=body.sourceHealth.find(x=>x.sourceId===r.source);
+          const label=({offline:"오프라인",stale:"지연",connecting:"연결 중",live:"수신"})[h.status];
+          const population=body.sourceHealth.map(s=>[s.sourceId,s.status]);
+          const shown=body.sourceHealth.filter(s=>s.status!=="live").slice(0,3).includes(h);
+          const text=shown?"소스 #"+r.source+" "+label:
+            "라이브 소스 "+population.filter(([,s])=>s==="live").length+"/"+population.length;
+          const panel=p.page.locator(shown?'#dashIncidentTimeline [data-incident-unit="source-health"] strong':
+            '#dashRootCauseBadges .chip').filter({hasText:text});
+          await panel.first().waitFor({state:"attached"});
+          return {population,dashboard:(await panel.count())===1,visibleStatus:h.status,caption:await panel.first().textContent()};
+        });
+        r.viewer=await viewer(base);
+        r.ops={...first,...dashboard,sampled:mutationTextDigest(stableJson(first)),
+          confirmed:mutationTextDigest(stableJson(await sample()))};
+      }
+    }
+    if(group==="client"){
+      r.target=base;
+      r.pages=[await clientStatus(main,id==="UI-072"?"live":"events",base)];
+      for(const name of id==="UI-072"?["dashboard","events"]:["dashboard"]){
+        r.pages.push(await visit(context.primaryRoleStatePath,"/client/"+name+"#view="+base,p=>clientStatus(p,name,base)));
+      }
+    }
+    if(group==="event")Object.assign(r,await readEventScreen(id,main));
+    if(group==="provider"){
+      const read=async screen=>{
+        const {page}=screen;
+        const response=await screen.reply(providerRoute);
+        await page.locator("#add-channel").click();
+        const kind=page.locator("#channel-form [name=kind]");
+        await kind.selectOption("onvif");
+        const gate=page.locator('[data-testid="onvif-credential-gate"]');
+        await gate.waitFor();
+        await page.waitForFunction(()=>document.querySelector("#onvifCredentialGateStatus")?.textContent.startsWith("providerReadiness:"));
+        const tool=page.locator('[data-testid="onvif-probe-draft-tool"]');
+        await tool.waitFor({state:"attached"});
+        const secretInputs=await tool.evaluate(n=>Array.from(n.querySelectorAll("input,textarea,select")).filter(
+          e=>e.type==="password"||/password|username|authorization|secret|credential/i.test(e.name+" "+e.id)).length);
+        return {provider:response,path:providerRoute,status:200,selection:await kind.inputValue(),secretInputs,
+          writes:screen.calls.filter(c=>c.method!=="GET").length,
+          gate:await gate.locator("#onvifCredentialGateStatus").innerText(),badges:await gate.locator(".chip").allTextContents()};
+      };
+      Object.assign(r,id==="UI-047"?await read(main):await visit(context.primaryRoleStatePath,"/ops/sources",read));
+      r.viewer=(await request("GET",providerRoute,null,[403],{roleOverride:"viewer",freshRole:true})).status;
+    }
+    if(group==="diagnostics" || id==="UI-032"){
+      const restricted=["rawResponse","rawPrompt","rawProviderResponse","credentialRef","frameBase64","rawFrameBytes","passwordHash"];
+      const onlyOperator=[];
+      if(id==="UI-032"){
+        const records=(await main.reply("/ops/api/events/reviews")).records;
+        for(const row of records){
+          const e=row.vlmReview?.explanation;
+          if(e)onlyOperator.push(e.summary,e.eventExplanation,...(e.falsePositiveHints||[]),...(e.operatorReviewQuestions||[]));
+        }
+      }
+      if(id==="UI-032"){
+        const explanations=onlyOperator.filter(value=>typeof value==="string" && value.trim());
+        r.outside=await main.page.evaluate(values=>{
+          const copy=document.body.cloneNode(true);
+          for(const node of copy.querySelectorAll('[data-testid="ops-vlm-event-review-card"],script,style'))node.remove();
+          return values.filter(v=>copy.textContent.includes(v)).length;
+        },explanations);
+      }
+      if(id==="UI-031"){
+        const payload=await main.reply("/ops/api/vlm/install-connection/dry-run");
+        onlyOperator.push(JSON.stringify(payload),JSON.stringify(payload,null,2));
+      }
+      const route=id==="UI-032"?"/ops/api/events/reviews":"/ops/api/vlm/install-connection/dry-run";
+      if(id==="SAFE-028"){
+        const dry=await get(route);
+        const protection=dry.privacyTransferGuard?.redaction;
+        r.privacy=Object.fromEntries(["credentialMaterialStored","promptStored","rawProviderResponseStored","sourceUrlStored","rawFrameBytesStored"]
+          .map(key=>[key,protection?.[key]]));
+        onlyOperator.push(JSON.stringify(dry),JSON.stringify(dry,null,2));
+      }
+      const storage=await freshRoleStorageState("viewer",id+"-diagnostic");
+      r.exposed=await restrictedScreen(main.page,restricted.concat(id==="UI-032"?[]:onlyOperator));
+      r.viewer=await visit(storage,"/client/dashboard#view="+base,async p=>{
+        const data=await p.reply("/client/api/views/"+base+"/dashboard");
+        await p.page.locator('[data-testid="client-dashboard-shell"]').waitFor();
+        const denied=await p.page.evaluate(async route=>(await fetch(route,{redirect:"manual"})).status,route);
+        const exposed=await restrictedScreen(p.page,[...restricted,...onlyOperator.filter(Boolean),"vlmReview","opsVlmRaw","/lab/analysis/"]);
+        return {target:data.view.viewId,role:await p.page.evaluate(async()=>(await (await fetch("/auth/whoami")).json()).role),
+          path:new URL(p.page.url()).pathname,exposed:exposed+await p.page.locator("#opsVlmRaw,[data-testid=ops-vlm-event-review-card]").count(),
+          denied,writes:p.calls.filter(c=>c.method!=="GET").length};
+      });
+      if(id==="UI-031"){
+        const data=await main.reply(route);
+        await main.page.waitForFunction(()=>document.getElementById("opsVlmRaw")?.textContent.length>2);
+        const raw=await main.page.locator("#opsVlmRaw").evaluate(n=>({owner:n.closest("details")?.id,
+          open:n.closest("details")?.open,visible:n.checkVisibility(),value:JSON.parse(n.textContent)}));
+        const {value,...visibility}=raw;
+        r.raw={...visibility,digest:mutationTextDigest(stableJson(value)),response:mutationTextDigest(stableJson(data))};
+      }
+    }
+    return r;
+  });
+  return {...result,closed:true};
+}
+
+
 export function createV390UiCaseRuntime({
   rootDir,
   httpBase,
@@ -1570,11 +2033,33 @@ export function createV390UiCaseRuntime({
           }
         }
       }
+      if(["AUTH-012","AUTH-013"].includes(item.caseId)){
+        // 비어 있는 이력으로 비노출을 입증하지 않는다. 이 격리 실행의 다른 해시를 시험 이력으로 사용한다.
+        const file=descriptor.auth.usersFile,store=readJson(file);
+        const viewer=store.users.find(u=>u.username===descriptor.auth.usernames.viewer);
+        const other=store.users.find(u=>u.passwordHash && u.passwordHash!==viewer.passwordHash);
+        assert(viewer.passwordHash && other && context.snapshots.some(s=>s.path===path.resolve(file)),
+          "missing account redaction fixture");
+        context.transientStateSeeded=true;
+        if(!viewer.passwordHistory?.length)viewer.passwordHistory=[other.passwordHash];
+        writePrivateJson(file,store);
+      }
       context.primaryRoleStatePath = await freshRoleStorageState(
         item.accountRole,
         item.caseId,
         context.catalogBindings.viewIds || [],
       );
+      if(["SRC-011","SRC-020","SRC-023"].includes(item.caseId)){
+        await materializeTwoViewPlaybackFixture(item,context);
+        const {viewA,viewB}=context.catalogBindings;
+        scopeRuntimeViewerToView(viewA);
+        context.catalogBindings.viewIds=[viewA];
+        context.blockedView=viewB;
+        if(item.caseId!=="SRC-023"){
+          const path="/ops/api/"+(item.caseId==="SRC-011"?"sources/":"views/")+viewB;
+          await requestEndpoint("DELETE",path,null,item,context,[200]);
+        }
+      }
       if (item.caseId === "RULE-103") {
         await seedRule103ReplayFixtures(item, context);
         context.transientStateSeeded = true;
@@ -2272,7 +2757,7 @@ export function createV390UiCaseRuntime({
     assert(!leaked, `${item.caseId} transient rule catalog fixture remained after API cleanup`);
   }
 
-  async function freshRoleStorageState(role, label = "case", expectedViewIds = []) {
+  async function freshRoleStorageState(role, label = "case", expectedViewIds = [], disabledPeer) {
     if (role === "anonymous") return "";
     if (!descriptor) {
       const existing = roleStateMap.roles?.[role];
@@ -2329,7 +2814,9 @@ export function createV390UiCaseRuntime({
       const views = await requestJson(`${httpBase}/client/api/views`, { cookie });
       const visibleViews = Array.isArray(views.json?.views) ? views.json.views : [];
       const visibleViewIds = visibleViews.map(value => String(value?.viewId || "")).sort();
-      const expectedVisibleIds = expectedIds.length > 0 ? expectedIds : [expectedViewId];
+      if(disabledPeer)assert(expectedIds.length===2 && expectedIds.includes(disabledPeer) &&
+        expectedViewId!==disabledPeer,"wrong disabled peer");
+      const expectedVisibleIds = expectedIds.length > 0 ? expectedIds.filter(id=>id!==disabledPeer) : [expectedViewId];
       assert(views.status === 200 &&
         stableJson(visibleViewIds) === stableJson(expectedVisibleIds),
       `fresh viewer assigned view list mismatch for ${expectedVisibleIds.join(",")}`);
@@ -3181,6 +3668,7 @@ export function createV390UiCaseRuntime({
     verifyMutationReadback,
     observeMutationDependency,
     observeEffects,
+    observeScope:(...args)=>observeScope(...args,{descriptor,requestEndpoint,scopeRuntimeViewerToViews,freshRoleStorageState,roleSecrets}),
     endpointActionRequest,
     verifyEndpointActionReadback,
     verifyRejectedActionReadback,
@@ -3641,8 +4129,9 @@ export function createV390UiCaseRuntime({
       defaultSource?.kind === "file" && defaultSource?.file,
     `${item.caseId} default playable source/view fixture is unavailable`);
 
-    const sourceId = "39017002";
-    const viewId = "39017002";
+    // 같은 서버의 DELETE는 행을 비활성화한다. 다른 자식의 원래 View와 ID를 공유하지 않는다.
+    const sourceId = secondViewFixtureId(item.caseId);
+    const viewId = sourceId;
     const sourceWrite = await requestEndpoint(
       "POST",
       "/ops/api/sources",
@@ -3684,7 +4173,7 @@ export function createV390UiCaseRuntime({
         sourceId,
         displayName: `REVIEW4 ${item.caseId} view B`,
         enabled: true,
-        showDashboard: false,
+        ...(item.caseId==="MEDIA-017"?{showDashboard: false}:{showDashboard: true}),
         showEvents: true,
         showMetadataSummary: true,
         allowedOverlayModes: ["raw", "va-overlay", "va-rule"],
@@ -5903,6 +6392,7 @@ export function createV390UiCaseRuntime({
   }
 
   // 브라우저와 분리한 관리자 조회는 보호 대상의 상태만 읽고 주 조작의 역할을 대신하지 않는다.
+
   async function observeEffects(item,context) {
     if(!pendingEventCases.has(item.caseId))return sampleEffects(item,context);
     const final=!!context.publication;

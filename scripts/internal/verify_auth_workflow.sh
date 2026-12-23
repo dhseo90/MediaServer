@@ -727,7 +727,10 @@ PY
 }
 
 assert_password_history_authoritative_runtime() {
-  python3 - "${USERS_FILE}" "$1" "${TEST_PASSWORD}" "${PREVIOUS_PASSWORD}" "${SECOND_PREVIOUS_PASSWORD}" <<'PY'
+  # 이력이 실제로 생긴 후 같은 계정의 공개 목록을 다시 읽는다. 값 자체는 기록하지 않는다.
+  local public_users
+  public_users="$(curl -fsS -b "${ADMIN_COOKIE}" "${BASE}/ops/api/users")"
+  python3 - "${USERS_FILE}" "$1" "${TEST_PASSWORD}" "${PREVIOUS_PASSWORD}" "${SECOND_PREVIOUS_PASSWORD}" "${public_users}" <<'PY'
 import json
 import pathlib
 import sys
@@ -737,8 +740,15 @@ store = json.loads(store_raw)
 viewer = next(user for user in store.get("users", []) if user.get("username") == "viewer-smoke")
 history = viewer.get("passwordHistory") or []
 assert (sys.argv[2] == "400" and len(history) == 2 and all(isinstance(value, str) and value for value in history)), "password_history reuse rejected with authoritative storage rotation readback failed"
-assert (all(secret not in store_raw for secret in sys.argv[3:])), "password_history raw password absence failed"
-print(json.dumps({"authCheck":"password_history","target":None,"values":[sys.argv[2],len(history),any(secret in store_raw for secret in sys.argv[3:])]}))
+assert (all(secret not in store_raw for secret in sys.argv[3:6])), "password_history raw password absence failed"
+print(json.dumps({"authCheck":"password_history","target":None,"values":[sys.argv[2],len(history),any(secret in store_raw for secret in sys.argv[3:6])]}))
+listed = [u for u in json.loads(sys.argv[6])["users"] if u["username"] == viewer["username"]]
+assert len(listed) == 1 and listed[0]["role"] == viewer["role"] == "viewer", "account projection target"
+values = [viewer["passwordHash"], *history]
+leaks = [k for k in ("passwordHash","passwordHistory","tokenHash") if k in sys.argv[6]]
+matches = sum(v in sys.argv[6] for v in values + sys.argv[3:6])
+assert all(values) and not leaks and not matches, "stored credential exposed in user list"
+print(json.dumps({"authCheck":"user_projection","target":viewer["username"],"values":[listed[0]["role"],bool(values[0]),len(history),leaks,matches]}))
 PY
 }
 
@@ -777,6 +787,7 @@ stored = next((user for user in store.get("users", []) if user.get("username") =
 public = json.dumps([created, listed], sort_keys=True) + users_html
 assert (created.get("status") == "created" and stored and any(user.get("username") == "viewer-smoke" for user in listed.get("users", []))), "users->push_back(candidate) create API/store/list readback failed"
 assert (invalid_code == "400"), "user create validation rejection failed"
+assert not any(u["username"] in ("viewer-bad-scope","integrator-bad-scope") for u in store["users"]), "rejected user persisted"
 assert ("passwordHash" not in public), "AppendPublicUserJson password_hash API and /ops/users UI absence failed"
 assert ("passwordHistory" not in public), "AppendPublicUserJson password_history API and /ops/users UI absence failed"
 assert ("tokenHash" not in public), "AppendPublicUserJson token_hash API and /ops/users UI absence failed"
@@ -787,7 +798,7 @@ PY
 assert_user_update_authoritative_runtime() {
   local update_json="$1"
   local users_json="$2"
-  python3 - "${update_json}" "${users_json}" "${USERS_FILE}" <<'PY'
+  python3 - "${update_json}" "${users_json}" "${USERS_FILE}" "$3" <<'PY'
 import json
 import pathlib
 import sys
@@ -798,7 +809,7 @@ stored = next(user for user in store.get("users", []) if user.get("username") ==
 listed_user = next(user for user in listed.get("users", []) if user.get("username") == "edit-smoke")
 detail = updated.get("user") or {}
 assert (updated.get("status") == "updated" and stored.get("displayName") == "Edit Smoke Updated" and stored.get("role") == "operator" and stored.get("scopes") == ["ops:read"] and stored.get("enabled") is False and listed_user.get("role") == "operator" and listed_user.get("scopes") == ["ops:read"] and listed_user.get("enabled") is False and detail.get("role") == "operator"), "SaveUsersFile role/scope/status edit response-detail/store/list readback failed"
-print(json.dumps({"authCheck":"user_update","target":None,"values":[updated["status"],stored["role"],listed_user["scopes"],stored["enabled"]]}))
+print(json.dumps({"authCheck":"user_update","target":stored["username"],"values":[updated["status"],stored["role"],listed_user["scopes"],stored["enabled"],sys.argv[4]]}))
 PY
 }
 
@@ -1751,7 +1762,8 @@ run_users() {
     *'passwordHash'*|*'tokenHash'*) fail "hash leaked in user API: ${viewer_json}" ;;
     *) pass "user API hash redaction" ;;
   esac
-  local bad_viewer_scope_code bad_integrator_scope_code
+  local bad_viewer_scope_code bad_integrator_scope_code before_invalid
+  before_invalid="$(curl -fsS -b "${ADMIN_COOKIE}" "${BASE}/ops/api/users")"
   bad_viewer_scope_code="$(http_code -b "${ADMIN_COOKIE}" -H 'Content-Type: application/json' \
     -X POST --data "{\"username\":\"viewer-bad-scope\",\"displayName\":\"Bad Scope\",\"role\":\"viewer\",\"scopes\":[\"ops:read\"],\"password\":${test_password_json}}" "${BASE}/ops/api/users")"
   bad_integrator_scope_code="$(http_code -b "${ADMIN_COOKIE}" -H 'Content-Type: application/json' \
@@ -1762,13 +1774,22 @@ run_users() {
   local users_after_create_json viewer_update_json users_after_update_json ops_users_html
   users_after_create_json="$(curl -fsS -b "${ADMIN_COOKIE}" "${BASE}/ops/api/users")"
   ops_users_html="$(curl -fsS -b "${ADMIN_COOKIE}" "${BASE}/ops/users")"
+  [[ "${users_after_create_json}" == "${before_invalid}" ]] || fail "rejected account creation changed list"
   assert_user_creation_authoritative_runtime "${viewer_json}" "${bad_viewer_scope_code}" "${users_after_create_json}" "${ops_users_html}"
   create_user "{\"username\":\"edit-smoke\",\"displayName\":\"Edit Smoke\",\"role\":\"viewer\",\"viewId\":\"1\",\"password\":${test_password_json},\"enabled\":true,\"mustChangePassword\":false}" >/dev/null
   viewer_update_json="$(curl -fsS -b "${ADMIN_COOKIE}" -H 'Content-Type: application/json' \
     -X PUT --data '{"displayName":"Edit Smoke Updated","role":"operator","scopes":["ops:read"],"enabled":false,"mustChangePassword":false}' \
     "${BASE}/ops/api/users/edit-smoke")"
   users_after_update_json="$(curl -fsS -b "${ADMIN_COOKIE}" "${BASE}/ops/api/users")"
-  assert_user_update_authoritative_runtime "${viewer_update_json}" "${users_after_update_json}"
+  # 정상 PUT 뒤 금지된 역할·범위 조합으로 같은 대상을 갱신해 거부 후 저장소까지 비교한다.
+  local rejected_edit after_rejection edit_store
+  edit_store="$(cat "${USERS_FILE}")"
+  rejected_edit="$(http_code -b "${ADMIN_COOKIE}" -H 'Content-Type: application/json' \
+    -X PUT --data '{"displayName":"Denied","role":"viewer","scopes":["ops:read"],"enabled":true}' \
+    "${BASE}/ops/api/users/edit-smoke")"
+  after_rejection="$(curl -fsS -b "${ADMIN_COOKIE}" "${BASE}/ops/api/users")"
+  [[ "${rejected_edit}" == 400 && "${edit_store}" == "$(cat "${USERS_FILE}")" && "${users_after_update_json}" == "${after_rejection}" ]] || fail "rejected update changed account"
+  assert_user_update_authoritative_runtime "${viewer_update_json}" "${users_after_update_json}" "${rejected_edit}"
 
   expect_eq "$(login_status_code "viewer-smoke" "${PREVIOUS_PASSWORD}" "${VIEWER_COOKIE}")" "302" "viewer login"
   expect_eq "$(http_code -b "${VIEWER_COOKIE}" "${BASE}/ops")" "403" "viewer ops forbidden"

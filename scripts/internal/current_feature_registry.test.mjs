@@ -2194,10 +2194,10 @@ for iteration in (1,2):
     const def=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features.find(d=>d.id==='SRC-009');
     const id='ops-source-registry-api',file='feature-gates-54-'+id+'.log';
     const gate={id,logPath:file,command:fixtureCommand('verify-'+id),status:'PASS',exitCode:0,actualExitCode:0};
-    const route='/ops/api/sources',source={sourceId:'1',kind:'file',enabled:true};
+    const route='/ops/api/sources',source={sourceId:'1',kind:'file',enabled:true,displayName:digest('File Source Updated'),zone:digest('South')};
     const response=(method,path,status,observed)=>({method,route:path,status,observed,role:'admin',
       sha256:digest(JSON.stringify(observed))});
-    const edit=response('PUT',route+'/1',200,{status:'updated',source});
+    const edit={...response('PUT',route+'/1',200,{status:'updated',source}),request:source};
     const list=response('GET',route,200,{sources:[source]});
     const marker='[pass] SRC-009 source PUT/list/storage update readback';
     const verify=rows=>{
@@ -2214,6 +2214,11 @@ for iteration in (1,2):
         {area:'stabilization',raw:JSON.stringify({stages:[{id:'feature-gates',checks:[gate]}]})},def);
     };
     verify([edit,list,marker]);
+    for(const field of ['zone','displayName']){
+      const wrong={...source,[field]:digest('other')};
+      assert.throws(()=>verify([{...edit,request:wrong},list,marker]),/wrong source edit fields/);
+      assert.throws(()=>verify([edit,response('GET',route,200,{sources:[wrong]}),marker]),/wrong source edit fields/);
+    }
     assert.throws(()=>verify([edit,list,marker.replace('009','010')]),/missing source registry assertion/);
     const create=response('POST',route,201,{status:'created',source});
     assert.throws(()=>verify([create,response('POST',route,400,{ok:false}),create,marker]),/wrong registry operation/);
@@ -2733,4 +2738,88 @@ test('stabilization binds edit, restore and rejection to one registered operatio
   assert.throws(()=>stage(input,obs=>obs.checks.normal.sources.pop()),/wrong operator source/);
   assert.throws(()=>stage(input,(_obs,g)=>g.actualExitCode=1),/assigned completed gate/);
   assert.throws(()=>stage(input,obs=>obs.checks.error.supplements[0].id='SRC-020'),/missing matching UI/);
+});
+
+// 선택 전 기본 대상과 비교 카드의 미리 읽기는 클릭 후 새 목록의 조회를 대신할 수 없다.
+test('assigned viewer selects the newly saved pair and recovers the owned store on either exit',async t=>{
+  const {observeAssignedDashboard,secondViewFixtureId}=await import('./v390_ui_case_runtime.mjs');
+  const {fixtureViewerScopes,verifyScopeReadback}=await import('./feature_observations.mjs');
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'assigned-view-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const file=path.join(root,'users.json'),base='9001',target='4000115',assigned=[base,target];
+  assert.equal(new Set(['MEDIA-017','SRC-011','SRC-020','SRC-023'].map(secondViewFixtureId)).size,4);
+  const initial=JSON.stringify({scopes:fixtureViewerScopes(base)});
+  fs.writeFileSync(file,initial,{mode:0o600});
+  const item=registeredExactCase('SRC-017'),input=item.workflow.inputs.find(x=>x.actualValue?.operation).actualValue;
+  const name=input.displayName,username='assigned',scopes=assigned.flatMap(fixtureViewerScopes);
+  const list='/client/api/views',dashboard=id=>list+'/'+id+'/dashboard';
+  const views=[{viewId:base,displayName:'Initial'},{viewId:target,displayName:name}];
+  const load=async interrupt=>{
+    const get=path=>({method:'GET',path,status:200});
+    const calls=[get(list),get(dashboard(base)),get(dashboard(target))];
+    let active=base;
+    return observeAssignedDashboard({file,target,assigned,username,
+      assign:ids=>fs.writeFileSync(file,JSON.stringify({scopes:ids.flatMap(fixtureViewerScopes)})),
+      login:async()=>{assert.deepEqual(JSON.parse(fs.readFileSync(file)).scopes,scopes);return username;},
+      visit:async(state,route,read)=>{
+        assert.equal(state,username);assert.equal(route,'/client/dashboard#view='+base);
+        return read({calls,reply:async(path,after=0)=>{
+          assert(calls.slice(after).some(c=>c.path===path),'missing post-click response');
+          return path===list?{views}:{view:views.find(v=>v.viewId===active)};
+        },page:{
+          url:()=> 'http://fixture.invalid/client/dashboard#view='+active,
+          waitForFunction:async(_,data)=>assert.equal(data.name,name),
+          evaluate:async fn=>String(fn).includes('whoami')?{username,role:'viewer',scopes}:'public',
+          locator:s=>({
+            waitFor:async()=>{},innerText:async()=>name,
+            getAttribute:async()=>s.includes('data-view-id="')?target:active,
+            evaluateAll:async fn=>fn(s.startsWith('#views')?views.map(dataset=>({dataset})):[]),
+            click:async()=>{
+              assert.equal(s,'#views button[data-view-id="'+target+'"]');
+              if(interrupt)throw Error('before selection');
+              active=target;calls.push(get(list),get(dashboard(target)));
+            },
+          }),
+        }});
+      }});
+  };
+  await assert.rejects(load(true),/before selection/);
+  assert.equal(fs.readFileSync(file,'utf8'),initial);
+  const viewer=await load(false);assert.equal(fs.readFileSync(file,'utf8'),initial);
+  const source={sourceId:target,enabled:true,name:digest(name),kind:'file',zone:null};
+  const view={...source,viewId:target,groups:[],rules:[]};
+  const r={id:item.caseId,role:'operator',route:'/ops/sources',action:'case',forbidden:0,closed:true,
+    target,viewer,sources:[source],views:[view],stored:{source,view},detail:{...view,id:target},
+    rows:[{id:target,name:source.name,enabled:true}],
+    unassigned:{path:dashboard(target),status:403},
+    writes:['sources','views'].map(x=>({id:target,returned:target,method:'POST',status:201,path:'/ops/api/'+x,name:source.name}))};
+  const check=scopeReadback=>verifyScopeReadback(item,{scopeReadback,action:{correlationId:'case'},
+    semanticReadback:{observation:{runtimeMutationReadback:{method:'POST',changed:true,fixtureId:target}}}});
+  check(r);
+  for(const field of ['before','selected','clicked','hash','restored','read','role','principal']){
+    assert.throws(()=>check({...r,viewer:{...viewer,[field]:field==='before'?target:base}}),/viewer|dashboard|new view/);
+  }
+  assert.throws(()=>check({...r,unassigned:{path:dashboard(target),status:200}}),/unassigned/);
+});
+
+// 표시 문구와 개수가 같아도 감사 버튼이 다른 채널로 안내하면 같은 이력이 아니다.
+test('source audit navigation uses the displayed source in both the response and the actual link',async()=>{
+  const {verifyScopeReadback,sourceDisplay}=await import('./feature_observations.mjs');
+  const id='SRC-035',item=registeredExactCase(id),action=item.oracle.primaryActionCorrelationId;
+  const {path,counters}=sourceDisplay(id);
+  const link='/ops/sources#auditArea=channels&auditPreset=source-health-state-change&'+
+    'auditAction=source-health-state-change&auditTarget=source%3A21';
+  const name=digest('test'),summary=digest('current');
+  const r={id,role:'operator',route:'/ops/sources',action,closed:true,forbidden:0,status:200,writes:0,path,
+    summary:{sourceCount:1,live:0,stale:0,offline:1,warningSources:0,statusTransitionCount:0},
+    counters:counters.map((k,i)=>[k,String(Number(i===2))]),
+    items:[{key:'21',status:'offline',name,changes:0,warnings:0,audit:link,reconnect:0,
+      history:[{sourceId:'21',type:'current-health',status:'offline',summary}]}],
+    displayed:[['offline',name,0,summary,link,0]]};
+  const check=()=>verifyScopeReadback(item,{action:{correlationId:action},semanticReadback:{observation:{}},scopeReadback:r});
+  check();
+  r.displayed[0][4]=link.slice(0,-1)+'2';
+  assert.throws(check,/wrong timeline display/);
+  r.items[0].audit=r.displayed[0][4];
+  assert.throws(check,/wrong source audit target/);
 });

@@ -1,5 +1,5 @@
 // 파일 용도: 승인된 현행 기능 집합과 개별 정의·독립 결정·실행 원자료를 각각 대조한다.
-import {pendingEventCases,verifyPublicationWindow,verifyUnpublishedMedia,registeredExactCase,ruleControls,requireRuleControl,checkControlObservation,gateWindows,incidentViews,readGateWindow,uiWindows,verifyWindow,verifyDomOwner,verifyEventProjection,verifyRetainedEventFields,verifyMeasuredSelection,verifyViewerProjection} from './feature_observations.mjs';
+import {scopeScreens,providerRoute,verifyProviderStatus,verifyScopeReadback,pendingEventCases,verifyPublicationWindow,verifyUnpublishedMedia,registeredExactCase,ruleControls,requireRuleControl,checkControlObservation,gateWindows,incidentViews,readGateWindow,uiWindows,verifyWindow,verifyDomOwner,verifyEventProjection,verifyRetainedEventFields,verifyMeasuredSelection,verifyViewerProjection} from './feature_observations.mjs';
 import {createRequire} from "node:module";
 import assert from 'node:assert/strict';
 import {isDeepStrictEqual} from 'node:util';
@@ -333,11 +333,13 @@ const clientRoleUi=new Set('SAFE-015 SAFE-019 SAFE-020 SAFE-031 SAFE-033 SRC-029
 const clientRoles=new Set([...clientRoleUi,...'CLIENT-012 CLIENT-013 CLIENT-014 CLIENT-015 CLIENT-016 CLIENT-017'.split(' ')]);
 const clientSummaryUi=new Set('CLIENT-023 CLIENT-024 CLIENT-025 CLIENT-027 CLIENT-028 CLIENT-029 CLIENT-031 CLIENT-032 CLIENT-040 SAFE-049 SAFE-069 UI-016 UI-017 UI-068 UI-077 UI-083 UI-084 UI-103'.split(' '));
 const clientSummaries=new Set([...clientSummaryUi,'OPS-098','SAFE-096','SAFE-190']);
-const operatorScreens=new Set(['SAFE-140','UI-010',...clientSummaryUi,'SRC-029','UI-018','UI-079','UI-108','UI-109','UI-112','EVT-061','SRC-036','SRC-037']);
+const operatorScreens=new Set(['SRC-065','SAFE-140','UI-010',...clientSummaryUi,'SRC-029','UI-018','UI-079','UI-108','UI-109','UI-112','EVT-061','SRC-036','SRC-037']);
 const recoveryScreens=new Set(['SRC-036','SRC-037']);
+// 계정과 채널의 저장 단언은 같은 후보의 실제 화면을 보조로 사용한다.
+const scopedSources=new Set('AUTH-012 AUTH-013 AUTH-018 AUTH-019 SRC-023 SRC-001 SRC-006 SRC-009 SRC-016 SRC-017 SRC-018'.split(' '));
 function needsUiNormal(def){
   return Boolean(def.uiCases?.length && (operationGroups.has(def.id) || assertionOwners.has(def.id))) ||
-    operatorScreens.has(def.id) || def.normalByArea?.['actual-ui'] || inactiveRuleFeatures.includes(def.id) || staticCommands(def).length>0 ||
+    scopedSources.has(def.id) || operatorScreens.has(def.id) || def.normalByArea?.['actual-ui'] || inactiveRuleFeatures.includes(def.id) || staticCommands(def).length>0 ||
     pairedScreens.has(def.id) || accountScreens.has(def.id);
 }
 // 화면이 없는 계약도 별도 실행에서 확인해야 하는 동작을 정적 판정으로 대체하지 않는다.
@@ -978,8 +980,9 @@ for(const [mode,groups] of Object.entries({
   users:{
     password_hash:['AUTH-008',3,true,true,true,false],
     password_history:['UI-004 AUTH-009','400',2,false],
-    user_creation:['AUTH-012 AUTH-013 AUTH-014 AUTH-018','created','viewer-smoke','400',[]],
-    user_update:['AUTH-019','updated','operator',['ops:read'],false],
+    user_projection:['AUTH-012 AUTH-013','viewer',true,2,[],0],
+    user_creation:['AUTH-014 AUTH-018','created','viewer-smoke','400',[]],
+    user_update:['AUTH-019','updated','operator',['ops:read'],false,'400'],
     user_enabled:['AUTH-020 AUTH-021'],
     password_reset:['AUTH-022',true,true,'401','302:/password/change'],
     last_admin:['AUTH-023','409','409',true,'admin'],
@@ -1051,7 +1054,15 @@ function authObservation(id,kind,gate,source,readBytes){
   // 같은 줄에 기록한 경우에도 실제로 대조한 요청·거부·사후 상태를 구분한다.
   // 전체 값과 서버 모드를 검증한 뒤에만 해당 제품 단언의 필드를 선택한다.
   const [a,b,c,d,e,f,g,h,i,j]=fact.values;
+  if(required.op==='user_projection')assert.equal(fact.target,'viewer-smoke','wrong projected account');
+  if(required.op==='user_update')assert.equal(fact.target,'edit-smoke','wrong edited account');
+  if(id==='SRC-023' && kind==='normal'){
+    const refused=single(authOperations.get('AUTH-040'));
+    assert(refused.line>fact.line && source.lines[1]>=refused.line,'missing unassigned view refusal');
+    return {landing:a,assigned:d,refused:refused.values};
+  }
   const parts={
+    user_projection:[{target:fact.target,role:a},{keys:d,values:e},{hash:b,history:c}],
     bootstrap:[{before:a,after:e,principal:f,scopes:g},{emptyStore:b,hashless:c,passwordless:d},
       {authorized:h,denied:i,logout:j}],
     bearer:id==='AUTH-025'?[{sources:c,rules:d},{users:e},{role:f,anonymous:a,mutated:b}]:
@@ -1911,7 +1922,7 @@ function verifyScreenBaseline(id,check,measured,assigned,rows,gates){
       hashPattern.test(r.sha256) && (role==='viewer'?r.bytes>0 && r.type==='application/json' && r.exposed===false:
         r.observed && check(r.observed));
   });
-  if(id==='VMS-CHANNELS')checkRegistryStage('SRC-009',check.sources,measured,assigned);
+  if(id==='VMS-CHANNELS')checkRegistryStage('SRC-009',check.sources,measured,assigned,id);
   else if(lab)assert(get('/lab/analysis/va-rules',v=>v.vaRules?.length>0) &&
     get('/lab/analysis/rules',v=>v.rules?.length>0),'missing stored VA rule or template');
   else if(id==='VMS-OPS-DASHBOARD')assert(get('/ops/api/runtime/status',v=>v.ok && v.sessionManager && v.sourceLifecycle),
@@ -1931,7 +1942,7 @@ const registryStages=new Map([
   ['SRC-016','views'],['SRC-017','views'],['SRC-019','disableView'],
   ...['SRC-018','SRC-021','SRC-022'].map(id=>[id,'mapping']),
 ]);
-function checkRegistryStage(id,sources,measured,assigned){
+function checkRegistryStage(id,sources,measured,assigned,consumer=id){
   const stage=registryStages.get(id);
   if(!stage)return;
   const sections=[];
@@ -1958,6 +1969,8 @@ function checkRegistryStage(id,sources,measured,assigned){
   };
   if(stage==='sources'){
     const list=call(1,'GET',sourcesPath,200);
+    if(id==='SRC-006')assert.deepEqual(list.sources.map(s=>s.sourceId).sort(),['1','2','3','4','5','900000'],
+      'wrong stored source population');
     for(const [i,kind] of ['file','rtsp','hls','whep','webrtc'].entries()){
       const write=call(6-i,'POST',sourcesPath,201);
       const sourceId=String(i+1),stored=single(list.sources,'sourceId',sourceId);
@@ -1968,6 +1981,10 @@ function checkRegistryStage(id,sources,measured,assigned){
     assert.equal(call(1,'POST',sourcesPath,400).ok,false,'missing actual creation rejection');
   }else if(stage==='views'){
     const views=call(2,'GET',viewsPath,200).views,visible=call(1,'GET',client,200).views;
+    if(id==='SRC-016'){
+      assert.deepEqual(views.map(v=>v.viewId).sort(),['1','2','900000'],'wrong stored view population');
+      assert.deepEqual(visible.map(v=>v.viewId).sort(),['1','2'],'wrong client view population');
+    }
     for(const [i,viewId] of ['1','2'].entries()){
       const write=call(4-i,'POST',viewsPath,201);
       assert(write.status==='created' && write.view?.viewId===viewId && write.view.sourceId===viewId &&
@@ -1975,6 +1992,8 @@ function checkRegistryStage(id,sources,measured,assigned){
     }
   }else if(stage==='mapping'){
     const write=call(2,'PUT',viewsPath+'/1',200),read=call(1,'GET',client+'/1',200);
+    if(id==='SRC-018')assert(rows.at(-2).request?.sourceId==='2' &&
+      isDeepStrictEqual(rows.at(-2).request.allowedRuleIds,['13','14']),'wrong requested view mapping');
     assert(write.status==='updated' && [write.view,read.view].every(v=>v?.viewId==='1' && v.sourceId==='2' &&
       isDeepStrictEqual(v.allowedRuleIds,['13','14'])),'wrong client mapping: '+id);
   }else{
@@ -1985,6 +2004,9 @@ function checkRegistryStage(id,sources,measured,assigned){
     assert(write.status===(edit?'updated':'disabled') && write[key]?.[field]==='1' &&
       [write[key],listed].every(r=>r.enabled===edit && (key==='view'?r.sourceId==='1':r.kind==='file')),
     'wrong registry readback: '+id);
+    if(edit && consumer==='SRC-009')assert([rows.at(-2).request,write.source,listed].every(s=>
+      s?.sourceId==='1' && s.displayName===digest('File Source Updated') && s.zone===digest('South')),
+      'wrong source edit fields');
     if(!edit)assert(call(2,'GET',client+'/1',404).ok===false &&
       call(1,'POST',client+'/1/webrtc/session',404).ok===false,'missing disabled client and session refusal');
   }
@@ -2350,7 +2372,7 @@ function hasOperatorMeasurement(id){
 // 응답 코드가 같은 서로 다른 동작을 구분한다. 반환되는 좌표는 봉인한 명령 원본에서만 고른다.
 const operationGroups=new Map(Object.entries({
   evidence:'EVT-012 EVT-013 EVT-014 EVT-015 EVT-029',review:'EVT-035 LAB-060 SAFE-037 SAFE-041',
-  dryRun:'LAB-036 LAB-037 SAFE-035',draft:'LAB-044 SAFE-038 SAFE-052',suggestion:'LAB-070 SAFE-030 SAFE-053',
+  dryRun:'LAB-036 LAB-037 SAFE-028 SAFE-035',draft:'LAB-044 SAFE-038 SAFE-052',suggestion:'LAB-070 SAFE-030 SAFE-053',
   registry:'SAFE-010 SAFE-011 SAFE-012',search:'SAFE-043 SAFE-044 SAFE-045 SAFE-097',trend:'SAFE-055',
   disabled:'SRC-011 SRC-020',health:'SRC-012 SRC-034 SRC-035 SRC-038 SRC-039 SRC-040',logs:'UI-010',
   profiles:'UI-023 UI-029',actions:'UI-094 UI-099 UI-100 UI-107',
@@ -2371,7 +2393,7 @@ function operationInputs(group,id){
   const gates=[sourceGate];
   if(['profiles','dryRun','draft','suggestion','evidence','search'].includes(group) && id!=='SAFE-097')gates.push(labGate);
   if(group==='registry')gates.push(...(id==='SAFE-012'?[labGate,durableGate]:[atomicGate]));
-  if(id==='SAFE-035')gates.push(operationalGate);
+  if(id==='SAFE-035'||id==='SAFE-028')gates.push(operationalGate);
   return gates;
 }
 function projectionDetails(id,body,values){
@@ -2391,7 +2413,7 @@ function projectionDetails(id,body,values){
       const changes=row.healthHistory.filter(h=>h.type!=='current-health');
       assert(now.length===1 && now[0].sourceId===row.sourceId && message(now[0].status) && now[0].auditId===null &&
         row.statusTransitionCount===changes.length && changes.every(h=>h.sourceId===row.sourceId &&
-          h.type==='source-health-state-change' && h.auditId),'unverified health history');
+          h.type==='audit-status-change' && h.auditId),'unverified health history');
     }
   }else if(id==='SRC-039'){
     assert(body.sourceReliabilitySearchMetricsSummary.matchedSourceCount===values.length &&
@@ -2588,7 +2610,7 @@ function operationMeasurements(def,load){
     const start=rows.findLastIndex((r,i)=>i<end && r.method===(disabled?'DELETE':'PUT') &&
       r.route==='/ops/api/'+(view?'views':'sources')+'/1');
     api.add('normal',start,end);
-    checkRegistryStage(stage,[api],[api.lines.slice(start,end+1).join('\n')],new Set([api]));
+    checkRegistryStage(stage,[api],[api.lines.slice(start,end+1).join('\n')],new Set([api]),id);
     if(disabled){
       const restore=call(api,'normal',rows[start].route,'PUT',200,end);
       const item=view?'view':'source',value=rows[restore].observed[item];
@@ -2686,6 +2708,10 @@ function operationMeasurements(def,load){
     return;
   }
   if(group==='dryRun'){
+    if(id==='SAFE-028'){
+      role('normal','/ops','operator',200);
+      role('error','/ops','operator',200);
+    }
     const path='/ops/api/vlm/install-connection/dry-run';
     const local=call(lab,'normal',path),invalid=call(lab,'error',path,'GET',400,local);
     const cloud=call(lab,'error',path,'GET',200,invalid);
@@ -2698,9 +2724,10 @@ function operationMeasurements(def,load){
         (index===local || guard.externalTransferWarningRequired && guard.gate.status==='blocked'),'wrong transfer gate');
       clean(guard.redaction,'credentialMaterialStored promptStored rawProviderResponseStored sourceUrlStored rawFrameBytesStored');
       clean(body.contractInvariants,'installPerformed connectionPerformed runtimeVlmCallPerformed profileStored sidecarStored cloudProviderApiCalled');
+      if(id==='SAFE-028')clean(body.contractInvariants,'credentialsStored eventPostPayloadChanged webrtcDataChannelSchemaChanged sseMetadataSchemaChanged wsMetadataSchemaChanged viewerClientExposureAdded');
     }
     denial('error',path);
-    assetMeasurements(load);
+    if(direct('boundary'))assetMeasurements(load);
     return;
   }
   const policy='eventRecordSchemaChanged eventPostPayloadChanged webrtcDataChannelSchemaChanged sseMetadataSchemaChanged '+
@@ -2769,6 +2796,28 @@ function operatorMeasurements(def,{files,read}){
     };
     return {lines,add,records,file,sha256,assertions};
   };
+  if(scopedSources.has(def.id)){
+    const required=authOperations.get(def.id);
+    if(required){
+      const {records,add}=load(required.gate);
+      const rows=records(),start=rows.findIndex(r=>r.authCheck===required.op);
+      const end=def.id==='SRC-023'?rows.findIndex(r=>r.authCheck==='crossView'):start;
+      for(const kind of kinds)if(!uiOwnedConditions(def).includes(kind))add(kind,start,end);
+    }else{
+      const {lines,add}=load(sourceGate);
+      const count={sources:6,edit:2,views:4,mapping:2}[registryStages.get(def.id)];
+      const end=lines.findIndex(s=>s.startsWith('[pass] '+def.id+' '));
+      const positions=lines.flatMap((s,i)=>i<end && s.startsWith('{')?[i]:[]);
+      add('normal',positions.at(-count),end);
+    }
+    return result;
+  }
+  if(def.id==='SRC-065'){
+    const {lines,add}=load(sourceGate);
+    const indexes=lines.flatMap((s,i)=>s.startsWith('{') && JSON.parse(s).route===providerRoute?[i]:[]);
+    assert.equal(indexes.length,3,'missing provider exchange');
+    add('normal',indexes[0],indexes[2]+1);
+  }
   if(assertionOwners.has(def.id))assertionMeasurements(def,load);
   else if(operationGroups.has(def.id))operationMeasurements(def,load);
   else if(['LAB-007','LAB-008'].includes(def.id))ruleMeasurements(def,load);
@@ -4339,6 +4388,18 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
     const product=registered && supervision.area==='stabilization'?gateRecords(check.sources,measured,assigned):null;
     if(product){
       if(kind==='normal')checkRegistryStage(definition.id,check.sources,measured,assigned);
+      if(kind==='normal' && definition.id==='SRC-065'){
+        const records=check.sources.flatMap((s,i)=>assigned.has(s) && s.file.endsWith('-ops-source-registry-api.log')?
+          measured[i].split(/\r?\n/).filter(s=>s.startsWith('{')).map(s=>JSON.parse(s)):[]);
+        const calls=records.filter(r=>r.route===providerRoute);
+        assert.deepEqual(calls.map(r=>[r.method,r.role,r.status]),
+          [['GET','admin',200],['GET','viewer',403],['GET','admin',200]],'wrong provider exchange');
+        const [first,,last]=calls,comparison=records.at(-1);
+        assert([first.sha256,last.sha256,comparison?.previous].every(h=>hashPattern.test(h)) &&
+          comparison.comparedProjection===providerRoute && comparison.previous===comparison.next &&
+          isDeepStrictEqual(first.observed,last.observed),'provider not restored');
+        for(const r of [first,last])verifyProviderStatus(r.observed);
+      }
       if(kind==='normal' && intakeScreens.has(definition.id)){
         const reviews=product.filter(r=>r.role==='admin' && r.method==='GET' &&
           r.route==='/ops/api/events/reviews' && r.status===200 && hashPattern.test(r.sha256));
@@ -4365,7 +4426,7 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
       if(registryMedia.has(definition.id)){
         const owner=registryMedia.get(definition.id);
         if(kind==='normal'){
-          checkRegistryStage(owner,check.sources,measured,assigned);
+          checkRegistryStage(owner,check.sources,measured,assigned,definition.id);
           if(registryRules.has(definition.id)){
             const values=['normal','error','boundary'].map(key=>{
               const links=observations.checks[key].supplements?.filter(r=>r.area==='actual-ui' && r.id===owner && r.kind===key);
@@ -5172,14 +5233,14 @@ export function verifyScreenLinks(def,qualified){
       [p.action.summarySha256,p.action.traceSha256,p.action.valueSha256].every(value=>hashPattern.test(value)),
       'missing distinct official intake action');
   }
-  if(paired || gateWindows.has(id) || operatorScreens.has(id)){
+  if(paired || gateWindows.has(id) || operatorScreens.has(id) || scopedSources.has(id)){
     compareUiExecution(stage.receipt,ui.receipt,ui.focused);
     assert.deepEqual(ui.receipt.expect,expectationsForArea(def,'actual-ui'),'screen expectations differ');
   }
   if(paired){
     assert.equal(ui.focused,pairedScreens.has(id) || id==='AUTH-026','wrong screen execution mode');
   }
-  for(const kind of gateWindows.has(id) || paired || operatorScreens.has(id)?['normal','error','boundary']:['normal']){
+  for(const kind of gateWindows.has(id) || paired || operatorScreens.has(id) || scopedSources.has(id)?['normal','error','boundary']:['normal']){
     const linked=stage.checks[kind].supplements?.filter(link=>link.id===id && link.kind===kind && link.area==='actual-ui');
     assert.equal(linked?.length,1,'missing qualified UI link for '+kind);
     compareSupplement(linked[0],qualified);
@@ -6450,7 +6511,14 @@ export function verifyPrimaryAction(item,child){
       child.role===primary.accountRole && actual.actionId===child.actionId && actual.actionKind===action.kind &&
       actual.controlSelector===primary.selector && actual.correlationId===oracle.primaryActionCorrelationId &&
       child.observed.semanticReadback?.observation,'wrong action, role, target or independent readback');
+    verifyScopeReadback(item,child.observed);
     const exact=child.observed.semanticReadback.observation.actual?.exactRuntimeOracle;
+    if(caseId==='EVT-004'){
+      const filter=exact?.interaction?.declaredVisibleControlValue;
+      assert(filter?.selectorDigest===digest('#dashIncidentTimelineSource') && filter.status==='PASS' &&
+        filter.candidatePolicy==='exact-first-control' && filter.expectedValueDigest===digest('log-tail') &&
+        filter.observedValueDigest===filter.expectedValueDigest,'wrong incident timeline log filter');
+    }
     if(!loadOperator('./v390_ui_exact_oracle_runtime.mjs').isExistingSpecializedExactOracle(item) &&
       action.kind!=='execute-endpoint-action')compareExactReadback(caseId,exact,child.observed.semanticReadback.observation);
     const completion=action.semanticCompletion;
@@ -6551,11 +6619,19 @@ export function primaryCoordinate(children,owner,path) {
 export function measurementReferences(definition,area,{collection,receipt,sealed,uiReceipt,uiObservations,stabilizationReceipt,stabilizationObservations}={}){
   const {id}=definition;
   assert(definition.areas.includes(area));
-  if(area==='actual-ui' && uiWindows.has(id)){
+  if(area==='actual-ui' && (uiWindows.has(id)||scopeScreens.has(id))){
     if(intakeScreens.has(id))return {primary:intakePrimary(id,collection,receipt)};
     const child=collection.children.get(id);
-    verifyWindow(id,child);
-    return {window:primaryCoordinate(collection.children,definition.uiCases.find(row=>row.id===id),['featureWindow'])};
+    const owner=definition.uiCases.find(row=>row.id===id),refs={};
+    if(uiWindows.has(id)){
+      verifyWindow(id,child);
+      refs.window=primaryCoordinate(collection.children,owner,['featureWindow']);
+    }
+    if(scopeScreens.has(id)){
+      verifyScopeReadback(registeredExactCase(id),child.observed);
+      refs.scopeReadback=primaryCoordinate(collection.children,owner,['scopeReadback']);
+    }
+    return refs;
   }
   if((area==='stabilization' && (gateWindows.has(id) || uiReceipt)) ||
      (['30min','120min'].includes(area) && (uiReceipt || stabilizationReceipt))){
@@ -6572,7 +6648,7 @@ export function measurementReferences(definition,area,{collection,receipt,sealed
       const {checks}=JSON.parse(uiObservations);
       const kinds=area==='stabilization' && registryMedia.has(id)?
         (id==='MEDIA-004'?['normal','error']:['normal','error','boundary']):
-        area==='stabilization' && (gateWindows.has(id) || accountScreens.has(id) || operatorScreens.has(id))?
+        area==='stabilization' && (gateWindows.has(id) || accountScreens.has(id) || operatorScreens.has(id) || scopedSources.has(id))?
         ['normal','error','boundary']:support?['normal']:screenConditions(definition,area);
       if((area==='stabilization' ? needsUiNormal(definition)
         : !definition.areas.includes('stabilization')) && !kinds.includes('normal'))kinds.push('normal');
@@ -6612,7 +6688,7 @@ export function attachMeasurementReferences(draft,definition,area,inputs){
     if(Object.hasOwn(result,key))assert.deepEqual(result[key],ref,'conflicting observation source');
     result[key]=ref;
   }
-  if(area==='stabilization' && hasOperatorMeasurement(definition.id) && inputs.sealed?.files){
+  if(area==='stabilization' && (hasOperatorMeasurement(definition.id) || scopedSources.has(definition.id)) && inputs.sealed?.files){
     for(const [kind,sources] of Object.entries(operatorMeasurements(definition,inputs.sealed))){
       if(!sources.length)continue;
       const check=result.checks[kind],observed=JSON.stringify(sources.map(s=>readMeasurement(inputs.sealed.read,s)));
@@ -6992,9 +7068,9 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
           const check=observations.checks[Object.hasOwn(ruleControls,f.id)||['UI-093','UI-018','RULE-098','RULE-100'].includes(f.id)?'normal':'boundary'];
           assert((check.sources??[check.source]).some(x=>isDeepStrictEqual(x,ref)),'missing control coordinate');
         }
-        if(collected && uiWindows.has(f.id)){
+        if(collected && (uiWindows.has(f.id)||scopeScreens.has(f.id))){
           const refs=measurementReferences(def,area,{collection,receipt:r});
-          assert.deepEqual(observations.window,refs.window);
+          for(const [key,value] of Object.entries(refs))assert.deepEqual(observations[key],value,'wrong primary coordinate '+key);
         }
         if (area==='actual-ui' && f.id==='EVT-024') {
           assert(collected,'official bounded dashboard observation required');

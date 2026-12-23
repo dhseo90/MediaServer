@@ -164,6 +164,12 @@ export function observeResponse(method, route, status, bytes, {mime, role, reque
         if(key==='siteId' || key==='sourceGroup')return hash();
       }
     }
+    // 격리 소스의 수정 필드는 지문만 남긴다. 공급자 이름은 공개된 두 정책값으로 한정한다.
+    if(role==='admin' && /^\/ops\/api\/sources(?:\/1)?$/.test(route) &&
+      ['displayName','zone'].includes(key))return createHash('sha256').update(value).digest('hex');
+    if(role==='admin' && route==='/ops/api/onvif/credential-provider-status' &&
+      ['primarySelection','fallbackSelection','primaryProvider','fallbackProvider'].includes(key) &&
+      ['none','in-memory-fixture'].includes(value))return value;
     if (fields.test(key) && /^[A-Za-z0-9_.-]{1,64}$/.test(value)) return value;
     return undefined;
   }

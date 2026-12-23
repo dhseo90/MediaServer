@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 파일 용도: V390-REVIEW2-24 canonical 424 case를 Playwright-native로 실행하거나 plan-only 검증한다.
 
-import { checkControlObservation, editedFixtureAccount, expectedChannelInput, mutationSourceWitness, mutationTextDigest, registeredRuleForm, retiredUiPaths, ruleControls, uiWindows } from "./feature_observations.mjs";
+import { scopeScreens, verifyScopeReadback, checkControlObservation, editedFixtureAccount, expectedChannelInput, mutationSourceWitness, mutationTextDigest, registeredRuleForm, retiredUiPaths, ruleControls, uiWindows } from "./feature_observations.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -3076,6 +3076,11 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
       primaryVisualObservation.featureWindow=window;
     }
     await browser.screenshot(screenshotPath, visualMeasurement, item.accountRole);
+    if(scopeScreens.has(item.caseId)){
+      // 주 조작·시각 원본을 고정한 후 같은 세션의 표시와 별도 역할의 배정 범위를 판독한다.
+      primaryVisualObservation.scopeReadback=await caseRuntime.observeScope(item,caseContext,browser,primaryVisualObservation);
+      verifyScopeReadback(item,primaryVisualObservation);
+    }
     await executeWorkflowCleanup(browser, item, runtimeState, caseRuntime, caseContext, trace);
     await browser.waitForPendingRequestSnapshot({
       minimumObservationMs: 250,

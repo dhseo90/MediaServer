@@ -26,6 +26,286 @@ function index(groups) {
   return entries;
 }
 
+
+// 공식 주 조작의 화면과 같은 사용자의 공개 응답을 연결한다. 본문과 자격 자료 대신
+// 해당 조작에 필요한 공개 값, 화면 좌표, 비노출 대조 건수만 원래 주 조작 원본에 둔다.
+export const scopeScreens=index({
+  account:'AUTH-012 AUTH-013 AUTH-018 AUTH-019',
+  channel:'SRC-001 SRC-006 SRC-009 SRC-011 SRC-016 SRC-017 SRC-018 SRC-020 SRC-023 SRC-066',
+  health:'SRC-012 SRC-034 SRC-035 SRC-039 SRC-040 UI-073 UI-074',
+  client:'SRC-038 UI-072',
+  event:'UI-070 UI-071 UI-032',
+  provider:'SAFE-054 UI-047',
+  diagnostics:'SAFE-028 UI-031',
+});
+export const providerRoute='/ops/api/onvif/credential-provider-status';
+export function verifyProviderStatus(p){
+  const r=p?.providerReadiness;
+  assert(p?.ok===true && p.schema==='media-server.ops.v390-onvif-credential-provider-status.v1' &&
+    p.status==='sanitizedCredentialProviderStatusSummary' && p.decision?.primarySelection==='none' &&
+    p.decision.fallbackSelection==='in-memory-fixture' && r?.primaryProvider==='none' &&
+    r.primaryProviderReady===false && r.fallbackProvider==='in-memory-fixture' && r.fallbackProviderReady===true &&
+    r.productPersistentSecretStoreEnabled===false && r.externalSecretManagerEnabled===false && r.statusSummaryOnly===true,
+  'wrong credential provider selection');
+  assert(p.boundaries?.opsOnly===true && p.boundaries.readOnly===true &&
+    p.redactionSummary?.referenceValueExposed===false &&
+    (!Object.hasOwn(p.boundaries,'referenceValueExposed') || p.boundaries.referenceValueExposed===false) &&
+    [p.redactionSummary,p.boundaries].every(group=>['credentialLookupPerformed','credentialReferenceValueIncluded',
+      'credentialMaterialExposed','secretMaterialStored','sourceRegistrySecretFields',
+      'publishedViewSecretFields','clientViewerExposureAdded'].every(key=>group?.[key]===false)),
+  'unsafe provider summary');
+}
+
+function oneTarget(rows,key,id){
+  const matches=rows.filter(row=>row[key]===id);
+  assert.equal(matches.length,1,'missing or duplicate '+key);
+  return matches[0];
+}
+function visibleViewer(id,viewer,target){
+  const {assigned,visible,buttons,selected,title,username,principal,route,detail,role}=viewer;
+  assert(role==='viewer' && username && username===principal && route==='/client/dashboard' &&
+    detail?.viewId===target && selected===target && title && title===detail.name,'wrong viewer selection');
+  const allowed=id==='SRC-017'?assigned:[target];
+  assert.deepEqual(visible.slice().sort(),allowed.slice().sort(),'viewer assignment differs');
+  assert.deepEqual(buttons.slice().sort(),allowed.slice().sort(),'wrong viewer buttons');
+  assert(viewer.restored===true && viewer.listName===title && viewer.hash===target,'viewer state or restoration differs');
+  assert.deepEqual(viewer.scopes,assigned.flatMap(fixtureViewerScopes).sort(),'wrong viewer scopes');
+  assert(viewer.read===200 && viewer.method==='GET' &&
+    viewer.path==='/client/api/views/'+target+'/dashboard' && viewer.forbidden===0 && viewer.writes===0,
+  'wrong dashboard observation');
+  if(id==='SRC-017'){
+    assert(assigned.length===2 && viewer.before!==target && viewer.before===assigned[0] && target===assigned[1] &&
+      viewer.clicked===target && viewer.hash===target && viewer.beforeDetail===viewer.before &&
+      viewer.listName===title && viewer.restored===true,'new view was not selected or restored');
+  }else if(!['SRC-011','SRC-020'].includes(id))assert.deepEqual(assigned,[target],'wrong assigned viewer');
+}
+
+function verifyChannelScreen(id,input,m,r){
+  const {target,sources,views,rows,detail}=r;
+  const source=oneTarget(sources,'sourceId',target),view=oneTarget(views,'viewId',target);
+  const row=oneTarget(rows,'id',target);
+  assert(view.sourceId===target && source.enabled===true && view.enabled===true &&
+    row.enabled===true && row.name && row.name===view.name && detail.id===target && detail.name===row.name &&
+    source.kind===detail.kind && detail.zone===source.zone,'wrong channel display');
+  assert.deepEqual(detail.groups,view.groups,'wrong displayed view scope');
+  assert.deepEqual(detail.rules,view.rules,'wrong displayed view rules');
+  const expected=sources.map(v=>v.sourceId).sort();
+  assert(new Set(expected).size===expected.length,'duplicate source row');
+  assert.deepEqual(rows.map(v=>v.id).sort(),expected,'wrong channel count or identity');
+  for(const entry of rows){
+    const s=sources.find(x=>x.sourceId===entry.id),linked=views.filter(x=>x.sourceId===entry.id);
+    const v=linked.find(x=>x.viewId===entry.id)||linked[0];
+    assert(entry.enabled===(s?.enabled!==false && v?.enabled!==false) &&
+      entry.name===(v?.name||s?.name),'wrong channel list row');
+  }
+  if(['SRC-001','SRC-009','SRC-017','SRC-018','SRC-066'].includes(id)){
+    const create=['SRC-001','SRC-017'].includes(id),atomic=id==='SRC-066';
+    assert(m?.changed && m.fixtureId===target && m.method===(create?'POST':'PUT') &&
+      input && row.name===mutationTextDigest(input.displayName) && source.name===row.name &&
+      source.kind===(atomic?'rtsp':input.kind||'file'),'wrong saved channel identity');
+    const kinds=atomic?['onvif/channels']:['sources','views'];
+    assert.deepEqual(r.writes.map(w=>[w.method,w.path,w.status]),kinds.map(k=>[m.method,
+      '/ops/api/'+k+(create?'':'/'+target),create?201:200]),'wrong channel writes');
+    for(const w of r.writes){
+      assert(w.id===target && w.returned===target && w.name===row.name,'wrong channel response');
+    }
+    assert.deepEqual(r.stored,{source,view},'wrong durable pair');
+    if(id==='SRC-009')assert(source.zone===mutationTextDigest(input.zone) && row.hasZone &&
+      r.writes[0].zone===source.zone,'wrong channel zone');
+    if(id==='SRC-018'){
+      assert.deepEqual(view.rules,input.allowedRuleIds);
+      assert.deepEqual(view.groups,input.clientGroups);
+      assert.deepEqual(r.writes[1].rules,view.rules);
+      assert.deepEqual(r.writes[1].groups,view.groups);
+    }
+    if(atomic)assert(r.writes[0].paired===target && detail.onvif && r.atomicUnchanged &&
+      r.rejection===400,'missing ONVIF pair or rejected preflight');
+  }
+  if(id==='SRC-017'){
+    assert(r.unassigned?.path==='/client/api/views/'+target+'/dashboard' && r.unassigned.status===403,
+      'missing unassigned viewer rejection');
+    visibleViewer(id,r.viewer,target);
+  }
+  if(['SRC-011','SRC-020','SRC-023'].includes(id)){
+    visibleViewer(id,r.viewer,target);
+    const other=r.blocked;
+    if(id!=='SRC-023')assert.deepEqual(r.viewer.assigned,[target,other],'inactive peer not assigned');
+    assert(other && other!==target && oneTarget(views,'viewId',other).sourceId===other &&
+      oneTarget(views,'viewId',other).enabled===(id!=='SRC-020') &&
+      oneTarget(sources,'sourceId',other).enabled===(id!=='SRC-011') &&
+      r.viewer.deniedPath==='/client/api/views/'+other+'/dashboard' &&
+      r.viewer.denied===(id==='SRC-023'?403:404),'wrong disabled or unassigned channel');
+  }
+}
+
+function verifyAccountScreen(id,m,r){
+  const {account,detail,row,stored,keys,values,history,hash}=r;
+  assert.deepEqual(account,stored,'public account differs from store');
+  assert.deepEqual(detail,account,'wrong account detail');
+  assert(row.username===account.username && row.name===account.name && row.enabled===account.enabled &&
+    account.name && account.username && account.role && hash && keys===0 && values===0,'private or unrelated account');
+  if(['AUTH-012','AUTH-013'].includes(id)){
+    assert(history>0 && r.viewer===account.username && account.role==='viewer','missing populated history');
+  }else {
+    const created=id==='AUTH-018';
+    assert(m?.changed && account.username===mutationTextDigest(m.fixtureId) && account.name===m.selection.displayName &&
+      account.role===(created?'viewer':editedFixtureAccount.role) && account.enabled===created,'wrong account saving');
+    assert.deepEqual(account.scopes,created?fixtureViewerScopes(m.selection.viewId).sort():editedFixtureAccount.scopes);
+    if(created){
+      const [labels,channel]=row.note.split(' / ');
+      assert(row.role==='시청자' && row.scope==='4개 범위' && channel==='채널 '+m.selection.viewId,
+        'wrong viewer scope summary');
+      assert.deepEqual(labels.split(', ').sort(),['라이브','대시보드','이벤트','메타데이터'].sort(),'wrong viewer grants');
+    }else assert(row.role==='운영자' && row.scope==='운영 콘솔' && row.note==='','wrong updated account list');
+    assert(r.reject?.target===account.username && r.reject.method===(created?'POST':'PUT') &&
+      r.reject.status===400 && r.reject.unchanged,'missing rejected account readback');
+  }
+}
+
+const sourceDisplays={
+  'SRC-034':['onboarding-quality','onboardingQualitySummary',['sourceOnboardingReadyCount','sourceOnboardingWarningCount','sourceOnboardingBlockedCount','sourceOnboardingDuplicateCount','sourceOnboardingMissingViewCount']],
+  'SRC-035':['reliability-timeline','reliabilityTimelineSummary',['sourceReliabilityLiveCount','sourceReliabilityStaleCount','sourceReliabilityOfflineCount','sourceReliabilityWarningCount','sourceReliabilityTransitionCount']],
+  'SRC-039':['reliability-search-metrics','sourceReliabilitySearchMetricsSummary',['sourceReliabilityMatchedMetricCount','sourceReliabilityReconnectMetricCount','sourceReliabilityStaleMetricCount','sourceReliabilityOfflineMetricCount','sourceReliabilitySavedViewCount']],
+  'SRC-040':['backup-recovery-handoff','backupRecoverySourceHandoffSummary',['sourceBackupHandoffInputCount','sourceBackupHandoffRecoveryPlanCount','sourceBackupHandoffStaleCount','sourceBackupHandoffOfflineCount','sourceBackupHandoffValidationReadyCount']],
+};
+export function sourceDisplay(id){
+  const owner=({'SRC-012':'SRC-035','UI-073':'SRC-039','UI-074':'SRC-040'})[id]||id;
+  const [suffix,summary,counters]=sourceDisplays[owner];
+  return {owner,path:'/ops/api/source-registry/'+suffix,summary,counters};
+}
+// 같은 상태·이름을 가진 소스도 감사 대상은 다르므로 응답과 화면 양쪽을 원래 ID에 결속한다.
+function sourceAuditPath(id){
+  return '/ops/sources#auditArea=channels&auditPreset=source-health-state-change&'+
+    'auditAction=source-health-state-change&auditTarget='+encodeURIComponent('source:'+id);
+}
+function verifySourceDisplay(id,r){
+  const {owner,path,counters}=sourceDisplay(id);
+  const {summary:s,items}=r;
+  assert(r.path===path && r.status===200 && items.length && new Set(items.map(x=>x.key)).size===items.length &&
+    items.every(x=>x.key) && r.writes===0,'wrong source summary');
+  let counts;
+  if(owner==='SRC-034'){
+    counts=[s.readySources,s.warningSources,s.blockedSources,s.duplicateCanonicalSourceKeys,s.missingPublishedViewCount];
+    assert(s.sourceCount===items.length && items.every(x=>x.kind && x.issues===x.issueCount &&
+      x.quality && x.reason && x.ready===(x.state==='ready')),'wrong onboarding input');
+    assert.deepEqual(r.displayed,items.filter(x=>x.state!=='ready').slice(0,6).map(x=>[x.state,x.name,x.quality,x.reason]),'wrong onboarding row');
+    for(const state of ['ready','warning','blocked'])assert.equal(items.filter(x=>x.state===state).length,s[state+'Sources']);
+  }else if(owner==='SRC-035'){
+    counts=[s.live,s.stale,s.offline,s.warningSources,s.statusTransitionCount];
+    assert(s.sourceCount===items.length && s.statusTransitionCount===items.reduce((n,x)=>n+x.changes,0),
+      'wrong timeline population');
+    const displayed=[];
+    for(const row of items){
+      const [now,...past]=row.history;
+      assert(row.status && now?.type==='current-health' && now.status===row.status && now.sourceId===row.key &&
+        past.length===row.changes && past.every((e,i)=>e.sourceId===row.key && e.type==='audit-status-change' &&
+          e.auditId && e.auditTarget==='source:'+row.key && e.status && Number.isFinite(Date.parse(e.at)) && (!i||Date.parse(e.at)<=Date.parse(past[i-1].at))) &&
+          new Set(past.map(e=>e.auditId)).size===past.length,'wrong source history');
+      assert(row.audit===sourceAuditPath(row.key) && Number.isSafeInteger(row.reconnect) &&
+        row.reconnect>=0 && now.summary,'wrong source audit target');
+      if(row.status!=='live'||row.warnings||row.changes)
+        displayed.push([row.status,row.name,row.changes,now.summary,row.audit,row.reconnect]);
+    }
+    assert.deepEqual(r.displayed,displayed.slice(0,8),'wrong timeline display');
+    if(id==='SRC-012'){
+      const v=r.viewer,h=oneTarget(items,'key',r.source);
+      visibleViewer(id,v,r.target);
+      const population=r.ops.population;
+      assert.deepEqual(population.find(([key])=>key===r.source),[r.source,h.status],'missing dashboard source');
+      const shown=population.filter(([,s])=>s!=='live').slice(0,3).some(([key])=>key===r.source);
+      const label=({offline:'오프라인',stale:'지연',connecting:'연결 중',live:'수신'})[h.status];
+      assert.equal(r.ops.caption,shown?'소스 #'+r.source+' '+label:
+        '라이브 소스 '+population.filter(([,s])=>s==='live').length+'/'+population.length,'wrong dashboard status');
+      assert(r.kind==='file' && r.viewSource===r.source && r.ops.id===r.source && r.ops.status===h.status && r.ops.dashboard &&
+        r.ops.visibleStatus===r.ops.status && v.health===r.ops.status && v.healthDisplayed.includes(({offline:'오프라인',stale:'지연',connecting:'연결 중',live:'라이브'})[v.health]) &&
+        r.ops.sampled===r.ops.confirmed,'wrong source health projection');
+    }
+  }else if(owner==='SRC-039'){
+    counts=[s.matchedSourceCount,r.reconnect,r.stale,r.offline,r.presets.length];
+    assert(s.matchedSourceCount===items.length && r.filters.length && r.presets.length &&
+      r.presets.every(([key,,route])=>key && route==='/ops/sources#sourceReliabilityView='+key) &&
+      items.every(x=>x.health && x.audit===sourceAuditPath(x.key) && Number.isSafeInteger(x.reconnect) &&
+        x.reconnect>=0),'wrong search results');
+    assert.deepEqual(r.displayed,[r.filters,r.presets],'wrong filters or saved view');
+    assert.deepEqual(r.results,items.filter(x=>x.health!=='live'||x.warnings||x.reconnect).slice(0,8)
+      .map(x=>[x.health,x.name,x.reconnect,x.audit]),'wrong source search result');
+  }else{
+    counts=[items.length,s.recoveryValidationPlanCount,r.stale,r.offline,s.validationReadyCount];
+    assert(r.plan.length && r.plan.length===s.recoveryValidationPlanCount && items.every(x=>x.status) &&
+      r.plan.every(x=>x[1]),'missing recovery inputs');
+    const routes=['/ops/api/source-registry/snapshot','/ops/api/views','/ops/api/source-health'];
+    assert.deepEqual(items.map(x=>x.route),[...routes,path],'wrong backup inputs');
+    assert.deepEqual(r.plan.map(x=>x[2]),[...routes,'/client/api/views'],'wrong validation destinations');
+    assert(items.every(x=>Number.isSafeInteger(x.affected)&&x.affected>=0),'missing affected count');
+    assert.deepEqual(r.displayed,[items.map(x=>[x.key,x.status,x.route,x.affected]),r.plan],'wrong backup handoff');
+  }
+  assert(counts.every(v=>Number.isSafeInteger(v)&&v>=0),'invalid source count');
+  assert.deepEqual(r.counters,counters.map((selector,i)=>[selector,String(counts[i])]),'wrong source panel counters');
+}
+
+function verifyScopeEvent(id,r){
+  assert(r.path==='/ops/api/events/reviews' && r.status===200 && r.eventId && r.eventId===r.owner &&
+    r.writes===0 && r.forbidden===0,'wrong event scope');
+  if(id==='UI-032'){
+    assert(r.selector==='[data-testid="ops-vlm-event-review-card"]' && r.outside===0 && r.expected.length===4 &&
+      r.expected.every(x=>x) && r.evidence.length===2,'missing review card');
+    assert.deepEqual(r.values,r.expected,'wrong event explanations');
+    assert.deepEqual(r.tags,r.evidence,'wrong evidence state');
+  }else{
+    const cause=id==='UI-070',q=r.fields;
+    assert(r.selector===(cause?'#v330IncidentSourceCorrelationGrid':'#v330OperatorRecheckRecoveryQueueGrid') &&
+      q.sourceUrlExposed===false && q.viewerClientExposureAdded===false && q.rawJsonExposed===false &&
+      q.debugMaterialExposed===false,'wrong resolution panel');
+    if(cause){
+      assert(q.sourceCauseCategory && q.resolutionClosureImpact && q.sourceAuditRoute && q.sourceRecheckRoute &&
+        r.handoff && q.resolutionDetailAttached,'missing source handoff');
+      assert.deepEqual(r.values,[q.sourceCauseCategory,q.resolutionClosureImpact,q.sourceAuditRoute,'Ops-only correlation']);
+    }else{
+      assert(q.failedOnlyRecheck===true && q.retryCandidate && q.dryRunResultStatus && q.operatorNoteStatus &&
+        q.autoRecoveryApplied===false && q.externalRecoveryPerformed===false && q.recoveryChecklist?.length &&
+        isDeepStrictEqual(r.checklist,q.recoveryChecklist) && r.noteLinked && typeof q.operatorNoteLinked==='boolean' && r.handoff,'missing recovery action');
+      assert.deepEqual(r.values,['enabled',q.retryCandidate,q.dryRunResultStatus,q.operatorNoteStatus]);
+    }
+  }
+}
+export function verifyScopeReadback(item,observed){
+  const id=item.caseId,group=scopeScreens.get(id);
+  if(!group)return;
+  const r=observed.scopeReadback,primary=item.workflow.primaryControl;
+  assert(r?.id===id && r.route===primary.route && r.role===primary.accountRole && r.action===observed.action.correlationId &&
+    r.forbidden===0 && r.closed===true,'missing scoped primary observation: '+id);
+  const m=observed.semanticReadback.observation.runtimeMutationReadback;
+  if(group==='account')verifyAccountScreen(id,m,r);
+  if(group==='channel')verifyChannelScreen(id,item.workflow.inputs.find(v=>v.actualValue?.operation)?.actualValue,m,r);
+  if(group==='health')verifySourceDisplay(id,r);
+  if(group==='event')verifyScopeEvent(id,r);
+  if(group==='client'){
+    const pages=id==='UI-072'?['live','dashboard','events']:['events','dashboard'];
+    assert.deepEqual(r.pages.map(p=>p.page),pages,'missing client scope');
+    for(const p of r.pages){
+      assert(p.target===r.target && p.target && p.path==='/client/api/views/'+p.target+'/'+(p.page==='dashboard'?'dashboard':'events') &&
+        p.status===200 && p.safe && p.controls===0 && p.forbidden===0 && p.items.length && p.items.every(x=>x.length===7 && x.every(Boolean)),
+      'wrong client digest');
+      assert.deepEqual(p.displayed,p.items,'wrong client status fields');
+    }
+  }
+  if(group==='provider'){
+    verifyProviderStatus(r.provider);
+    assert(r.path===providerRoute && r.status===200 && r.writes===0 && r.viewer===403 &&
+      r.selection==='onvif' && r.secretInputs===0 && r.gate==='providerReadiness: sanitizedCredentialProviderStatusSummary / primarySelection=none / fallback=in-memory-fixture / persistent store deferred / referenceValueExposed=false / credentialMaterialExposed=false',
+    'wrong provider gate display');
+    assert.deepEqual(r.badges,['source:write','reference-only','secret store off']);
+  }
+  if(group==='diagnostics' || id==='UI-032'){
+    assert(r.viewer?.role==='viewer' && r.viewer.target && r.viewer.path==='/client/dashboard' &&
+      r.viewer.exposed===0 && r.viewer.denied===403 && r.viewer.writes===0 && r.exposed===0,'diagnostic leak');
+    if(id==='SAFE-028')assert(['credentialMaterialStored','promptStored','rawProviderResponseStored','sourceUrlStored','rawFrameBytesStored']
+      .every(key=>r.privacy?.[key]===false),'wrong dry-run redaction');
+    if(id==='UI-031')assert(r.raw?.owner==='opsVlmRawDetails' && r.raw.open===false && r.raw.visible===false &&
+      r.raw.digest && r.raw.digest===r.raw.response,'wrong debug disclosure');
+  }
+}
+
 export const uiWindows=index({
   supplement:`UI-001 SRC-008 SRC-010 SRC-019 SRC-031 RULE-111`,
   display:`UI-019 UI-020 UI-047 UI-049 UI-052 UI-053 UI-073 UI-074 UI-075 SRC-006

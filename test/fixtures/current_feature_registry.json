@@ -4456,7 +4456,8 @@
         "frontend/src/ops.tsx",
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/feature_observations.mjs"
+        "scripts/internal/feature_observations.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
@@ -4510,7 +4511,8 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -5508,7 +5510,8 @@
         "frontend/src/ops.tsx",
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/feature_observations.mjs"
+        "scripts/internal/feature_observations.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "runners": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
@@ -5562,7 +5565,8 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -5788,7 +5792,9 @@
         "frontend/src/channels.css",
         "frontend/src/ops.tsx",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/feature_observations.mjs"
+        "scripts/internal/feature_observations.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "runners": [
         "scripts/internal/verify_auth_routes.sh",
@@ -5841,7 +5847,9 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -27268,7 +27276,14 @@
         "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_auth_routes.sh"
+        "scripts/internal/verify_auth_routes.sh",
+        "scripts/internal/verify_v230_vlm_opt_in_operational_evidence.mjs",
+        "scripts/internal/verify_vlm_runtime_opt_in_contract.mjs",
+        "scripts/internal/verify_vlm_local_runtime_smoke.mjs",
+        "scripts/internal/verify_vlm_cloud_provider_field_smoke_gate.mjs",
+        "scripts/internal/verify_vlm_privacy_transfer_guard.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -27311,7 +27326,8 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/verify_auth_workflow.sh",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
       ],
       "uiCases": [
         {
@@ -27325,7 +27341,10 @@
       ],
       "version": "v4.6.0",
       "owner": "V460-VMS implementation",
-      "implemented": true
+      "implemented": true,
+      "stabilizationCommands": [
+        "verify-v230-vlm-opt-in-operational-evidence"
+      ]
     },
     {
       "id": "SAFE-029",
@@ -32984,7 +33003,9 @@
       "consumers": [
         "src/ingress/product_ui_page_scripts.cpp",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/feature_observations.mjs"
+        "scripts/internal/feature_observations.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v330_incident_source_correlation_layer.mjs",
@@ -33027,7 +33048,9 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
@@ -33051,7 +33074,9 @@
       "consumers": [
         "src/ingress/product_ui_page_scripts.cpp",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/feature_observations.mjs"
+        "scripts/internal/feature_observations.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "runners": [
         "scripts/internal/verify_v330_operator_recheck_recovery_queue.mjs",
@@ -33094,7 +33119,9 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "scripts/internal/v390_ui_native_adapter.mjs"
       ],
       "uiCases": [
         {
