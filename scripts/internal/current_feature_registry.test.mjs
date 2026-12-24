@@ -2931,9 +2931,7 @@ async function scopedPanelFixture(id,mutation){
     activation:{status:'disabled',enabled:false,fallbackProfileId:'',disabledReason:'review4-runtime-fixture'},
     evaluation:{status:'not-run'},runtimeContract:{runtimeCallAllowed:false,providerCallAllowed:false}};
   const saved={...prior,activation:{...prior.activation,status:'pending-evaluation',disabledReason:'evaluation-not-run'}};
-  const cells=p=>[p.id+'\n'+p.selectedOptionId,p.model+'\n'+p.provider+' · '+p.runtime,p.evaluation.status+' '+p.activation.status+
-    (id==='UI-030'?'\nevent-review-default · ko-en · jsonStability:passed · languageQuality:passed':''),
-    p.activation.fallbackProfileId||p.activation.disabledReason||'-','삭제'];
+  const cells=p=>profileOutput([p])[0].cells;
   function screen(route){
     let privacy='local-only',opt='not-acknowledged',choice=id==='UI-026'?'local-qwen3-vl-4b':option,ack=0;
     const calls=[];
@@ -2965,9 +2963,10 @@ async function scopedPanelFixture(id,mutation){
         const url='http://fixture.invalid/?privacyMode='+privacy+'&cloudOptIn='+opt;
         calls.push({method:'GET',path:'/ops/api/vlm/install-connection/dry-run',response:{url:()=>url}});
       },
-      locator:s=>({waitFor(){},count:()=>0,click(){if(s.includes(cloud))choice=cloud;},isDisabled:()=>ack<2,
+      locator:s=>({waitFor(){},count:()=>s.includes('data-vlm-profile-row')?1:0,click(){if(s.includes(cloud))choice=cloud;},isDisabled:()=>ack<2,
         check(){ack++;},isVisible:()=>true,
-        locator:()=>({allInnerTexts:()=>cells(stored.get(s.split('"')[1]))})}),
+        locator:()=>({allInnerTexts:()=>cells(stored.get(s.split('"')[1])),
+          evaluateAll:fn=>fn(profileOutput([stored.get(s.split('"')[1])])[0].parts)})}),
       evaluate:async(fn,arg)=>{
         const code=String(fn);
         if(code.includes('whoami'))return route.startsWith('/client')?'viewer':{role:item.accountRole,username:'user',authenticated:true};
@@ -3026,7 +3025,12 @@ async function scopedPanelFixture(id,mutation){
     requestEndpoint:async()=>({json:main.dry()}),freshRoleStorageState:async()=>'/owned'};
   const observed={action:{correlationId:item.oracle.primaryActionCorrelationId},
     semanticReadback:{observation:{runtimeMutationReadback:mutation}}};
-  observed.scopeReadback=JSON.parse(JSON.stringify(await observeScope(item,context,browser,observed,deps)));
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'scope-profile-'));
+  try{
+    deps.descriptor.registrySeedPayloadPaths={analysis:path.join(root,'analysis.json')};
+    fs.writeFileSync(deps.descriptor.registrySeedPayloadPaths.analysis,JSON.stringify({vlmProfiles:[...stored.values()]}));
+    observed.scopeReadback=JSON.parse(JSON.stringify(await observeScope(item,context,browser,observed,deps)));
+  }finally{fs.rmSync(root,{recursive:true,force:true});}
   return observed;
 }
 
@@ -3077,6 +3081,9 @@ test('Rule and VLM panels bind the selected registration, displayed result and t
         r=>{r.evaluation.catalog[0][4].latency='failed';r.evaluation.view.rows[0][5]=r.evaluation.view.rows[0][5].replace('latency:passed','latency:failed')},
         r=>r.evaluation.view.rows[0][0]+='0',r=>r.evaluation.view.rows[0][4]+=' other',r=>r.evaluation.catalog[0][6]=1]:[]),
       ...(id==='UI-034'?[r=>r.evaluation.after[0]=r.evaluation.after[1],r=>r.evaluation.view.selected='other']:[]),
+      ...(['UI-028','UI-030'].includes(id)?[r=>r.display[0].saved[3]='en',r=>r.display[0].planning.pop(),r=>r.display[0].planning[2][2]=false,
+        r=>r.display[0].planning[3][1]='languageQuality:failed',r=>r.display[0].cells[2]+=' benchmark PASS']:[]),
+      ...(id==='UI-028'?[r=>r.display[1].saved[9]='foreign',r=>r.display[2].saved[9]='foreign']:[]),
       ...(id==='UI-030'?[r=>r.display[0].cells[2]='passed active',r=>r.display[0].cells[2]+=' jsonStability:failed',r=>r.display[0].cells[1]+=' benchmark PASS',r=>r.display[0].cells[4]+=' benchmark PASS',r=>r.evaluation.view.rows[0][4]=r.evaluation.view.rows[0][4].replace('ko-en',''),
         r=>r.display[0].candidate=r.evaluation.catalog[1][0]]:[]),
       ...('dry' in observed.scopeReadback?[r=>r.viewer.denied=200,r=>r.exposed++,
@@ -3120,6 +3127,30 @@ test('VLM profile refusals retain the same object and restore disabled state on 
   }
 });
 
+// 홈 주 조작을 보조로 쓰는 운영 명령도 같은 후보에서 수집한 세 조건을 확인한다.
+test('operations cannot borrow home readbacks from a different campaign',()=>{
+  const items=JSON.parse(fs.readFileSync(definitionsFile)).features;
+  for(const id of ['SAFE-130','SAFE-132','CLIENT-041']){
+    const d=items.find(r=>r.id===id),sha256=digest(id),checks={},links={};
+    for(const kind of ['normal','error','boundary']){
+      checks[kind]={observed:id+kind};
+      links[kind]={supplements:[{id,area:'actual-ui',kind,reason:'same entry',observationsSha256:sha256,observed:id+kind}]};
+    }
+    const receipt={id,commit:'same',tree:'tree',platform:'darwin-arm64',binary:'same',sdk:'sdk',invocationId:'official-ui',
+      expect:expectationsForArea(d,'actual-ui')};
+    const stage={receipt:{...receipt,invocationId:'stabilization'},checks:links};
+    const verify=(patch={})=>verifyScreenLinks(d,new Map([[id+'/actual-ui',{checks,receipt:{...receipt,...patch},sha256}],
+      [id+'/stabilization',stage]]));
+    verify();
+    for(const key of ['commit','tree','binary','sdk','platform','invocationId'])assert.throws(()=>verify({[key]:'stabilization'}));
+    for(const kind of ['normal','error','boundary']){
+      const link=links[kind].supplements.pop();
+      assert.throws(()=>verify(),/missing qualified UI link/);
+      links[kind].supplements.push(link);
+    }
+  }
+});
+
 test('privacy transfer acceptance needs the guard screen from the same UI invocation',()=>{
   const d=JSON.parse(fs.readFileSync(definitionsFile)).features.find(x=>x.id==='SAFE-024');
   const base={id:d.id,binary:'fixture',sdk:'fixture',platform:'offline',commit:'fixture',tree:'tree'};
@@ -3144,6 +3175,36 @@ test('privacy transfer acceptance needs the guard screen from the same UI invoca
 });
 
 // 실제 내장 JS만 추출한다. DOM·서버 응답은 비제품 입력이며 전송과 저장 진입점은 제공하지 않는다.
+// 실제 저장 행 렌더러로 생성된 각 셀의 텍스트와 계획 항목을 읽는다.
+function profileOutput(records){
+  const source=fs.readFileSync('src/ingress/product_ui_page_scripts.cpp','utf8');
+  const code=source.slice(source.indexOf('      const renderOpsVlmProfiles ='),source.indexOf('\n      };',source.indexOf('      const renderOpsVlmProfiles ='))+9);
+  const body={rows:[]};
+  Function('document','opsVlmProfiles','escapeHtml','badge','opsVlmWritable',code+';renderOpsVlmProfiles();')(
+    {getElementById:()=>body},records,x=>String(x).replaceAll('<','&lt;'),s=>'<span>'+s+'</span>',true);
+  return Array.from(body.innerHTML.matchAll(/<tr [^>]*>([\s\S]*?)<\/tr>/g),([,row])=>{
+    const cells=Array.from(row.matchAll(/<td[^>]*>(.*?)<\/td>/g),([,v])=>v.replaceAll('<br>','\n').replace(/<[^>]+>/g,''));
+    const parts=Array.from(row.matchAll(/data-profile-plan="([^"]+)">([^<]*)</g),
+      ([,profilePlan,innerText])=>({dataset:{profilePlan},innerText,checkVisibility:()=>true}));
+    return {cells,parts};
+  });
+}
+
+test('Saved VLM evaluation fields come from the owning row even when the model is shared',()=>{
+  const a={id:'a',model:'local',promptProfile:{id:'review',language:'ko'},activation:{status:'active'},evaluation:{
+    status:'passed',dimensions:{jsonStability:'passed',languageQuality:'review-required'}}};
+  const [first,other]=profileOutput([a,{...a,id:'b',evaluation:{status:'not-run'},promptProfile:{}}]);
+  assert.equal(other.cells[2],'not-run active\nprompt: - · language: - · jsonStability: - · languageQuality: -');
+  for(const field of ['id','language','jsonStability','languageQuality']){
+    const b=structuredClone(a);
+    (field in b.promptProfile?b.promptProfile:b.evaluation.dimensions)[field]='<other>';
+    const [one,two]=profileOutput([a,b]);
+    assert.deepEqual(one.cells,first.cells);
+    assert.match(two.cells[2],/&lt;other>/);
+    assert.equal(one.cells.length,5);
+  }
+});
+
 function offlineProduct(source) {
   const definitions=source.split(/(?=^      (?:async )?(?:function|const|let) \w+)/m);
   const bind=(names,globals)=>{
@@ -3231,11 +3292,102 @@ test('Server evaluation changes the reference and prompt only, without resetting
 });
 
 // 실제 관측기의 입력 경계에서만 Playwright와 로컬 JSON 응답을 대역으로 바꾼다.
+// 공개용 ZIP은 기존 projection의 적격 결과를 실제 바이트로 만들고 필드 단위 변형에도 사용한다.
+function publicFixture(eventId,expiresAtMs,createdAtMs){
+  const compaction=eventId.startsWith('compaction-');
+  const summaryText=compaction?'intrusion-dwell person':'presence person';
+  const terms=compaction?[eventId.split('-')[1],'active','channelid','classname','compaction','dwell','event','eventid','eventrecord','eventtype','incident','incidentid']:
+    [eventId.split('-')[1],'channelid','classname','event','eventid','eventrecord','eventtype','fixture','incident','incidentid','open','person'];
+  return {schema:'media-server.v250.redacted-incident-evidence-bundle.v1',releaseSafe:true,createdAtMs,expiresAtMs,
+    eventId,scope:'release-safe-redacted-incident-evidence',bundleFormat:'zip',inputEvidence:{snapshotProvided:true,clipProvided:false},
+    searchResults:[{eventId,summaryText,terms}],timelineSummary:[{stage:'event-record',summaryText},
+      {stage:'release-safe-export',summaryText:'raw evidence files excluded'}],
+    retentionExportHardening:{schema:'media-server.v310.retention-export-hardening.v1',implementedInStep:'V310-S08',
+      releaseSafeExportExcludesEncodedMedia:true,encodedClipLifecycleCleanup:'event-retention-cleanup',auditAction:'export-bundle',
+      bundleExpiry:'signed-token-expiresAtMs',expiredBundleCleanup:'token-expiry-no-server-file'},
+    redactionPolicy:{redactedFields:['restricted-material'],excludedMaterials:['raw-evidence','snapshot-file','clip-frame-file',
+      'source-url','developer-url','credential','debug-counters','provider-prompt-response']},
+    ...Object.fromEntries('rawEvidenceIncluded sourceLocatorIncluded credentialIncluded providerMaterialIncluded debugMaterialIncluded eventPostPayloadChanged webrtcDataChannelSchemaChanged sseMetadataSchemaChanged wsMetadataSchemaChanged rtspOrWebrtcMediaPathChanged encodedClipIncluded encodedClipManifestIncluded encodedClipPathIncluded encodedClipMediaIncluded'.split(' ').map(k=>[k,false]))};
+}
+
+function syntheticZip(manifest,extra='',raw){
+  return execFileSync('python3',['-IB','-c',`
+import io,sys,json,zipfile
+b=io.BytesIO()
+with zipfile.ZipFile(b,'w') as z:
+    z.writestr('manifest.json',sys.stdin.buffer.read())
+    if sys.argv[1]: z.writestr(sys.argv[1],'extra')
+    if sys.argv[2]:
+        row=json.loads(sys.argv[2])
+        z.writestr('event-record.json',sys.argv[2])
+        z.write(row['snapshotPath'],'evidence/snapshot/'+row['eventId']+'.ppm')
+sys.stdout.buffer.write(b.getvalue())
+`,extra,raw?JSON.stringify(raw):''],{input:JSON.stringify(manifest),stdio:['pipe','pipe','pipe']});
+}
+
+const unsafeExports=[
+  m=>m.redactionPolicy.redactedFields=[],m=>m.providerMaterial={prompt:'DUMMY_CANARY'},m=>m.inputEvidence.snapshotBytes=[80,54,10,50,32,49,10,50,53,53,10,0,0,0,255,255,255],
+  m=>m.searchResults[0].rawEvidence={clipBytes:[1,2,3]},m=>m.providerMaterialIncluded=true,
+  m=>m.timelineSummary[0].summaryText=m.searchResults[0].summaryText='different event',
+  m=>m.searchResults[0].terms[0]='unrelated',m=>m.retentionExportHardening.raw={data:['dummy']}];
+
+// #55와 동일한 발급, 파일, 거부 순서로 별개의 raw/public ZIP 바이트를 만든다.
+async function ownedBundle(compact,alter=()=>{},attachment=''){
+  const {observeEvidenceAccess}=await import('./managed_api_observations.mjs');
+  const root=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'event-export-'));
+  try{
+    const rows=compact.ids.map(eventId=>({eventId,streamId:'test',channelId:'test',snapshotPath:path.join(root,eventId+'.ppm')}));
+    for(const row of rows)fs.writeFileSync(row.snapshotPath,'P3\n1 1\n255\n255 0 0\n');
+    return await observeEvidenceAccess({rows},async(route,method)=>{
+      const u=new URL(route,'http://offline'),q=u.searchParams;
+      if(method==='DELETE')return Response.json({error:'evidence file deletion is disabled by policy'},{status:403});
+      const eventId=q.get('eventId'),releaseSafe=q.has('releaseSafe'),expiresAtMs=Number(q.get('expiresAtMs'));
+      if(u.pathname.endsWith('bundle-token')){
+        const token=releaseSafe?'limited':'opaque';q.set('token',token);
+        return Response.json({releaseSafe,token,status:'event-evidence-bundle-token',expiresAtMs,maxAgeMs:60000,
+          cleanupPolicy:'token-expiry-no-server-file',bundleUrl:'/lab/analysis/events/evidence/bundle?'+q});
+      }
+      if(!u.pathname.endsWith('/bundle'))return new Response(fs.readFileSync(q.get('path')));
+      if(!q.has('token')||q.get('token')==='invalid')return Response.json({error:expiresAtMs===1?'evidence bundle link has expired':
+        'evidence bundle token is invalid'},{status:400});
+      if(releaseSafe){
+        const value=publicFixture(eventId,expiresAtMs,expiresAtMs-59000);
+        alter(value);
+        return new Response(syntheticZip(value,attachment));
+      }
+      const snapshotPath=q.get('snapshotPath');
+      return new Response(syntheticZip({schema:'media-server.va.event-evidence-bundle.v1',eventId,snapshotPath,clipPath:'',
+        entries:['event-record.json','evidence/snapshot/'+eventId+'.ppm'],expiresAtMs,exportPolicy:{bundleSignedToken:true},
+        deletePolicy:{evidenceFileDelete:false}},'',rows[0]));
+    });
+  }finally{fs.rmSync(root,{recursive:true,force:true});}
+}
+
+test('Public export rejects extra material before projection and on independent sealed readback',async()=>{
+  const {validateBundle}=await import('./current_feature_registry.mjs');
+  const ids=['compaction-123456789-1','compaction-123456789-2'],before=[digest('before')];
+  const compact={ids,selected:ids[0],before,after:before,retained:ids,policy:{compactionDelete:true,
+    evidenceFileDelete:false,evidenceFileDeletePermission:'blocked-for-all-roles'}};
+  const original=JSON.parse(JSON.stringify(await ownedBundle(compact)));
+  validateBundle(compact,original);
+  for(const alter of unsafeExports){
+    await assert.rejects(()=>ownedBundle(compact,alter),/unexpected release projection/);
+    const mixed=structuredClone(original),r=mixed.release;
+    alter(r.manifest);
+    const bytes=syntheticZip(r.manifest);
+    r.zip=bytes.toString('base64');
+    mixed.responses[7].bytes=bytes.length;
+    mixed.responses[7].sha256=r.digest=digest(bytes);
+    assert.throws(()=>validateBundle(compact,mixed),/unexpected release projection/);
+  }
+  for(const file of ['manifest.json','extra.bin'])await assert.rejects(()=>ownedBundle(compact,undefined,file),/unexpected bundle contents/);
+});
+
 async function incidentPanelFixture(id,mutation,alter=()=>{}){
   const j=await import('./v390_ui_case_runtime.mjs');
   const {reviewFields}=await import('./v390_ui_completion_oracle_lib.mjs');
   const item=registeredExactCase(id),target=id.toLowerCase()+'-review4-fixture';
-  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'owned-review-')),write=(key,v)=>{
+  const temp=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'owned-review-')),write=(key,v)=>{
     const file=path.join(temp,key);fs.writeFileSync(file,JSON.stringify(v));return file;
   };
   const descriptor={temporaryRoot:temp,artifactPaths:{snapshots:temp+'/snapshots'},eventStoragePath:temp+'/events',
@@ -3362,19 +3514,36 @@ async function incidentPanelFixture(id,mutation,alter=()=>{}){
             'event-review-update','incident-action-update']);
         }
       }
-      const base={eventId:target,sourceId:'1',reviewState:'reviewing'},phase={phase:'event',status:'ready',reason:'frame',label:'frame'};
-      data.eventEvidenceSearch={featureSearchIndexBacked:true,items:[{...base,evidenceTimeline:[phase],featureReasons:[{field:'kind',value:'event'}],
-        retryActions:{status:'retryable',retryWritePerformed:false},pinStatus:{pinned:false,pinWritePerformed:false},
-        retentionStatus:{status:'seven-day-window',retentionCleanupExecuted:false}}]};
-      const artifact={status:'missing'},artifacts=['eventFrame','representativeImage','frameBundle','encodedClip'];
-      data.replayTimeline={items:[{...base,timelinePoints:[phase],...Object.fromEntries(artifacts.map(k=>[k,artifact])),
-        frameRefPtsMapping:{eventClipPtsMs:37}}]};
+      const frame=events[0].snapshotPath,none='not-available',derived='ops-v300-ui-derived:'+target;
+      const base={eventId:target,sourceId:'1',reviewState:'reviewing',eventType:'presence'};
+      const features=[['evidenceManifest',derived],['evidence.eventFrame','present'],['evidence.representativeImage','present'],
+        ['featureSetId','ops-v300-ui-'+target],['featureRevision','1'],['event.eventType','presence'],['event.status','open'],
+        ['scene.source','1'],['scene.scenario',target],['action.rule','1']];
+      const steps=[['eventFrame','present',frame,'trigger-time evidence'],['representativeImage','selected',frame,'better VLM input only when available'],
+        ['bboxCrop','missing',none,'object-local review evidence'],['frameBundle','missing',none,'pre/event/post FrameRef context']];
+      const timeline=[['eventFrame','present',frame,'trigger-time event frame'],['representativeImage','selected',frame,'representative image for evidence review'],
+        ['frameBundle','missing',none,'pre/event/post FrameRef bundle'],['encodedClip','missing',none,'bounded encoded clip timeline']];
+      data.eventEvidenceSearch={featureSearchIndexBacked:true,items:[{...base,scenario:target,featureRevision:1,evidenceRefs:[derived],
+        evidenceTimeline:steps.map(([phase,status,ref,reason])=>({phase,status,ref,reason})),
+        featureReasons:features.map(([field,value])=>({field,value,basis:'local Feature/Search Index projection'})),
+        retryActions:{status:'retryable',retryWritePerformed:false,manualOnly:true,providerCallPerformed:false,blockedReason:''},
+        pinStatus:{pinned:false,pinWritePerformed:false,pinActionAvailable:true,pinEligible:true,status:'eligible-not-pinned'},
+        retentionStatus:{status:'seven-day-window',retentionCleanupExecuted:false,defaultRetentionDays:7,pinnedExcludesAutomaticCleanup:true,cleanupExecutionRequired:false}}]};
+      const stamp=events[0].updateTime;
+      data.replayTimeline={items:[{...base,evidenceManifestPath:none,timelinePoints:timeline.map(([phase,status,ref,label])=>({phase,status,ref,label})),
+        ...Object.fromEntries(timeline.slice(0,3).map(([role,status,storageKey],i)=>[role,{role,status,storageKey,available:i<2,selected:i<2,
+          basis:['EventRecord snapshotPath','EvidenceManifest representativeImage','vlmEvidenceRefs.temporalContext.frameBundleManifest'][i]}])),
+        encodedClip:{schema:'media-server.encoded-event-clip-contract.v1',status:'missing',available:false,
+          encodedClipManifestPath:none,encodedClipMediaPath:none,clipManifestPath:events[0].clipPath,format:'webm',codec:'vp8',
+          boundedShortSegment:true,continuousRecording:false,archiveApi:false},
+        frameRefPtsMapping:{eventClipPtsMs:null,sourceFrameRefBasis:'unavailable',timescale:1000,startMs:stamp,eventMs:stamp,endMs:stamp}}]};
       lookup('.table-cell-main span',target+' · 1 · review reviewing');
-      for(const key of ['[data-v300-evidence-phase]','[data-v310-replay-phase]'])lookup(key,[['event','ready','frame']]);
-      lookup('[data-v300-feature-reason]',[['kind','event']]);
+      lookup('[data-v300-evidence-phase]',steps.map(([phase,status,,reason])=>[phase,status,reason]));
+      lookup('[data-v310-replay-phase]',timeline.map(([phase,status,,label])=>[phase,status,label]));
+      lookup('[data-v300-feature-reason]',structuredClone(features));
       lookup('.v300-retention-status-grid span',['retryable · write not-run','eligible · write not-run','seven-day-window · cleanup not-run']);
-      lookup('[data-v310-replay-artifact]',artifacts.map(k=>[k,'missing','not-available']));
-      lookup('p.ops-rule-note','FrameRef/PTS eventClipPtsMs 37 · encodedClipMediaPath not-available · sourceUrlExposed false · rawJsonExposed false · debugMaterialExposed false');
+      lookup('[data-v310-replay-artifact]',timeline.map(v=>v.slice(0,3)));
+      lookup('p.ops-rule-note','FrameRef/PTS eventClipPtsMs - · encodedClipMediaPath not-available · sourceUrlExposed false · rawJsonExposed false · debugMaterialExposed false');
       data.memorySearch={query:target,modelProviderDependency:false,viewerClientExposureAdded:false,hits:[{documentId:'event-record:'+target,
         sourceKind:'event-record',sourceId:'sample',matchedTerms:['fixture'],highlightFragments:[target],score:2}]};
       lookup('[data-event-semantic-field="matchedTerms"]',['fixture']);lookup('.incident-memory-fragments p',[target]);lookup('mark',['fixture']);
@@ -3388,15 +3557,31 @@ async function incidentPanelFixture(id,mutation,alter=()=>{}){
         const args={eventId:target,snapshotPath:events[0].snapshotPath,expiresAtMs:'123',download:'1'};
         lookup('#eventRecordRows tr[data-event-semantic-event-id="'+target+'"] .event-evidence-actions [data-evidence-bundle]',
           [{label:'signed bundle zip',args,release:false},{label:'release-safe bundle',args:{...args,releaseSafe:'1'},release:true}]);
-        const manifest={schema:'media-server.v250.redacted-incident-evidence-bundle.v1',releaseSafe:true,createdAtMs:100,expiresAtMs:123,
-          eventId:target,bundleFormat:'zip',inputEvidence:{snapshotProvided:true,clipProvided:false},searchResults:[{eventId:target,summaryText:'presence person',terms:['presence']}],
-          timelineSummary:[{stage:'event-record',summaryText:'presence person'},{stage:'release-safe-export',summaryText:'raw evidence files excluded'}],
-          redactionPolicy:{excludedMaterials:['raw-evidence','snapshot-file','clip-frame-file','source-url','developer-url','credential','debug-counters','provider-prompt-response']}};
-        for(const k of 'rawEvidenceIncluded sourceLocatorIncluded credentialIncluded providerMaterialIncluded debugMaterialIncluded eventPostPayloadChanged webrtcDataChannelSchemaChanged sseMetadataSchemaChanged wsMetadataSchemaChanged rtspOrWebrtcMediaPathChanged encodedClipIncluded encodedClipManifestIncluded encodedClipPathIncluded encodedClipMediaIncluded'.split(' '))manifest[k]=false;
-        fixture.zip=execFileSync('python3',['-IB','-c','import io,sys,zipfile\nb=io.BytesIO()\nwith zipfile.ZipFile(b,"w") as z: z.writestr("manifest.json",sys.stdin.buffer.read())\nsys.stdout.buffer.write(b.getvalue())'],{input:JSON.stringify(manifest)});
+        const root='/lab/analysis/events/evidence/bundle',params=new URLSearchParams({...args,releaseSafe:'1'});
+        const grant={status:'event-evidence-bundle-token',token:'fixture',releaseSafe:true,expiresAtMs:123,
+          cleanupPolicy:'token-expiry-no-server-file',bundleUrl:root+'?'+params+'&token=fixture'};
+        const manifest=publicFixture(target,123,100);
+        Object.assign(fixture,{manifest,grant});
+        const locate=page.locator;
+        let clicked=false,deleted=false;
+        page.locator=key=>key.endsWith('[data-release-safe-evidence-bundle]')?
+          {count:()=>1,isVisible:()=>true,click(){clicked=true;}}:locate(key);
+        page.waitForResponse=predicate=>{
+          const response={url:()=> 'http://offline'+root+'-token?'+params,status:()=>200,request:()=>({method:()=>'GET'}),
+            json:()=>{assert(clicked);return grant;}};
+          assert(predicate(response));return response;
+        };
+        const link='http://offline'+grant.bundleUrl;
+        page.waitForEvent=name=>{assert.equal(name,'download');return {url:()=>link,failure:()=>null,
+          createReadStream:()=>[syntheticZip(manifest,fixture.extra)],delete:()=>{deleted=true;}}};
+        fixture.cleaned=()=>deleted;
       }
+      const saved={...structuredClone(reviews[0].review),eventId:target,updatedAtMs:stamp};
+      Object.assign(reviews[0].review,saved);
       alter(fixture);
-      result={incident:await j.observeIncident(screen,id,target,events,descriptor.eventStoragePath)};
+      try{
+        result={incident:await j.observeIncident(screen,id,target,events,descriptor.eventStoragePath,()=>Buffer.from(JSON.stringify(saved)),context)};
+      }finally{if(fixture.cleaned)assert(fixture.cleaned());}
     }
     const scopeReadback={...result,id,action:item.oracle.primaryActionCorrelationId,route:item.workflow.primaryControl.route,
       role:item.accountRole,forbidden:0,closed:true,viewer:{role:'viewer',target:'9001',path:'/client/dashboard',exposed:0,denied:403,writes:0},exposed:0};
@@ -3438,7 +3623,24 @@ test('Event, evidence, delivery and trend producers bind each registered screen 
         });
       }
       if(v.review)reject((r,v)=>v.review.incidentId='foreign');
-      if(v.panel)reject((r,v)=>v.panel.shown.pop());
+      if(v.panel){
+        reject((r,v)=>v.panel.shown.pop());
+        reject((r,v)=>{const p=v.panel;p.review=p.confirmed[1]='dismissed';p.header=p.header.replace('reviewing','dismissed');});
+        if(id==='UI-059'){
+          reject((r,v)=>v.panel.reasons[5].value=v.panel.shown[5][1]='intrusion');
+          reject((r,v)=>delete v.panel.pin.pinned);
+        }else{
+          reject((r,v)=>{for(const i of [0,1])v.panel.artifacts[i].storageKey=v.panel.shown[i][2]='/other/event.ppm';});
+          reject((r,v)=>{v.panel.mapping.eventClipPtsMs=-123;v.panel.note=v.panel.note.replace('Ms -','Ms -123');});
+          reject((r,v)=>v.panel.mapping.eventMs++);
+        }
+      }
+      if(v.release){
+        for(const change of unsafeExports)
+          await assert.rejects(()=>incidentPanelFixture(id,null,fixture=>change(fixture.manifest)),/unexpected release projection/);
+        await assert.rejects(()=>incidentPanelFixture(id,null,fixture=>fixture.grant.bundleUrl+='x'),/different release download/);
+        reject((r,v)=>{v.release.manifest.providerMaterial={prompt:'dummy'};});
+      }
       if(v.release)reject((r,v)=>v.release.manifest.searchResults[0].eventId='foreign');
       if(v.search)reject((r,v)=>v.search.marks=[]);
       if(v.similar)reject((r,v)=>{v.similar.related[0][1]++;v.similar.shown[0][1]='97';});
@@ -3475,4 +3677,374 @@ test('SSE asset interval uses the selected tap, not the retired tap or a repeate
   assert.throws(()=>read([a,...requests,old,assets]),/missing SSE/);
   assert.throws(()=>read([a,...requests,a,assets]),/same-tap SSE progression/);
   assert.throws(()=>read([a,...requests,sample('selected',3),assets]),/foreign SSE tap/);
+});
+
+// 실제 게시본의 대시보드 렌더러에서 대역 서버 응답과 별도로 표시 행을 읽는다.
+function operationFixture(id,f){
+  const {route,schema,field,panel,attr,guards}=f.operationPanel(id);
+  const row={readOnly:true,releaseSafe:true,vlmProviderCallPerformed:false,executionObserved:false,defaultEnabled:false,approvalState:'approval-required',
+    executionStatus:'not-run',fieldSmokeStatus:'not-run',deliveryState:'preview-only',connectorEvidenceState:'conditional-not-run',
+    pilotExecutionStatus:'approval-gated-not-run',endpointRequired:true,credentialRequired:true,operatorApprovalRequired:true,required:true};
+  for(const key of [
+    'planId drillRunId operatorNote diffFromPreviousRun bundleItemId itemType summary evidenceId bridgeKind redactedFieldEvidence',
+    'notRunReason explanationId title commandPlanBlockerSummary incidentSourceRelationSummary operatorReviewHint simulationBlockerSummary',
+    'impactDiffSummary noticePreviewId noticeStatus viewerSafeTitle viewerSafeBody timelineHint bundleSection redactionPolicy siteId',
+    'sourceGroup viewGroup sourceId viewId ruleCandidateId ruleThresholdCandidate scenarioCandidate readinessState fieldEvidenceAttachmentId',
+    'siteRunbookEvidenceRef conditionalNotRunEvidence runbookId approvalTicketId pilotActionId actionKind sourceRecheckRef noticeQueueRef',
+    'approvalGateState idempotencyKey reconciliationId preSimulationRef postExecutionRef sourceImpactBeforeRef sourceImpactAfterRef sourceImpactDiff',
+    'bundleId handoffStatus nextOperatorRole type description receiptBundleRef actionRequestRef readinessRef connectorEvidencePackageId',
+    'connectorKind fieldAttachmentRef defaultOffActionExplanationId explanationKind approvalBlockerSummary readinessReasonSummary outcomeHint',
+    'writeBoundary policy decision runtimeMeaning externalMetadataBoundary commandPlanRefs drillLedgerRefs fieldEvidenceRefs clientImpactForecastRefs',
+    'evidenceRefs simulationInputRefs simulationOutputRefs readinessBlockerRefs siteRefs runbookRefs approvalRefs outcomeRefs',
+  ].join(' ').split(' '))row[key]=key.endsWith('Refs')?[key+'-2']:key+'-2';
+  if(id==='UI-085')Object.assign(row,{bundleItemId:'bundle:command-plan',itemType:'command-plan',drillLedgerRefs:[],fieldEvidenceRefs:[],clientImpactForecastRefs:[]});
+  if(id==='UI-087')row.commandPlanBlockerSummary='blockedReason manual';
+  if(id==='UI-090')Object.assign(row,{noticePreviewId:'notice-preview:example',candidateId:'example',evidenceRefs:['example'],
+    noticeStatus:'maintenance',viewerSafeTitle:'Maintenance preview',viewerSafeBody:'viewerSafeClientNoticePreview: maintenance notice preview generated without client notice delivery'});
+  if(id==='UI-092')row.simulationInputRefs=['sample@/ops/api/live-operations/graph'];
+  if(id==='UI-094')row.simulationBlockerSummary='simulationBlockerSummary manual';
+  if(id==='UI-095'){
+    delete row.sourceId;delete row.viewId;
+    Object.assign(row,{viewGroups:[row.viewGroup],viewIds:['9001'],sourceIds:['source-2'],sourceCount:1,publishedViewCount:1});
+  }
+  if(id==='UI-096')Object.assign(row,{noticePreviewId:'client-notice-by-site-view-group:siteId-2:sourceGroup-2:viewGroup-2',
+    viewerSafeTitle:'Available preview for siteId-2 / viewGroup-2',noticeStatus:'available',deliveryQueueState:'delivery-queue-preview',
+    viewerSafeBody:'viewerSafeClientNoticeBySiteViewGroup: available notice preview for site/view group without client notice delivery',
+    affectedViewIds:['9001'],affectedClientRefs:['viewGroup:viewGroup-2','PublishedView:9001']});
+  if(id==='UI-097')row.whatIfBySiteId='siteRuleVaWhatIfBySite:siteId-2:sourceGroup-2:ruleCandidateId-2';
+  if(id==='UI-098')Object.assign(row,{fieldEvidenceAttachmentId:'fieldEvidenceAttachment:siteId-2:sourceGroup-2:bridgeKind-2',approvalTicketId:'approval-ticket:runbookId-2:1',siteRunbookEvidenceRef:'siteRunbookEvidenceRef:siteId-2:sourceGroup-2:runbookId-2:bridgeKind-2'});
+  if(id==='UI-099')Object.assign(row,{pilotActionId:'limitedSafeExecutionPilot:siteId-2:sourceGroup-2:source-recheck:1',
+    sourceRecheckRef:'sourceRecheckRef:siteId-2:sourceGroup-2:sourceId-2',noticeQueueRef:'noticeQueueRef:not-selected',
+    actionKind:'source-recheck-pilot',approvalGateState:'field-needed',approvalTicketId:'approval-ticket:runbookId-2:1',
+    idempotencyKey:'idempotencyKey:limitedSafeExecutionPilot:siteId-2:sourceGroup-2:source-recheck:1:preview'});
+  if(id==='UI-100')row.sourceImpactAfterRef='sourceRecheckRef:siteId-2:sourceGroup-2:sourceId-2';
+  if(id==='UI-106')Object.assign(row,{receiptBundleRef:'/ops/api/actions/receipt-bundle#receiptBundle:v380:1',
+    connectorEvidencePackageId:'fieldConnectorEvidencePackage:'+row.connectorKind+':1',actionRequestRef:'request-to-receipt:actionRequestId'});
+  if(id==='UI-107')row.actionRequestRef='request-to-receipt:actionRequestId';
+  if(id==='UI-114')row.status='not-run';
+  const body={ok:true,schema,boundaries:{opsOnly:true,readOnly:true,...Object.fromEntries(guards.map(g=>[g,false]))},[field]:[row]};
+  if(id==='UI-082'){
+    const previous={...row,drillRunId:'drill-run:sourceId-2:previous-1',status:'previous-observed',accumulatedRunCount:1,
+      stagedPlanId:'plan',commandPlanCandidateId:'candidate'};
+    body[field]=[previous,{...previous,drillRunId:'drill-run:sourceId-2:current-1',previousRunId:previous.drillRunId,
+      comparedToRunId:previous.drillRunId,status:'blocked',blocker:'waiting',accumulatedRunCount:2,
+      diffFromPreviousRun:'blockerDelta=waiting; evidenceRefDelta=graph/command/staged refs'}];
+  }
+  if(id==='UI-081')Object.assign(body,{graphNodes:[{type:'source',sourceId:'s-2',summary:'source'}],
+    viewerSafeImpactSummary:'summary',items:[{eventId:'evt-21'}]});
+  if(id==='UI-088')Object.assign(body,{simulationInputPackItems:[{inputId:'input-2',inputType:'graph',
+    sourceRoute:'/ops/api/live-operations/graph',recordCount:1,snapshotStatus:'ready',writeGuard:'read-only'}],
+    sourceRuleImpactDiffs:[{candidateId:'candidate-2',diffId:'impact-2',candidateType:'recovery',clientImpactDiff:'unchanged',
+      beforeState:'pending',afterState:'simulated',blockers:[]}],
+    safeApplyReadinessItems:[{candidateId:'candidate-2',readinessId:'ready-2',readinessState:'review',candidateType:'recovery',
+      operatorApprovalRequired:true,fieldEvidenceRequired:false,blockers:[]}]});
+  if(id==='UI-095')Object.assign(body,{siteHealthRollup:[{siteId:row.siteId,rollupState:'offline',offlineCount:1}],
+    runbookInstanceLedgerEntries:[{siteId:row.siteId,runbookId:'runbook-9'}],approvalTicketWorkflowItems:[{runbookId:'runbook-9',approvalTicketId:'t'}],
+    siteImpactGraphNodes:[{siteId:row.siteId,nodeId:'node-9',nodeType:'site'}]});
+  if(id==='UI-100')Object.assign(row,{postExecutionRef:'postExecutionRef:not-run:'+row.pilotActionId,
+    eventImpactAfterRef:'EventRecord:postExecution:not-run:'+row.pilotActionId,eventImpactBeforeRef:'before',clientImpactBeforeRef:'preview',
+    clientImpactAfterRef:'not-selected',reconciliationStatus:'pending-execution',eventImpactDiff:'event',clientImpactDiff:'client',
+    driftSignals:['source-reconciliation:pending','event-reconciliation:pending','client-reconciliation:pending']});
+  if(id==='UI-085'){
+    const order=['command-plan','drill-ledger','field-evidence','client-impact-forecast'];
+    body[field]=order.map(itemType=>({...row,itemType,bundleItemId:'bundle:'+itemType}));
+    body.handoffMapEntries=order.slice(1).map((to,i)=>{
+      const from=order[[0,1,0][i]];
+      return {handoffEntryId:'handoff:'+from+':'+to,fromBundleItemId:'bundle:'+from,toBundleItemId:'bundle:'+to,
+        handoffStatus:['operator-review-required','blocked','viewer-safe-review'][i],blockedReason:'pending',
+        nextOperatorRole:['ops-operator','field-operator','client-ops-reviewer'][i],evidenceRefs:['ref']};
+    });
+  }
+  if(id==='UI-092'){
+    const bundleItemRefs=['input-output','blocker','handoff-map'].map(k=>'simulation-export-bundle:'+k);
+    body[field]=bundleItemRefs.map(bundleItemId=>({...row,bundleItemId}));
+    body.simulationHandoffMapEntries=[{bundleItemRefs,handoffId:'simulation-handoff:pending',candidateId:'candidate:pending'}];
+  }
+  if(id==='UI-101'){
+    Object.assign(row,{siteRefs:['site:siteId-2','sourceGroup:sourceGroup-2'],outcomeRefs:['route','reconciliationId-2','pre','post'],redactionReview:['redacted'],releaseSafeLabel:'public',handoffMapRefs:['ref']});
+    body.exportHandoffMapEntries=[{...row,bundleRefs:['ref'],handoffId:'handoff',releaseSafetyRefs:['public']}];
+  }
+  if(id==='UI-114')Object.assign(body,{fieldEvidenceBridgeDecisionSummary:{fieldPassClaimed:false,releasePassClaimed:false,
+      decisionStatus:'approval-only-minimal-field-evidence-bridge'},fieldConnectorEvidencePackageRoute:'/ops/api/actions/field-connector-evidence-package',
+      fieldEvidenceIntakeRoute:'/ops/api/live-operations/field-evidence-intake',fieldEvidenceAttachmentRoute:'/ops/api/site-operations/field-evidence-attachment'});
+  if(id==='UI-115'){
+    body.reidAssistRuntimeGate={modelBackedPreflightReady:false,modelSessionLoadValidated:false,modelBackedExecutionReady:false,
+      readinessAuthority:'analysis::InspectAppearanceModelReadiness',readinessReason:'not-configured',fallbackMode:'no-op-visible',
+      appearanceEnabled:false,onnxReidExtractorSelected:false,modelFileExists:false,modelFileRegular:false,modelChecksumFormatValid:false,
+      modelChecksumReadable:false,modelChecksumMatches:false,modelProvenanceConfigured:false,openSslRuntimeAvailable:true,onnxRuntimeAvailable:false};
+    body.reidAssistDecisionSummary={decisionStatus:'explicit-opt-in-provenance-gated-assist',modelBackedPreflightReady:false,
+      modelSessionLoadValidated:false,modelBackedExecutionReady:false,noOpFallbackVisible:true};
+    body.policyDecisions=['tracker-with-reid-assist','tracker-none-with-reid-assist','model-backed-assist'].map((policy,i)=>({...row,
+      policy,decision:['allowed-when-explicitly-selected','forced-off','provenance-gated'][i]}));
+  }
+  if(id==='UI-088'){
+    body.simulationRunSchema={simulationRunId:'simulation',simulationRouteFamily:['a','b','c','d','e']};
+    body.simulationResultEnvelope={simulationRunId:'simulation',resultStatus:'not-run',readyStatus:'pending',summary:'simulation',blockers:['blocked']};
+  }
+  if(id==='UI-102')body[field]='actionRequestId siteId runbookId requestedBy status createdAt idempotencyKey'.split(' ').map(field=>({...row,field}));
+  if(['UI-104','UI-105'].includes(id))body[field]=Array.from({length:6},(_,i)=>({...row,...f.actionReferences(id==='UI-105',i,true)}));
+  const source=fs.readFileSync('src/ingress/product_ui_page_scripts.cpp','utf8');
+  const script=source.slice(source.indexOf('let v350CommandWorkspaceState'),source.indexOf('const refreshV370SiteOperationsWorkspace'))
+    .replace(/\)OPSSCRIPT";[^]*?R"OPSSCRIPT\(/g,'');
+  const panels={},text={};
+  const document={getElementById:k=>panels['#'+k]??={setAttribute(){}}};
+  const renderer=[...script.slice(0,script.indexOf("'"+panel.slice(1)+"'")).matchAll(/const (renderV\d+\w+) =/g)].at(-1)[1];
+  const payload=new Proxy({},{get:(_,key)=>key==='projectionRoute'?route:key==='error'||key.endsWith('Route')?undefined:body});
+  Function('document','payload','display','escapeHtml','opsSafeSourceLabel','setText','renderBadges',script+'\n'+renderer+'(payload)')(
+    document,payload,String,String,String,(id,value)=>{text[id]=value;},()=>{});
+  const nodesFor=(root,attr)=>[...root.innerHTML.matchAll(/<p [^>]*>([^]*?)<\/p>/g)].filter(([html])=>html.includes(attr+'="')).map(([html,content])=>({
+    checkVisibility:()=>true,childNodes:[],getAttribute:key=>html.split(key+'="')[1]?.split('"')[0],
+    children:[...content.matchAll(/<(strong|span|small)[^>]*>(.*?)<\//g)].map(([,tag,text])=>({
+      innerText:text,tagName:tag.toUpperCase(),children:[],checkVisibility:()=>true}))}));
+  const screen={calls:[{path:route,method:'GET',status:200}],reply:async path=>{
+      if(id==='UI-085'&&path!==route)return {commandPlanCandidates:[{candidateId:'commandPlanRefs-2'}]};
+      if(id==='UI-090'&&path!==route)return {commandPlanDryRunResults:[{candidateId:'example',candidateType:'maintenance',sourceId:'sourceId-2'}]};
+      if(['UI-098','UI-099'].includes(id)&&path!==route){
+        const run={siteId:'siteId-2',sourceGroup:'sourceGroup-2',runbookId:'runbookId-2',status:'field-needed'};
+        return {runbookInstanceLedgerEntries:[run],approvalTicketWorkflowItems:[{...run,approvalTicketId:'approval-ticket:runbookId-2:1'}],
+          fieldEvidenceIntakeRecords:[{bridgeKind:'bridgeKind-2'}],fieldEvidenceAttachments:[{...run,sourceId:'sourceId-2'}],
+          clientNoticeBySiteViewGroupItems:[]};
+      }
+      if(id==='UI-100'&&path!==route)return {limitedSafeExecutionPilotActions:[{...row,sourceRecheckRef:row.sourceImpactAfterRef,noticeQueueRef:row.clientImpactAfterRef}]};
+      if(id==='UI-101'&&path!==route)return {outcomeReconciliationItems:[{...row,preSimulationRef:'pre',postExecutionRef:'post'}]};
+      if(id==='UI-096'&&path!==route)return operationFixture('UI-095',f).body;
+      if(!['UI-081','UI-088','UI-095'].includes(id))assert.equal(path,route);return body;},
+    page:{url:()=> 'https://fixture.invalid/ops/dashboard',evaluate:async()=>({role:'operator',authenticated:true}),
+      locator:key=>{
+        if(key.slice(1) in text)return {innerText:async()=>text[key.slice(1)],waitFor:async()=>{}};
+        assert(key.endsWith(']'));
+        return {first:()=>({waitFor:async()=>{}}),evaluateAll:(read,name)=>read(nodesFor(panels[key.split(' ')[0]],name),name)};}}};
+  return {body,screen,request:async(method,path,data,status,role)=>{
+    assert.equal(path,route);assert.equal(method,'GET');
+    return role?.roleOverride==='viewer'?{status:403}:{json:structuredClone(body)};}};
+}
+
+test('Operation screens use the selected product rows, refetch, permissions and execution boundaries',async()=>{
+  const f=await import('./feature_observations.mjs'),j=await import('./v390_ui_case_runtime.mjs');
+  const failures=[];
+  for(const [id,group] of f.scopeScreens)if(group==='operations')try{
+    const {body,screen,request}=operationFixture(id,f);
+    const operation=await j.observeOperation(screen,id,request);
+    const item=registeredExactCase(id),{route,accountRole:role}=item.workflow.primaryControl;
+    const check=op=>f.verifyScopeReadback(item,{action:{correlationId:'owner'},semanticReadback:{observation:{}},
+      scopeReadback:{id,role,action:'owner',route,forbidden:0,closed:true,operation:JSON.parse(JSON.stringify(op))}});
+    check(operation);
+    for(const patch of [{denied:200},{writes:1},{role:'viewer'},{shown:[]},{confirmed:[]}]){
+      assert.throws(()=>check({...operation,...patch}));
+    }
+    if(id==='UI-098')for(const changes of [{siteId:'other'},{approvalTicketId:'approval-ticket:runbookId-2:999999'},
+      {siteRunbookEvidenceRef:'siteRunbookEvidenceRef:siteId-2:sourceGroup-2:other:other'}]){
+      const other=structuredClone(operation);
+      Object.assign(other.model.fieldEvidenceAttachments[0],changes);
+      assert.throws(()=>check(other));
+    }
+    if(id==='UI-099'){
+      const both=structuredClone(operation),row=both.model.limitedSafeExecutionPilotActions[0];
+      const noticePreviewId='client-notice-by-site-view-group:siteId-2:sourceGroup-2:public-views';
+      both.refs.notices.push({siteId:'siteId-2',sourceGroup:'sourceGroup-2',viewGroup:'public-views',noticePreviewId});
+      const pilotActionId=row.pilotActionId.replace('source-recheck','notice-queue');
+      const pilot={...row,pilotActionId,actionKind:'notice-queue-pilot',idempotencyKey:'idempotencyKey:'+pilotActionId+':preview',
+        sourceRecheckRef:'sourceRecheckRef:not-selected',noticeQueueRef:'noticeQueueRef:'+noticePreviewId+':preview-only'};
+      both.model.limitedSafeExecutionPilotActions.push(pilot);
+      const reproject=()=>{
+        both.shown=both.reply=both.confirmed=f.operationRows(id,both.model);
+        check(both);
+      };
+      reproject();
+      for(const patch of [{noticeQueueRef:pilot.noticeQueueRef.replace('siteId-2','other-site')},
+        {sourceId:'another'},{sourceRecheckRef:row.sourceRecheckRef},{noticeQueueRef:pilot.noticeQueueRef.replace('public-views','other')}]){
+        both.model.limitedSafeExecutionPilotActions[1]={...pilot,...patch};
+        assert.throws(reproject);
+      }
+    }
+    const forged=structuredClone(operation);
+    forged.shown[0][2]=forged.reply[0][2]=digest('wrong target');
+    assert.throws(()=>check(forged));
+    forged.confirmed[0][2]=forged.shown[0][2];
+    assert.throws(()=>check(forged));
+    body.boundaries[f.operationPanel(id).guards[0]]=true;
+    await assert.rejects(j.observeOperation(screen,id,request));
+  }catch(error){failures.push([id,error.message.slice(0,95),error.stack.split('\n')[1]]);}
+  assert.deepEqual(failures,[]);
+});
+
+// 사건 API와 보이는 값은 별도로 구성한다. 저장 단계·후속 조회·화면을 동시에 바꿔도 원래 입력은 보존한다.
+function decisionFixture(id,f,stored){
+  const kind=f.decisionCases.get(id),eventId=registeredExactCase(id).workflow.setup.find(x=>x.kind==='seed-reviewed-state')?.fixtureId||
+    id.toLowerCase()+'-fixture';
+  const {time,updated,sourceId} = stored??{time:1700000000000,updated:1700000000100,sourceId:'9001'};
+  const query=registeredExactCase(id).actions.find(a=>a.kind==='fill-control')?.value||eventId;
+  const origin={time,updated,sourceId,eventId,summary:stored?.summary??'REVIEW4 candidate '+eventId+' '+query};
+  if(kind==='graph')origin.graphTime=time;
+  const event={eventId,eventType:'presence',sourceId,channelId:sourceId,status:'recorded',startTime:time,endTime:time,updateTime:time,
+    clipPath:'',snapshotPath:''};
+  const item={eventId,sourceId},tag='candidate-only-manual-rule-save',review={incidentStatus:'new',reviewStatus:'reviewing',
+    classification:'needs-review',updatedAtMs:updated},prefix='incident-timeline:'+eventId+':';
+  const draft={eventType:'line-crossing',classes:['person'],minConfidence:0.8,minDurationMs:1000};
+  const ruleSuggestion={draftRule:draft,manualReviewRequired:true,autoApply:false,candidateId:eventId+'-candidate'};
+  const record={event,review,incidentRuleSuggestionReview:{matchingRuleSuggestionPresent:true,manualDraftRoute:'/ops/rules',candidateStatus:tag,
+    matchingRuleSuggestion:ruleSuggestion,contract:{autoRuleApplied:false,ruleRegistryWritePerformed:false}}};
+  const body={records:[record]},values=[];
+  const route='/ops/api/events/reviews',manual='/ops/rules?draftEventId='+eventId,link=manual+'&whatIfPreview=1';
+  const guard={opsOnly:true,viewerClientExposureAdded:false,runtimeVlmCallPerformed:false,autoRuleApplied:false,externalDeliveryPerformed:false,
+    sourceHealthWritePerformed:false,ruleRegistryWritePerformed:false};
+  if(kind==='graph'){
+    const nodes=[],edges=[];
+    for(const [i,stage] of ['source-state','event-record','operator-action','alert-dry-run','close-state'].entries()){
+      const title=['source state '+sourceId,'event presence','operator action operator-triage','alert dry-run pending','incident new'][i];
+      nodes.push({stage,title,status:['scoped','recorded','reviewing','pending','new'][i],id:prefix+stage,timeMs:[time,time,updated,0,updated][i]});
+      values.push([title]);
+      if(i){
+        const label=nodes[i-1].stage+'->'+stage;
+        edges.push({from:nodes[i-1].id,to:prefix+stage,label});values.push([label]);
+      }
+    }
+    body.timelineGraph={nodes,edges,auditLinkage:{separateFromEventPostPayload:true}};
+  }else if(kind==='brief'){
+    const row={...item,...review,incidentId:'incident:'+eventId};
+    for(const [key,value] of Object.entries({action:'operator-triage',object:'tracked object',context:'source '+sourceId+' rule unmapped-rule status recorded',
+      environment:'local EventRecord/review state only; VLM enrichment default-off'})){
+      row[key+'Slot']={key,value};values.push([value]);
+    }
+    body.incidentBrief={briefs:[row],defaultVlmEnrichmentEnabled:false,modelProviderDependency:false};
+  }else if(kind==='triage'){
+    body.incidentTriageBoard={cards:[{...item,lane:'in-progress',priority:'high',priorityRank:47,priorityReasons:['lane:in-progress','vlm-candidate'],
+      eventTimeMs:time,reviewUpdatedAtMs:updated,reviewState:'reviewing',incidentStatus:'new',vlmCandidateStatus:tag,ruleId:'unmapped-rule',
+      scenario:'presence',similarIncidentKey:sourceId+'|unmapped-rule|presence|new'}]};
+    values.push([sourceId+' · unmapped-rule · presence'],['high','reviewing','new','lane:in-progress','vlm-candidate']);
+  }else if(kind==='score'){
+    const similarIncidentKey=sourceId+'|unmapped-rule|presence|new';
+    const reasons=['event-record:recorded','offline','similar:'+similarIncidentKey,'vlm-summary:no-candidate','vlm-rule:'+tag,'operator-review-age:recent'];
+    body.incidentDecisionScorecard={scorecards:[{...item,eventRecordBasis:{eventType:'presence',status:'recorded',eventTimeMs:time},
+      operatorReviewAgeMs:0,score:55,scoreRank:1,sourceHealthBasis:{sourceId,status:'offline',sourceUrlExposed:false},
+      similarIncidentBasis:{score:0,similarIncidentKey,scenario:'presence',ruleId:'unmapped-rule'},vlmSummaryCandidateCount:0,
+      vlmSummaryCandidateStatus:'no-candidate',vlmRuleCandidateStatus:tag,rawJsonExposed:false,sourceUrlExposed:false,
+      priorityReasonChips:reasons.map(label=>({label}))}]};
+    body.unifiedResolutionWorkspace={resolutionQueue:[{...item,sourceReliability:{sourceHealthStatus:'offline'}}]};
+    values.push(['score 55 · rank 1',...reasons]);
+  }else if(kind==='summary'){
+    body.memorySearch={vlmSummaryCandidateReview:{opsOnly:true,query,manualReviewRoute:'/ops/events',contract:guard,
+      sourceCandidateReport:{matchedCandidates:1,candidates:[{...item,summary:origin.summary,matchedTerms:[query]}]}}};
+    values.push([origin.summary],[query]);
+  }else if(kind==='form'||kind==='suggestion'){
+    values.push([tag],['룰 draft 검토']);
+  }else if(kind==='handoff'){
+    const boundaries={...guard,readOnly:true,draftOnly:true,operatorApprovalRequired:true,commandPlanExecuted:false,sourceRecheckExecuted:false,
+      recoveryExecuted:false,clientNoticeSent:false};
+    body.unifiedResolutionWorkspace={resolutionQueue:[{...item,incidentSourceCorrelation:{...item,sourceCauseCategory:'offline',sourceRecheckRequired:false},
+      incidentCommandHandoff:{...item,boundaries,
+      sourceCause:'offline',continuityDrillCandidate:'continuity-drill-ready',commandPlanDraft:'/ops/api/live-operations/command-plan'}}]};
+    values.push(['offline','continuity-drill-ready','/ops/api/live-operations/command-plan']);
+  }else{
+    const model={items:[item],contract:guard};
+    if(kind==='pack'){
+      item.actions={releaseSafeEvidenceBundle:{available:false,releaseSafe:true,rawEvidenceIncluded:false,bundlePayload:{eventId}},
+        ruleDraftRoute:{available:true,route:manual,mode:'manual-draft-only',ruleRegistryWritePerformed:false},
+        alertDryRunRoute:{route:'/ops/api/alerts/deliveries/dry-run',available:true,externalDeliveryPerformed:false},sourceHealthRecheck:{route:'/ops/api/source-health',sourceId,available:true,dryRunOnly:true,sourceHealthWritePerformed:false}};
+      body.operationalActionPack=model;
+      values.push(['new','release-safe','manual draft only','dry-run only','source check only']);
+    }else if(kind==='queue'){
+      values.push(['readinessStatus blocked','fieldSmokeRequired false','manual approval required','autoActionWritePerformed false','externalDeliveryPerformed false']);
+      values.push(['release-safe-evidence-missing']);
+      const followUps=['release-safe-evidence-bundle','manual-rule-draft','alert-dry-run','source-health-recheck'].map((type,i)=>{
+        const status=i?'ready':'blocked',route=['/lab/analysis/events/evidence/bundle',manual,'/ops/api/alerts/deliveries/dry-run','/ops/api/source-health'][i];
+        const blocker=i?'':'snapshot-or-clip-evidence-missing';
+        values.push([status+' · '+route,'field smoke not required · external delivery 미수행 · auto action write 없음',...(blocker?[blocker]:[])]);
+        return {type,status,route,blocker,fieldSmokeRequired:false,operatorApprovalRequired:true,externalDeliveryPerformed:false,autoActionWritePerformed:false};
+      });
+      Object.assign(item,{...review,readinessStatus:'blocked',blockerReasons:['release-safe-evidence-missing'],fieldSmokeRequired:false,
+        manualApprovalRequired:true,autoActionWritePerformed:false,externalDeliveryPerformed:false,followUps});
+      body.incidentActionReadinessQueue=model;
+    }else if(kind==='intake'){
+      Object.assign(item,{evidenceIntakeStatus:'blocked',sourceHealthReadiness:'not-run',fieldSmokeStatus:'not-run',endpointCredentialRequired:false,
+        releaseSafeEvidenceIntake:{snapshotPathPresent:false,clipPathPresent:false,rawEvidenceIncluded:false,credentialMaterialExposed:false,
+          sourceUrlMaterialExposed:false,rawEvidenceMaterialExposed:false,providerMaterialExposed:false},
+        preconditions:['redacted-evidence-intake','source-health-recheck','field-smoke-precondition'].map((type,i)=>({type,status:i?'not-run':'blocked'}))});
+      body.evidenceIntakeFieldReadiness=model;
+      values.push(['evidenceIntakeStatus blocked','sourceHealthReadiness not-run','fieldSmokeStatus not-run','endpointCredentialRequired false','not-required']);
+    }else if(kind==='window'){
+      item.runtimeWindowStatus='bounded';
+      item.runtimeEvidencePacket={eventTimeMs:time,eventRecordPresent:true,eventWindowMs:15000,windowStartMs:time-15000,windowEndMs:time+15000,
+        boundedLocalBuffer:true,pageSessionOnly:true,longrunSubstitute:false,persistentArchiveCreated:false,thirtyMinutePassClaimed:false,oneHundredTwentyMinutePassClaimed:false};
+      body.runtimeEvidenceWindow=model;
+      values.push(['runtimeWindowStatus bounded','boundedLocalBuffer true','pageSessionOnly true','longrunSubstitute false','persistentArchiveCreated false'],
+        ['15000 · '+(time-15000)+' → '+(time+15000)]);
+    }else if(kind==='preview'){
+      item.preview={eventId,sourceId,draftOnly:true,matchingRuleSuggestionPresent:true,manualDraftRoute:link,candidateStatus:tag,manualSaveRequired:true,
+        autoRuleApplied:false,ruleRegistryWritePerformed:false,draftComparison:{sourceEventType:'presence',comparisonResult:'candidate-ready',fullReplayEngineExecuted:false},
+        conditionPreview:draft};
+      body.ruleWhatIfPreview={...model,schema:'media-server.ops.rule-what-if-preview.v1',status:'ops-rule-what-if-preview',workflow:'selected-incident-draft-only'};
+      values.push([tag,'draft-only','manual save','no full replay','rule write 없음'],['line-crossing · person · confidence 0.8 · duration 1000']);
+    }else{
+      Object.assign(item,{candidateStatus:tag,approvalState:'approval-required',validationState:'ready-for-approval',manualApprovalRequired:true,
+        validationSummary:{matchingRuleSuggestionPresent:true,fullReplayEngineExecuted:false},stagedDraft:{...draft,noAutoApply:true,noAutoSave:true,
+          manualSaveRequired:true,ruleRegistryWritePerformed:false,manualDraftRoute:link+'&approvalDraft=1&approvalState=approval-required'}});
+      body.approvalGatedRuleDraftReadiness=model;
+      values.push(['approvalState approval-required','validationSummary ready-for-approval','manual approval required','noAutoSave true','noAutoApply true','ruleRegistryWritePerformed false']);
+    }
+  }
+  const calls=[];
+  const request=async(method,path,data,status,opts)=>opts?.roleOverride==='viewer'?{status:403}:{json:structuredClone(body)};
+  const reply=async()=>{calls.push({path:route,method:'GET',status:200,response:{url:()=> 'https://fixture.invalid'+route+'?q='+query}});return body;};
+  let offset=0;
+  const screen={calls,reply,page:{locator:css=>{
+    assert(css.includes(eventId)||css==='#opsIncidentSearchInput');
+    const node={first:()=>node,waitFor:async()=>{},count:async()=>1,inputValue:async()=>query,
+      getAttribute:async()=>link+'&approvalDraft=1&approvalState=approval-required',
+      evaluateAll:async fn=>fn(values[offset++].map(innerText=>({innerText,checkVisibility:()=>true})))};
+    return node;
+  }}};
+  const visit=async(path,read)=>{
+    const inputs=['line-crossing','0.8','1000','any'];
+    const locator=css=>({first:()=>locator(css),locator,inputValue:async()=>inputs.shift(),
+      waitFor:async()=>{},innerText:async()=>eventId,getAttribute:async()=>'approval-required',
+      allInnerTexts:async()=>kind==='form'?['kind',eventId]:['manual approval required','noAutoSave true','noAutoApply true','ruleRegistryWritePerformed false','fullReplayEngineExecuted false']});
+    return read({page:{locator,waitForFunction:async()=>{}},reply:async()=>({sourceCandidateReport:{candidates:[{eventId,ruleSuggestion}]}})});
+  };
+  return {screen,origin,request,visit,body,values};
+}
+
+test('Decision displays bind the owning incident, stored state, scores, derived actions and drafts',async()=>{
+  const f=await import('./feature_observations.mjs'),j=await import('./v390_ui_case_runtime.mjs');
+  for(const [id,kind] of f.decisionCases){
+    const {screen,origin,request,visit}=decisionFixture(id,f);
+    const decision=await j.observeDecision(screen,id,origin,request,visit);
+    const before=digest(JSON.stringify(origin,Object.keys(origin).sort()));
+    Object.assign(decision,{target:origin.eventId,before,after:before});
+    if(id==='UI-046')decision.link=['/ops/events',origin.eventId,origin.eventId+'-candidate','/ops/rules'];
+    const item=registeredExactCase(id),{route,accountRole:role}=item.workflow.primaryControl;
+    const check=p=>f.verifyScopeReadback(item,{action:{correlationId:'primary'},semanticReadback:{observation:{}},
+      scopeReadback:{id,role,action:'primary',route:id==='UI-046'?'/ops/rules':route,forbidden:0,closed:true,decision:JSON.parse(JSON.stringify(p))}});
+    check(decision);
+    for(const patch of [{after:digest('other')},{target:'other'},{writes:1},{denied:200},{displayed:[]},{confirmed:[]}]){
+      assert.throws(()=>check({...decision,...patch}));
+    }
+    if(kind==='suggestion'||kind==='form'){
+      const other=structuredClone(decision);
+      other.evidence.data.records[0].incidentRuleSuggestionReview.matchingRuleSuggestion.candidateId='another-candidate';
+      assert.throws(()=>check(other));
+    }
+    const changed=structuredClone(decision);
+    for(const name of ['first','displayed','confirmed'])changed[name][0][1][0]=digest('foreign');
+    assert.throws(()=>check(changed));
+    const altered=decisionFixture(id,f);
+    altered.body.records[0].event.updateTime++;
+    await assert.rejects(j.observeDecision(altered.screen,id,origin,altered.request,visit),/updateTime/);
+    const {body,values}=decisionFixture(id,f);
+    const mutate={
+      graph:()=>body.timelineGraph.edges[2].to='other',brief:()=>body.incidentBrief.briefs[0].contextSlot.value='source 999',
+      triage:()=>body.incidentTriageBoard.cards[0].priorityRank++,score:()=>body.incidentDecisionScorecard.scorecards[0].score++,
+      queue:()=>body.incidentActionReadinessQueue.items[0].followUps[0].status='ready',
+      pack:()=>body.operationalActionPack.items[0].actions.alertDryRunRoute.externalDeliveryPerformed=true,
+      intake:()=>body.evidenceIntakeFieldReadiness.items[0].evidenceIntakeStatus='passed',
+      window:()=>body.runtimeEvidenceWindow.items[0].runtimeEvidencePacket.windowEndMs++,
+      summary:()=>body.memorySearch.vlmSummaryCandidateReview.sourceCandidateReport.candidates[0].summary='other',
+      preview:()=>body.ruleWhatIfPreview.items[0].preview.conditionPreview.minConfidence=0.9,
+      approval:()=>body.approvalGatedRuleDraftReadiness.items[0].approvalState='approved',
+      handoff:()=>body.unifiedResolutionWorkspace.resolutionQueue[0].incidentCommandHandoff.boundaries.recoveryExecuted=true,
+    };
+    if(mutate[kind])mutate[kind]();else body.records[0].incidentRuleSuggestionReview.contract.autoRuleApplied=true;
+    values[0][0]='different decision';
+    assert.throws(()=>f.decisionCells(id,origin,JSON.parse(JSON.stringify(body)),Date.now()),{code:'ERR_ASSERTION'});
+  }
 });

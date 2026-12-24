@@ -1965,6 +1965,16 @@ async function createNativePage(playwright, {
   if (fields.length) await context.addInitScript(observeErrorResponseConsumption);
   const page = await context.newPage();
   const screen = scopeScreens.has(caseId) ? observeScreenResponses(page, httpBase) : null;
+  if (["decisions", "operations"].includes(scopeScreens.get(caseId))) {
+    // 응답이 없는 요청과 페이지에서 시도한 타 출처 전송도 읽기 전용 관측에 포함한다.
+    screen.unexpected = 0;
+    const origin = new URL(httpBase).origin;
+    page.on("request", request => {
+      const url = new URL(request.url());
+      if (["http:", "https:"].includes(url.protocol) &&
+          (url.origin !== origin || !["GET", "HEAD"].includes(request.method()))) screen.unexpected++;
+    });
+  }
   page.setDefaultTimeout(timeoutMs);
   page.on("console", message => {
     const location = message.location();
@@ -3637,6 +3647,16 @@ async function createNativePage(playwright, {
       if (sourceOwner.candidateCount !== 1 || sourceOwner.visible !== true) {
         throw new Error(`document link source-before owner is not visible: ${operation.invocationId}`);
       }
+      // 문서 전환 뒤에는 원래 링크의 행을 확인할 수 없으므로 클릭 대상과 요청 소유자를 먼저 보존한다.
+      if (caseId === "UI-046") {
+        const link = page.locator(selector).first();
+        const eventId = await link.locator("xpath=ancestor::tr[@data-event-review-row]").getAttribute("data-event-id");
+        const model = await screen.reply("/ops/api/events/reviews");
+        const entries = model.records.filter(row => row.event.eventId === eventId);
+        assert.equal(entries.length, 1, "other incident suggestion");
+        screen.draftLink = [new URL(page.url()).pathname, eventId,
+          entries[0].incidentRuleSuggestionReview.matchingRuleSuggestion.candidateId, await link.getAttribute("href")];
+      }
       operation.requestLifecycleInvocation = requestLifecycleLedger.beginInvocation(
         "navigation",
         { invocationId: operation.invocationId, phase: operation.kind },
@@ -4369,7 +4389,9 @@ async function createNativePage(playwright, {
           probe.setDefaultTimeout(timeoutMs);
           const target=observeScreenResponses(probe,httpBase);
           const response=await probe.goto(origin+route,{waitUntil:"domcontentloaded"});
-          assert(response?.status()===200 && new URL(probe.url()).pathname===route.split("#")[0],
+          const expected=new URL(route,origin),actual=new URL(probe.url());
+          assert(response?.status()===200 && actual.origin===origin && expected.origin===origin &&
+            actual.pathname===expected.pathname && actual.search===expected.search,
             "supplemental screen redirected");
           const value=await observe(target);
           await probe.close();

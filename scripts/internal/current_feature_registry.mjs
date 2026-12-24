@@ -1,5 +1,5 @@
 // 파일 용도: 승인된 현행 기능 집합과 개별 정의·독립 결정·실행 원자료를 각각 대조한다.
-import {scopeScreens,providerRoute,verifyProviderStatus,verifyScopeReadback,pendingEventCases,verifyPublicationWindow,verifyUnpublishedMedia,registeredExactCase,ruleControls,requireRuleControl,checkControlObservation,gateWindows,incidentViews,readGateWindow,uiWindows,verifyWindow,verifyDomOwner,verifyEventProjection,verifyRetainedEventFields,verifyMeasuredSelection,verifyViewerProjection} from './feature_observations.mjs';
+import {actionReferences,scopeScreens,providerRoute,verifyProviderStatus,verifyScopeReadback,pendingEventCases,verifyPublicationWindow,verifyUnpublishedMedia,registeredExactCase,ruleControls,requireRuleControl,checkControlObservation,gateWindows,incidentViews,readGateWindow,uiWindows,verifyWindow,verifyDomOwner,verifyEventProjection,verifyRetainedEventFields,verifyMeasuredSelection,verifyViewerProjection} from './feature_observations.mjs';
 import {createRequire} from "node:module";
 import assert from 'node:assert/strict';
 import {isDeepStrictEqual} from 'node:util';
@@ -2074,29 +2074,7 @@ function compareActionProjection(body,list){
     const receipt=list==='receiptBundleItems';
     assert.equal(entries.length,6,'wrong action evidence population');
     for(const [i,row] of entries.entries()){
-      const dimension=['capability','approval','fieldEvidence','sourceHealth','clientImpact','duplicateRequest'][i];
-      const source=['readinessRef','recheckRequest','sourceHealthRecheck','dryExecutionResultEnvelope','executionPreview'][i%5];
-      const outcome='outcomeObserver:v380:'+(i+1);
-      const pilotState=['ready','not-run','not-run','not-run','blocked'][i%5];
-      const noticeState=['ready','draft','redacted','not-run','blocked','not-run'][i];
-      const draftState=['ready','draft','draft','blocked','review-needed','not-run'][i];
-      const expected=receipt?{
-        redactionSummary:'redacted: operator, source locator, credential, raw diagnostic, internal blocker detail excluded',
-        handoffMap:'release-safe-handoff: ops-reviewer -> release-notes-source',
-        receiptBundleId:'receiptBundle:v380:'+(i+1),receiptState:'redacted-release-safe',
-        actionRequestRef:'request-to-receipt:'+['actionRequestId','siteId','runbookId','requestedBy','status','createdAt'][i],
-        approvalDecisionRef:'approval-to-receipt:'+['approve','hold','reject','field-needed'][i%4],
-        readinessRef:'readiness-to-receipt:'+dimension,executionCandidateRef:'candidate-to-receipt:'+source,
-        outcomeDiffRef:'outcome-diff-to-receipt:'+outcome,
-      }:{
-        outcomeObserverId:outcome,actionRequestRef:'actionRequestRef:actionRequestId',
-        readinessRef:route('readiness-preflight')+'#'+dimension,executionCandidateRef:'executionCandidateRef:'+source,
-        observedOutcomeRef:'observedOutcomeRef:not-run:future-action-receipt',reconciliationStatus:'pending-observation',
-        sourceOutcomeDiff:'source-outcome-diff: readiness-to-outcome '+pilotState+' -> observed:not-run',
-        clientImpactOutcomeDiff:'client-impact-outcome-diff: '+noticeState+' -> clientNoticeSent=false',
-        ruleDraftOutcomeDiff:'rule-draft-outcome-diff: '+draftState+' -> ruleApplyPerformed=false',
-        eventRecordOutcomeDiff:'event-record-outcome-diff: candidate-to-observed-outcome no EventRecord write',
-      };
+      const expected=actionReferences(receipt,i);
       for(const [k,v] of Object.entries(expected))assert.equal(row[k],digest(v),'wrong action reference '+k);
       if(receipt){
         sequence(row,'bundleSignals','request-to-receipt:present approval-to-receipt:present readiness-to-receipt:present candidate-to-receipt:not-run outcome-diff-to-receipt:pending release-safe-handoff:ready');
@@ -2375,7 +2353,7 @@ function hasOperatorMeasurement(id){
 }
 // 응답 코드가 같은 서로 다른 동작을 구분한다. 반환되는 좌표는 봉인한 명령 원본에서만 고른다.
 const operationGroups=new Map(Object.entries({
-  evidence:'EVT-012 EVT-013 EVT-014 EVT-015 EVT-029',review:'EVT-035 LAB-060 SAFE-037 SAFE-041',
+  evidence:'EVT-012 EVT-013 EVT-014 EVT-015 EVT-029 SAFE-050 UI-043',review:'EVT-035 LAB-060 SAFE-037 SAFE-041',
   dryRun:'LAB-036 LAB-037 SAFE-028 SAFE-035',draft:'LAB-044 SAFE-038 SAFE-052',suggestion:'LAB-070 SAFE-030 SAFE-053',
   registry:'SAFE-010 SAFE-011 SAFE-012',search:'SAFE-043 SAFE-044 SAFE-045 SAFE-097',trend:'SAFE-055',
   disabled:'SRC-011 SRC-020',health:'SRC-012 SRC-034 SRC-035 SRC-038 SRC-039 SRC-040',logs:'UI-010',
@@ -2492,7 +2470,7 @@ function assertionContext(id,load){
   }
 }
 
-function validateBundle(compact,a){
+export function validateBundle(compact,a){
   const {selected,ids,policy}=compact;
   assert(/^compaction-\d{9}-1$/.test(selected) && isDeepStrictEqual(ids,[selected,selected.slice(0,-1)+'2']) &&
     compact.before.length && compact.before.every(h=>hashPattern.test(h)) && isDeepStrictEqual(compact.before,compact.after) &&
@@ -2512,9 +2490,8 @@ function validateBundle(compact,a){
   }
   assert(a.release.eventId===selected && a.release.expiresAtMs===a.expiresAtMs &&
     a.responses[7].sha256!==a.responses[1].sha256,'unrelated release-safe bundle');
-  assert(['rawEvidenceIncluded','sourceLocatorIncluded','credentialIncluded','providerMaterialIncluded',
-    'debugMaterialIncluded','encodedClipMediaIncluded','eventPostPayloadChanged'].every(k=>a.release.fields[k]===false),
-    'disclosed release bundle field');
+  assert.equal(a.responses[7].sha256,a.release.digest,'download owner mismatch');
+  loadOperator('./managed_api_observations.mjs').verifyReleaseBytes(a.release,selected,a.expiresAtMs,'test','test',a.restricted);
   assert.equal(a.responses[2].sha256,a.before,'wrong evidence file');
 }
 function operationMeasurements(def,load){
@@ -2671,12 +2648,14 @@ function operationMeasurements(def,load){
     return;
   }
   if(group==='evidence'){
-    const at=select(lab,'boundary',r=>r.selected),compact=samples[at],base='/lab/analysis/events';
+    const kind=k=>direct(k)?k:'normal';
+    const at=select(lab,kind('boundary'),r=>r.selected),compact=samples[at],base='/lab/analysis/events';
     const root=base+'/evidence',i=select(lab,'normal',r=>r.evidenceAccess,at);
     validateBundle(compact,samples[i].evidenceAccess);
     const {selected}=compact;
-    lab.add('error',i);
-    denial('error',root);denial('boundary',root+'/bundle-token');
+    if(direct('error'))lab.add('error',i);
+    if(roleAnchor(def,'normal'))role('normal',def.uiCases.find(x=>x.id===id).route,'operator',200);
+    denial(kind('error'),root);denial(kind('boundary'),root+'/bundle-token');
     if(id==='EVT-015'){
       const path=base+'/records/compactions',item=path+'/'+compact.name;
       const read=call(lab,'normal',item),del=call(lab,'normal',item,'DELETE',200,read);
@@ -3876,9 +3855,11 @@ const assertionOwners=new Map([
   ['v360-client-notice-preview','UI-090'],
   ['v370-client-notice-by-site-view-group','UI-096'],
   ['v370-rule-va-what-if-by-site','UI-097'],
-  ['v380-action-receipt-bundle','UI-105'],
+  ['v340-approval-gated-recovery-checklist-audit','SAFE-130'],
+  ['v340-drill-evidence-export-cleanup-manifest','SAFE-132'],
+  ['v380-action-receipt-bundle','UI-105 CLIENT-042'],
   ['v380-ops-action-control-workspace-ui','OPS-175 SAFE-189 UI-102'],
-  ['v380-outcome-observer-reconciliation','UI-104'],
+  ['v380-outcome-observer-reconciliation','UI-104 CLIENT-041'],
   ['v390-analysis-registry-durable-write','OPS-184'],
   ['v390-conditional-field-ai-decisions','UI-114 UI-115'],
   ['v390-onvif-source-view-atomicity','SAFE-204 SRC-066'],
@@ -5529,14 +5510,18 @@ export function verifyScreenLinks(def,qualified){
   }
   const allConditions=paired || gateWindows.has(id) || operatorScreens.has(id) || scopedSources.has(id) ||
     vlmWindows.has(id) || scopeScreens.get(id)==='vlm';
-  if(allConditions){
+  const scoped=['decisions','operations','home'].includes(scopeScreens.get(id))||
+    ['EVT-036','EVT-057','SAFE-130','SAFE-132','CLIENT-041'].includes(id);
+  if(allConditions||scoped){
     compareUiExecution(stage.receipt,ui.receipt,ui.focused);
     assert.deepEqual(ui.receipt.expect,expectationsForArea(def,'actual-ui'),'screen expectations differ');
   }
   if(paired){
     assert.equal(ui.focused,pairedScreens.has(id) || id==='AUTH-026','wrong screen execution mode');
   }
-  for(const kind of allConditions?['normal','error','boundary']:['normal']){
+  // 일부 명령은 오류를 직접 판정한다. 실제 화면이 담당하는 보조 조건만 동일 실행에 결속한다.
+  const required=allConditions?['normal','error','boundary']:scoped?['normal',...uiOwnedConditions(def)]:['normal'];
+  for(const kind of required){
     const linked=stage.checks[kind].supplements?.filter(link=>link.id===id && link.kind===kind && link.area==='actual-ui');
     assert.equal(linked?.length,1,'missing qualified UI link for '+kind);
     compareSupplement(linked[0],qualified);
@@ -7006,7 +6991,7 @@ export function attachMeasurementReferences(draft,definition,area,inputs){
       const source=roleResponse(references.roleSources,inputs.sealed.read,definition,kind);
       const sources=kind==='normal'?[source,...ruleSupport(definition.id,inputs.sealed.files,inputs.sealed.read)]:[source];
       if(kind==='normal' && incidentViews.has(definition.id)){
-        for(const command of staticCommands(definition)){
+        for(const command of stabilizationCommands([definition])){
           const [file,...other]=[...inputs.sealed.files.keys()].filter(f=>f.endsWith('-'+command.slice(7)+'.log'));
           assert(file && !other.length,'missing incident contract '+command);
           sources.push({file,sha256:inputs.sealed.files.get(file),lines:[1,inputs.sealed.read(file).toString().trimEnd().split(/\r?\n/).length]});

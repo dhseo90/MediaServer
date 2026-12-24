@@ -3938,11 +3938,19 @@ void AppendOpsShellScript(std::ostringstream& out,
         tbody.innerHTML = opsVlmProfiles.map(profile => {
           const activation = profile.activation || {};
           const evaluation = profile.evaluation || {};
+          // 저장 행은 현재 편집 중인 후보와 독립적인 평가 원본을 사용한다.
+          const statusCell = `<td>${badge(evaluation.status || 'not-run', evaluation.status === 'passed' ? '' : 'info')} ${badge(activation.status || 'pending-evaluation', activation.enabled ? '' : 'warn')}</td>`;
+          const prompt = profile.promptProfile || {};
+          const dimensions = evaluation.dimensions || {};
+          const planning = [
+            ['prompt', prompt.id], ['language', prompt.language],
+            ['jsonStability', dimensions.jsonStability], ['languageQuality', dimensions.languageQuality]
+          ].map(([key, value]) => `<span data-profile-plan="${key}">${key}: ${escapeHtml(value || '-')}</span>`).join(' · ');
           const fallback = activation.fallbackProfileId || activation.disabledReason || '-';
           return `<tr data-vlm-profile-row="${escapeHtml(profile.id || '')}">
             <td data-i18n-skip><strong>${escapeHtml(profile.id || '-')}</strong><br><span class="ops-rule-note">${escapeHtml(profile.selectedOptionId || '-')}</span></td>
             <td>${escapeHtml(profile.model || '-')}<br><span class="ops-rule-note">${escapeHtml(profile.provider || '-')} · ${escapeHtml(profile.runtime || '-')}</span></td>
-            <td>${badge(evaluation.status || 'not-run', evaluation.status === 'passed' ? '' : 'info')} ${badge(activation.status || 'pending-evaluation', activation.enabled ? '' : 'warn')}</td>
+            ${statusCell.replace('</td>', () => `<br><span class="ops-rule-note" data-i18n-skip>${planning}</span></td>`)}
             <td data-i18n-skip>${escapeHtml(fallback)}</td>
             <td><button type="button" class="danger button-compact" data-delete-vlm-profile="${escapeHtml(profile.id || '')}" ${opsVlmWritable ? '' : 'disabled'}>삭제</button></td>
           </tr>`;

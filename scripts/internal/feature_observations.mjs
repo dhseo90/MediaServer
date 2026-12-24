@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
+import {createRequire} from 'node:module';
 import {exactRuntimeOracleFor} from './v390_ui_exact_oracle_catalog.mjs';
 import {responseDerivedDomProjectionContractFor} from './v390_ui_exact_event_oracle_evaluator.mjs';
 import {domSnapshotDigest, validReviewChain, reviewFields, validatesPersistedMutationReadback} from './v390_ui_completion_oracle_lib.mjs';
@@ -29,7 +30,780 @@ function index(groups) {
 
 // 공식 주 조작의 화면과 같은 사용자의 공개 응답을 연결한다. 본문과 자격 자료 대신
 // 해당 조작에 필요한 공개 값, 화면 좌표, 비노출 대조 건수만 원래 주 조작 원본에 둔다.
+// 실제 조치 없이 생산하는 승인·요청·영수증의 연결 기준은 안정화와 화면이 공유한다.
+export function actionReferences(receipt,i,screen=false){
+  const route=suffix=>'/ops/api/actions/'+suffix;
+  const dimension=['capability','approval','fieldEvidence','sourceHealth','clientImpact','duplicateRequest'][i];
+  const source=['readinessRef','recheckRequest','sourceHealthRecheck','dryExecutionResultEnvelope','executionPreview'][i%5];
+  const outcome='outcomeObserver:v380:'+(i+1);
+  const pilotState=['ready','not-run','not-run','not-run','blocked'][i%5];
+  const noticeState=['ready','draft','redacted','not-run','blocked','not-run'][i];
+  const draftState=['ready','draft','draft','blocked','review-needed','not-run'][i];
+  const expected=receipt?{
+    releaseSafeLabel:'releaseSafe=true; bundlePersisted=false; artifactFileWritePerformed=false',
+    handoffRefs:['request-ledger','approval-decision-gate','readiness-preflight','source-recheck-pilot','outcome-reconciliation'].map(route),
+    redactionReview:['client-notice-redaction:'+['readinessRef','viewerSafeNoticeDraft','noticeDraft','queuePreview','deliveryBlocker','pilotRef'][i],
+      'rule-draft-redaction:'+['readinessRef','ruleThresholdCandidate','scenarioCandidate','draftPackage','reviewChecklist','noticeDraftRef'][i],
+      'raw-locator-excluded','credential-material-excluded','raw-diagnostic-json-excluded'],
+    redactionSummary:'redacted: operator, source locator, credential, raw diagnostic, internal blocker detail excluded',
+    handoffMap:'release-safe-handoff: ops-reviewer -> release-notes-source',
+    receiptBundleId:'receiptBundle:v380:'+(i+1),receiptState:'redacted-release-safe',
+    actionRequestRef:'request-to-receipt:'+['actionRequestId','siteId','runbookId','requestedBy','status','createdAt'][i],
+    approvalDecisionRef:'approval-to-receipt:'+['approve','hold','reject','field-needed'][i%4],
+    readinessRef:'readiness-to-receipt:'+dimension,executionCandidateRef:'candidate-to-receipt:'+source,
+    outcomeDiffRef:'outcome-diff-to-receipt:'+outcome,
+  }:{
+    pendingReason:'actionExecutionPerformed=false; sourceRecheckExecuted=false; observedOutcomeRef=not-run',
+    observerSignals:['readiness-to-outcome:pending','candidate-to-observed-outcome:pending','source-outcome-diff:not-run',
+      'event-record-outcome-diff:not-run','client-impact-outcome-diff:not-run','rule-draft-outcome-diff:not-run'],
+    evidenceRefs:[...['request-ledger','readiness-preflight','source-recheck-pilot','client-notice-draft-queue','rule-draft-package'].map(route),'future-action-receipt'],
+    outcomeObserverId:outcome,actionRequestRef:'actionRequestRef:actionRequestId',
+    readinessRef:route('readiness-preflight')+'#'+dimension,executionCandidateRef:'executionCandidateRef:'+source,
+    observedOutcomeRef:'observedOutcomeRef:not-run:future-action-receipt',reconciliationStatus:'pending-observation',
+    sourceOutcomeDiff:'source-outcome-diff: readiness-to-outcome '+pilotState+' -> observed:not-run',
+    clientImpactOutcomeDiff:'client-impact-outcome-diff: '+noticeState+' -> clientNoticeSent=false',
+    ruleDraftOutcomeDiff:'rule-draft-outcome-diff: '+draftState+' -> ruleApplyPerformed=false',
+    eventRecordOutcomeDiff:'event-record-outcome-diff: candidate-to-observed-outcome no EventRecord write',
+  };
+  if(!screen){
+    // #54의 배열은 별도의 순서 판독에서 비교한다.
+    for(const k of ['releaseSafeLabel','handoffRefs','redactionReview','pendingReason','observerSignals','evidenceRefs'])delete expected[k];
+  }
+  return expected;
+}
+
+// 각 투영의 대상 행은 같은 조작의 API 응답, 별도 재조회 및 실제 표시 셀에서 각각 읽는다.
+// 원본 이름과 안내문은 저장하지 않는다. 두 응답의 실행 경계는 각각 확인한다.
+const deskPlan=new Map();
+function desk(ids,version,api,schema,field,panel,attr,limit,guards,values){
+  const root=({350:'live-operations/',360:'live-operations/simulation/',370:'site-operations/',380:'actions/',390:''})[version];
+  for(const id of ids.split(' '))deskPlan.set(id,{route:'/ops/api/'+root+api,schema:'media-server.ops.v'+version+'-'+schema+'.v1',
+    field,panel:'#dash'+panel,attr:'data-v'+version+'-'+attr,limit,guards:guards.split(' '),values});
+}
+const join=(a,n)=>a.slice(0,n).join(', '),triple=(a,b,c)=>a+' / '+b+' / '+c;
+const side='defaultEnabled vlmProviderCallPerformed vlmRuntimeCallPerformed rawVlmPromptIncluded rawProviderResponseIncluded';
+const fieldOff='fieldSmokeExecuted endpointProbePerformed credentialProbePerformed';
+const noticeOff='clientNoticeSent clientNoticePersisted viewerClientPayloadChanged';
+const exportOff='artifactExportExecuted handoffWritePerformed';
+desk('UI-081 SAFE-140',350,'staged-change-plan-impact-preview','staged-change-plan-impact-preview','stagedChangePlans',
+  'CommandWorkspacePlanList','command-workspace-plan',4,'sourceChangeApplied publishedViewChangeApplied commandPlanExecuted',
+  (p,b)=>[p.planId,p.planId,p.status||p.readiness||'staging-only',p.blockers?.join(', ')||b.blockers?.join(', ')||'operator approval required']);
+desk('UI-082',350,'drill-run-ledger','drill-run-ledger','drillRunLedgerEntries','CommandWorkspaceLedgerList',
+  'drill-run-ledger-entry',6,'drillRunWritePerformed operatorNoteWritePerformed commandPlanExecuted',
+  p=>[p.drillRunId,p.drillRunId,p.operatorNote,'blocker='+(p.blocker||'none')+' · previous='+(p.previousRunId||p.comparedToRunId||'baseline')+
+    ' · diff='+(p.diffFromPreviousRun||p.planComparison)+' · evidence='+join(p.evidenceRefs,3)]);
+desk('UI-085',350,'export-bundle-handoff-map','export-bundle-handoff-map','operationsExportBundle','CommandWorkspaceExportBundleMap',
+  'export-bundle-item',4,exportOff+' fieldEvidenceExecutionPerformed',p=>[p.bundleItemId||p.itemType,p.label||p.itemType,p.summary||p.status,
+    'releaseSafe=true · '+['commandPlanRefs','drillLedgerRefs','fieldEvidenceRefs','clientImpactForecastRefs'].map((k,i)=>k+'='+(join(p[k],2)||
+      ['command plan','drill ledger','field evidence','client impact forecast'][i]+' refs pending')).join(' · ')]);
+desk('UI-086',350,'field-evidence-intake','field-evidence-intake','fieldEvidenceIntakeRecords','CommandWorkspaceFieldEvidenceIntake',
+  'field-evidence-record',6,fieldOff+' fieldEvidenceWritePerformed',p=>[p.evidenceId||p.bridgeKind,p.label||p.bridgeKind,p.redactedFieldEvidence,
+    'executionStatus='+p.executionStatus+' · fieldSmokeStatus='+p.fieldSmokeStatus+' · notRunReason='+p.notRunReason+
+    ' · endpointRequired='+p.endpointRequired+' · credentialRequired='+p.credentialRequired+' · operatorApprovalRequired='+p.operatorApprovalRequired+
+    ' · evidence='+join(p.evidenceRefs,2)]);
+desk('UI-087',350,'vlm-assisted-explanation','vlm-assisted-explanation','vlmAssistedOpsExplanations','CommandWorkspaceVlmAssistedExplanation',
+  'vlm-assisted-explanation-item',6,side,p=>[p.explanationId||p.explanationType,p.title||p.explanationType,p.commandPlanBlockerSummary,
+    'incident/source relation='+p.incidentSourceRelationSummary+' · operator review hint='+p.operatorReviewHint+
+    ' · defaultEnabled=false · vlmProviderCallPerformed=false · evidence='+join(p.evidenceRefs,3)]);
+desk('UI-088',360,'run-contract','simulation-run-contract','simulationRunSchema','SimulationWorkspaceRunList',
+  'simulation-workspace-entry',2,'simulationRunPersisted simulationRunExecuted resultEnvelopePersisted',(_,b,i)=>{
+    const e=b.simulationResultEnvelope,s=b.simulationRunSchema;
+    assert(e.simulationRunId===s.simulationRunId && e.resultStatus==='not-run' && s.simulationRouteFamily.length>=5,'wrong simulation outcome');
+    return i?['simulation-route-family','route family',join(s.simulationRouteFamily,6),
+      'input=/ops/api/live-operations/simulation/input-pack · run=/ops/api/live-operations/simulation/run-contract']:
+      ['simulation-run',s.simulationRunId||e.simulationRunId,e.summary,'resultStatus=not-run · readyStatus='+e.readyStatus+' · blockers='+(e.blockers.join(', ')||'none')];
+  });
+desk('UI-090',360,'client-notice-preview','client-notice-preview','clientNoticePreviewItems','SimulationWorkspaceNoticePreviewList',
+  'client-notice-preview-entry',6,noticeOff,p=>[p.noticePreviewId,p.noticeStatus,p.viewerSafeTitle,
+    p.viewerSafeBody+' · timelineHint='+p.timelineHint+' · deliveryState='+p.deliveryState]);
+desk('UI-092',360,'export-bundle','simulation-export-bundle','simulationExportBundleItems','SimulationWorkspaceExportBundleList',
+  'simulation-export-bundle-entry',4,exportOff+' bundlePersisted fileWritePerformed',p=>[p.bundleItemId,p.bundleSection,p.summary,
+    'simulationInputRefs='+(join(p.simulationInputRefs,2)||'input refs pending')+' · simulationOutputRefs='+(join(p.simulationOutputRefs,2)||'output refs pending')+
+    ' · readinessBlockerRefs='+(join(p.readinessBlockerRefs,2)||'none')+' · redactionPolicy='+p.redactionPolicy]);
+desk('UI-094',360,'vlm-assisted-explanation','vlm-assisted-simulation-explanation','vlmAssistedSimulationExplanations',
+  'SimulationWorkspaceVlmAssistedExplanationList','vlm-assisted-simulation-explanation-entry',6,side,p=>[
+    p.explanationId||p.explanationType,p.title||p.explanationType,p.operatorReviewHint,
+    'simulationBlockerSummary='+p.simulationBlockerSummary+' · impactDiffSummary='+p.impactDiffSummary+' · defaultEnabled=false']);
+desk('UI-095',370,'source-registry-projection','site-aware-source-registry-projection','siteRegistryProjection',
+  'SiteOperationsSiteList','site-operations-workspace-entry',8,'sourceRegistryWritePerformed publishedViewWritePerformed rawLocatorIncluded',
+  p=>[p.siteId||p.sourceId,p.siteId||p.siteName||p.sourceGroup||p.sourceId,p.sourceGroup||p.viewGroup||p.zone,
+    'source='+(p.sourceId||'-')+' · view='+(p.viewId||p.viewCount||'-')+' · route=/ops/api/site-operations/source-registry-projection']);
+desk('UI-096',370,'client-notice-by-site-view-group','client-notice-by-site-view-group','clientNoticeBySiteViewGroupItems',
+  'SiteClientNoticePreviewList','client-notice-by-site-view-group-entry',10,noticeOff,p=>[p.noticePreviewId,p.viewerSafeTitle,p.viewerSafeBody,
+    'site='+p.siteId+' · group='+p.sourceGroup+' · viewGroup='+p.viewGroup+' · status='+p.noticeStatus]);
+desk('UI-097',370,'rule-va-what-if-by-site','rule-va-what-if-by-site','ruleVaWhatIfBySiteItems','SiteRuleVaWhatIfCandidateList',
+  'rule-va-what-if-by-site-entry',8,'ruleRegistryWritePerformed ruleThresholdApplied presetApplied scenarioApplied',
+  p=>[p.whatIfBySiteId||p.ruleCandidateId,p.siteId+' / '+p.sourceGroup,p.ruleThresholdCandidate+' · '+p.scenarioCandidate,
+    'ruleCandidate='+p.ruleCandidateId+' · source='+p.sourceId+' · readiness='+p.readinessState]);
+desk('UI-098',370,'field-evidence-attachment','field-evidence-attachment','fieldEvidenceAttachments','SiteFieldEvidenceAttachmentList',
+  'field-evidence-attachment-entry',8,fieldOff+' providerCallPerformed',p=>[p.fieldEvidenceAttachmentId||p.bridgeKind,
+    triple(p.siteId,p.sourceGroup,p.bridgeKind),p.siteRunbookEvidenceRef+' · '+p.conditionalNotRunEvidence,
+    'runbook='+p.runbookId+' · approval='+p.approvalTicketId+' · execution='+p.executionStatus+' · fieldSmoke='+p.fieldSmokeStatus]);
+desk('UI-099',370,'limited-safe-execution-pilot','limited-safe-execution-pilot','limitedSafeExecutionPilotActions',
+  'SiteLimitedSafeExecutionPilotList','limited-safe-execution-pilot-entry',8,'pilotExecutionPerformed sourceRecheckExecuted noticeQueueWritePerformed clientNoticeSent',
+  p=>[p.pilotActionId,triple(p.siteId,p.sourceGroup,p.actionKind),p.sourceRecheckRef+' · '+p.noticeQueueRef,
+    'approval='+p.approvalGateState+' · status='+p.pilotExecutionStatus+' · key='+p.idempotencyKey]);
+desk('UI-100',370,'outcome-reconciliation','outcome-reconciliation','outcomeReconciliationItems',
+  'SiteOutcomeReconciliationSourceList','outcome-reconciliation-entry',8,'executionObserved pilotExecutionPerformed clientNoticeSent',
+  p=>[p.reconciliationId||p.pilotActionId,triple(p.siteId,p.sourceGroup,p.actionKind),p.preSimulationRef+' -> '+p.postExecutionRef,
+    p.sourceImpactBeforeRef+' -> '+p.sourceImpactAfterRef+' · '+p.sourceImpactDiff]);
+desk('UI-101',370,'export-handoff-bundle','export-handoff-bundle','exportHandoffBundleItems','SiteExportHandoffBundleList',
+  'export-handoff-bundle-entry',8,exportOff+' bundlePersisted fileWritePerformed',p=>[p.bundleId||p.bundleKind,
+    triple(p.siteId,p.sourceGroup,p.handoffStatus),p.title+' · next='+p.nextOperatorRole,
+    ['siteRefs','runbookRefs','evidenceRefs','approvalRefs','outcomeRefs'].map(k=>k+'='+(join(p[k],3)||k.slice(0,-4)+' refs pending')).join(' · ')]);
+desk('UI-102',380,'request-ledger','action-request-ledger-contract','ledgerFields','ActionControlRequestList','action-control-entry',8,
+  'requestWritePerformed actionExecutionPerformed actionRequestPersisted approvalDecisionPersisted',
+  p=>[p.jsonName||p.field,p.field,p.type+' · required='+p.required,p.description]);
+desk('UI-104',380,'outcome-reconciliation','outcome-observer-reconciliation','outcomeObserverItems','ActionOutcomeSourceList',
+  'outcome-observer-entry',8,'executionObserved actionExecutionPerformed clientNoticeSent actionResultPersisted',p=>[
+    p.outcomeObserverId,p.readinessRef,p.sourceOutcomeDiff,'candidate='+p.executionCandidateRef+' · observed='+p.observedOutcomeRef]);
+desk('UI-105',380,'receipt-bundle','action-receipt-bundle','receiptBundleItems','ActionReceiptBundleList','action-receipt-entry',8,
+  'bundlePersisted artifactFileWritePerformed handoffWritePerformed actionExecutionPerformed',p=>[p.receiptBundleId,p.receiptState,
+    [p.actionRequestRef,p.approvalDecisionRef,p.readinessRef].join(' · '),'candidate='+p.executionCandidateRef+' · outcome='+p.outcomeDiffRef]);
+desk('UI-106',380,'field-connector-evidence-package','field-connector-evidence-package','fieldConnectorEvidenceItems','FieldConnectorEvidenceList',
+  'field-connector-evidence-entry',8,fieldOff+' providerCallPerformed',p=>[p.connectorEvidencePackageId,p.connectorKind,
+    [p.actionRequestRef,p.readinessRef,p.receiptBundleRef].join(' · '),'fieldAttachment='+p.fieldAttachmentRef+' · fieldSmoke='+p.fieldSmokeStatus+' · state='+p.connectorEvidenceState]);
+desk('UI-107',380,'default-off-explanation','default-off-action-explanation','defaultOffActionExplanations','DefaultOffActionExplanationList',
+  'default-off-action-explanation-entry',8,side,p=>[p.defaultOffActionExplanationId,p.explanationKind,
+    p.approvalBlockerSummary+' · '+p.readinessReasonSummary,'outcome='+p.outcomeHint+' · review='+p.operatorReviewHint+' · defaultEnabled=false']);
+desk('UI-114',390,'field-evidence/bridge-decision','field-evidence-bridge-decision','fieldEvidenceBridgeDecisions',
+  'FieldEvidenceBridgeList','field-evidence-bridge-entry',8,fieldOff+' onvifDeviceContacted externalWhepTurnContacted turnCredentialUsed fieldPassClaimed releasePassClaimed cloudProviderCalled vlmProviderCalled rtspOrWebrtcMediaPathChanged',
+  p=>[p.bridgeKind,p.bridgeKind,p.status+' · '+p.approvalState,(p.sourceRef||'-')+' · '+(p.writeBoundary||p.minimalEvidenceContract)]);
+desk('UI-115',390,'analysis/reid-assist-decision','reid-assist-decision','policyDecisions','ReidAssistDecisionList',
+  'reid-assist-entry',8,'modelBackedExecutionPerformed modelSessionLoadPerformed appearanceExtractorCreatedByRoute runtimeReidCallPerformed modelPathExposed modelChecksumExposed modelProvenanceExposed rtspOrWebrtcMediaPathChanged',
+  p=>[p.policy,p.policy,p.decision,p.runtimeMeaning+' · '+p.externalMetadataBoundary]);
+
+export const operationPanel=id=>deskPlan.get(id);
+export function panelCell(value){
+  assert(typeof value==='string' && value.trim() && !/\bundefined\b|확인 필요|rtsp:\/\/|https?:\/\/|Bearer\s|[\w.-]+@[\w.-]+\./i.test(value),'invalid public cell');
+  return mutationTextDigest(value.trim().replace(/\s+/gu,' '));
+}
+// 응답의 행과 작업별 부속 목록에 모두 적용한다. 설명 문자열은 실행 여부로 해석하지 않는다.
+function operationBoundary(value){
+  if(!value||typeof value!=='object')return;
+  for(const [key,v] of Object.entries(value)){
+    if(/(?:Performed|Executed|Contacted|Persisted|Sent|Changed|Exposed|Called|Probed|Applied|PassClaimed|CredentialUsed|ExposureAdded|ExposedToClient|Serialized)$/.test(key)||
+      /^(?:raw|operatorMaterial|credentialMaterial|debugMaterial|providerMaterial|sourceUrl|vlmPrompt|vlmResponse).*Included$/.test(key))
+      assert.equal(v,false,'invalid operation side effect '+key);
+    if(typeof v==='object')operationBoundary(v);
+  }
+}
+
+function operationRelation(id,p){
+  if(id==='UI-082')assert(p.drillRunId && ![p.previousRunId,p.comparedToRunId].includes(p.drillRunId),'self comparison');
+  if(id==='UI-085'){
+    assert(p.commandPlanRefs.length && p.commandPlanRefs.every(x=>!/^staged:/.test(x)));
+    assert.equal(p.bundleItemId,'bundle:'+p.itemType);
+  }
+  if(id==='UI-086'||id==='UI-098')assert(['field-smoke-needed','field-smoke-not-run','not-run'].includes(p.fieldSmokeStatus));
+  if(id==='UI-087')assert(/^(blockedReason |command plan blocker )/.test(p.commandPlanBlockerSummary));
+  if(id==='UI-090'){
+    assert((p.noticePreviewId==='notice-preview:'+p.candidateId||p.noticePreviewId==='notice-preview:default:'+p.noticeStatus && p.sourceId==='pending-source') && p.sourceId && p.evidenceRefs.includes(p.candidateId));
+    assert.equal(p.viewerSafeBody,'viewerSafeClientNoticePreview: '+p.noticeStatus+' notice preview generated without client notice delivery');
+  }
+  if(id==='UI-092')assert(p.simulationInputRefs.length && p.simulationInputRefs.every(ref=>ref.includes('@/ops/api/')||
+    ref==='/ops/api/live-operations/simulation/input-pack'));
+  if(id==='UI-094')assert(/^(simulation-blocker summary |simulationBlockerSummary )/.test(p.simulationBlockerSummary));
+  if(id==='UI-095')assert(!Object.hasOwn(p,'sourceId') && p.sourceIds.length===p.sourceCount && p.viewIds.length===p.publishedViewCount);
+  if(id==='UI-096'){
+    const names={available:'Available',recovering:'Recovering',maintenance:'Maintenance','field-needed':'Field evidence',degraded:'Degraded'};
+    assert(Object.hasOwn(names,p.noticeStatus));
+    seededFacts(p,{noticePreviewId:'client-notice-by-site-view-group:'+p.siteId+':'+p.sourceGroup+':'+p.viewGroup,
+      viewerSafeTitle:names[p.noticeStatus]+' preview for '+p.siteId+' / '+p.viewGroup,
+      viewerSafeBody:'viewerSafeClientNoticeBySiteViewGroup: '+p.noticeStatus+' notice preview for site/view group without client notice delivery',
+      deliveryQueueState:'delivery-queue-preview',affectedClientRefs:['viewGroup:'+p.viewGroup,...p.affectedViewIds.map(v=>'PublishedView:'+v)]});
+  }
+  if(id==='UI-097'&&p.whatIfBySiteId!=='siteRuleVaWhatIfBySite:pending')
+    assert.equal(p.whatIfBySiteId,'siteRuleVaWhatIfBySite:'+p.siteId+':'+p.sourceGroup+':'+p.ruleCandidateId);
+  if(id==='UI-098'){
+    assert(p.approvalTicketId==='approval-ticket:pending'||p.approvalTicketId.startsWith('approval-ticket:'+p.runbookId+':'));
+    const target=p.fieldEvidenceAttachmentId==='fieldEvidenceAttachment:pending'?'pending':p.runbookId+':'+p.bridgeKind;
+    assert.equal(p.siteRunbookEvidenceRef,'siteRunbookEvidenceRef:'+p.siteId+':'+p.sourceGroup+':'+target);
+  }
+  if(id==='UI-099')assert(['sourceRecheckRef:pending','sourceRecheckRef:not-selected',
+    'sourceRecheckRef:'+p.siteId+':'+p.sourceGroup+':'+p.sourceId].includes(p.sourceRecheckRef));
+  if(id==='UI-100')assert(['sourceRecheckRef:pending','sourceRecheckRef:not-selected','sourceImpactAfterRef:not-run'].includes(p.sourceImpactAfterRef)||
+    p.sourceImpactAfterRef.startsWith('sourceRecheckRef:'+p.siteId+':'+p.sourceGroup+':'));
+  if(id==='UI-101')assert(p.releaseSafe && p.nextOperatorRole && !/viewer|client/i.test(p.nextOperatorRole));
+  if(id==='UI-102'&&p.field==='actionRequestId')assert.equal(p.required,true);
+  if(id==='UI-106'){
+    const n=Number(p.connectorEvidencePackageId.split(':').at(-1));
+    assert.equal(p.connectorEvidencePackageId,'fieldConnectorEvidencePackage:'+p.connectorKind+':'+n);
+    assert(Number.isSafeInteger(n)&&n>0&&n<=8);
+    const expected=actionReferences(true,(n-1)%6,true);
+    seededFacts(p,{receiptBundleRef:'/ops/api/actions/receipt-bundle#'+expected.receiptBundleId,actionRequestRef:expected.actionRequestRef});
+  }
+  if(id==='UI-107')assert.equal(p.actionRequestRef,'request-to-receipt:actionRequestId');
+}
+
+export function operationDetails(id,b){
+  const rows=b[operationPanel(id).field];
+  const result={};
+  if(id==='UI-081'){
+    const graph=b.graphNodes,source=graph.find(n=>/source/i.test(n.type))||graph[0];
+    const drill=graph.find(n=>/drill/i.test(n.type))||graph.find(n=>/drill/i.test(n.label));
+    const {reviewId,handoff:h,impact,drillRoute}=b.flow;
+    result['CommandWorkspaceFlow/data-command-workspace-step']=[
+      ['incident','incident',reviewId||h.sourceCause||'recent incident pending',h.operatorNextAction||'/ops/api/events/reviews'],
+      ['source','source',source.sourceId||source.id||h.sourceCause||'source context pending',source.summary||h.sourceCauseEvidence||'/ops/api/live-operations/graph'],
+      ['drill','continuity drill',h.continuityDrillCandidate||drill?.label||'drill candidate pending',drillRoute||'continuityDrill read model'],
+      ['staged-plan','staged plan',rows[0].planId,b.impactPreview?.summary||operationPanel(id).route],
+      ['client-impact','client impact',impact,'viewer-safe summary only']];
+  }
+  if(id==='UI-088'){
+    const inputs=b.simulationInputPackItems,impact=b.sourceRuleImpactDiffs,ready=b.safeApplyReadinessItems;
+    assert(inputs.length && impact.length && ready.length);
+    result.SimulationWorkspaceInputList=inputs.slice(0,6).map(p=>{
+      assert(Number.isSafeInteger(p.recordCount)&&p.recordCount>=0);
+      return [p.inputId,p.inputType,p.sourceRoute,'records='+p.recordCount+' · status='+p.snapshotStatus+' · writeGuard='+p.writeGuard];
+    });
+    result.SimulationWorkspaceImpactList=impact.slice(0,6).map(p=>[p.diffId,p.candidateType,p.clientImpactDiff||p.sourceHealthDiff,
+      'before='+p.beforeState+' · after='+p.afterState+' · blocker='+(p.blockers.join(', ')||'none')]);
+    result.SimulationWorkspaceReadinessList=ready.slice(0,8).map(p=>{
+      assert(impact.some(d=>d.candidateId===p.candidateId && d.candidateType===p.candidateType));
+      return [p.readinessId,p.readinessState,p.candidateType,'operatorApprovalRequired='+p.operatorApprovalRequired+
+        ' · fieldEvidenceRequired='+p.fieldEvidenceRequired+' · blockers='+(p.blockers.join(', ')||'none')];
+    });
+  }
+  if(id==='UI-095'){
+    assert(b.siteHealthRollup.length && b.runbookInstanceLedgerEntries.length && b.siteImpactGraphNodes.length);
+    result.SiteOperationsHealthList=b.siteHealthRollup.slice(0,8).map(p=>{
+      assert(rows.some(s=>s.siteId===p.siteId));
+      return [p.siteId,p.rollupState||p.healthState||p.status||'health rollup',p.siteId,
+        'offline='+(p.offlineCount??p.offlineSources??0)+' · degraded='+(p.degradedCount??p.degradedSources??0)+' · fieldNeeded='+(p.fieldNeededCount??p.fieldNeededSources??0)];
+    });
+    result.SiteOperationsRunbookQueue=b.runbookInstanceLedgerEntries.slice(0,5).map(p=>[p.runbookId||p.runbookInstanceId,
+      p.status||p.runbookStatus||'queued',p.operatorNote||p.previousRunComparison||p.siteId,
+      'site='+p.siteId+' · template='+(p.templateId||p.runbookTemplateId||'-')+' · previous='+(p.previousRunId||p.comparedToRunId||'-')])
+      .concat(b.approvalTicketWorkflowItems.slice(0,5).map(p=>[p.ticketId||p.approvalTicketId,p.approvalState||p.status||'approval',
+        p.reason||p.reviewer||p.auditLink||'approval review pending','runbook='+(p.runbookId||'-')+' · reviewer='+(p.reviewer||'-')+' · audit='+(p.auditLink||'-')]));
+    result.SiteOperationsImpactDetail=b.siteImpactGraphNodes.slice(0,8).map(p=>[p.nodeId||p.id,p.label||p.title||p.nodeType,
+      p.summary||p.status||p.siteId||'impact detail','type='+(p.nodeType||p.type||'-')+' · refs='+(join(p.refs||p.evidenceRefs||[],2)||'none')]);
+  }
+  if(id==='UI-100'){
+    result.SiteOutcomeReconciliationEventClientList=rows.slice(0,8).map(p=>{
+      seededFacts(p,{postExecutionRef:'postExecutionRef:not-run:'+p.pilotActionId,eventImpactAfterRef:'EventRecord:postExecution:not-run:'+p.pilotActionId,
+        driftSignals:['source-reconciliation:pending','event-reconciliation:pending','client-reconciliation:pending']});
+      assert(['pending-execution','pending-approved-execution'].includes(p.reconciliationStatus));
+      return [p.reconciliationStatus,p.eventImpactBeforeRef+' -> '+p.eventImpactAfterRef,p.eventImpactDiff+' · '+p.clientImpactDiff,
+        'client='+p.clientImpactBeforeRef+' -> '+p.clientImpactAfterRef+' · drift='+join(p.driftSignals,3)+' · evidence='+join(p.evidenceRefs,3)];
+    });
+  }
+  if(id==='UI-085'){
+    const order=['command-plan','drill-ledger','field-evidence','client-impact-forecast'];
+    assert.deepEqual(rows.map(p=>p.itemType),order);
+    assert.equal(b.handoffMapEntries.length,3);
+    result['CommandWorkspaceExportBundleMap/data-v350-handoff-map-entry']=b.handoffMapEntries.map((p,i)=>{
+      const from=order[[0,1,0][i]],to=order[i+1];
+      seededFacts(p,{handoffEntryId:'handoff:'+from+':'+to,fromBundleItemId:'bundle:'+from,toBundleItemId:'bundle:'+to,
+        handoffStatus:['operator-review-required','blocked','viewer-safe-review'][i],
+        nextOperatorRole:['ops-operator','field-operator','client-ops-reviewer'][i]});
+      return [p.handoffEntryId,p.handoffStatus,p.fromBundleItemId+' -> '+p.toBundleItemId,
+        'nextOperatorRole='+p.nextOperatorRole+' · blockedReason='+p.blockedReason+' · evidence='+join(p.evidenceRefs,3)];
+    });
+  }
+  if(id==='UI-092'){
+    const refs=rows.map(p=>p.bundleItemId);
+    assert.deepEqual(refs,['input-output','blocker','handoff-map'].map(s=>'simulation-export-bundle:'+s));
+    assert(b.simulationHandoffMapEntries.length);
+    result['SimulationWorkspaceExportBundleList/data-v360-simulation-handoff-map-entry']=b.simulationHandoffMapEntries.slice(0,4).map(p=>{
+      assert.deepEqual(p.bundleItemRefs,refs);
+      assert.equal(p.handoffId,'simulation-handoff:'+(p.candidateId==='candidate:pending'?'pending':p.candidateId));
+      return [p.handoffId,p.handoffStatus||'handoff pending',p.nextOperatorRole||'operator review',
+        'blockedReason='+(p.blockedReason||'none')+' · handoffMapRefs='+join(p.bundleItemRefs,3)];
+    });
+  }
+  if(id==='UI-101'){
+    assert.equal(b.exportHandoffMapEntries.length,rows.length);
+    result.SiteExportHandoffMapList=b.exportHandoffMapEntries.slice(0,8).map((p,i)=>{
+      const v=rows[i];
+      seededFacts(p,{siteId:v.siteId,sourceGroup:v.sourceGroup,bundleId:v.bundleId,handoffStatus:v.handoffStatus,
+        nextOperatorRole:v.nextOperatorRole,bundleRefs:v.handoffMapRefs});
+      assert(p.releaseSafetyRefs.includes(v.releaseSafeLabel) && v.redactionReview.length);
+      return [p.handoffId,p.handoffStatus+' -> '+p.nextOperatorRole,p.blockedReason||'blocked reason pending',
+        'bundleRefs='+(join(p.bundleRefs,4)||'bundle refs pending')+' · releaseSafetyRefs='+join(p.releaseSafetyRefs,4)];
+    });
+    result.SiteExportHandoffRedactionList=rows.flatMap(p=>p.redactionReview.slice(0,6).map(ref=>['redactionReview',ref,
+      p.releaseSafeLabel,p.bundleId+' · raw/client/provider material excluded'])).slice(0,12);
+  }
+  if(id==='UI-096'){
+    result.SiteClientNoticeDeliveryQueue=rows.slice(0,10).map(p=>[p.noticePreviewId,p.deliveryQueueState,p.timelineHint,
+      'views='+(join(p.affectedViewIds,p.affectedViewIds.length)||'-')+' · clients='+join(p.affectedClientRefs,3)+' · route='+operationPanel(id).route]);
+  }
+  if(id==='UI-104'){
+    result.ActionOutcomeEventClientList=rows.map(p=>[p.reconciliationStatus,p.eventRecordOutcomeDiff,p.clientImpactOutcomeDiff,
+      join(p.observerSignals,3)+' · evidence='+join(p.evidenceRefs,3)]);
+    result.ActionOutcomeRuleList=rows.map(p=>[p.ruleDraftOutcomeDiff,p.pendingReason,p.actionRequestRef,'readOnly=true · executionObserved=false']);
+  }
+  if(id==='UI-105'){
+    result.ActionReceiptHandoffList=rows.flatMap(p=>p.handoffRefs.map(ref=>['handoffMap',p.handoffMap,ref,p.releaseSafeLabel])).slice(0,12);
+    result.ActionReceiptRedactionList=rows.flatMap(p=>p.redactionReview.map(ref=>['redactionSummary',ref,p.redactionSummary,
+      p.receiptBundleId+' · raw locator/credential/raw diagnostic excluded'])).slice(0,12);
+  }
+  for(const [name,list] of Object.entries(result))result[name]=list.map(row=>row.map(panelCell));
+  return result;
+}
+
+// 승인과 실행 결과는 여러 카드에 나뉜다. 단일 상태 텍스트로 전달과 실제 실행을 대체하지 않는다.
+export function gateCells(id,b){
+  if(id==='UI-114'){
+    const d=b.fieldEvidenceBridgeDecisionSummary;
+    seededFacts(d,{fieldPassClaimed:false,releasePassClaimed:false,decisionStatus:'approval-only-minimal-field-evidence-bridge'});
+    return {FieldEvidenceBridgeText:'decision '+d.decisionStatus+' · fieldPassClaimed=false · releasePassClaimed=false',
+      FieldEvidenceBridgeBoundary:'decision='+operationPanel(id).route+' · connector='+b.fieldConnectorEvidencePackageRoute+
+        ' · intake='+b.fieldEvidenceIntakeRoute+' · attachment='+b.fieldEvidenceAttachmentRoute+
+        ' · fieldSmokeExecuted=false · endpointProbePerformed=false · credentialProbePerformed=false · cloudProviderCalled=false'+
+        ' · vlmProviderCalled=false · fieldPassClaimed=false · releasePassClaimed=false · rtspOrWebrtcMediaPathChanged=false'};
+  }
+  if(id!=='UI-115')return {};
+  const g=b.reidAssistRuntimeGate,s=b.reidAssistDecisionSummary;
+  seededFacts(g,{modelSessionLoadValidated:false,modelBackedExecutionReady:false,readinessAuthority:'analysis::InspectAppearanceModelReadiness'});
+  seededFacts(s,{decisionStatus:'explicit-opt-in-provenance-gated-assist',modelBackedPreflightReady:g.modelBackedPreflightReady,
+    modelSessionLoadValidated:false,modelBackedExecutionReady:false,noOpFallbackVisible:!g.modelBackedPreflightReady});
+  for(const k of 'appearanceEnabled onnxReidExtractorSelected modelFileExists modelFileRegular modelChecksumFormatValid modelChecksumReadable modelChecksumMatches modelProvenanceConfigured openSslRuntimeAvailable onnxRuntimeAvailable modelBackedPreflightReady'.split(' '))
+    assert.equal(typeof g[k],'boolean','missing readiness field '+k);
+  if(g.modelBackedPreflightReady)assert(g.appearanceEnabled && g.onnxReidExtractorSelected && g.modelFileExists && g.modelFileRegular &&
+    g.modelChecksumFormatValid && g.modelChecksumReadable && g.modelChecksumMatches && g.modelProvenanceConfigured &&
+    g.openSslRuntimeAvailable && g.onnxRuntimeAvailable,'wrong preflight');
+  assert.deepEqual(b.policyDecisions.map(v=>[v.policy,v.decision]),[['tracker-with-reid-assist','allowed-when-explicitly-selected'],
+    ['tracker-none-with-reid-assist','forced-off'],['model-backed-assist','provenance-gated']]);
+  return {ReidAssistDecisionText:'decision '+s.decisionStatus+' · modelBackedPreflightReady='+g.modelBackedPreflightReady+
+    ' · reason='+g.readinessReason+' · fallback='+g.fallbackMode,
+    ReidAssistDecisionBoundary:'decision='+operationPanel(id).route+' · authority='+g.readinessAuthority+' · appearance='+g.appearanceEnabled+
+    ' · extractor='+(g.onnxReidExtractorSelected?'onnx-reid':'not-selected')+' · file='+(g.modelFileExists&&g.modelFileRegular?'regular':'missing/not-regular')+
+    ' · shaFormat='+(g.modelChecksumFormatValid?'valid':'invalid')+' · shaReadable='+g.modelChecksumReadable+' · shaMatch='+g.modelChecksumMatches+
+    ' · provenance='+(g.modelProvenanceConfigured?g.provenanceValidationScope:'missing')+
+    ' · OpenSSL='+(g.openSslRuntimeAvailable?'available':'unavailable')+' · ONNX='+(g.onnxRuntimeAvailable?'available':'unavailable')+
+    ' · sessionLoadValidated=false · rawModelMaterialExposed=false · rtspOrWebrtcMediaPathChanged=false'};
+}
+
+
+export function operationRows(id,body){
+  operationBoundary(body);
+  const {field,schema,limit,guards,values}=operationPanel(id);
+  const flags=body.boundaries;
+  assert(body.ok===true && body.schema===schema && flags?.readOnly===true && flags.opsOnly===true &&
+    guards.every(k=>flags[k]===false),'wrong operations contract '+id);
+  for(const [key,value] of Object.entries(flags)){
+    if(/Performed|Executed|Contacted|Persisted|Sent$|Changed$|Exposed|Called$|Probed$|Applied$|PassClaimed/.test(key))
+      assert.equal(value,false,'unexpected boundary '+key);
+  }
+  const entries=id==='UI-088'?[body.simulationRunSchema,body.simulationResultEnvelope]:body[field];
+  assert(Array.isArray(entries)&&entries.length,'missing operations rows');
+  if(id==='UI-082'){
+    if(entries.length===1)seededFacts(entries[0],{drillRunId:'drill-run:pending:current-1',sourceId:'pending-source',
+      status:'not-run',blocker:'missing-staged-plan'});
+    else{
+      assert.equal(entries.length%2,0);
+      for(let i=0;i<entries.length;i+=2){
+        const a=entries[i],b=entries[i+1],prefix='drill-run:'+a.sourceId+':',index=1+i/2;
+        seededFacts(a,{drillRunId:prefix+'previous-'+index,status:'previous-observed',accumulatedRunCount:1});
+        seededFacts(b,{drillRunId:prefix+'current-'+index,sourceId:a.sourceId,stagedPlanId:a.stagedPlanId,
+          commandPlanCandidateId:a.commandPlanCandidateId,accumulatedRunCount:2,previousRunId:a.drillRunId,comparedToRunId:a.drillRunId,
+          diffFromPreviousRun:'blockerDelta='+b.blocker+'; evidenceRefDelta=graph/command/staged refs'});
+      }
+    }
+  }
+  if(id==='UI-102')assert.deepEqual(entries.map(p=>p.field),'actionRequestId siteId runbookId requestedBy status createdAt idempotencyKey'.split(' '));
+  if(['UI-104','UI-105'].includes(id)){
+    assert.equal(entries.length,6);
+    for(const [i,p] of entries.entries())seededFacts(p,actionReferences(id==='UI-105',i,true));
+  }
+  for(const p of entries){
+    operationRelation(id,p);
+    if(['UI-085','UI-105'].includes(id))assert.equal(p.releaseSafe,true,'missing redaction');
+    if(id==='UI-104')assert.equal(p.executionObserved,false);
+    if(id==='UI-114')assert(p.status==='not-run' && p.approvalState==='approval-required','unexpected approval');
+    if(['UI-090','UI-096'].includes(id))assert.equal(p.deliveryState,'preview-only','wrong notice state');
+    if(id==='UI-086'||id==='UI-098')assert.equal(p.executionStatus,'not-run');
+    if(['UI-087','UI-094','UI-107'].includes(id))assert.equal(p.defaultEnabled,false);
+    if(id==='UI-087')assert.equal(p.vlmProviderCallPerformed,false);
+    if(id==='UI-106')assert.equal(p.connectorEvidenceState,'conditional-not-run');
+    if(id==='UI-099')assert(/^approval-gated-(?:not-run|ready)$/.test(p.pilotExecutionStatus));
+    if(id==='UI-100')assert.equal(p.executionObserved,false);
+  }
+  return entries.slice(0,limit).map((p,i)=>values(p,body,i).map(panelCell));
+}
+
+// 현장·실행·승인·결과를 동일 dashboard에서 읽은 별도 응답과 연결한다.
+// 모의 조치의 순서와 대상은 같은 진입의 실행 원장과 현장별 첫 첨부·공지에서 독립적으로 정한다.
+function verifyPilotTargets(rows,{runs,attachments,notices}){
+  if(!runs.length){
+    assert.equal(rows.length,1);
+    seededFacts(rows[0],{pilotActionId:'limitedSafeExecutionPilot:pending',siteId:'unassigned-site',
+      sourceGroup:'unassigned-source-group',sourceId:'pending-source',actionKind:'source-recheck-pilot',
+      sourceRecheckRef:'sourceRecheckRef:pending',noticeQueueRef:'noticeQueueRef:not-selected',
+      pilotExecutionStatus:'approval-gated-not-run',idempotencyKey:'idempotencyKey:pending:preview'});
+    return;
+  }
+  let index=0;
+  for(const {siteId,sourceGroup,runbookId} of runs){
+    const same=p=>p.siteId===siteId&&p.sourceGroup===sourceGroup;
+    const attachment=attachments.find(same),notice=notices.find(same);
+    const sourceId=attachment?attachment.sourceId:'pending-source';
+    assert(typeof sourceId==='string'&&sourceId);
+    const owner={siteId,sourceGroup,sourceId,runbookId};
+    seededFacts(rows[index++],{...owner,actionKind:'source-recheck-pilot',noticeQueueRef:'noticeQueueRef:not-selected',
+      sourceRecheckRef:'sourceRecheckRef:'+siteId+':'+sourceGroup+':'+sourceId});
+    if(notice){
+      assert(typeof notice.viewGroup==='string'&&notice.viewGroup);
+      assert.equal(notice.noticePreviewId,'client-notice-by-site-view-group:'+siteId+':'+sourceGroup+':'+notice.viewGroup);
+      seededFacts(rows[index++],{...owner,actionKind:'notice-queue-pilot',sourceRecheckRef:'sourceRecheckRef:not-selected',
+        noticeQueueRef:'noticeQueueRef:'+notice.noticePreviewId+':preview-only'});
+    }
+    if(index>=24)break;
+  }
+  assert.equal(rows.length,index);
+}
+
+function verifySiteLinks(id,rows,refs){
+  if(id==='UI-099')verifyPilotTargets(rows,refs);
+  if(id==='UI-098'||id==='UI-099'){
+    const {runs,tickets}=refs;
+    const priority=runs.find(r=>['field-needed','approval-needed','blocked'].includes(r.status));
+    for(const [i,p] of rows.entries()){
+      if(id==='UI-098'&&p.fieldEvidenceAttachmentId==='fieldEvidenceAttachment:pending'){
+        assert.equal(refs.bridges.length,0);
+        seededFacts(p,{runbookId:'runbook:pending',approvalTicketId:'approval-ticket:pending',
+          siteRunbookEvidenceRef:'siteRunbookEvidenceRef:'+p.siteId+':'+p.sourceGroup+':pending'});
+        continue;
+      }
+      if(!runs.length){
+        assert.equal(p.runbookId,'runbook:pending');assert.equal(p.approvalTicketId,'approval-ticket:pending');continue;
+      }
+      const run=id==='UI-098'?(priority||runs[i%runs.length]):runs.find(r=>r.runbookId===p.runbookId);
+      assert(run,'missing site run');
+      const ticket=tickets.find(t=>t.runbookId===run.runbookId);
+      if(ticket)seededFacts(ticket,{siteId:run.siteId,sourceGroup:run.sourceGroup,
+        approvalTicketId:'approval-ticket:'+run.runbookId+':'+(runs.indexOf(run)+1)});
+      seededFacts(p,{runbookId:run.runbookId,approvalTicketId:ticket?.approvalTicketId||'approval-ticket:pending'});
+      if(id==='UI-098'){
+        seededFacts(p,{siteId:run.siteId,sourceGroup:run.sourceGroup,bridgeKind:refs.bridges[i],
+          fieldEvidenceAttachmentId:'fieldEvidenceAttachment:'+run.siteId+':'+run.sourceGroup+':'+p.bridgeKind});
+      }else{
+        const ready=ticket?.status==='approval',source=p.actionKind==='source-recheck-pilot';
+        const gate=ready?(run.status==='ready'?'approval-gated-ready':'approval-gated-review'):
+          ticket?.status==='field-needed'?'field-needed':'hold';
+        seededFacts(p,{approvalGateState:gate,pilotExecutionStatus:source&&gate==='approval-gated-ready'?gate:'approval-gated-not-run',
+          pilotActionId:'limitedSafeExecutionPilot:'+p.siteId+':'+p.sourceGroup+':'+(source?'source-recheck':'notice-queue')+':'+(runs.indexOf(run)+1),
+          idempotencyKey:'idempotencyKey:'+p.pilotActionId+':preview'});
+      }
+    }
+  }
+  if(id==='UI-100'||id==='UI-101')for(const [i,p] of rows.entries()){
+    const v=refs[i];
+    assert(v,'missing site predecessor');
+    seededFacts(p,{siteId:v.siteId,sourceGroup:v.sourceGroup});
+    if(id==='UI-100')seededFacts(p,{pilotActionId:v.pilotActionId,actionKind:v.actionKind,
+      sourceImpactAfterRef:v.sourceRecheckRef,clientImpactAfterRef:v.noticeQueueRef,
+      reconciliationStatus:v.pilotExecutionStatus==='approval-gated-ready'?'pending-approved-execution':'pending-execution'});
+    else{
+      assert(p.siteRefs.includes('site:'+p.siteId)&&p.siteRefs.includes('sourceGroup:'+p.sourceGroup));
+      assert.deepEqual(p.outcomeRefs.slice(1,4),[v.reconciliationId,v.preSimulationRef,v.postExecutionRef]);
+    }
+  }
+}
+
+function verifyOperations(id,p){
+  const spec=operationPanel(id);
+  assert(p?.path===spec.route && p.panel===spec.panel && p.attr===spec.attr && p.method==='GET' &&
+    p.role==='operator' && p.denied===403 && p.writes===0 && p.origin==='/ops/dashboard' &&
+    p.reply.length>0 && p.reply.length<=spec.limit,'wrong operation screen');
+  for(const row of p.reply)assert(row.length===4 && row.every(v=>/^[a-f0-9]{64}$/.test(v)),'incomplete operation');
+  assert.deepEqual(p.reply,p.confirmed,'unrelated operation response');
+  assert.deepEqual(p.shown,p.reply,'different visible operation');
+  assert.deepEqual(p.reply,operationRows(id,p.model),'different model projection');
+  const entries=p.model[spec.field];
+  verifySiteLinks(id,entries,p.refs);
+  if(id==='UI-085')for(const row of entries)assert.deepEqual(row.commandPlanRefs,p.refs.length?p.refs:['/ops/api/live-operations/command-plan']);
+  if(id==='UI-090')for(const row of entries){
+    const candidate=p.refs.find(c=>c.candidateId===row.candidateId);
+    const type=({maintenance:'maintenance',recovering:'recovery',degraded:'clientNotice'})[row.noticeStatus];
+    assert(type && (candidate||row.candidateId==='candidate:default:'+type),'different notice source');
+    const kind=candidate?.candidateType??type;
+    assert.equal(row.sourceId,candidate?.sourceId||'pending-source');
+    assert.equal(row.noticeStatus,kind==='maintenance'?'maintenance':kind==='clientNotice'?'degraded':'recovering');
+    assert.equal(row.viewerSafeTitle,row.noticeStatus[0].toUpperCase()+row.noticeStatus.slice(1)+' preview');
+  }
+  if(id==='UI-096')for(const row of entries){
+    const source=p.refs.find(s=>s.siteId===row.siteId && s.sourceGroup===row.sourceGroup);
+    assert(source && (source.viewGroups.length?source.viewGroups:['default-view-group']).includes(row.viewGroup));
+    assert.deepEqual(row.affectedViewIds,source.viewIds);
+  }
+  assert.deepEqual(p.details,operationDetails(id,p.model),'missing side panels');
+  assert.deepEqual(p.gates,gateCells(id,p.model),'wrong gate display');
+}
+
+
+
+// 같은 사건의 조회 행과 저장 원본에서 표시될 필드를 산출한다. 시각은 각 모델의 시간 단위를 유지한다.
+export const decisionCases=index({
+  graph:'UI-040 SAFE-046',brief:'UI-041 SAFE-047',triage:'SAFE-058 UI-050',score:'SAFE-059 UI-051',
+  pack:'SAFE-060 UI-052',queue:'SAFE-065 UI-055',intake:'SAFE-067 UI-057',window:'SAFE-068 UI-058',
+  form:'UI-036 SAFE-038',summary:'UI-045 SAFE-052',suggestion:'UI-046 SAFE-053',preview:'UI-053 SAFE-061',
+  approval:'UI-056 SAFE-066',handoff:'UI-080',
+});
+const decisionModels={
+  graph:'timelineGraph',brief:'incidentBrief',triage:'incidentTriageBoard',score:'incidentDecisionScorecard',
+  pack:'operationalActionPack',queue:'incidentActionReadinessQueue',intake:'evidenceIntakeFieldReadiness',
+  window:'runtimeEvidenceWindow',preview:'ruleWhatIfPreview',approval:'approvalGatedRuleDraftReadiness',
+  handoff:'unifiedResolutionWorkspace',
+};
+const templateRule={eventType:'line-crossing',classes:['person'],minConfidence:0.8,minDurationMs:1000};
+function decisionScore(model,record,payload,when){
+  const cards=model.scorecards;
+  for(const [i,item] of cards.entries()){
+    const before=cards[i-1];
+    assert(item.scoreRank===i+1 && (!i||before.score>item.score||
+       (before.score===item.score && before.eventId<item.eventId)),'wrong score order');
+  }
+  const {event,review}=record,source=event.sourceId;
+  const card=cards.find(v=>v.eventId===event.eventId);
+  const age=card.operatorReviewAgeMs;
+  assert(Number.isSafeInteger(age)&&age>=0 && age<=Math.max(0,when-review.updatedAtMs),'wrong review generation');
+  const ageReason=age>=300000?'stale-5m':age>=60000?'aged-1m':'recent';
+  const status=card.sourceHealthBasis.status;
+  seededFacts(card.eventRecordBasis,{eventType:'presence',eventTimeMs:event.updateTime,status:'recorded'});
+  seededFacts(card.sourceHealthBasis,{sourceId:source,sourceUrlExposed:false});
+  assert(status && payload.unifiedResolutionWorkspace.resolutionQueue.find(v=>v.eventId===event.eventId)
+    .sourceReliability.sourceHealthStatus===status,'wrong source health');
+  const similar=Math.max(0,...payload.records.filter(v=>v.event.eventId!==event.eventId).map(({event:e,review:r})=>
+    (e.sourceId===source?20:0)+(e.status==='recorded'?8:0)+(r.incidentStatus==='new'?8:0)+
+    ((e.scenarioType||e.scenario||e.eventType)==='presence'?25:0)));
+  const key=source+'|unmapped-rule|presence|new';
+  seededFacts(card.similarIncidentBasis,{score:similar,scenario:'presence',ruleId:'unmapped-rule',similarIncidentKey:key});
+  const score=20+({live:0,connecting:5,stale:10}[status]??15)+Math.floor(similar*15/100)+15+
+    (age>=300000?15:age>=60000?10:5);
+  seededFacts(card,{score,vlmSummaryCandidateCount:0,vlmRuleCandidateStatus:'candidate-only-manual-rule-save',
+    vlmSummaryCandidateStatus:'no-candidate',rawJsonExposed:false,sourceUrlExposed:false});
+  const reasons=['event-record:recorded',status,'similar:'+key,'vlm-summary:no-candidate',
+    'vlm-rule:candidate-only-manual-rule-save','operator-review-age:'+ageReason];
+  assert.deepEqual(card.priorityReasonChips.map(p=>p.label),reasons);
+  return ['score '+score+' · rank '+card.scoreRank,...reasons];
+}
+// 선택 사건의 공개 필드만 직렬화한다. 서버·화면·재조회가 같은 잘못된 값이어도 저장 기준으로 다시 계산한다.
+export function decisionEvidence(id,origin,payload,when){
+  const kind=decisionCases.get(id),key=origin.eventId,field=decisionModels[kind],model=payload[field];
+  const keys=(row,names)=>Object.fromEntries(names.split(' ').filter(k=>Object.hasOwn(row,k)).map(k=>[k,row[k]]));
+  const mine=v=>v.eventId===key,records=[];
+  for(const {event,review,incidentRuleSuggestionReview:a} of payload.records){
+    if(mine(event)){
+      const item={event:keys(event,'eventId sourceId channelId eventType status startTime endTime updateTime snapshotPath clipPath'),
+        review:keys(review,'reviewStatus classification updatedAtMs incidentStatus')};
+      if(kind==='form'||kind==='suggestion')item.incidentRuleSuggestionReview={
+        ...keys(a,'matchingRuleSuggestionPresent candidateStatus manualDraftRoute contract'),
+        matchingRuleSuggestion:{...keys(a.matchingRuleSuggestion,'candidateId manualReviewRequired autoApply'),
+          draftRule:keys(a.matchingRuleSuggestion.draftRule,'eventType classes minConfidence minDurationMs')}};
+      records.push(item);
+    }else if(kind==='score')records.push({event:keys(event,'eventId sourceId status scenarioType scenario eventType'),
+      review:keys(review,'incidentStatus')});
+  }
+  const data={records};
+  if(kind==='summary'){
+    const a=payload.memorySearch.vlmSummaryCandidateReview,report=a.sourceCandidateReport;
+    data.memorySearch={vlmSummaryCandidateReview:{...keys(a,'manualReviewRoute opsOnly contract query'),
+      sourceCandidateReport:{matchedCandidates:report.matchedCandidates,candidates:report.candidates.map(v=>
+        keys(v,mine(v)?'eventId sourceId summary matchedTerms':'eventId'))}}};
+  }else if(kind==='graph'){
+    const owned=s=>s.startsWith('incident-timeline:'+key+':');
+    data[field]={nodes:model.nodes.filter(v=>owned(v.id)).map(v=>keys(v,'id stage title status timeMs')),
+      edges:model.edges.filter(v=>owned(v.from)||owned(v.to)).map(v=>keys(v,'from to label')),
+      auditLinkage:keys(model.auditLinkage,'separateFromEventPostPayload')};
+  }else if(kind==='handoff'||kind==='score'){
+    data.unifiedResolutionWorkspace={resolutionQueue:payload.unifiedResolutionWorkspace.resolutionQueue.filter(mine)
+      .map(v=>keys(v,kind==='score'?'eventId sourceReliability':'eventId incidentCommandHandoff incidentSourceCorrelation'))};
+    if(kind==='score')data[field]={scorecards:model.scorecards.map(v=>mine(v)?v:keys(v,'eventId scoreRank score'))};
+  }else if(field){
+    const rows={brief:'briefs',triage:'cards'}[kind]||'items';
+    data[field]={...keys(model,'contract defaultVlmEnrichmentEnabled modelProviderDependency'),[rows]:model[rows].filter(mine)};
+  }
+  return {origin,when,data};
+}
+
+export function decisionCells(id,origin,payload,when){
+  const kind=decisionCases.get(id),{eventId:key,sourceId:source,time,updated}=origin;
+  const one=rows=>{
+    const owned=rows.filter(v=>v.eventId===key);
+    assert.equal(owned.length,1,'wrong decision target');return owned[0];
+  };
+  const record=one(payload.records.map(v=>({...v,eventId:v.event.eventId})));
+  seededFacts(record.event,{sourceId:source,channelId:source,eventType:'presence',status:'recorded',
+    startTime:time,endTime:time,updateTime:time,snapshotPath:'',clipPath:''});
+  if(kind!=='handoff')seededFacts(record.review,{reviewStatus:'reviewing',classification:'needs-review',
+    updatedAtMs:updated,incidentStatus:'new'});
+  const model=payload[decisionModels[kind]],selectors=[];
+  const add=(selector,...values)=>selectors.push([selector,values.map(panelCell)]);
+  let card;
+  const row=name=>{card='[data-'+name+'="'+key+'"]';};
+  const cells=(suffix,...values)=>add(card+' '+suffix,...values);
+  const badges=(...values)=>cells('> .badge-row .chip',...values);
+  const root='/ops/rules?draftEventId='+key,link=root+'&whatIfPreview=1';
+  const manual='candidate-only-manual-rule-save';
+  const checkBoundary=b=>{
+    for(const [k,v] of Object.entries(b))if(/Performed$|Applied$|Called$|Executed$|Exposed$|PayloadChanged$|ExposureAdded$|SchemaChanged$/.test(k))
+      assert.equal(v,false,'wrong decision boundary '+k);
+  };
+  if(model)checkBoundary(model.contract??model);
+  if(kind==='graph'){
+    assert(origin.graphTime===time||origin.graphTime===0);
+    const prefix='incident-timeline:'+key+':';
+    const stages=['source-state','event-record','operator-action','alert-dry-run','close-state'];
+    const nodes=model.nodes.filter(n=>n.id.startsWith(prefix));
+    const edges=model.edges.filter(n=>n.from.startsWith(prefix)||n.to.startsWith(prefix));
+    const titles=['source state '+source,'event presence','operator action operator-triage','alert dry-run pending','incident new'];
+    assert.equal(nodes.length,5);assert.equal(edges.length,4);
+    assert.equal(model.auditLinkage.separateFromEventPostPayload,true);
+    for(const [i,stage] of stages.entries()){
+      const node=prefix+stage;
+      seededFacts(nodes[i],{id:node,stage,title:titles[i],status:['scoped','recorded','reviewing','pending','new'][i],
+        timeMs:[origin.graphTime,origin.graphTime,updated,0,updated][i]});
+      add('[data-incident-timeline-node="'+node+'"][data-stage="'+stage+'"] strong',titles[i]);
+      if(i){
+        const from=prefix+stages[i-1],label=stages[i-1]+'->'+stage;
+        seededFacts(edges[i-1],{from,to:node,label});
+        add('[data-incident-timeline-edge="'+from+':'+node+'"]',label);
+      }
+    }
+  }else if(kind==='brief'){
+    row('incident-brief-card');
+    seededFacts(model,{defaultVlmEnrichmentEnabled:false,modelProviderDependency:false});
+    const b=one(model.briefs);
+    seededFacts(b,{reviewStatus:'reviewing',incidentStatus:'new',incidentId:'incident:'+key});
+    const values=['operator-triage','tracked object','source '+source+' rule unmapped-rule status recorded',
+      'local EventRecord/review state only; VLM enrichment default-off'];
+    for(const [i,k] of ['action','object','context','environment'].entries()){
+      seededFacts(b[k+'Slot'],{key:k,value:values[i]});
+      cells('strong[data-event-semantic-field="'+k+'"]',values[i]);
+    }
+  }else if(kind==='triage'){
+    row('incident-triage-card');
+    const a=one(model.cards);
+    seededFacts(a,{sourceId:source,ruleId:'unmapped-rule',scenario:'presence',priorityRank:47,priority:'high',
+      priorityReasons:['lane:in-progress','vlm-candidate'],reviewUpdatedAtMs:updated,eventTimeMs:time,
+      reviewState:'reviewing',lane:'in-progress',incidentStatus:'new',vlmCandidateStatus:manual,
+      similarIncidentKey:source+'|unmapped-rule|presence|new'});
+    cells('.table-cell-main span',source+' · unmapped-rule · presence');
+    badges('high','reviewing','new',...a.priorityReasons);
+  }else if(kind==='score'){
+    row('incident-decision-scorecard-event');one(model.scorecards);
+    badges(...decisionScore(model,record,payload,when));
+  }else if(kind==='summary'){
+    const wrapper=payload.memorySearch.vlmSummaryCandidateReview;
+    seededFacts(wrapper,{manualReviewRoute:'/ops/events',opsOnly:true});
+    checkBoundary(wrapper.contract);
+    const report=wrapper.sourceCandidateReport,a=one(report.candidates);
+    assert.equal(report.matchedCandidates,report.candidates.length);
+    seededFacts(a,{sourceId:source,summary:origin.summary});
+    assert.equal(wrapper.query,registeredExactCase(id).actions.find(a=>a.kind==='fill-control').value);
+    assert(a.matchedTerms.length && a.matchedTerms.every(term=>origin.summary.toLowerCase().includes(term.toLowerCase())));
+    row('vlm-summary-candidate-event');cells('> p:not(.form-note)',origin.summary);badges(...a.matchedTerms);
+  }else if(kind==='suggestion'||kind==='form'){
+    const a=record.incidentRuleSuggestionReview;
+    seededFacts(a,{matchingRuleSuggestionPresent:true,candidateStatus:manual,manualDraftRoute:'/ops/rules'});
+    seededFacts(a.contract,{ruleRegistryWritePerformed:false,autoRuleApplied:false});
+    seededFacts(a.matchingRuleSuggestion,{candidateId:key+'-candidate',manualReviewRequired:true,autoApply:false});
+    seededFacts(a.matchingRuleSuggestion.draftRule,templateRule);
+    row('event-id');
+    cells('.ops-incident-rule-suggestion-card .chip:first-child',manual);
+    cells('.ops-incident-rule-suggestion-card [data-incident-rule-draft-route][href="/ops/rules"]','룰 draft 검토');
+  }else if(kind==='handoff'){
+    const {incidentCommandHandoff:handoff,incidentSourceCorrelation:c}=one(model.resolutionQueue);
+    seededFacts(c,{sourceId:source,eventId:key});
+    assert.equal(typeof c.sourceRecheckRequired,'boolean');
+    seededFacts(handoff,{sourceId:source,eventId:key,sourceCause:c.sourceCauseCategory,
+      continuityDrillCandidate:c.sourceRecheckRequired?'continuity-drill-review-required':'continuity-drill-ready',
+      commandPlanDraft:'/ops/api/live-operations/command-plan'});
+    seededFacts(handoff.boundaries,{commandPlanExecuted:false,sourceRecheckExecuted:false,recoveryExecuted:false,clientNoticeSent:false});
+    row('v350-incident-command-handoff');
+    cells('p:nth-child(-n+3) > span',handoff.sourceCause,handoff.continuityDrillCandidate,handoff.commandPlanDraft);
+  }else{
+    const a=one(model.items);
+    if(kind!=='preview')seededFacts(a,{sourceId:source});
+    if(kind==='pack'){
+      row('operational-action-pack-event');
+      const v=a.actions;
+      seededFacts(v.releaseSafeEvidenceBundle,{releaseSafe:true,rawEvidenceIncluded:false,available:false});
+      seededFacts(v.releaseSafeEvidenceBundle.bundlePayload,{eventId:key});
+      seededFacts(v.ruleDraftRoute,{available:true,route:root,mode:'manual-draft-only',ruleRegistryWritePerformed:false});
+      seededFacts(v.alertDryRunRoute,{available:true,route:'/ops/api/alerts/deliveries/dry-run',externalDeliveryPerformed:false});
+      seededFacts(v.sourceHealthRecheck,{available:true,route:'/ops/api/source-health',sourceId:source,dryRunOnly:true,sourceHealthWritePerformed:false});
+      badges('new','release-safe','manual draft only','dry-run only','source check only');
+    }else if(kind==='queue'){
+      row('incident-action-readiness-event');
+      seededFacts(a,{readinessStatus:'blocked',manualApprovalRequired:true,fieldSmokeRequired:false,autoActionWritePerformed:false,
+        externalDeliveryPerformed:false,reviewStatus:'reviewing',blockerReasons:['release-safe-evidence-missing']});
+      badges('readinessStatus blocked','fieldSmokeRequired false','manual approval required','autoActionWritePerformed false','externalDeliveryPerformed false');
+      cells('.incident-action-readiness-blockers span',a.blockerReasons[0]);
+      assert.equal(a.followUps.length,4);
+      for(const [i,u] of a.followUps.entries()){
+        const type=['release-safe-evidence-bundle','manual-rule-draft','alert-dry-run','source-health-recheck'][i];
+        seededFacts(u,{type,status:i?'ready':'blocked',fieldSmokeRequired:false,blocker:i?'':'snapshot-or-clip-evidence-missing',operatorApprovalRequired:true,externalDeliveryPerformed:false,autoActionWritePerformed:false,
+          route:['/lab/analysis/events/evidence/bundle',root,'/ops/api/alerts/deliveries/dry-run','/ops/api/source-health'][i]});
+        cells('[data-readiness-follow-up="'+type+'"] span',u.status+' · '+u.route,
+          'field smoke not required · external delivery 미수행 · auto action write 없음',...(u.blocker?[u.blocker]:[]));
+      }
+    }else if(kind==='intake'){
+      row('evidence-intake-field-event');
+      seededFacts(a,{evidenceIntakeStatus:'blocked',sourceHealthReadiness:'not-run',fieldSmokeStatus:'not-run',endpointCredentialRequired:false});
+      seededFacts(a.releaseSafeEvidenceIntake,{snapshotPathPresent:false,clipPathPresent:false,rawEvidenceIncluded:false,
+        credentialMaterialExposed:false,sourceUrlMaterialExposed:false,rawEvidenceMaterialExposed:false,providerMaterialExposed:false});
+      assert.deepEqual(a.preconditions.map(p=>[p.type,p.status]),[['redacted-evidence-intake','blocked'],
+        ['source-health-recheck','not-run'],['field-smoke-precondition','not-run']]);
+      badges('evidenceIntakeStatus blocked','sourceHealthReadiness not-run','fieldSmokeStatus not-run','endpointCredentialRequired false','not-required');
+    }else if(kind==='window'){
+      row('runtime-evidence-event');
+      assert.equal(a.runtimeWindowStatus,'bounded');
+      seededFacts(a.runtimeEvidencePacket,{eventRecordPresent:true,eventTimeMs:time,windowStartMs:time-15000,windowEndMs:time+15000,
+        eventWindowMs:15000,boundedLocalBuffer:true,pageSessionOnly:true,persistentArchiveCreated:false,longrunSubstitute:false,
+        thirtyMinutePassClaimed:false,oneHundredTwentyMinutePassClaimed:false});
+      badges('runtimeWindowStatus bounded','boundedLocalBuffer true','pageSessionOnly true','longrunSubstitute false','persistentArchiveCreated false');
+      cells('.runtime-evidence-window-grid p:nth-child(2) span','15000 · '+(time-15000)+' → '+(time+15000));
+    }else if(kind==='preview'){
+      row('rule-what-if-preview-event');
+      seededFacts(a.preview,{eventId:key,sourceId:source,draftOnly:true,matchingRuleSuggestionPresent:true,
+        manualDraftRoute:link,candidateStatus:manual,manualSaveRequired:true,ruleRegistryWritePerformed:false,autoRuleApplied:false});
+      seededFacts(a.preview.draftComparison,{sourceEventType:'presence',comparisonResult:'candidate-ready',fullReplayEngineExecuted:false});
+      seededFacts(a.preview.conditionPreview,templateRule);
+      badges(manual,'draft-only','manual save','no full replay','rule write 없음');
+      cells('.rule-what-if-preview-comparison p:nth-child(2) span','line-crossing · person · confidence 0.8 · duration 1000');
+    }else{
+      row('approval-gated-rule-draft-event');
+      seededFacts(a,{candidateStatus:manual,approvalState:'approval-required',validationState:'ready-for-approval',manualApprovalRequired:true});
+      seededFacts(a.validationSummary,{matchingRuleSuggestionPresent:true,fullReplayEngineExecuted:false});
+      seededFacts(a.stagedDraft,{...templateRule,noAutoSave:true,noAutoApply:true,manualSaveRequired:true,ruleRegistryWritePerformed:false,
+        manualDraftRoute:link+'&approvalDraft=1&approvalState=approval-required'});
+      badges('approvalState approval-required','validationSummary ready-for-approval','manual approval required','noAutoSave true',
+        'noAutoApply true','ruleRegistryWritePerformed false');
+    }
+  }
+  return selectors;
+}
+
+function verifyDecision(item,p){
+  const id=item.caseId,kind=decisionCases.get(id);
+  const key=item.workflow.setup.find(s=>s.kind==='seed-reviewed-state')?.fixtureId||id.toLowerCase()+'-fixture';
+  assert(p?.target===key && p.path==='/ops/api/events/reviews' && p.method==='GET' && p.denied===403 &&
+    p.writes===0 && p.before===p.after && /^[a-f0-9]{64}$/.test(p.before) && p.first.length,'wrong decision owner');
+  const {origin,data,when}=p.evidence;
+  assert.equal(origin.eventId,key);
+  assert.equal(p.before,mutationTextDigest(JSON.stringify(origin,Object.keys(origin).sort())));
+  assert(Number.isSafeInteger(when)&&when>=origin.time);
+  assert.deepEqual(p.first,decisionCells(id,origin,data,when),'different decision projection');
+  assert.deepEqual(p.first,p.displayed,'decision not reflected');
+  assert.deepEqual(p.first,p.confirmed,'decision changed after operation');
+  assert(p.first.every(([css,cells])=>css.includes(key)&&cells.length&&cells.every(v=>/^[a-f0-9]{64}$/.test(v))),'missing cells');
+  if(kind==='summary')assert.equal(new URLSearchParams(p.query).get('q'),item.actions.find(a=>a.kind==='fill-control').value);
+  if(id==='UI-046')assert.deepEqual(p.link,['/ops/events',key,key+'-candidate','/ops/rules']);
+  if(kind==='form')assert.deepEqual(p.draft,[key,'line-crossing','0.8','1000','any']);
+  if(kind==='approval')assert.deepEqual(p.draft,['approval-required',key,'manual approval required','noAutoSave true',
+    'noAutoApply true','ruleRegistryWritePerformed false','fullReplayEngineExecuted false']);
+}
+
+
 export const scopeScreens=index({
+  decisions:[...decisionCases.keys()].join(' '),
+  home:'CLIENT-042',
+  operations:[...deskPlan.keys()].join(' '),
   trend:'UI-048 SAFE-055',
   delivery:'UI-038 SAFE-042',
   incidents:'EVT-028 EVT-030 EVT-037 UI-059 UI-060 UI-054 SAFE-062 UI-039 SAFE-045 UI-042 SAFE-048 UI-043 SAFE-050 UI-044',
@@ -460,6 +1234,9 @@ export function verifyVlmPanel(id,r,m){
       assert(p?.visible && p.state===mode && p.enabled===active && p.option===local && p.model===model &&
         p.prompt===prompt && p.language==='ko-en' && p.evaluation===(active?'passed':'not-run') &&
         p.runtime===false && p.provider===false && p.reason===reason,'wrong saved activation');
+      assert.deepEqual(p.saved,[key,model,prompt,p.language,mode,active,p.evaluation,p.candidate??null,p.dimensions??{},
+        reason,p.option,p.providerName,p.engine],
+        'different persisted profile');
       const [label,where,state,detail]=p.cells;
       assert(p.cells.length===5 && p.cells[4].trim()==='삭제','wrong saved profile action');
       assert(p.providerName==='user-supplied-local-runtime' && p.engine===(active?'ollama':'not-configured') &&
@@ -467,11 +1244,16 @@ export function verifyVlmPanel(id,r,m){
       assert(label.split(/\s+/).join(' ')===key+' '+local && where.includes(model) &&
         detail.trim()===p.reason,'wrong profile row');
       // 저장 행의 평가 셀에서만 읽는다. 별도 후보 표의 이름이나 축으로 채우지 않는다.
-      const [status,activation,...planning]=state.trim().split(/[\s·,]+/);
-      assert(status===p.evaluation && activation===mode,'wrong profile status');
-      assert.deepEqual(planning.sort(),id==='UI-030'?[prompt,'ko-en','jsonStability:passed','languageQuality:passed'].sort():[],
-        'missing or conflicting saved profile planning display');
-      if(id==='UI-030')assert(p.candidate===r.evaluation.catalog[0][0] && p.dimensions.jsonStability==='passed' && p.dimensions.languageQuality==='passed' &&
+      const expectedAxes=active?{latency:'passed',jsonStability:'passed',explanationQuality:'passed',
+        hallucinationRisk:'passed',languageQuality:'passed'}:{};
+      if(active)assert.equal(p.candidate,'eval-qwen8b-'+prompt,'wrong saved candidate');
+      assert.deepEqual(p.dimensions??{},expectedAxes,'wrong saved evaluation axes');
+      const expectedPlan=Object.entries({prompt:p.prompt,language:p.language,jsonStability:p.dimensions?.jsonStability,
+        languageQuality:p.dimensions?.languageQuality}).map(([k,value])=>[k,k+': '+(value||'-'),true]);
+      assert.deepEqual(p.planning,expectedPlan,'missing or conflicting saved profile planning display');
+      assert.equal(state.trim().replace(/\s+/g,' '),p.evaluation+' '+mode+' '+expectedPlan.map(x=>x[1]).join(' · '),
+        'wrong saved profile cell');
+      if(id==='UI-030')assert(p.candidate===r.evaluation.catalog[0][0] &&
         isDeepStrictEqual(p.dimensions,r.evaluation.catalog[0][4]),'wrong saved evaluation dimensions');
     }
   }
@@ -623,12 +1405,34 @@ function verifyIncident(item,r,m){
   }
   if(id==='UI-059'||id==='UI-060'){
     const p=v.panel,search=id==='UI-059';
+    const [scenario,rule,end,pre,post,frame,manifest]=p.facts;
+    const stamp=p.stored[5];
+    assert(Number.isSafeInteger(stamp)&&stamp>0 && scenario===key && rule==='1' && end===time && updated===time &&
+      pre===0 && post===0 && frame.endsWith('/'+key+'.ppm') && manifest==='clips/'+key+'.mp4' &&
+      p.type===type && p.review==='reviewing','different incident basis');
+    assert.deepEqual(p.stored,[key,'reviewing','incident:'+key,'new','unclassified',stamp],'wrong stored review');
+    assert.deepEqual(p.confirmed,p.stored,'different review response');
     assert(p.id===key && p.source===source && p.timeline.length && p.review &&
       p.header===key+' · '+p.source+' · review '+p.review,'wrong evidence timeline owner');
     assert.deepEqual(p.points,p.timeline.map(o=>[o.phase,o.status,(search?o.reason:o.label)||o.ref||(search?'local evidence':'evidence ref')]));
     if(search){
       assert(p.indexed===true && p.reasons.length && p.retry.retryWritePerformed===false && p.pin.pinWritePerformed===false &&
         p.retention.retentionCleanupExecuted===false && p.retry.status && p.retention.status,'missing indexed evidence');
+      const derived='ops-v300-ui-derived:'+key;
+      assert.deepEqual(p.evidence,[scenario,1,[derived]],'wrong indexed references');
+      const values=[['evidenceManifest',derived],['evidence.eventFrame','present'],['evidence.representativeImage','present'],
+        ['featureSetId','ops-v300-ui-'+key],['featureRevision','1'],['event.eventType',type],['event.status','open'],
+        ['scene.source',source],['scene.scenario',scenario],['action.rule',rule]];
+      assert.deepEqual(p.reasons,values.map(([field,value])=>({field,value,basis:'local Feature/Search Index projection'})),
+        'wrong indexed evidence');
+      assert.deepEqual(p.timeline,[
+        ['eventFrame','present',frame,'trigger-time evidence'],['representativeImage','selected',frame,'better VLM input only when available'],
+        ['bboxCrop','missing','not-available','object-local review evidence'],['frameBundle','missing','not-available','pre/event/post FrameRef context']
+      ].map(([phase,status,ref,reason])=>({phase,status,ref,reason})),'wrong indexed timeline');
+      assert(p.retry.status==='retryable' && p.retry.manualOnly===true && p.retry.blockedReason==='' &&
+        p.retry.providerCallPerformed===false && p.pin.pinned===false && p.pin.pinEligible===true && p.pin.pinActionAvailable===true &&
+        p.pin.status==='eligible-not-pinned' && p.retention.status==='seven-day-window' && p.retention.defaultRetentionDays===7 &&
+        p.retention.pinnedExcludesAutomaticCleanup===true && p.retention.cleanupExecutionRequired===false,'wrong evidence lifecycle');
       assert.deepEqual(p.shown,p.reasons.map(o=>[o.field,String(o.value||'-')]));
       assert.deepEqual(p.states,[p.retry.status+' · write not-run',(p.pin.pinned?'pinned':'eligible')+' · write not-run',
         p.retention.status+' · cleanup not-run']);
@@ -638,7 +1442,21 @@ function verifyIncident(item,r,m){
         const a=p.artifacts[i];
         return [k,a.status||(a.available?'present':'missing'),a.storageKey||a.encodedClipManifestPath||a.encodedClipMediaPath||'not-available'];
       }));
-      assert(Object.hasOwn(p.mapping,'eventClipPtsMs'),'missing frame reference');
+      // 이 준비 행의 .mp4는 clip manifest가 아니다. 없는 시간축을 0이나 임의 PTS로 채우지 않는다.
+      const none='not-available';
+      assert.equal(p.evidence,none);
+      const statuses=['present','selected','missing','missing'];
+      const labels=['trigger-time event frame','representative image for evidence review','pre/event/post FrameRef bundle','bounded encoded clip timeline'];
+      const basis=['EventRecord snapshotPath','EvidenceManifest representativeImage','vlmEvidenceRefs.temporalContext.frameBundleManifest'];
+      assert.deepEqual(p.timeline,['eventFrame','representativeImage','frameBundle','encodedClip'].map((phase,i)=>
+        ({phase,status:statuses[i],ref:i<2?frame:none,label:labels[i]})),'wrong replay timeline');
+      assert.deepEqual(p.artifacts.slice(0,3),['eventFrame','representativeImage','frameBundle'].map((role,i)=>
+        ({role,status:statuses[i],storageKey:i<2?frame:none,basis:basis[i],available:i<2,selected:i<2})),'different event artifact');
+      assert.deepEqual(clip,{schema:'media-server.encoded-event-clip-contract.v1',status:'missing',available:false,
+        encodedClipManifestPath:none,encodedClipMediaPath:none,clipManifestPath:manifest,format:'webm',codec:'vp8',
+        boundedShortSegment:true,continuousRecording:false,archiveApi:false},'different clip storage');
+      assert.deepEqual(p.mapping,{timescale:1000,startMs:time,eventMs:updated,endMs:end,eventClipPtsMs:null,
+        sourceFrameRefBasis:'unavailable'},'wrong replay time basis');
       assert.equal(p.note,'FrameRef/PTS eventClipPtsMs '+(p.mapping.eventClipPtsMs??'-')+' · encodedClipMediaPath '+
         (clip.encodedClipMediaPath||'not-available')+' · sourceUrlExposed false · rawJsonExposed false · debugMaterialExposed false');
     }
@@ -672,21 +1490,10 @@ function verifyIncident(item,r,m){
     assert.deepEqual(d.timeline,d.span);
   }
   if(['UI-043','SAFE-050','UI-044'].includes(id)){
-    const b=v.release,o=b.manifest;
+    const b=v.release;
     assert.deepEqual(b.labels,['signed bundle zip','release-safe bundle']);
-    assert(/^[a-f0-9]{64}$/.test(b.digest) && o.schema==='media-server.v250.redacted-incident-evidence-bundle.v1' &&
-      o.releaseSafe===true && o.eventId===key && o.bundleFormat==='zip' && o.createdAtMs>0 &&
-      o.expiresAtMs===b.expiresAtMs && o.createdAtMs<o.expiresAtMs && o.inputEvidence.snapshotProvided===true &&
-      o.inputEvidence.clipProvided===false && o.searchResults.length===1 && o.searchResults[0].eventId===key &&
-      o.searchResults[0].summaryText==='presence person' && o.searchResults[0].terms.length,'wrong release evidence');
-    assert.deepEqual(o.timelineSummary,[{stage:'event-record',summaryText:o.searchResults[0].summaryText},
-      {stage:'release-safe-export',summaryText:'raw evidence files excluded'}]);
-    assert.deepEqual(o.redactionPolicy.excludedMaterials,['raw-evidence','snapshot-file','clip-frame-file','source-url','developer-url',
-      'credential','debug-counters','provider-prompt-response']);
-    for(const k of ['rawEvidenceIncluded','sourceLocatorIncluded','credentialIncluded','providerMaterialIncluded',
-      'debugMaterialIncluded','eventPostPayloadChanged','webrtcDataChannelSchemaChanged','sseMetadataSchemaChanged','wsMetadataSchemaChanged',
-      'rtspOrWebrtcMediaPathChanged','encodedClipIncluded','encodedClipManifestIncluded','encodedClipPathIncluded','encodedClipMediaIncluded'])
-      assert(o[k]===false,'unexpected export field '+k);
+    assert.deepEqual(b.clicked,[key,'release-safe','GET',200,b.expiresAtMs,b.digest],'wrong public download');
+    createRequire(import.meta.url)('./managed_api_observations.mjs').verifyReleaseBytes(b,key,b.expiresAtMs,stream,channel,b.restricted);
   }
   assert(!/https?:\/\/|rtsp:\/\/|Bearer\s|"(?:password|token|sourceUrl|developerUrl|credential|debugCounters|rawJson|rawProviderResponse|snapshotPath|clipPath|rawLocator|operatorNote|frameBytes)"\s*:/i.test(JSON.stringify(v)),
     'private incident material');
@@ -696,10 +1503,13 @@ export function verifyScopeReadback(item,observed){
   const id=item.caseId,group=scopeScreens.get(id);
   if(!group)return;
   const r=observed.scopeReadback,primary=item.workflow.primaryControl;
-  assert(r?.id===id && r.route===primary.route && r.role===primary.accountRole && r.action===observed.action.correlationId &&
+  assert(r?.id===id && r.route===(id==='UI-046'?'/ops/rules':primary.route) && r.role===primary.accountRole && r.action===observed.action.correlationId &&
     r.forbidden===0 && r.closed===true,'missing scoped primary observation: '+id);
   const m=observed.semanticReadback.observation.runtimeMutationReadback;
   if(group==='incidents')verifyIncident(item,r,m);
+  if(group==='home')assert.deepEqual(r.home,[1,true,0],'wrong ops home boundary');
+  if(group==='decisions')verifyDecision(item,r.decision);
+  if(group==='operations')verifyOperations(id,r.operation);
   if(group==='trend')verifyPageTrend(r.trend);
   if(group==='delivery')verifyDelivery(id,r.preview);
   if(group==='rules')verifyRulePanel(id,r,m);

@@ -477,15 +477,61 @@ function checkResolutionWindows(windows,open,steps){
 }
 
 // 같은 명령에서 쓰는 표준 ZIP 판독으로 목록과 실제 항목, CRC를 확인한다.
-export function inspectEvidenceBundle(bytes,entry=''){
-  return JSON.parse(execFileSync('python3',['-B','-c',`
+// 원본에서 선택한 두 종류의 EventRecord만 공개 투영한다. 응답의 임의 필드를 전파하지 않는다.
+export const restrictedSnapshot=file=>/\/(?:private|users|home|tmp)\//i.test(file);
+export function checkReleaseManifest(m,eventId,expiresAtMs,streamId,channelId,restricted){
+  const compact=/^compaction-\d{9}-1$/.test(eventId);
+  assert(compact || /^(?:ui-043|ui-044|safe-050)-review4-fixture$/.test(eventId),'unknown export owner');
+  assert(streamId && (compact?streamId==='test' && channelId==='test':/^[1-9][0-9]*$/.test(channelId)) && Number.isSafeInteger(m.createdAtMs) && m.createdAtMs>0 &&
+    Number.isSafeInteger(expiresAtMs) && expiresAtMs>m.createdAtMs,'invalid release lifetime');
+  const type=compact?'intrusion-dwell':'presence',status=compact?'active':'open',summaryText=type+' person';
+  const projection=['title EventRecord',type,status,'summary',summaryText,'sourceKind event-record recordId',eventId,
+    'eventId incidentId incident sourceId',streamId,'eventType status channelId',channelId,
+    'className person scenarioName',compact?'test zoneId zone-a scenarioPhase dwell':eventId,'trackId 1'];
+  const terms=[...new Set(projection.join(' ').toLowerCase().match(/[a-z0-9]{2,}/g))].sort().slice(0,12);
+  // macOS 임시 파일 경로가 포함된 행은 restricted-material로 분류될 수 있다.
+  assert.equal(typeof restricted,'boolean','missing source classification');
+  const redactedFields=restricted?['restricted-material']:[];
+  assert.deepEqual(m,{
+    schema:'media-server.v250.redacted-incident-evidence-bundle.v1',releaseSafe:true,createdAtMs:m.createdAtMs,
+    expiresAtMs,eventId,scope:'release-safe-redacted-incident-evidence',bundleFormat:'zip',
+    rawEvidenceIncluded:false,sourceLocatorIncluded:false,credentialIncluded:false,providerMaterialIncluded:false,
+    debugMaterialIncluded:false,eventPostPayloadChanged:false,webrtcDataChannelSchemaChanged:false,
+    sseMetadataSchemaChanged:false,wsMetadataSchemaChanged:false,rtspOrWebrtcMediaPathChanged:false,
+    encodedClipIncluded:false,encodedClipManifestIncluded:false,encodedClipPathIncluded:false,encodedClipMediaIncluded:false,
+    retentionExportHardening:{schema:'media-server.v310.retention-export-hardening.v1',implementedInStep:'V310-S08',
+      releaseSafeExportExcludesEncodedMedia:true,encodedClipLifecycleCleanup:'event-retention-cleanup',
+      auditAction:'export-bundle',bundleExpiry:'signed-token-expiresAtMs',expiredBundleCleanup:'token-expiry-no-server-file'},
+    inputEvidence:{snapshotProvided:true,clipProvided:false},searchResults:[{eventId,summaryText,terms}],
+    timelineSummary:[{stage:'event-record',summaryText},{stage:'release-safe-export',summaryText:'raw evidence files excluded'}],
+    redactionPolicy:{excludedMaterials:['raw-evidence','snapshot-file','clip-frame-file','source-url','developer-url',
+      'credential','debug-counters','provider-prompt-response'],redactedFields}
+  },'unexpected release projection');
+}
+
+// 최종 판독에서도 선택한 발급 응답과 동일한 다운로드의 내용을 다시 대조한다.
+export function verifyReleaseBytes(release,eventId,expiry,streamId,channelId,restricted){
+  assert(release.zip.length<=2097152,'oversized public export');
+  const bytes=Buffer.from(release.zip,'base64');
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),release.digest,'wrong export digest');
+  const [manifest]=inspectEvidenceBundle(bytes,'',{eventId,expiresAtMs:expiry,streamId,channelId,restricted});
+  assert.deepEqual(release.manifest,manifest,'different downloaded manifest');
+}
+
+export function inspectEvidenceBundle(bytes,entry='',owner){
+  assert(bytes.length<=4*1048576,'oversized bundle');
+  const result=JSON.parse(execFileSync('python3',['-B','-c',`
 import io, json, sys, zipfile, hashlib
+def unique(pairs):
+    if len(dict(pairs))!=len(pairs):
+        raise ValueError("duplicate manifest field")
+    return dict(pairs)
 with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
     if len(z.infolist()) not in (1,3) or any(i.file_size > 1048576 for i in z.infolist()):
         raise ValueError("unexpected bundle contents")
-    m = json.loads(z.read("manifest.json"))
+    m = json.loads(z.read("manifest.json"),object_pairs_hook=unique)
     if m.get("releaseSafe"):
-        if z.namelist() != ["manifest.json"]:
+        if z.namelist() != ["manifest.json"] or z.comment or any(i.comment or i.extra or i.header_offset for i in z.infolist()):
             raise ValueError("unexpected release attachment")
         print(json.dumps([m]))
     else:
@@ -494,6 +540,11 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
             raise ValueError("different bundle entries")
         print(json.dumps([m,hashlib.sha256(z.read(sys.argv[1])).hexdigest(),json.loads(z.read(entries[0]))]))
 `,entry],{input:bytes,stdio:['pipe','pipe','pipe']}));
+  if(result[0].releaseSafe || owner){
+    assert(owner && !entry && result.length===1,'wrong release request');
+    checkReleaseManifest(result[0],owner.eventId,owner.expiresAtMs,owner.streamId,owner.channelId,owner.restricted);
+  }
+  return result;
 }
 
 // 파일 내용이 같을 수 있으므로 ZIP에서 선택된 항목의 이름과 원본도 확인한다.
@@ -514,7 +565,7 @@ export async function observeEvidenceAccess({rows},request,now=Date.now()){
   }
   const issued=JSON.parse(await call(root+'/bundle-token?'+new URLSearchParams(input)));
   const link=new URL(issued.bundleUrl,'http://localhost');
-  assert(issued.status==='event-evidence-bundle-token' && issued.cleanupPolicy==='token-expiry-no-server-file' &&
+  assert(issued.releaseSafe===false && link.searchParams.size===5 && issued.status==='event-evidence-bundle-token' && issued.cleanupPolicy==='token-expiry-no-server-file' &&
     issued.expiresAtMs===expiresAtMs && issued.maxAgeMs>=expiresAtMs-now &&
     issued.bundleUrl.startsWith(root+'/bundle?') && issued.token && link.searchParams.get('token')===issued.token &&
     Object.entries(input).every(([k,v])=>link.searchParams.get(k)===v),'unbound evidence link');
@@ -534,21 +585,17 @@ export async function observeEvidenceAccess({rows},request,now=Date.now()){
   await call(pathQuery,'DELETE',403,'evidence file deletion is disabled by policy');
   const safe=JSON.parse(await call(root+'/bundle-token?'+new URLSearchParams({...input,releaseSafe:'1'})));
   const signed=new URL(safe.bundleUrl,'http://localhost').searchParams;
-  assert(safe.releaseSafe && safe.bundleUrl.startsWith(root+'/bundle?') && signed.get('releaseSafe')==='1' &&
+  assert(safe.releaseSafe===true && signed.size===6 && safe.bundleUrl.startsWith(root+'/bundle?') && signed.get('releaseSafe')==='1' &&
     signed.get('eventId')===eventId && signed.get('token')===safe.token && safe.token!==issued.token &&
     signed.get('snapshotPath')===snapshotPath && safe.expiresAtMs===expiresAtMs,'different release request');
-  const [redacted]=inspectEvidenceBundle(await call(safe.bundleUrl));
-  const excluded=['rawEvidenceIncluded','sourceLocatorIncluded','credentialIncluded','providerMaterialIncluded',
-    'debugMaterialIncluded','encodedClipMediaIncluded','eventPostPayloadChanged'];
-  const json=JSON.stringify(redacted);
-  assert(redacted.schema==='media-server.v250.redacted-incident-evidence-bundle.v1' && redacted.releaseSafe &&
-    redacted.eventId===eventId && redacted.expiresAtMs===expiresAtMs && redacted.inputEvidence.snapshotProvided &&
-    redacted.searchResults.length===1 && redacted.searchResults[0].eventId===eventId &&
-    !json.includes(other.eventId) && !json.includes(snapshotPath) && !/"(?:rawJson|sourceUrl|rawLocator|snapshotPath)":/.test(json) &&
-    excluded.every(k=>redacted[k]===false),'unredacted or unrelated incident');
-  const release={eventId:redacted.eventId,expiresAtMs,fields:Object.fromEntries(excluded.map(k=>[k,redacted[k]]))};
+  assert(safe.token && signed.get('expiresAtMs')===String(expiresAtMs) && signed.get('download')==='1' &&
+    !signed.has('clipPath') && safe.status==='event-evidence-bundle-token' &&
+    safe.cleanupPolicy==='token-expiry-no-server-file','wrong public grant');
+  const zip=await call(safe.bundleUrl);
+  const [redacted]=inspectEvidenceBundle(zip,'',{eventId,expiresAtMs,streamId:item.streamId,channelId:item.channelId,restricted:restrictedSnapshot(snapshotPath)});
+  const release={eventId,expiresAtMs,manifest:redacted,digest:hash(zip),zip:zip.toString('base64')};
   assert.equal(before,disk(),'deleted original');
-  return {eventId,other:other.eventId,role:'development-off',now,expiresAtMs,maxAgeMs:issued.maxAgeMs,
+  return {eventId,other:other.eventId,restricted:restrictedSnapshot(snapshotPath),role:'development-off',now,expiresAtMs,maxAgeMs:issued.maxAgeMs,
     release,entry,content,manifestEvent:manifest.eventId,before,after:disk(),responses};
 }
 

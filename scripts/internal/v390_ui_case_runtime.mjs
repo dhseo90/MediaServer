@@ -1,7 +1,7 @@
 // 파일 용도: exact 424 각 case의 fresh role session, runtime secret, persisted fixture snapshot/복구를 소유한다.
 
-import { providerRoute, scopeScreens, sourceDisplay, pendingEventCases, stageUnpublishedMedia, resolutionScreens, ruleViewBinding, assertRegisteredRuleFields, registeredExactCase, fixtureViewerScopes, expectedChannelInput, mutationFields, mutationSourceWitness, mutationTextDigest, ruleControls, ruleControlFixture, ruleReferenceWarning, numericRuleFields, checkControlObservation, ruleSavedDisplayPlan, verifyRuleSavedDisplay, deliveryFixtureAttempt, integrationMutationSurface, verifyIntegrationMutationSurface, uiWindows, publicFields } from "./feature_observations.mjs";
-import { inspectEvidenceBundle } from "./managed_api_observations.mjs";
+import { gateCells,operationDetails,decisionCases,decisionCells,decisionEvidence,operationRows,operationPanel,panelCell,providerRoute, scopeScreens, sourceDisplay, pendingEventCases, stageUnpublishedMedia, resolutionScreens, ruleViewBinding, assertRegisteredRuleFields, registeredExactCase, fixtureViewerScopes, expectedChannelInput, mutationFields, mutationSourceWitness, mutationTextDigest, ruleControls, ruleControlFixture, ruleReferenceWarning, numericRuleFields, checkControlObservation, ruleSavedDisplayPlan, verifyRuleSavedDisplay, deliveryFixtureAttempt, integrationMutationSurface, verifyIntegrationMutationSurface, uiWindows, publicFields } from "./feature_observations.mjs";
+import { inspectEvidenceBundle, restrictedSnapshot } from "./managed_api_observations.mjs";
 import crypto from "node:crypto";
 import { appendedReview, domSnapshotDigest, profileSelection, reviewFields, validReviewChain } from "./v390_ui_completion_oracle_lib.mjs";
 import { execFile, execFileSync } from "node:child_process";
@@ -1992,7 +1992,9 @@ export async function observeVlmPanel(main,id,auxiliary){
       const row=page.locator('#opsVlmProfileRows [data-vlm-profile-row="'+p.id+'"]');
       const cells=await row.locator("td").allInnerTexts();
       const a=p.activation;
-      r.display.push({id:p.id,visible:await row.isVisible(),state:a.status,enabled:a.enabled,
+      const planning=await row.locator("td:nth-child(3) [data-profile-plan]").evaluateAll(nodes=>
+        nodes.map(n=>[n.dataset.profilePlan,n.innerText.trim(),n.checkVisibility()]));
+      r.display.push({id:p.id,planning,visible:await row.count()===1&&await row.isVisible(),state:a.status,enabled:a.enabled,
         option:p.selectedOptionId,model:p.model,providerName:p.provider,engine:p.runtime,prompt:p.promptProfile.id,language:p.promptProfile.language,
         evaluation:p.evaluation.status,candidate:p.evaluation.candidateId,dimensions:p.evaluation.dimensions,reason:a.fallbackProfileId||a.disabledReason||"-",
         runtime:p.runtimeContract.runtimeCallAllowed,provider:p.runtimeContract.providerCallAllowed,cells});
@@ -2106,9 +2108,10 @@ export async function prepareIncidentScope(item,context,descriptor,put){
     assert(!events.some(e=>e.eventId===eventId),"existing fixture owner");
     const review=historyCases.has(id)?["confirmed","dismissed","needs-follow-up"][i]:"reviewing";
     const proof=id==="UI-059"||id==="UI-060";
-    seedEventRecordFixture(file,{eventId,sourceId:source.sourceId,streamId:source.streamId,status:"open",
+    const created=seedEventRecordFixture(file,{eventId,sourceId:source.sourceId,streamId:source.streamId,status:"open",
       eventType:i===2&&similarCases.has(id)?"enter":"presence",scenarioName:i===2&&similarCases.has(id)?"other-scenario":key,metadata:{ruleId:"1"},
       snapshotPath:!i&&(bundleCases.has(id)||proof)?snapshot():"",clipPath:proof?"clips/"+eventId+".mp4":""});
+    if(!i && (proof||bundleCases.has(id)))context.evidenceOrigin=mutationTextDigest(stableJson(created));
     const response=await put("/ops/api/events/reviews/"+eventId,{reviewStatus:review,classification:"unclassified",
       incidentId:"incident:"+eventId,incidentStatus:"new",note:"REVIEW4 "+eventId});
     assert(response.status===200,"missing seed review");
@@ -2120,27 +2123,44 @@ async function releaseEvidence(page,target,seed){
     label:n.innerText.trim(),visible:n.checkVisibility(),args:JSON.parse(n.dataset.evidenceBundle),
     release:n.hasAttribute("data-release-safe-evidence-bundle")})).filter(a=>a.args.eventId===id && a.visible),target);
   const raw=ownedRow(actions,"release",false),safe=ownedRow(actions,"release",true);
-  for(const a of [raw,safe])assert(a.args.snapshotPath===seed.snapshotPath && !a.args.clipPath && a.args.download==="1" &&
+  for(const a of [raw,safe])assert(Object.keys(a.args).length===(a.release?5:4) && a.args.snapshotPath===seed.snapshotPath && !a.args.clipPath && a.args.download==="1" &&
     a.args.releaseSafe===(a.release?"1":undefined),"different evidence file");
-  const zip=await page.evaluate(async args=>{
-    const root="/lab/analysis/events/evidence/bundle";
-    const issued=await fetch(root+"-token?"+new URLSearchParams(args),{redirect:"error"});
-    if(!issued.ok)throw Error("missing release grant");
-    const grant=await issued.json(),url=new URL(grant.bundleUrl,location.origin);
-    if(!grant.releaseSafe||url.origin!==location.origin||url.pathname!==root||!grant.token||
-      url.searchParams.get("token")!==grant.token||Object.entries(args).some(([k,v])=>url.searchParams.get(k)!==v))
-      throw Error("wrong release grant");
-    const response=await fetch(url,{redirect:"error"});
-    if(!response.ok)throw Error("missing release");
-    return Array.from(new Uint8Array(await response.arrayBuffer()));
-  },safe.args);
-  const bytes=Buffer.from(zip),[manifest]=inspectEvidenceBundle(bytes);
-  return {labels:[raw.label,safe.label],digest:crypto.createHash("sha256").update(bytes).digest("hex"),
-    expiresAtMs:Number(safe.args.expiresAtMs),manifest};
+  const root="/lab/analysis/events/evidence/bundle",origin=new URL(page.url()).origin;
+  const button=page.locator('#eventRecordRows tr[data-event-semantic-event-id="'+target+
+    '"] .event-evidence-actions [data-evidence-bundle][data-release-safe-evidence-bundle]');
+  assert(await button.count()===1 && await button.isVisible(),"ambiguous release action");
+  // 제품의 발급 GET과 location 이동에서 발생한 다운로드만 소비한다.
+  const [response,download]=await Promise.all([
+    page.waitForResponse(r=>new URL(r.url()).pathname===root+"-token"),page.waitForEvent("download"),button.click()]);
+  try{
+    const request=response.request(),url=new URL(response.url()),args=safe.args;
+    const matches=(params,expected)=>params.size===Object.keys(expected).length &&
+      Object.entries(expected).every(([k,v])=>params.get(k)===v);
+    assert(url.origin===origin && request.method()==="GET" && response.status()===200 &&
+      matches(url.searchParams,args),"different release request");
+    const grant=await response.json(),link=new URL(grant.bundleUrl,origin),expiresAtMs=Number(args.expiresAtMs);
+    assert(grant.status==="event-evidence-bundle-token" && grant.releaseSafe===true && grant.token &&
+      grant.expiresAtMs===expiresAtMs && grant.cleanupPolicy==="token-expiry-no-server-file" &&
+      link.origin===origin && link.pathname===root && matches(link.searchParams,{...args,token:grant.token}) &&
+      download.url()===link.href && !await download.failure(),"different release download");
+    const chunks=[];let size=0;
+    for await(const chunk of await download.createReadStream()){
+      size+=chunk.length;
+      assert(size<=1048576,"oversized release");
+      chunks.push(chunk);
+    }
+    const bytes=Buffer.concat(chunks),digest=crypto.createHash("sha256").update(bytes).digest("hex");
+    const [manifest]=inspectEvidenceBundle(bytes,"",{eventId:target,expiresAtMs,streamId:seed.streamId,channelId:seed.channelId,restricted:restrictedSnapshot(seed.snapshotPath)});
+    return {labels:[raw.label,safe.label],restricted:restrictedSnapshot(seed.snapshotPath),digest,expiresAtMs,manifest,zip:bytes.toString("base64"),
+      clicked:[target,"release-safe",request.method(),response.status(),expiresAtMs,digest]};
+  }finally{await download.delete();}
 }
 
-export async function observeIncident(screen,id,target,events,eventPath){
+export async function observeIncident(screen,id,target,events,eventPath,reviewStore,context){
   const {page,calls}=screen,route="/ops/api/events/reviews",seed=ownedRow(events,"eventId",target);
+  if(bundleCases.has(id)||id==="UI-059"||id==="UI-060")
+    assert(context.evidenceOrigin===mutationTextDigest(stableJson(seed)) &&
+      context.eventRecordFixtureArtifacts.includes(seed.snapshotPath),"different prepared evidence owner");
   const row=async selector=>{
     const node=page.locator(selector);
     await node.waitFor({state:"visible"});
@@ -2214,7 +2234,16 @@ export async function observeIncident(screen,id,target,events,eventPath){
     const v=ownedRow(model.items,"eventId",target);
     const card=await row((search?'[data-v300-event-evidence-card="':'[data-v310-replay-event="')+target+'"]');
     const cols=(css,fields)=>card.locator(css).evaluateAll((nodes,fields)=>nodes.map(n=>fields.map(k=>n.querySelector(k).innerText)),fields);
-    result.panel={id:v.eventId,source:v.sourceId,header:await card.locator(".table-cell-main span").innerText(),review:v.reviewState,
+    const saved=ownedRow(reviewStore().toString("utf8").split("\n").filter(Boolean).map(JSON.parse),"eventId",target);
+    const identity=q=>[q.eventId,q.reviewStatus,q.incidentId,q.incidentStatus,q.classification,q.updatedAtMs];
+    const frame=seed.snapshotPath;
+    assert(path.basename(frame)===target+".ppm" && fs.readFileSync(frame,"utf8")==="P3\n1 1\n255\n255 0 0\n",
+      "different evidence file");
+    const facts=q=>[q.scenarioName,q.metadata?.ruleId,q.endTime,q.preEventMs,q.postEventMs,q.snapshotPath,q.clipPath];
+    assert(JSON.stringify(facts(record.event))===JSON.stringify(facts(seed)),"wrong event storage");
+    result.panel={stored:identity(saved),confirmed:identity(record.review),facts:facts(seed),type:v.eventType,
+      evidence:search?[v.scenario,v.featureRevision,v.evidenceRefs]:v.evidenceManifestPath,
+      id:v.eventId,source:v.sourceId,header:await card.locator(".table-cell-main span").innerText(),review:v.reviewState,
       timeline:search?v.evidenceTimeline:v.timelinePoints,
       points:await cols(search?"[data-v300-evidence-phase]":"[data-v310-replay-phase]",["span","strong","p"])};
     if(search)Object.assign(result.panel,{indexed:model.featureSearchIndexBacked,reasons:v.featureReasons,retry:v.retryActions,
@@ -2251,6 +2280,190 @@ export async function observeIncident(screen,id,target,events,eventPath){
   return result;
 }
 
+// 주 화면을 소유한 브라우저 응답만 표시 근거로 사용한다. 재조회는 직접 관측과 별개다.
+
+// 준비한 사건·검토·후보를 조작 전후 별도로 읽는다. 다른 사건의 첫 행을 대신 쓰지 않는다.
+function decisionSource(descriptor,target,kind,reviews){
+  const file=descriptor.eventStoragePath;
+  const rows=p=>fs.readFileSync(p,"utf8").split("\n").filter(Boolean).map(JSON.parse);
+  const event=ownedRow(rows(file),"eventId",target);
+  const result={eventId:target,sourceId:event.sourceId,time:event.updateTime,event:mutationTextDigest(stableJson(event))};
+  if(kind==="graph")result.graphTime=event.timestampMs??event.createdAtMs??event.receivedAtMs??0;
+  if(kind==="handoff")return result;
+  const review=ownedRow(reviews(),"eventId",target);
+  const obs=ownedRow(rows(vlmObservationStoragePath(file)),"eventId",target);
+  assert(review.reviewStatus==="reviewing" && review.classification==="needs-review" &&
+    obs.sourceId===event.sourceId && obs.ruleSuggestion.candidateId===vlmRuleSuggestionCandidateId(target),"wrong stored decision");
+  return {...result,updated:review.updatedAtMs,summary:obs.summary,review:mutationTextDigest(stableJson(review)),
+    observation:mutationTextDigest(stableJson(obs))};
+}
+
+export async function observeDecision(screen,id,origin,read,visit){
+  const {page,calls}=screen,kind=decisionCases.get(id),key=origin.eventId,route="/ops/api/events/reviews";
+  const one=async selector=>{
+    const node=page.locator(selector);
+    await node.waitFor({state:"visible"});
+    assert(await node.count()===1,"duplicate decision owner");
+    return node;
+  };
+  await one('[data-event-review-row][data-event-id="'+key+'"]');
+  const search=kind==="summary"?registeredExactCase(id).actions.find(a=>a.kind==="fill-control").value:null;
+  if(search){
+    assert(await page.locator("#opsIncidentSearchInput").inputValue()===search,"different primary search");
+    await one('[data-vlm-summary-candidate-event="'+key+'"]');
+  }
+  const result=await screen.reply(route);
+  const response=calls.findLast(c=>c.path===route&&c.method==="GET"&&c.status===200);
+  const url=new URL(response.response.url());
+  assert(url.pathname===route&&(!search||url.searchParams.get("q")===search),"wrong case query");
+  const when=Date.now(),first=decisionCells(id,origin,result,when);
+  const displayed=[];
+  for(const [css] of first){
+    const nodes=page.locator(css);
+    await nodes.first().waitFor({state:"visible"});
+    displayed.push([css,await nodes.evaluateAll(nodes=>nodes.map(node=>{
+      if(!node.checkVisibility())throw Error("hidden decision");
+      return node.innerText;
+    })).then(values=>values.map(panelCell))]);
+  }
+  const outcome={path:route,method:response.method,query:url.search,first,displayed,evidence:decisionEvidence(id,origin,result,when)};
+  if(kind==="approval"){
+    const anchor=await one('[data-approval-gated-rule-draft-event="'+key+'"] [data-approval-gated-rule-draft-route]');
+    const href=await anchor.getAttribute("href");
+    assert(href==="/ops/rules?draftEventId="+key+"&whatIfPreview=1&approvalDraft=1&approvalState=approval-required","other approval route");
+    outcome.draft=await visit(href,async({page})=>{
+      const card=page.locator(".ops-approval-gated-rule-draft-card");
+      await card.waitFor({state:"visible"});
+      return [await card.getAttribute("data-approval-state"),await card.locator("strong").first().innerText(),
+        ...await card.locator(".badge-row .chip").allInnerTexts()];
+    });
+  }
+  if(kind==="form"){
+    outcome.draft=await visit("/ops/rules",async view=>{
+      const candidates=(await view.reply("/ops/api/vlm/rule-suggestion-drafts")).sourceCandidateReport.candidates;
+      const selected=ownedRow(candidates,"eventId",key),s=selected.ruleSuggestion;
+      assert(s.manualReviewRequired && s.autoApply===false && s.candidateId===vlmRuleSuggestionCandidateId(key),"foreign draft");
+      const card=view.page.locator('[data-vlm-rule-draft-card="'+candidates.indexOf(selected)+'"]');
+      assert((await card.locator(".chip").allInnerTexts())[1]===key,"wrong draft row");
+      // 주 조작에서 이미 적용한 초안을 판독한다. 별도 클릭은 잘못된 선택을 가린다.
+      await view.page.waitForFunction(key=>document.getElementById("opsRulesStatus").textContent.includes(key),key);
+      const values=[];
+      for(const control of ["TypeSelect","ConfidenceInput","MinDurationInput","LineDirectionSelect"])
+        values.push(await view.page.locator("#opsEventRule"+control).inputValue());
+      return [selected.eventId,...values];
+    });
+  }
+  const latest=(await read("GET",route+url.search,null)).json;
+  outcome.confirmed=decisionCells(id,origin,latest,Date.now());
+  outcome.denied=(await read("GET",route,null,[403],{roleOverride:"viewer",freshRole:true})).status;
+  outcome.writes=calls.filter(c=>c.method!=="GET").length;
+  return outcome;
+}
+
+
+export async function observeOperation(screen,id,read){
+  const {page,calls}=screen,{route:path,panel,attr}=operationPanel(id);
+  const identity=await page.evaluate(async()=>await (await fetch("/auth/whoami")).json());
+  const body=await screen.reply(path);
+  const cellsFor=async (scope,key=attr)=>{
+  const target=page.locator(scope+" > ["+key+"]");
+  await target.first().waitFor({state:"visible"});
+  const cells=await target.evaluateAll((nodes,key)=>nodes.map(node=>{
+    const parts=Array.from(node.children);
+    if(!node.checkVisibility() || parts.map(el=>el.tagName).join()!=="STRONG,SPAN,SMALL" ||
+       parts.some(el=>!el.checkVisibility() || el.children.length) ||
+       Array.from(node.childNodes).some(n=>n.nodeType===3 && n.textContent.trim()))throw Error("invalid operation cells");
+    return [node.getAttribute(key),...parts.map(n=>n.innerText)];
+  }),key);
+  return cells.map(row=>row.map(panelCell));
+  };
+  const shown=await cellsFor(panel);
+  const response=calls.findLast(c=>c.path===path && c.status===200);
+  assert(identity.authenticated && identity.role==="operator" && response,"missing operation owner");
+  const current=(await read("GET",path,null)).json;
+  const reply=operationRows(id,body),confirmed=operationRows(id,current);
+  const {field}=operationPanel(id),model={schema:body.schema,ok:body.ok,boundaries:body.boundaries,[field]:body[field]};
+  for(const key of ["impactPreview","blockers","handoffMapEntries","simulationHandoffMapEntries","exportHandoffMapEntries","simulationResultEnvelope","reidAssistRuntimeGate","reidAssistDecisionSummary","fieldEvidenceBridgeDecisionSummary",
+    "fieldConnectorEvidencePackageRoute","fieldEvidenceIntakeRoute","fieldEvidenceAttachmentRoute"])if(Object.hasOwn(body,key))model[key]=body[key];
+  // 같은 dashboard 진입에서 조합된 입력만 사용한다. 부속 응답이 없으면 다른 실행의 API로 대체하지 않는다.
+  const inputs=id==="UI-088"?[
+    ["live-operations/simulation/input-pack","simulationInputPackItems"],
+    ["live-operations/simulation/impact-diff","sourceRuleImpactDiffs"],
+    ["live-operations/simulation/safe-apply-readiness","safeApplyReadinessItems"]
+  ]:id==="UI-095"?[
+    ["site-operations/health-rollup","siteHealthRollup"],
+    ["site-operations/impact-graph","siteImpactGraphNodes"],
+    ["site-operations/runbook-instance-ledger","runbookInstanceLedgerEntries"],
+    ["site-operations/approval-ticket-workflow","approvalTicketWorkflowItems"]
+  ]:[];
+  for(const [suffix,key] of inputs){
+    const other=await screen.reply("/ops/api/"+suffix);
+    assert(other.ok && Array.isArray(other[key]) && other[key].length,"missing workspace "+key);
+    model[key]=other[key];
+  }
+  if(id==="UI-081"){
+    const graph=await screen.reply("/ops/api/live-operations/graph");
+    const plan=await screen.reply("/ops/api/live-operations/command-plan");
+    const reviews=await screen.reply("/ops/api/events/reviews");
+    const review=(reviews.items||reviews.reviews||reviews.records?.records||[])[0]||{};
+    const h=review.selectedDetail?.incidentCommandHandoff||review.incidentCommandHandoff||{};
+    model.graphNodes=graph.graphNodes.map(({type,sourceId,id,label,summary})=>({type,sourceId,id,label,summary}));
+    model.flow={reviewId:review.eventId||review.id,drillRoute:graph.continuityDrillRoute,
+      handoff:{sourceCause:h.sourceCause,sourceCauseEvidence:h.sourceCauseEvidence,operatorNextAction:h.operatorNextAction,
+        continuityDrillCandidate:h.continuityDrillCandidate},
+      impact:graph.viewerSafeImpactSummary||graph.liveOperationsGraphSummary?.clientImpactSummary||
+        plan.commandPlanSummary?.clientImpactSummary||body.impactPreview?.summary||"viewer-safe impact summary pending"};
+  }
+  const details={},gates={};
+  for(const name of Object.keys(operationDetails(id,model)))details[name]=await cellsFor(...("#dash"+name).split("/"));
+  for(const name of Object.keys(gateCells(id,body))){
+    const text=page.locator("#dash"+name);
+    await text.waitFor({state:"visible"});
+    gates[name]=(await text.innerText()).trim();
+  }
+  assert(stableJson(operationDetails(id,{...model,...current}))===stableJson(details)&&stableJson(gateCells(id,current))===stableJson(gates),
+    "different operation subpanel");
+  let refs;
+  if(id==="UI-085"){
+    const plans=await screen.reply("/ops/api/live-operations/command-plan");
+    refs=plans.commandPlanCandidates.slice(0,8).map(p=>p.candidateId);
+  }else if(id==="UI-090"){
+    const dry=await screen.reply("/ops/api/live-operations/simulation/command-plan-dry-run");
+    refs=dry.commandPlanDryRunResults.map(({candidateId,candidateType,sourceId})=>({candidateId,candidateType,sourceId}));
+  }else if(id==="UI-098"||id==="UI-099"){
+    const runs=await screen.reply("/ops/api/site-operations/runbook-instance-ledger");
+    const tickets=await screen.reply("/ops/api/site-operations/approval-ticket-workflow");
+    refs={runs:runs.runbookInstanceLedgerEntries.map(({runbookId,siteId,sourceGroup,status})=>({runbookId,siteId,sourceGroup,status})),
+      tickets:tickets.approvalTicketWorkflowItems.map(({approvalTicketId,runbookId,siteId,sourceGroup,status})=>
+        ({approvalTicketId,runbookId,siteId,sourceGroup,status}))};
+    if(id==="UI-098"){
+      const intake=await screen.reply(operationPanel("UI-086").route);
+      refs.bridges=intake.fieldEvidenceIntakeRecords.map(p=>p.bridgeKind);
+    }else{
+      const evidence=await screen.reply(operationPanel("UI-098").route);
+      const previews=await screen.reply(operationPanel("UI-096").route);
+      refs.attachments=evidence.fieldEvidenceAttachments.map(({siteId,sourceGroup,sourceId})=>({siteId,sourceGroup,sourceId}));
+      refs.notices=previews.clientNoticeBySiteViewGroupItems.map(({siteId,sourceGroup,viewGroup,noticePreviewId})=>
+        ({siteId,sourceGroup,viewGroup,noticePreviewId}));
+    }
+  }else if(id==="UI-100"){
+    const pilot=await screen.reply(operationPanel("UI-099").route);
+    refs=pilot.limitedSafeExecutionPilotActions.map(({siteId,sourceGroup,pilotActionId,actionKind,sourceRecheckRef,noticeQueueRef,pilotExecutionStatus})=>
+      ({siteId,sourceGroup,pilotActionId,actionKind,sourceRecheckRef,noticeQueueRef,pilotExecutionStatus}));
+  }else if(id==="UI-101"){
+    const outcomes=await screen.reply(operationPanel("UI-100").route);
+    refs=outcomes.outcomeReconciliationItems.map(({siteId,sourceGroup,reconciliationId,preSimulationRef,postExecutionRef})=>
+      ({siteId,sourceGroup,reconciliationId,preSimulationRef,postExecutionRef}));
+  }else if(id==="UI-096"){
+    const projection=await screen.reply(operationPanel("UI-095").route);
+    operationRows("UI-095",projection);
+    refs=projection.siteRegistryProjection.map(({siteId,sourceGroup,viewGroups,viewIds})=>({siteId,sourceGroup,viewGroups,viewIds}));
+  }
+  const denied=(await read("GET",path,null,[403],{roleOverride:"viewer",freshRole:true})).status;
+  return {path,panel,attr,origin:new URL(page.url()).pathname,method:response.method,role:identity.role,
+    reply,confirmed,shown,model,details,gates,refs,denied,writes:calls.filter(c=>c.method!=="GET").length};
+}
+
 export async function observeScope(item,context,browser,observed,{descriptor,requestEndpoint,scopeRuntimeViewerToViews,freshRoleStorageState,roleSecrets,reviewBytes}){
   const id=item.caseId,group=scopeScreens.get(id),auth=descriptor.auth;
   const base=String(auth.defaultViewId),registry=descriptor.registrySeedPayloadPaths;
@@ -2267,9 +2480,27 @@ export async function observeScope(item,context,browser,observed,{descriptor,req
       assign:scopeRuntimeViewerToViews,username:auth.usernames.viewer,
       login:(ids,disabled)=>freshRoleStorageState("viewer",id+"-assigned",ids,disabled),visit,
       assigned:target!==base?[base,target]:blocked && id!=="SRC-023"?[base,blocked]:[base],target,blocked});
+    if(group==="home"){
+      const home=main.page.locator('[data-testid="ops-home-page"]');
+      r.home=[await home.count(),await home.isVisible(),await main.page.locator("[data-client-action-control]").count()];
+    }
+    if(group==="decisions"){
+      const target=context.fixtureId,kind=decisionCases.get(id);
+      const current=()=>decisionSource(descriptor,target,kind,()=>reviewBytes("event_reviews").toString("utf8").split("\n").filter(Boolean).map(JSON.parse));
+      const origin=current(),before=mutationTextDigest(stableJson(origin));
+      assert(before===context.decisionOrigin,"stale decision fixture");
+      const open=(route,fn)=>route===r.route?fn(main):visit(context.primaryRoleStatePath,route,fn);
+      const decision=await open("/ops/events",p=>observeDecision(p,id,origin,request,open));
+      if(id==="UI-046")decision.link=main.draftLink;
+      r.decision={...decision,target,before,after:mutationTextDigest(stableJson(current()))};
+    }
+    if(group==="operations"){
+      r.operation=r.route==="/ops/dashboard"?await observeOperation(main,id,request):
+        await visit(context.primaryRoleStatePath,"/ops/dashboard",p=>observeOperation(p,id,request));
+    }
     if(group==="incidents"){
       const events=fs.readFileSync(descriptor.eventStoragePath,"utf8").split("\n").filter(Boolean).map(JSON.parse);
-      r.incident=await visit(context.primaryRoleStatePath,"/ops/events",p=>observeIncident(p,id,context.fixtureId,events,descriptor.eventStoragePath));
+      r.incident=await visit(context.primaryRoleStatePath,"/ops/events",p=>observeIncident(p,id,context.fixtureId,events,descriptor.eventStoragePath,()=>reviewBytes("event_reviews"),context));
     }
     if(group==="trend")r.trend=await visit(context.primaryRoleStatePath,"/ops/dashboard",observePageTrend);
     if(group==="delivery"){
@@ -2284,6 +2515,15 @@ export async function observeScope(item,context,browser,observed,{descriptor,req
     }
     if(group==="vlm")Object.assign(r,await observeVlmPanel(main,id,
       callback=>visit(context.primaryRoleStatePath,"/ops/vlm",callback)));
+    if(r.display && (id==="UI-028"||id==="UI-030")){
+      const records=readJson(registry.analysis).vlmProfiles;
+      for(const row of r.display){
+        const p=ownedRow(records,"id",row.id);
+        row.saved=[p.id,p.model,p.promptProfile.id,p.promptProfile.language,p.activation.status,p.activation.enabled,
+          p.evaluation.status,p.evaluation.candidateId??null,p.evaluation.dimensions??{},p.activation.fallbackProfileId||p.activation.disabledReason||"-",
+          p.selectedOptionId,p.provider,p.runtime];
+      }
+    }
     if(group==="channel"){
       const target=mutation?.fixtureId||base;
       const readPair=async()=>({sources:(await get("/ops/api/sources")).sources.map(sourceFields),
@@ -2445,6 +2685,7 @@ export async function observeScope(item,context,browser,observed,{descriptor,req
         r.raw={...visibility,digest:mutationTextDigest(stableJson(value)),response:mutationTextDigest(stableJson(data))};
       }
     }
+    if(group==="decisions"||group==="operations")assert(main.unexpected===0,"unexpected dashboard or incident request");
     return r;
   });
   return {...result,closed:true};
@@ -2596,7 +2837,10 @@ export function createV390UiCaseRuntime({
         } else if (ruleRelationshipFixtureCaseIds.has(item.caseId) || ruleControlFixture(item.caseId,item)) {
           await seedRuleRelationshipFixturesViaApi(item, context);
           context.transientStateSeeded = true;
-        } else if (["UI-036", "UI-046", "UI-053", "RULE-104", "RULE-111", "SAFE-038"].includes(item.caseId)) {
+        } else if (decisionCases.has(item.caseId) && item.caseId!=="UI-080") {
+          // 사건 화면과 규칙 화면 모두 아래의 기존 카탈로그 준비 경로 하나만 소유한다.
+          context.transientStateSeeded=true;
+        } else if (["RULE-104", "RULE-111"].includes(item.caseId)) {
           const observationPath = vlmObservationStoragePath(descriptor.eventStoragePath);
           context.snapshots.push(...snapshotStateFiles([observationPath]));
           if (["UI-046", "UI-053", "RULE-104"].includes(item.caseId)) {
@@ -2621,6 +2865,10 @@ export function createV390UiCaseRuntime({
           context.transientStateSeeded = true;
         }
         await prepareCatalogRuntimeFixture(item, context);
+        if(decisionCases.has(item.caseId)){
+          const origin=decisionSource(descriptor,context.fixtureId,decisionCases.get(item.caseId),()=>reviewLines("event_reviews"));
+          context.decisionOrigin=mutationTextDigest(stableJson(origin));
+        }
       }
       for (const input of item.workflow.inputs || []) {
         for (const value of Object.values(input.actualValue || {})) {
@@ -4602,14 +4850,15 @@ export function createV390UiCaseRuntime({
     }
     const eventFixture = item.caseId.startsWith("EVT-") || fixtureNames.some(name =>
       /(?:event|incident|review|rule-suggestion|vlm-summary|resolution)/i.test(String(name)));
-    if (!spec || !eventFixture) return;
+    const decision=decisionCases.has(item.caseId)&&item.caseId!=="UI-080";
+    if (!decision && (!spec || !eventFixture)) return;
     if (item.caseId.startsWith("EVT-")) {
       if (usesEventExactRuntimeBindings(item.caseId)) {
         await captureEventExactRuntimeBindings(item, context, spec);
       }
       return;
     }
-    if (!item.caseId.startsWith("EVT-") &&
+    if (!decision && !item.caseId.startsWith("EVT-") &&
         !["/ops/events", "/client/dashboard", "/client/events", "/client/live"].includes(spec.route)) return;
     const eventPath = descriptor?.eventStoragePath;
     assert(eventPath, `${item.caseId} catalog EventRecord storage is unavailable`);
@@ -4618,23 +4867,31 @@ export function createV390UiCaseRuntime({
       context.snapshots.push(...snapshotStateFiles([observationPath]));
     }
     const source = defaultPublishedSourceIdentity(descriptor);
-    const searchQuery = String((item.workflow.inputs || []).find(input =>
+    const searchQuery = String((decision && item.actions.find(a=>a.kind==="fill-control")?.value) ||
+      (item.workflow.inputs || []).find(input =>
       input.kind === "literal-control-value" && typeof input.actualValue === "string")?.actualValue || context.fixtureId);
-    const fixtureSafeIncidentDigestRequired = requiresFixtureSafeIncidentDigest(spec);
+    const fixtureSafeIncidentDigestRequired = !decision && requiresFixtureSafeIncidentDigest(spec);
     const existing = fs.existsSync(eventPath) &&
       fs.readFileSync(eventPath, "utf8").includes(`\"eventId\":\"${context.fixtureId}\"`);
+    if(decision){
+      const owned=filename=>fs.existsSync(filename)&&fs.readFileSync(filename,"utf8").split("\n")
+        .filter(Boolean).some(line=>JSON.parse(line).eventId===context.fixtureId);
+      assert(!owned(eventPath)&&!owned(observationPath)&&!reviewLines("event_reviews").some(v=>v.eventId===context.fixtureId),
+        "existing decision owner");
+    }
     if (!existing) {
       seedEventRecordFixture(eventPath, {
         eventId: context.fixtureId,
         sourceId: source.sourceId,
         streamId: source.streamId,
         scenarioName: fixtureSafeIncidentDigestRequired ? context.fixtureId : "",
+        timeline: decisionCases.get(item.caseId)==="graph",
       });
     }
     const observation = seedVlmRuleSuggestionFixture(observationPath, {
       eventId: context.fixtureId,
       sourceId: source.sourceId,
-      searchTerm: searchQuery,
+      searchTerm: decision?context.fixtureId+' '+searchQuery:searchQuery,
     });
     let reviewStatus = 0;
     let readbackStatus = 0;
@@ -9523,6 +9780,20 @@ function listFilesRecursively(rootPath) {
   return files.sort();
 }
 
+// 마지막 기존 행에 개행이 없어도 원본과 준비 행을 합치지 않는다. 종료 시 원래 바이트로 복원한다.
+function appendOwnedRecord(file,record){
+  const offset=fs.existsSync(file)?fs.statSync(file).size:0;
+  let separator="";
+  if(offset){
+    const fd=fs.openSync(file,"r"),last=Buffer.alloc(1);
+    try{
+      assert(fs.readSync(fd,last,0,1,offset-1)===1,"missing last fixture byte");
+      if(last[0]!==10)separator="\n";
+    }finally{fs.closeSync(fd);}
+  }
+  fs.appendFileSync(file,separator+JSON.stringify(record)+"\n",{mode:0o600});
+}
+
 export function seedEventRecordFixture(eventStoragePath, {
   eventId,
   sourceId = "9001",
@@ -9535,6 +9806,7 @@ export function seedEventRecordFixture(eventStoragePath, {
   snapshotPath = "",
   clipPath = "",
   metadata = {},
+  timeline = false,
 } = {}) {
   assert(eventStoragePath, "runtime event storage path is unavailable");
   assert(eventId, "runtime EventRecord fixture ID is required");
@@ -9550,6 +9822,7 @@ export function seedEventRecordFixture(eventStoragePath, {
     eventType,
     className,
     status,
+    ...(timeline ? {timestampMs} : {}),
     startTime: timestampMs,
     updateTime: timestampMs,
     endTime: timestampMs,
@@ -9565,7 +9838,7 @@ export function seedEventRecordFixture(eventStoragePath, {
     metadata: { sourceId, ...metadata },
     fixtureOwner: "v390-self-contained-acceptance",
   };
-  fs.appendFileSync(eventStoragePath, `${JSON.stringify(record)}\n`, { mode: 0o600 });
+  appendOwnedRecord(eventStoragePath,record);
   fs.chmodSync(eventStoragePath, 0o600);
   return record;
 }
@@ -9632,7 +9905,7 @@ export function seedVlmRuleSuggestionFixture(observationPath, { eventId, sourceI
     storageScope: "vlm-observation-store-only",
   };
   fs.mkdirSync(path.dirname(observationPath), { recursive: true });
-  fs.appendFileSync(observationPath, `${JSON.stringify(record)}\n`, { mode: 0o600 });
+  appendOwnedRecord(observationPath,record);
   fs.chmodSync(observationPath, 0o600);
   return record;
 }
