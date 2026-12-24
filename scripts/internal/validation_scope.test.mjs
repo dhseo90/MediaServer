@@ -324,7 +324,7 @@ test('independent 120-minute reservation, dispatch and final area readback agree
   }
   const storageEvidence={stored:2,generations:[{stored:1},{stored:1}],recoveryFixtures:1,
     cycles:1,detailed:['idle-1','final'],platform:'linux',hashes};
-  const producer = {storageEvidence,authorization,command,ports,invocationId,outputDir:owner.root,
+  const producer = {result:'PASS',storageEvidence,authorization,command,ports,invocationId,outputDir:owner.root,
     runStartedAt:'2026-01-01T00:02:00Z',runEndedAt:'2026-01-01T02:02:00Z',
     sourceProvenance:{commitSha:f.third,branch:'fixture',worktreeClean:true},dispatchSha256:files['dispatch-120.json'],
     exitCode:0,failure:null,stopOnFirstFail:true,delegatedSteps:steps,iterationEvidence:{ledger},
@@ -332,12 +332,14 @@ test('independent 120-minute reservation, dispatch and final area readback agree
       runnerEndedNs:'7200000000000',delegated:monotonicDuration}),
     phases:['preflight','build','seed','start-server','integrated-smoke','soak-case-loop','runtime-idle','cleanup','report']
       .map(id=>({id,status:'PASS',exitCode:0})),
-    cleanup:{serverStopped:true,portsClean:true,temporaryArtifactsRemoved:true,checks:[{status:'PASS'}],
+    cleanup:{status:'PASS',serverStopped:true,portsClean:true,temporaryArtifactsRemoved:true,checks:[{status:'PASS'}],
       verificationSource:'pid-port-artifact-before-after-observation',measurement}};
   const environment = {binary:start.binary,sdk:start.sdk,platform:'offline',configuration:producer.dispatchSha256};
   const summary = writeReceipt(f.directory,'result/summary.json',producer);
   const receipt = {area:'120min',invocationId,identity,approval,summary,commit:f.third,tree:f.release.tree,...environment};
-  const outcome = {summarySha256:summary.sha256,summaryErrors:[],publishProducer:true,cleanup:{residualAtFinish:0},
+  const outcome = {id:invocationId,result:'PASS',firstFailure:null,reportedCleanup:'PASS',resourceHold:false,
+    summarySha256:summary.sha256,summaryErrors:[],publishProducer:true,
+    cleanup:{residualAtFinish:0,exitCode:0,groupAbsent:true,errors:[],signals:[]},
     areaEvidence:{files,...environment}};
   receipt.outcome=writeReceipt(f.directory,'outcome.json',outcome);
   const evidence={invocation:invocationId,status:'collected',cleanup:'returned',sourceVerified:true,firstFailure:null,

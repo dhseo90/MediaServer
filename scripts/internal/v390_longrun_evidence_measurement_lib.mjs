@@ -236,7 +236,7 @@ export async function reconcileStorage(root, requiredCases) {
   let pid, sent = 0, queued = 0, time = 0;
   for (let i=1; i<=cycles+1; i++) {
     const label = i<=cycles ? "idle-"+i : "final";
-    const sample = JSON.parse(readOwned(root,label+".json",hashes));
+    const sample = readMonotonicSample(readOwned(root,label+".json",hashes));
     pid ??= sample.pid;
     assert(Number.isSafeInteger(pid) && pid>0 && sample.pid===pid && sample.monotonicNs>time, "changed observation generation");
     time = sample.monotonicNs;
@@ -334,6 +334,16 @@ export function classifyLongrun120ChangedAreas(changedFiles = []) {
       files,
       modules: [...rule.modules],
     }];
+  });
+}
+
+// 과거 JSON 정수도 반올림 전의 원문으로 읽고 현행 문자열과 동일한 정밀도로 비교한다.
+export function readMonotonicSample(raw) {
+  return JSON.parse(raw, (key,value,context)=>{
+    if (key!=="monotonicNs") return value;
+    const exact=typeof value==="string"?value:context?.source;
+    assert(typeof exact==="string" && /^[1-9][0-9]*$/.test(exact),"invalid monotonic sample");
+    return BigInt(exact);
   });
 }
 

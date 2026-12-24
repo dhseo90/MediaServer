@@ -9,7 +9,7 @@ import {test} from 'node:test';
 import {buildExactDomAttributeBindingEvidence} from './v390_ui_exact_oracle_runtime.mjs';
 import {domSnapshotDigest} from './v390_ui_completion_oracle_lib.mjs';
 import {numericRuleFields,ruleControls,generatedIdFields,registeredExactCase,requireRuleControl,checkControlObservation} from './feature_observations.mjs';
-import {overlayRounds,compareLinkedMeasurement,verifyScreenLinks,verifyPrimaryAction,uiOwnedConditions,sharedSourceChecks,attachMeasurementReferences,reviewedRunDelta,stabilizationCommands,verifyDirectSupport,executionRequirement,verifyCampaignDuration,expectationsForArea,reviewReceipts,compareProductExits,compareSupplement,compareArea,compareChecks,readMeasurement,readOfficialArea,historicalApprovalFiles,attestationsFile,definitionsFile,digest,inventoryFile,manifestFile,projectRoot,splitInventory} from './current_feature_registry.mjs';
+import {campaignRun,overlayRounds,compareLinkedMeasurement,verifyScreenLinks,verifyPrimaryAction,uiOwnedConditions,sharedSourceChecks,attachMeasurementReferences,reviewedRunDelta,stabilizationCommands,verifyDirectSupport,executionRequirement,verifyCampaignDuration,expectationsForArea,reviewReceipts,compareProductExits,compareSupplement,compareArea,compareChecks,readMeasurement,readOfficialArea,historicalApprovalFiles,attestationsFile,definitionsFile,digest,inventoryFile,manifestFile,projectRoot,splitInventory} from './current_feature_registry.mjs';
 import {resolveValidationScope,delegatedAuthority,scopeDigest} from './validation_scope_lib.mjs';
 
 import {evaluateLongrun120Decision} from './v390_longrun_evidence_measurement_lib.mjs';
@@ -1826,7 +1826,10 @@ def request(method, route):
         result={"ok":True,"sourceLifecycle":{"idle":True,"clientSessionAliases":0,"activePublishSources":0,"activeMetadataClients":0},
                 "debugCounters":{},"sessionManager":{},"webrtcHttp":{"metadataDataChannel":{"sessions":[]},"publishSources":[],"metadataSideChannel":{}},"analysisMatching":{}}
     elif route.endswith("/source-health"):
-        result={"ok":True,"schema":"media-server.ops.source-health.v1","sourceHealth":[],"summary":{"total":0}}
+        result={"ok":True,"schema":"media-server.ops.source-health.v1","status":"source-health",
+                "sourceHealth":[{"sourceId":"1","status":"offline","reason":"no-subscriber",
+                                 "checkedAt":"2026-01-01T00:00:0%dZ"%next(times)}],
+                "summary":dict(total=1,offline=1,live=0,connecting=0,stale=0,unknown=0)}
     else:
         result={"enabled":True,"sentCount":iteration,"enqueuedCount":iteration,"storedCount":iteration}
     return 200,json.dumps(result).encode()
@@ -1836,6 +1839,7 @@ def fields(data,names):
     return orig({**dict.fromkeys(names.split(),0),**data},names)
 d.counters=fields
 deleted=set()
+times=iter(range(4))
 for iteration in (1,2):
     d.observe_iteration("offline",iteration,os.getpgrp(),12345,request)
 `],{cwd:path.join(projectRoot,'scripts/internal'),encoding:'utf8'}).trimEnd().split('\n')
@@ -1936,6 +1940,13 @@ for iteration in (1,2):
           assert.throws(()=>measure(r=>{
             if(r.step==='soak-1-va-events')delete r.observed.cycle;
           },other,area,false,draft),/missing operation cycle/);
+          if(other.id==='SRC-012'){
+            for(const change of [v=>v.role='viewer',v=>delete v.after,v=>v.after.monotonicNs=v.before.monotonicNs,
+              v=>{const a=JSON.parse(v.after.raw);a.sourceHealth[0].sourceId='11';v.after.raw=JSON.stringify(a);v.after.sha256=digest(v.after.raw);},
+              v=>{v.after.raw=v.before.raw;v.after.sha256=digest(v.after.raw);}]){
+              assert.throws(()=>measure(r=>{if(r.step==='soak-2-va-events')change(r.observed.cycle.sourceHealth);},other,area,false,draft),/health/);
+            }
+          }
           const replaced=structuredClone(draft);
           replaced.checks.error.sources=draft.checks.normal.sources.slice(-1);
           replaced.checks.error.observed=JSON.stringify([JSON.parse(draft.checks.normal.observed).at(-1)]);
@@ -1995,7 +2006,8 @@ for iteration in (1,2):
   });
 
   test('supervision ties the build to the actual return and keeps failure, skip and independent approval separate',()=>{
-    const def=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features.find(d=>d.id==='SAFE-201');
+    const defs=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features;
+    let def=defs.find(d=>d.id==='SAFE-201');
     const id='longrun-rejection-contract',file='feature-gates-52-'+id+'.log';
     const command='node --test --test-reporter=tap --test-name-pattern=independent 120-minute reservation scripts/internal/validation_scope.test.mjs';
     const title='independent 120-minute reservation, dispatch and final area readback agree on one offline fixture';
@@ -2023,6 +2035,8 @@ for iteration in (1,2):
       compareChecks(()=>Buffer.from(text),new Map([[file,sha256]]),{featureId:def.id,invocationId,area:'stabilization',checks},
         {area:'stabilization',raw,sha256:digest(raw)},def);
     }
+    read(()=>{});
+    def=defs.find(d=>d.id==='SAFE-212');
     read(()=>{});
     assert.throws(()=>read((s,o)=>o.invocationId='other'),/supervised stabilization/);
     assert.throws(()=>read((s,o)=>o.cleanup.temporaryArtifactsRemoved=false),/supervised stabilization/);
@@ -2375,11 +2389,19 @@ for iteration in (1,2):
 
   test('supervisor seals summary, cleanup and all stages are required', () => {
     const receipt = {area:'stabilization',summary:{sha256}};
-    const outcome = {summarySha256:sha256,summaryErrors:[],publishProducer:true,cleanup:{residualAtFinish:0}};
+    receipt.invocationId='owner';
+    const outcome={id:'owner',result:'PASS',reportedCleanup:'PASS',firstFailure:null,resourceHold:false,
+      summarySha256:sha256,summaryErrors:[],publishProducer:true,
+      cleanup:{residualAtFinish:0,exitCode:0,groupAbsent:true,errors:[],signals:[]}};
     const stages = ['preflight','build','feature-gates','cleanup'].map(id => ({id,status:'PASS'}));
     Object.assign(stages[2],{sourceBinding:{pass:true},checks:[{status:'PASS',exitCode:0,logPath:'gate.log'}]});
-    const producer = {firstFailure:null,stages};
+    const producer = {invocationId:'owner',result:'PASS',cleanup:{status:'PASS'},firstFailure:null,stages};
     compareArea(receipt,outcome,producer);
+    for(const patch of [{id:'other'},{firstFailure:{stage:'interrupted'}},{result:'COLLECTED'},{resourceHold:true},
+      {cleanup:{...outcome.cleanup,exitCode:1}},{cleanup:{...outcome.cleanup,groupAbsent:false}}])
+      assert.throws(()=>compareArea(receipt,{...outcome,...patch},producer),/different supervisor/);
+    for(const patch of [{result:'FAIL'},{fixture:true},{invocationId:'other'},{cleanup:{status:'FAIL'}}])
+      assert.throws(()=>compareArea(receipt,outcome,{...producer,...patch}),/different supervisor/);
     for (const failures of [[{stage:'feature-gates'}], 'unknown']) {
       assert.throws(()=>compareArea(receipt,{...outcome,failures},producer),/retained failures/);
       assert.throws(()=>compareArea(receipt,outcome,{...producer,failures}),/retained failures/);
@@ -2437,8 +2459,11 @@ for iteration in (1,2):
 
   test('claimed elapsed seconds cannot override a short monotonic interval', () => {
     const receipt = {area:'30min',summary:{sha256}};
-    const outcome = {summarySha256:sha256,summaryErrors:[],publishProducer:true,cleanup:{residualAtFinish:0}};
-    const producer = {exitCode:0,failure:null,durationEvidence:{
+    receipt.invocationId='owner';
+    const outcome={id:'owner',result:'PASS',reportedCleanup:'PASS',firstFailure:null,resourceHold:false,
+      summarySha256:sha256,summaryErrors:[],publishProducer:true,
+      cleanup:{residualAtFinish:0,exitCode:0,groupAbsent:true,errors:[],signals:[]}};
+    const producer = {invocationId:'owner',result:'PASS',cleanup:{status:'PASS'},exitCode:0,failure:null,durationEvidence:{
       requestedMinutes:30,runnerStartedMonotonicNs:'1',runnerEndedMonotonicNs:'2',
       eligibleRealDuration:true,runnerElapsedSeconds:1800,
     }};
@@ -3321,7 +3346,13 @@ with zipfile.ZipFile(b,'w') as z:
         row=json.loads(sys.argv[2])
         z.writestr('event-record.json',sys.argv[2])
         z.write(row['snapshotPath'],'evidence/snapshot/'+row['eventId']+'.ppm')
-sys.stdout.buffer.write(b.getvalue())
+data=bytearray(b.getvalue())
+if not sys.argv[1] and not sys.argv[2]:
+    cd=int.from_bytes(data[-6:-2],'little')
+    data[10:14]=data[cd+12:cd+16]=bytes(4)
+    data[cd+5]=0
+    data[cd+38:cd+42]=bytes(4)
+sys.stdout.buffer.write(data)
 `,extra,raw?JSON.stringify(raw):''],{input:JSON.stringify(manifest),stdio:['pipe','pipe','pipe']});
 }
 
@@ -3332,7 +3363,22 @@ const unsafeExports=[
   m=>m.searchResults[0].terms[0]='unrelated',m=>m.retentionExportHardening.raw={data:['dummy']}];
 
 // #55와 동일한 발급, 파일, 거부 순서로 별개의 raw/public ZIP 바이트를 만든다.
-async function ownedBundle(compact,alter=()=>{},attachment=''){
+const foreignBytes=Buffer.from('P3\n1 1\n255\n255 0 0\n');
+// 중앙 디렉터리와 manifest는 유지한 채 로컬 전용 필드나 간격에 별도 자료를 삽입한다.
+function insertUnlisted(zip,extra){
+  const cd=zip.readUInt32LE(zip.length-6),at=extra?43:cd;
+  const payload=extra?Buffer.concat([Buffer.from([1,2,19,0]),foreignBytes]):foreignBytes;
+  const out=Buffer.concat([zip.subarray(0,at),payload,zip.subarray(at)]);
+  out.writeUInt32LE(cd+payload.length,out.length-6);
+  if(extra)out.writeUInt16LE(payload.length,28);
+  return out;
+}
+const unsafeLayouts=[z=>Buffer.concat([z,foreignBytes]),z=>insertUnlisted(z,true),
+  z=>Buffer.concat([z,Buffer.from('{"providerMaterial":{"prompt":"dummy"}}')]),
+  z=>insertUnlisted(z,false),z=>Buffer.concat([foreignBytes,z]),
+  z=>{z.writeUInt16LE(8,8);return z;},z=>{z.writeUInt32LE(z.readUInt32LE(18)+1,18);return z;}];
+
+async function ownedBundle(compact,alter=()=>{},attachment='',layout=z=>z){
   const {observeEvidenceAccess}=await import('./managed_api_observations.mjs');
   const root=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'event-export-'));
   try{
@@ -3353,7 +3399,7 @@ async function ownedBundle(compact,alter=()=>{},attachment=''){
       if(releaseSafe){
         const value=publicFixture(eventId,expiresAtMs,expiresAtMs-59000);
         alter(value);
-        return new Response(syntheticZip(value,attachment));
+        return new Response(layout(syntheticZip(value,attachment)));
       }
       const snapshotPath=q.get('snapshotPath');
       return new Response(syntheticZip({schema:'media-server.va.event-evidence-bundle.v1',eventId,snapshotPath,clipPath:'',
@@ -3380,7 +3426,16 @@ test('Public export rejects extra material before projection and on independent 
     mixed.responses[7].sha256=r.digest=digest(bytes);
     assert.throws(()=>validateBundle(compact,mixed),/unexpected release projection/);
   }
-  for(const file of ['manifest.json','extra.bin'])await assert.rejects(()=>ownedBundle(compact,undefined,file),/unexpected bundle contents/);
+  for(const layout of unsafeLayouts){
+    await assert.rejects(()=>ownedBundle(compact,undefined,'',layout),/release ZIP/);
+    const mixed=structuredClone(original),r=mixed.release;
+    const bytes=layout(Buffer.from(r.zip,'base64'));
+    r.zip=bytes.toString('base64');
+    mixed.responses[7].bytes=bytes.length;
+    mixed.responses[7].sha256=r.digest=digest(bytes);
+    assert.throws(()=>validateBundle(compact,JSON.parse(JSON.stringify(mixed))),/release ZIP/);
+  }
+  for(const file of ['manifest.json','extra.bin'])await assert.rejects(()=>ownedBundle(compact,undefined,file),/release ZIP/);
 });
 
 async function incidentPanelFixture(id,mutation,alter=()=>{}){
@@ -3573,7 +3628,7 @@ async function incidentPanelFixture(id,mutation,alter=()=>{}){
         };
         const link='http://offline'+grant.bundleUrl;
         page.waitForEvent=name=>{assert.equal(name,'download');return {url:()=>link,failure:()=>null,
-          createReadStream:()=>[syntheticZip(manifest,fixture.extra)],delete:()=>{deleted=true;}}};
+          createReadStream:()=>[(fixture.layout??(z=>z))(syntheticZip(manifest,fixture.extra))],delete:()=>{deleted=true;}}};
         fixture.cleaned=()=>deleted;
       }
       const saved={...structuredClone(reviews[0].review),eventId:target,updatedAtMs:stamp};
@@ -3636,6 +3691,13 @@ test('Event, evidence, delivery and trend producers bind each registered screen 
         }
       }
       if(v.release){
+        for(const layout of unsafeLayouts){
+          await assert.rejects(()=>incidentPanelFixture(id,null,fixture=>fixture.layout=layout),/release ZIP/);
+          reject((r,v)=>{
+            const bytes=layout(Buffer.from(v.release.zip,'base64'));
+            v.release.zip=bytes.toString('base64');v.release.digest=digest(bytes);
+          });
+        }
         for(const change of unsafeExports)
           await assert.rejects(()=>incidentPanelFixture(id,null,fixture=>change(fixture.manifest)),/unexpected release projection/);
         await assert.rejects(()=>incidentPanelFixture(id,null,fixture=>fixture.grant.bundleUrl+='x'),/different release download/);
@@ -3680,7 +3742,7 @@ test('SSE asset interval uses the selected tap, not the retired tap or a repeate
 });
 
 // 실제 게시본의 대시보드 렌더러에서 대역 서버 응답과 별도로 표시 행을 읽는다.
-function operationFixture(id,f){
+function operationFixture(id,f,alter=()=>{}){
   const {route,schema,field,panel,attr,guards}=f.operationPanel(id);
   const row={readOnly:true,releaseSafe:true,vlmProviderCallPerformed:false,executionObserved:false,defaultEnabled:false,approvalState:'approval-required',
     executionStatus:'not-run',fieldSmokeStatus:'not-run',deliveryState:'preview-only',connectorEvidenceState:'conditional-not-run',
@@ -3738,31 +3800,139 @@ function operationFixture(id,f){
       beforeState:'pending',afterState:'simulated',blockers:[]}],
     safeApplyReadinessItems:[{candidateId:'candidate-2',readinessId:'ready-2',readinessState:'review',candidateType:'recovery',
       operatorApprovalRequired:true,fieldEvidenceRequired:false,blockers:[]}]});
-  if(id==='UI-095')Object.assign(body,{siteHealthRollup:[{siteId:row.siteId,rollupState:'offline',offlineCount:1}],
-    runbookInstanceLedgerEntries:[{siteId:row.siteId,runbookId:'runbook-9'}],approvalTicketWorkflowItems:[{runbookId:'runbook-9',approvalTicketId:'t'}],
-    siteImpactGraphNodes:[{siteId:row.siteId,nodeId:'node-9',nodeType:'site'}]});
-  if(id==='UI-100')Object.assign(row,{postExecutionRef:'postExecutionRef:not-run:'+row.pilotActionId,
-    eventImpactAfterRef:'EventRecord:postExecution:not-run:'+row.pilotActionId,eventImpactBeforeRef:'before',clientImpactBeforeRef:'preview',
-    clientImpactAfterRef:'not-selected',reconciliationStatus:'pending-execution',eventImpactDiff:'event',clientImpactDiff:'client',
-    driftSignals:['source-reconciliation:pending','event-reconciliation:pending','client-reconciliation:pending']});
+  const site='/ops/api/site-operations/',sim='/ops/api/live-operations/simulation/';
+  const scope={siteId:row.siteId,sourceGroup:row.sourceGroup};
+  const run={...scope,runbookId:'runbook-9',runbookTemplateId:'template-9',candidateId:'candidate-9'};
+  const prior={};
+  const intake={bridgeKind:'bridgeKind-2',evidenceId:'field-evidence:gate',executionStatus:'not-run',notRunReason:'disabled',
+    resultSummary:'not run',redactedFieldEvidence:'redacted field',evidenceRefs:['gate:not-run']};
+  if(id==='UI-097'){
+    Object.assign(row,{ruleThresholdCandidate:'thresholdCandidate:confidence+0.05',scenarioCandidate:'scenarioCandidate:loitering-by-site',
+      eventRecordRef:'EventRecord:aggregate:siteId-2:sourceGroup-2',vaFixtureRef:'vaFixtureRef:manual_ui_fulltest_va_seed_matrix',
+      changedFields:['ruleThresholdDelta','scenarioDelta','siteImpactDelta'],affectedClientRefs:[],readinessState:'not-run',
+      beforeMatchState:'current',afterMatchState:'next via siteRuleVaWhatIfBySite',siteImpactSummary:'viewer-safe',
+      whatIfResultDelta:'ruleThresholdDelta=thresholdCandidate:confidence+0.05; scenarioDelta=scenarioCandidate:loitering-by-site; event; client'});
+    Object.assign(prior,{siteRegistryProjection:[{...scope,sourceIds:[row.sourceId],viewIds:[]}],
+      siteImpactGraphNodes:[{sourceId:row.sourceId,nodeType:'EventRecord',viewerSafeImpactSummary:'viewer-safe'}],
+      sourceRuleImpactDiffs:[{candidateId:row.ruleCandidateId,beforeState:'current',afterState:'next',eventRiskDiff:'event',clientImpactDiff:'client'}],
+      commandPlanDryRunResults:[{candidateId:row.ruleCandidateId,sourceId:row.sourceId,candidateType:'ruleFollowUp'}],
+      crossSiteSafeApplyReadinessItems:[{candidateId:row.ruleCandidateId,readinessState:'not-run',affectedClientRefs:[]}]});
+  }
+  if(id==='UI-098')Object.assign(row,{conditionRefs:['condition:gate'],redactedFieldEvidence:'redacted field',
+    notRunReason:'disabled',conditionalNotRunEvidence:'conditionalNotRunEvidence: not run',
+    evidenceRefs:['gate:not-run',site+'source-registry-projection',site+'runbook-instance-ledger',site+'approval-ticket-workflow',
+      sim+'field-evidence-adapter',row.siteRunbookEvidenceRef,'runbookLedgerRef:runbookId-2:conditional-field-evidence',
+      'approvalTicketRef:approval-ticket:runbookId-2:1:field-needed']});
+  if(id==='UI-099')Object.assign(row,{executionRequestPreview:'executionRequestPreview: source recheck only after approval; no request is executed by this read model',
+    expectedOutcomeRef:'expectedOutcomeRef: source-health-recheck-result:not-run',blockerRefs:['field-needed'],
+    evidenceRefs:['run',site+'runbook-instance-ledger',site+'approval-ticket-workflow',site+'field-evidence-attachment','attachment']});
+  if(id==='UI-102'){
+    Object.assign(body,{actionRequestLedgerContract:{idempotencyKey:'siteId:actionKind:requestFingerprint'},
+      approvalDecisionGate:{reason:'required-for-all-decisions'},readinessPreflight:{defaultReadinessState:'not-run'},
+      sourceRecheckActionPilot:{pilotCandidate:'source-health-recheck'}});
+    Object.assign(prior,structuredClone(body));
+  }
+  if(id==='UI-106'){
+    prior.fieldEvidenceAttachments=[{...scope,bridgeKind:'onvif-real-device',fieldEvidenceAttachmentId:'attachment',conditionRefs:['condition'],
+      evidenceRefs:['attachment'],fieldSmokeStatus:'not-run',redactedFieldEvidence:'redacted field'}];
+    Object.assign(row,{connectorKind:'onvif-connector-evidence',connectorEvidencePackageId:'fieldConnectorEvidencePackage:onvif-connector-evidence:1',
+      endpointApprovalRef:'endpoint-approval-required:onvif-connector-evidence',credentialApprovalRef:'credential-approval-required:onvif-connector-evidence',
+      fieldAttachmentRef:site+'field-evidence-attachment#attachment',outcomeRef:'outcome',redactedConnectorEvidence:'redactedConnectorEvidence: redacted field',
+      conditionRefs:['condition','credential-approval-required','endpoint-approval-required','not-run'],evidenceRefs:['attachment',
+        '/ops/api/actions/readiness-preflight','/ops/api/actions/source-recheck-pilot','/ops/api/actions/outcome-reconciliation',
+        '/ops/api/actions/receipt-bundle',site+'field-evidence-attachment','onvif-connector-evidence','external-whep-turn-connector-evidence','cloud-provider-connector-evidence']});
+  }
+  if(id==='UI-095'){
+    row.zone='zone-2';
+    const node=(nodeType,key,sourceId='')=>({...scope,sourceId,nodeType,nodeId:'siteImpactGraph:'+key,publishedViewIds:['9001']});
+    Object.assign(body,{siteHealthRollup:[{...scope,zone:row.zone,sourceIds:['source-2'],sourceCount:1,
+      rollupState:'healthy',healthySourceCount:1,offlineSourceCount:0,degradedSourceCount:0,recoveringSourceCount:0,fieldNeededSourceCount:0}],
+      runbookInstanceLedgerEntries:[run],approvalTicketWorkflowItems:[{...run,approvalTicketId:'approval-ticket:runbook-9:1'}],
+      siteImpactGraphNodes:[{...node('site','site:'+row.siteId),sourceGroup:'all-source-groups'},
+        node('sourceGroup','sourceGroup:'+row.siteId+':'+row.sourceGroup),node('sourceRegistry','source:source-2','source-2'),
+        node('sourceHealth','sourceHealth:source-2','source-2'),node('EventRecord','eventRecord:source-2','source-2'),
+        node('clientImpact','clientImpact:source-2','source-2'),node('PublishedView','publishedView:9001','source-2')]});
+  }
+  if(id==='UI-100'){
+    const pilotActionId='pilot-9';
+    Object.assign(prior,{limitedSafeExecutionPilotActions:[{...scope,pilotActionId,sourceId:row.sourceId,actionKind:'source-recheck-pilot',
+      pilotExecutionStatus:'approval-gated-not-run',sourceRecheckRef:row.sourceImpactAfterRef,noticeQueueRef:'noticeQueueRef:not-selected',evidenceRefs:['pilot']}],
+      siteSimulationInputPackItems:[{...scope,inputType:'SourceRegistry',packId:'source-pack-9'}],siteImpactGraphNodes:[],
+      sourceRuleImpactDiffs:[],clientNoticeBySiteViewGroupItems:[]});
+    Object.assign(row,{pilotActionId,actionKind:'source-recheck-pilot',reconciliationId:'outcomeReconciliation:siteId-2:sourceGroup-2:1',
+      preSimulationRef:'source-pack-9',postExecutionRef:'postExecutionRef:not-run:'+pilotActionId,sourceImpactBeforeRef:'source-pack-9',
+      sourceImpactDiff:'source-reconciliation: pending impact diff',eventImpactAfterRef:'EventRecord:postExecution:not-run:'+pilotActionId,
+      eventImpactBeforeRef:'EventRecord:aggregate:pending',clientImpactBeforeRef:'clientImpact:PublishedView:pending',
+      clientImpactAfterRef:'noticeQueueRef:not-selected',reconciliationStatus:'pending-execution',
+      eventImpactDiff:'event-reconciliation: pending EventRecord impact diff',clientImpactDiff:'client-reconciliation: pending client impact diff',
+      pendingReason:'pilotExecutionStatus=approval-gated-not-run; executionObserved=false; postExecutionRef=not-run',
+      evidenceRefs:[site+'limited-safe-execution-pilot',site+'simulation-input-pack',sim+'impact-diff',site+'impact-graph',
+        site+'client-notice-by-site-view-group',pilotActionId,'source-pack-9','pilot'],
+      driftSignals:['source-reconciliation:pending','event-reconciliation:pending','client-reconciliation:pending']});
+  }
   if(id==='UI-085'){
     const order=['command-plan','drill-ledger','field-evidence','client-impact-forecast'];
-    body[field]=order.map(itemType=>({...row,itemType,bundleItemId:'bundle:'+itemType}));
+    Object.assign(prior,{commandPlanCandidates:[{candidateId:'commandPlanRefs-2'}],drillRunLedgerEntries:[{drillRunId:'drill-run:current-1'}],
+      fieldEvidenceIntakeRecords:[intake],graphNodes:[{nodeType:'publishedView',nodeId:'publishedView:9001'}]});
+    body[field]=order.map((itemType,i)=>({...row,itemType,bundleItemId:'bundle:'+itemType,
+      releaseSafe:true,status:i===2?'condition-gated':'release-safe',
+      summary:['release-safe commandPlanRefs only; command plan execution is not performed',
+        'drillLedgerRefs include run ids and evidence refs without creating a run',
+        'fieldEvidenceRefs are redacted condition gate keys; field smoke remains not-run',
+        'clientImpactForecastRefs point to viewer-safe digest projections only'][i],
+      label:['Command Plan refs','Drill Ledger refs','Field Evidence refs','Client Impact Forecast refs'][i],
+      blockedReason:i===2?'field-smoke-conditions-not-run':'operator-review-required',
+      route:['/ops/api/live-operations/'+'command-plan','/ops/api/live-operations/'+'drill-run-ledger','/ops/api/source-registry/field-bridge-condition-gates','/client/api/views'][i],
+      evidenceRefs:[['/ops/api/live-operations/'+'graph','/ops/api/live-operations/'+'command-plan'],['/ops/api/live-operations/'+'drill-run-ledger'],
+        ['/ops/api/source-registry/field-bridge-condition-gates'],['/client/api/views','/client/api/views/{id}/events']][i],
+      drillLedgerRefs:i?['drill-run:current-1']:[],
+      fieldEvidenceRefs:i===2?['gate:not-run']:[],clientImpactForecastRefs:i===3?['clientImpactForecast:9001']:[]}));
     body.handoffMapEntries=order.slice(1).map((to,i)=>{
       const from=order[[0,1,0][i]];
       return {handoffEntryId:'handoff:'+from+':'+to,fromBundleItemId:'bundle:'+from,toBundleItemId:'bundle:'+to,
-        handoffStatus:['operator-review-required','blocked','viewer-safe-review'][i],blockedReason:'pending',
-        nextOperatorRole:['ops-operator','field-operator','client-ops-reviewer'][i],evidenceRefs:['ref']};
+        handoffStatus:['operator-review-required','blocked','viewer-safe-review'][i],releaseSafe:true,
+        blockedReason:['operator-note-required','field-smoke-conditions-not-run','client-notice-not-sent'][i],
+        nextOperatorRole:['ops-operator','field-operator','client-ops-reviewer'][i],
+        evidenceRefs:[['/ops/api/live-operations/command-plan','/ops/api/live-operations/drill-run-ledger'],
+          ['/ops/api/live-operations/drill-run-ledger','/ops/api/source-registry/field-bridge-condition-gates'],
+          ['/ops/api/live-operations/command-plan','/client/api/views','/client/api/views/{id}/events']][i]};
     });
   }
   if(id==='UI-092'){
     const bundleItemRefs=['input-output','blocker','handoff-map'].map(k=>'simulation-export-bundle:'+k);
-    body[field]=bundleItemRefs.map(bundleItemId=>({...row,bundleItemId}));
-    body.simulationHandoffMapEntries=[{bundleItemRefs,handoffId:'simulation-handoff:pending',candidateId:'candidate:pending'}];
+    Object.assign(prior,{simulationRunSchema:{simulationRunId:'run-1'},simulationResultEnvelope:{simulationRunId:'run-1',resultStatus:'not-run',blockers:['blocked']},
+      simulationInputPackItems:[{inputId:'sample',sourceRoute:'/ops/api/live-operations/graph'}],simulationRunLedgerEntries:[{simulationRunId:'run-2'}],
+      sourceRuleImpactDiffs:[],safeApplyReadinessItems:[],whatIfReplayCandidates:[],clientNoticePreviewItems:[],commandPlanDryRunResults:[]});
+    body[field]=bundleItemRefs.map((bundleItemId,i)=>({...row,bundleItemId,
+      releaseSafe:true,readOnly:true,redactionPolicy:'redacted-release-safe',
+      summary:['redacted release-safe bundle of simulation input refs and computed output refs',
+        'redacted release-safe blocker map for simulation handoff review',
+        'redacted release-safe handoff map for operator review and release notes'][i],
+      bundleSection:['simulation input/output','readiness blocker','handoff map'][i],
+      evidenceRefs:[['input-pack','run-contract','run-ledger','command-plan-dry-run','impact-diff'],['safe-apply-readiness','impact-diff'],
+        ['rule-va-what-if-replay-pack','client-notice-preview','safe-apply-readiness']][i].map(k=>sim+k),
+      simulationInputRefs:[...row.simulationInputRefs],
+      simulationOutputRefs:['run-1','simulationResultEnvelope:not-run',sim+'command-plan-dry-run',sim+'impact-diff','run-2'],
+      readinessBlockerRefs:['blocked'],handoffMapRefs:[i===1?'handoff:blocker-review':'handoff:operator-review-required']}));
+    body.simulationHandoffMapEntries=[{bundleItemRefs,handoffId:'simulation-handoff:pending',candidateId:'candidate:pending',
+      handoffStatus:'operator-review-required',nextOperatorRole:'operator',blockedReason:'simulation-not-executed',
+      evidenceRefs:[sim+'export-bundle',sim+'safe-apply-readiness'],readOnly:true,releaseSafe:true}];
   }
   if(id==='UI-101'){
-    Object.assign(row,{siteRefs:['site:siteId-2','sourceGroup:sourceGroup-2'],outcomeRefs:['route','reconciliationId-2','pre','post'],redactionReview:['redacted'],releaseSafeLabel:'public',handoffMapRefs:['ref']});
-    body.exportHandoffMapEntries=[{...row,bundleRefs:['ref'],handoffId:'handoff',releaseSafetyRefs:['public']}];
+    Object.assign(prior,{siteRegistryProjection:[{...scope,sourceIds:['src'],viewIds:[]}],fieldEvidenceAttachments:[],
+      runbookInstanceLedgerEntries:[run],approvalTicketWorkflowItems:[{...run,approvalTicketId:'approval-ticket:runbook-9:1',reason:'hold',reviewer:'ops-reviewer'}],
+      outcomeReconciliationItems:[{...scope,reconciliationId:'rec',preSimulationRef:'pre',postExecutionRef:'post',
+        pendingReason:'not run',reconciliationStatus:'pending-execution',evidenceRefs:['evidence']}]});
+    Object.assign(row,{siteRefs:[site+'source-registry-projection','site:siteId-2','sourceGroup:sourceGroup-2','source:src'],
+      runbookRefs:[site+'runbook-instance-ledger','runbook-9'],approvalRefs:[site+'approval-ticket-workflow','approval-ticket:runbook-9:1'],
+      evidenceRefs:[site+'field-evidence-attachment','fieldEvidenceAttachment:pending','evidence'],
+      outcomeRefs:[site+'outcome-reconciliation','rec','pre','post'],releaseSafeLabel:'redacted-release-safe',
+      redactionReview:['rawLocatorIncluded=false','rawEndpointIncluded=false','credentialMaterialIncluded=false',
+        'rawProviderResponseIncluded=false','rawDiagnosticJsonIncluded=false','clientViewerRawMaterialIncluded=false'],
+      bundleId:'exportHandoffBundle:siteId-2:sourceGroup-2:1',nextOperatorRole:'ops-reviewer',blockedReason:'hold; not run',handoffStatus:'pending-handoff'});
+    row.handoffMapRefs=[site+'export-handoff-bundle',row.bundleId,row.handoffStatus,row.nextOperatorRole,row.releaseSafeLabel];
+    body.exportHandoffMapEntries=[{...structuredClone(row),bundleRefs:[...row.handoffMapRefs],handoffId:'exportHandoffMap:siteId-2:sourceGroup-2:1',
+      releaseSafetyRefs:['redacted-release-safe','redactionReview','artifactExportExecuted=false','fileWritePerformed=false','handoffWritePerformed=false']}];
   }
   if(id==='UI-114')Object.assign(body,{fieldEvidenceBridgeDecisionSummary:{fieldPassClaimed:false,releasePassClaimed:false,
       decisionStatus:'approval-only-minimal-field-evidence-bridge'},fieldConnectorEvidencePackageRoute:'/ops/api/actions/field-connector-evidence-package',
@@ -3784,12 +3954,13 @@ function operationFixture(id,f){
   if(id==='UI-102')body[field]='actionRequestId siteId runbookId requestedBy status createdAt idempotencyKey'.split(' ').map(field=>({...row,field}));
   if(['UI-104','UI-105'].includes(id))body[field]=Array.from({length:6},(_,i)=>({...row,...f.actionReferences(id==='UI-105',i,true)}));
   const source=fs.readFileSync('src/ingress/product_ui_page_scripts.cpp','utf8');
+  alter(body,body[field][0],prior);
   const script=source.slice(source.indexOf('let v350CommandWorkspaceState'),source.indexOf('const refreshV370SiteOperationsWorkspace'))
     .replace(/\)OPSSCRIPT";[^]*?R"OPSSCRIPT\(/g,'');
   const panels={},text={};
   const document={getElementById:k=>panels['#'+k]??={setAttribute(){}}};
   const renderer=[...script.slice(0,script.indexOf("'"+panel.slice(1)+"'")).matchAll(/const (renderV\d+\w+) =/g)].at(-1)[1];
-  const payload=new Proxy({},{get:(_,key)=>key==='projectionRoute'?route:key==='error'||key.endsWith('Route')?undefined:body});
+  const payload=new Proxy({},{get:(_,key)=>key==='projectionRoute'?route:key==='error'||key==='receiptPlaceholder'||key.endsWith('Route')?undefined:body});
   Function('document','payload','display','escapeHtml','opsSafeSourceLabel','setText','renderBadges',script+'\n'+renderer+'(payload)')(
     document,payload,String,String,String,(id,value)=>{text[id]=value;},()=>{});
   const nodesFor=(root,attr)=>[...root.innerHTML.matchAll(/<p [^>]*>([^]*?)<\/p>/g)].filter(([html])=>html.includes(attr+'="')).map(([html,content])=>({
@@ -3797,16 +3968,15 @@ function operationFixture(id,f){
     children:[...content.matchAll(/<(strong|span|small)[^>]*>(.*?)<\//g)].map(([,tag,text])=>({
       innerText:text,tagName:tag.toUpperCase(),children:[],checkVisibility:()=>true}))}));
   const screen={calls:[{path:route,method:'GET',status:200}],reply:async path=>{
-      if(id==='UI-085'&&path!==route)return {commandPlanCandidates:[{candidateId:'commandPlanRefs-2'}]};
+      if(path!==route&&Object.keys(prior).length)return structuredClone(prior);
       if(id==='UI-090'&&path!==route)return {commandPlanDryRunResults:[{candidateId:'example',candidateType:'maintenance',sourceId:'sourceId-2'}]};
       if(['UI-098','UI-099'].includes(id)&&path!==route){
-        const run={siteId:'siteId-2',sourceGroup:'sourceGroup-2',runbookId:'runbookId-2',status:'field-needed'};
+        const run={siteId:'siteId-2',sourceGroup:'sourceGroup-2',runbookId:'runbookId-2',status:'field-needed',statusHistory:['field-needed'],evidenceRefs:['run']};
         return {runbookInstanceLedgerEntries:[run],approvalTicketWorkflowItems:[{...run,approvalTicketId:'approval-ticket:runbookId-2:1'}],
-          fieldEvidenceIntakeRecords:[{bridgeKind:'bridgeKind-2'}],fieldEvidenceAttachments:[{...run,sourceId:'sourceId-2'}],
+          fieldEvidenceIntakeRecords:[intake],fieldEvidenceExecutionConditions:[{evidenceId:intake.evidenceId,conditionId:'condition:gate'}],
+          fieldEvidenceAttachments:[{...run,sourceId:'sourceId-2',fieldEvidenceAttachmentId:'attachment'}],
           clientNoticeBySiteViewGroupItems:[]};
       }
-      if(id==='UI-100'&&path!==route)return {limitedSafeExecutionPilotActions:[{...row,sourceRecheckRef:row.sourceImpactAfterRef,noticeQueueRef:row.clientImpactAfterRef}]};
-      if(id==='UI-101'&&path!==route)return {outcomeReconciliationItems:[{...row,preSimulationRef:'pre',postExecutionRef:'post'}]};
       if(id==='UI-096'&&path!==route)return operationFixture('UI-095',f).body;
       if(!['UI-081','UI-088','UI-095'].includes(id))assert.equal(path,route);return body;},
     page:{url:()=> 'https://fixture.invalid/ops/dashboard',evaluate:async()=>({role:'operator',authenticated:true}),
@@ -3814,7 +3984,8 @@ function operationFixture(id,f){
         if(key.slice(1) in text)return {innerText:async()=>text[key.slice(1)],waitFor:async()=>{}};
         assert(key.endsWith(']'));
         return {first:()=>({waitFor:async()=>{}}),evaluateAll:(read,name)=>read(nodesFor(panels[key.split(' ')[0]],name),name)};}}};
-  return {body,screen,request:async(method,path,data,status,role)=>{
+  return {body,screen,panels,request:async(method,path,data,status,role)=>{
+    if(path===site+'simulation-input-pack'||path===site+'cross-site-safe-apply-readiness')return {json:structuredClone(prior)};
     assert.equal(path,route);assert.equal(method,'GET');
     return role?.roleOverride==='viewer'?{status:403}:{json:structuredClone(body)};}};
 }
@@ -3829,6 +4000,69 @@ test('Operation screens use the selected product rows, refetch, permissions and 
     const check=op=>f.verifyScopeReadback(item,{action:{correlationId:'owner'},semanticReadback:{observation:{}},
       scopeReadback:{id,role,action:'owner',route,forbidden:0,closed:true,operation:JSON.parse(JSON.stringify(op))}});
     check(operation);
+    // 등록된 하위 화면 이름은 관측 대상 산출과 독립적으로 고정한다.
+    const required={'UI-097':['SiteRuleVaWhatIfImpactList','SiteRuleVaWhatIfFixtureList'],
+      'UI-098':['SiteFieldEvidenceAttachmentConditionList'],'UI-099':['SiteLimitedSafeExecutionPilotGateList'],
+      'UI-102':['ActionControlWorkspaceFlow'],'UI-106':['FieldConnectorConditionList']};
+    for(const name of required[id]||[]){
+      assert(operation.details[name]?.length,name);
+      const empty=operationFixture(id,f);
+      empty.panels['#dash'+name].innerHTML='';
+      await assert.rejects(j.observeOperation(empty.screen,id,empty.request),/different operation subpanel/);
+      const other=structuredClone(operation);
+      other.details[name][0][1]=f.panelCell('different owner');
+      assert.throws(()=>check(other),/missing side panels/);
+    }
+    // 제품 렌더러가 집계 수치를 누락한 경우 표시 비교에서 차단한다. 서버의 0과 미표시를 구분한다.
+    if(id==='UI-095')for(const [key,state] of [['offline','offline'],['degraded','degraded'],['fieldNeeded','field-needed']]){
+      const sample=operationFixture(id,f,b=>Object.assign(b.siteHealthRollup[0],{
+        rollupState:state,healthySourceCount:0,[key+'SourceCount']:1}));
+      const markup=sample.panels['#dashSiteOperationsHealthList'].innerHTML;
+      if(markup.includes(key+'=1'))check(await j.observeOperation(sample.screen,id,sample.request));
+      else{
+        assert(markup.includes(key+'=0'));
+        await assert.rejects(j.observeOperation(sample.screen,id,sample.request),/different operation subpanel/);
+      }
+    }
+    if(id==='UI-092'){
+      const ready=operationFixture(id,f,(b,p,prior)=>{
+        prior.safeApplyReadinessItems=[{readinessId:'ready-7',candidateId:'candidate-7',blockers:[],
+          readinessState:'ready',fieldEvidenceRequired:false,operatorApprovalRequired:true}];
+        for(const v of b[f.operationPanel(id).field]){
+          v.readinessBlockerRefs.push('ready-7');
+          v.handoffMapRefs=['handoff:candidate-7'];
+        }
+        const link=b.simulationHandoffMapEntries[0];
+        Object.assign(link,{candidateId:'candidate-7',handoffId:'simulation-handoff:candidate-7',
+          handoffStatus:'ready-for-operator-review',blockedReason:'none'});
+        link.evidenceRefs.push('ready-7');
+      });
+      const accepted=await j.observeOperation(ready.screen,id,ready.request);
+      check(accepted);
+      accepted.refs.ready[0].candidateId='other';
+      assert.throws(()=>check(accepted));
+    }
+    const wrong={
+      'UI-085':[(b,p)=>p.releaseSafe=false,(b,p)=>p.evidenceRefs=[],
+        b=>b.handoffMapEntries[0].evidenceRefs=['plan:foreign'],b=>b.operationsExportBundle[2].drillLedgerRefs=['drill-run:current-11']],
+      'UI-092':[(b,p)=>p.releaseSafe=false,(b,p)=>p.readOnly=false,(b,p)=>p.redactionPolicy='include-raw-material',
+        (b,p)=>p.evidenceRefs.reverse(),b=>Object.assign(b.simulationHandoffMapEntries[0],{candidateId:'absent',handoffId:'simulation-handoff:absent'}),
+        (b,p)=>p.simulationInputRefs=['sample@/ops/api/site-operations/approval-ticket-workflow'],
+        (b,p)=>p.simulationOutputRefs[0]='other',(b,p)=>p.handoffMapRefs=['handoff:foreign'],(b,p)=>p.readinessBlockerRefs=[]],
+      'UI-095':[b=>b.approvalTicketWorkflowItems[0].runbookId='runbook-99',b=>b.siteImpactGraphNodes[2].sourceId='other',
+        b=>b.siteHealthRollup[0].sourceIds=['unrelated']],
+      'UI-097':[(b,p)=>p.eventRecordRef+='0',(b,p)=>p.siteImpactSummary='other'],
+      'UI-098':[(b,p)=>p.conditionRefs=['other']],'UI-099':[(b,p)=>p.expectedOutcomeRef='success'],
+      'UI-100':[(b,p)=>p.preSimulationRef=p.postExecutionRef,(b,p,prior)=>prior.siteSimulationInputPackItems[0].siteId='other'],
+      'UI-101':[(b,p)=>p.redactionReview[3]='rawProviderResponseIncluded=true',(b,p)=>p.redactionReview[2]=p.redactionReview[0],
+        (b,p)=>{p.releaseSafeLabel=p.handoffMapRefs[4]=b.exportHandoffMapEntries[0].bundleRefs[4]=
+          b.exportHandoffMapEntries[0].releaseSafetyRefs[0]='raw';},(b,p)=>p.approvalRefs[1]='other'],
+      'UI-102':[b=>b.approvalDecisionGate.reason='approved'],
+      'UI-106':[(b,p)=>p.credentialApprovalRef='approved']};
+    for(const change of wrong[id]||[]){
+      const altered=operationFixture(id,f,change);
+      await assert.rejects(async()=>check(await j.observeOperation(altered.screen,id,altered.request)),e=>e.code==='ERR_ASSERTION'||e.message==='different operation subpanel');
+    }
     for(const patch of [{denied:200},{writes:1},{role:'viewer'},{shown:[]},{confirmed:[]}]){
       assert.throws(()=>check({...operation,...patch}));
     }
@@ -3841,12 +4075,16 @@ test('Operation screens use the selected product rows, refetch, permissions and 
     if(id==='UI-099'){
       const both=structuredClone(operation),row=both.model.limitedSafeExecutionPilotActions[0];
       const noticePreviewId='client-notice-by-site-view-group:siteId-2:sourceGroup-2:public-views';
-      both.refs.notices.push({siteId:'siteId-2',sourceGroup:'sourceGroup-2',viewGroup:'public-views',noticePreviewId});
+      both.refs.notices.push({siteId:'siteId-2',sourceGroup:'sourceGroup-2',viewGroup:'public-views',noticePreviewId,deliveryState:'preview-only',deliveryQueueState:'pending',evidenceRefs:['notice']});
       const pilotActionId=row.pilotActionId.replace('source-recheck','notice-queue');
       const pilot={...row,pilotActionId,actionKind:'notice-queue-pilot',idempotencyKey:'idempotencyKey:'+pilotActionId+':preview',
-        sourceRecheckRef:'sourceRecheckRef:not-selected',noticeQueueRef:'noticeQueueRef:'+noticePreviewId+':preview-only'};
+        sourceRecheckRef:'sourceRecheckRef:not-selected',noticeQueueRef:'noticeQueueRef:'+noticePreviewId+':preview-only',
+        executionRequestPreview:'executionRequestPreview: notice queue preview only; no send or queue write is performed',
+        expectedOutcomeRef:'expectedOutcomeRef: notice-queue-delivery:not-run',blockerRefs:['pending','preview-only'],
+        evidenceRefs:['notice','/ops/api/site-operations/client-notice-by-site-view-group','/ops/api/site-operations/approval-ticket-workflow']};
       both.model.limitedSafeExecutionPilotActions.push(pilot);
       const reproject=()=>{
+        both.details=f.operationDetails(id,both.model);
         both.shown=both.reply=both.confirmed=f.operationRows(id,both.model);
         check(both);
       };
@@ -4047,4 +4285,36 @@ test('Decision displays bind the owning incident, stored state, scores, derived 
     values[0][0]='different decision';
     assert.throws(()=>f.decisionCells(id,origin,JSON.parse(JSON.stringify(body)),Date.now()),{code:'ERR_ASSERTION'});
   }
+});
+
+// 종료된 등록 범위와 실제 수집 원본을 따로 바꿔도 다른 캠페인에 합쳐지지 않아야 한다.
+test('campaign binds a single reservation to the approved candidate, return and original hashes',async()=>{
+  const {readMonotonicSample}=await import('./v390_longrun_evidence_measurement_lib.mjs');
+  for(const value of ['9007199254740993','"9007199254740993"'])
+    assert.equal(readMonotonicSample('{"monotonicNs":'+value+'}').monotonicNs,9007199254740993n);
+  const commit='a'.repeat(40),tree='b'.repeat(40),ref='refs/heads/test',area='stabilization';
+  const raw=Buffer.from(JSON.stringify({candidate:commit,release:{head:commit,tree,inspectionCommit:commit,ref}}));
+  const base={area,head:commit,tree,ref,scopeSha256:digest(raw)};
+  const receipt={invocationId:'current',identity:{sha256:digest('identity')},outcome:{sha256:digest('outcome')},
+    summary:{sha256:digest('summary')}};
+  const evidence={invocation:'current',sourceVerified:true,status:'collected',cleanup:'returned',firstFailure:null,
+    identitySha256:receipt.identity.sha256,summarySha256:receipt.summary.sha256,sha256:receipt.outcome.sha256};
+  const row={...base,run:'run',plan:'plan',number:1,started:'2026-01-02',ended:'2026-01-03',approval:'decision',
+    status:'collected',cleanup:'returned',invocation:'current',evidence};
+  const approval={...base,decision:row.approval,cap:1,at:'2026-01-01',scopeFile:'scope.json'};
+  const producer={invocationId:'current',stages:[{startedAt:'2026-01-02T01:00:00Z',endedAt:'2026-01-02T02:00:00Z'},
+    {status:'not-run',startedAt:'',endedAt:''},{startedAt:'2026-01-02T02:00:00Z',endedAt:'2026-01-02T03:00:00Z'}]};
+  const check=(patch={},rows=[],a=approval,data=raw,summary=producer)=>campaignRun({feature:'VMS-ACCEPTANCE',
+    executionApprovals:[a],acceptanceRuns:[{...row,...patch},...rows]},area,{commit,tree},receipt,()=>data,summary);
+  assert.deepEqual(check(),row);
+  for(const stages of [[],producer.stages.slice().reverse(),[producer.stages[1]]])
+    assert.throws(()=>check({},[],approval,raw,{...producer,stages}));
+  for(const patch of [{started:'2026-01-04',ended:'2026-01-05'},{ended:'2026-01-02T02:59:59.999Z'}])
+    assert.throws(()=>check(patch),/outside reservation/);
+  for(const patch of [{area:'actualUI'},{head:tree},{tree:commit},{number:2},{cleanup:'unconfirmed'},
+    {status:'interrupted'},{invocation:'prior'},{evidence:{...evidence,firstFailure:{stage:'report'}}},
+    {evidence:{...evidence,summarySha256:digest('other')}}])assert.throws(()=>check(patch));
+  assert.throws(()=>check({},[row]));
+  assert.throws(()=>check({},[],{...approval,at:'2026-01-04'}));
+  assert.throws(()=>check({},[],approval,Buffer.concat([raw,Buffer.from(' ')])));
 });

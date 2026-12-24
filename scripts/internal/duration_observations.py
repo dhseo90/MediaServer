@@ -740,7 +740,13 @@ def observe_iteration(invocation, iteration, pid, port, request, rtsp_port=None)
         status, body = request(method, route)
         row["requests"].append(dict(method=method, route=route, status=status, sha256=digest(body)))
         require(status == 200, "iteration readback failed: " + route)
+        if route == "/ops/api/source-health":
+            row["sourceHealth"] = {"role": "development-off", "before": health_sample(body)}
         return body, None
+
+    def health_sample(raw):
+        # 같은 주 서버와 세대의 원문만 보존한다. 제품의 checkedAt과 측정 시계의 정밀도를 섞지 않는다.
+        return dict(raw=raw.decode("utf-8"), monotonicNs=str(time.monotonic_ns()))
 
     try:
         require(os.getpgid(pid) == pid, "foreign runtime process")
@@ -764,6 +770,10 @@ def observe_iteration(invocation, iteration, pid, port, request, rtsp_port=None)
             row["encoding"] = dict(invocation=invocation, iteration=iteration, primaryPid=pid,
                                    begin=str(started), returned=str(time.monotonic_ns()), eventClip=clip)
         codec_session(request, row["session"])
+        status, body = request("GET", "/ops/api/source-health")
+        require(status == 200, "source health return failed")
+        row["sourceHealth"]["after"] = dict(health_sample(body), method="GET", route="/ops/api/source-health",
+                                           status=status, sha256=digest(body))
         require(os.getpgid(pid) == pid, "runtime exited during iteration")
     finally:
         row["finishedNs"] = str(time.monotonic_ns())

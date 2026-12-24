@@ -518,8 +518,30 @@ export function verifyReleaseBytes(release,eventId,expiry,streamId,channelId,res
   assert.deepEqual(release.manifest,manifest,'different downloaded manifest');
 }
 
+// AppendZipEntry/FinalizeZip의 단일 stored 항목만 공개한다. CRC와 본문은 zipfile이 다시 읽는다.
+function releaseLayout(bytes){
+  const name=Buffer.from('manifest.json');
+  const local=30+name.length,central=46+name.length,end=bytes.length-22,start=end-central;
+  const size=start-local;
+  assert(size>0 && size<=1048576,'invalid release ZIP length');
+  const crc=bytes.readUInt32LE(14);
+  const check=(at,fields)=>{
+    for(const [n,width=2] of fields){
+      assert.equal(bytes.readUIntLE(at,width),n,'unexpected release ZIP field at '+at);
+      at+=width;
+    }
+    return at;
+  };
+  const entry=[[20],[0],[0],[0],[0],[crc,4],[size,4],[size,4],[name.length],[0]];
+  const first=check(0,[[0x04034b50,4],...entry]);
+  const copy=check(start,[[0x02014b50,4],[20],...entry,[0],[0],[0],[0,4],[0,4]]);
+  assert(bytes.subarray(first,local).equals(name)&&bytes.subarray(copy,end).equals(name),'unexpected release ZIP name');
+  check(end,[[0x06054b50,4],[0],[0],[1],[1],[central,4],[start,4],[0]]);
+}
+
 export function inspectEvidenceBundle(bytes,entry='',owner){
   assert(bytes.length<=4*1048576,'oversized bundle');
+  if(owner)releaseLayout(bytes);
   const result=JSON.parse(execFileSync('python3',['-B','-c',`
 import io, json, sys, zipfile, hashlib
 def unique(pairs):

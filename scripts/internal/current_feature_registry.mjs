@@ -4,7 +4,7 @@ import {createRequire} from "node:module";
 import assert from 'node:assert/strict';
 import {isDeepStrictEqual} from 'node:util';
 import fs from 'node:fs';
-import {assertOwnedSession,assertClipSeries,assertStorageSeries,validateCleanupMeasurement,validateIterationLedger,buildMonotonicDurationEvidence,verifyStorageEvidence} from './v390_longrun_evidence_measurement_lib.mjs';
+import {readMonotonicSample,assertOwnedSession,assertClipSeries,assertStorageSeries,validateCleanupMeasurement,validateIterationLedger,buildMonotonicDurationEvidence,verifyStorageEvidence} from './v390_longrun_evidence_measurement_lib.mjs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
@@ -1663,6 +1663,31 @@ export function compareTransportCycle(id,c,summary,owners,previous){
 }
 
 // 회차마다 직전 회수 상태 → 새 세션 → 원래 VA/POST/복구/마스킹 → 같은 프로세스의 반환을 연결한다.
+// 개발 인증을 끈 반복 부하의 기본 File Source 1이다. 권한과 dashboard 표시는 같은 후보의 기능 영수증이 맡는다.
+function cycleHealth(c,previous){
+  const {role,before,after}=c.sourceHealth??{},route='/ops/api/source-health';
+  assert(role==='development-off' && after?.method==='GET' && after.route===route && after.status===200,'wrong source health role or return');
+  let checked=previous?.checked??-1;
+  for(const [sample,sha] of [[before,c.requests[2].sha256],[after,after.sha256]]){
+    assert(typeof sample?.raw==='string'&&digest(sample.raw)===sha&&/^[1-9]\d*$/.test(sample.monotonicNs),'unsealed source health');
+    const doc=JSON.parse(sample.raw),rows=doc.sourceHealth;
+    assert(doc.status==='source-health'&&doc.ok===true&&doc.schema==='media-server.ops.source-health.v1'&&
+      Array.isArray(rows)&&rows.length===doc.summary.total&&new Set(rows.map(r=>r.sourceId)).size===rows.length,'invalid source list');
+    const target=rows.find(r=>r.sourceId==='1');
+    const reasons={live:['receiving'],connecting:['initializing','no-egress-session'],stale:['last-frame-aged','metadata-aged'],
+      offline:['unreachable','no-subscriber']};
+    assert(target&&reasons[target.status]?.includes(target.reason)&&Date.parse(target.checkedAt)>checked,'wrong or stale source health');
+    checked=Date.parse(target.checkedAt);
+    const counts={total:rows.length,live:0,connecting:0,stale:0,offline:0,unknown:0};
+    for(const row of rows){assert(Object.hasOwn(counts,row.status)&&row.status!=='total');counts[row.status]++;}
+    assert.deepEqual(doc.summary,counts);
+    if(sample===before)assert.deepEqual(c.state.health,counts);
+  }
+  assert(BigInt(c.startedNs)<BigInt(before.monotonicNs)&&BigInt(before.monotonicNs)<BigInt(c.state.monotonicNs)&&
+    BigInt(c.state.monotonicNs)<BigInt(after.monotonicNs)&&BigInt(after.monotonicNs)<BigInt(c.finishedNs),'wrong health observation order');
+  return checked;
+}
+
 function compareCycle(read,files,summary,row,iteration,owners,previous,id){
   const c=row.observed.cycle;
   assert(c && c.invocation===row.invocationId && c.iteration===iteration &&
@@ -1689,7 +1714,7 @@ function compareCycle(read,files,summary,row,iteration,owners,previous,id){
   const file='storage/idle-'+iteration+'.json',raw=read(file);
   assert(raw && files.get(file)===digest(raw) && summary.storageEvidence.hashes[file.slice(8)]===digest(raw),
     'missing cycle return');
-  const end=JSON.parse(raw);
+  const end=readMonotonicSample(raw);
   assert(end.pid===pid && [c.startedNs,s.monotonicNs,c.finishedNs].every(t=>/^[1-9]\d*$/.test(t)) &&
     BigInt(c.startedNs)>BigInt(previous?.time??0) && BigInt(c.startedNs)<BigInt(s.monotonicNs) &&
     BigInt(s.monotonicNs)<BigInt(c.finishedNs) && BigInt(c.finishedNs)<BigInt(end.monotonicNs),
@@ -1724,7 +1749,8 @@ function compareCycle(read,files,summary,row,iteration,owners,previous,id){
   }
   compareTransportCycle(id,c,summary,owners,previous);
   const screen=readDurationScreen(id,c,summary,previous,owners,read,files);
-  return {time:end.monotonicNs,port,storage,post,rtsp:c.rtsp?.sample?.returned,screen};
+  const checked=id==='SRC-012'?cycleHealth(c,previous):undefined;
+  return {time:end.monotonicNs,port,storage,post,rtsp:c.rtsp?.sample?.returned,screen,checked};
 }
 
 // 연속 부하의 공통 원본이다. 기능별 조작·독립 판정이나 같은 후보의 기준 동작을 대체하지 않는다.
@@ -4422,7 +4448,7 @@ function acceptanceSmoke(lines){
   return overlayRounds(analysis);
 }
 
-const supervisedOperations=new Set(['SAFE-201','OPS-168','OPS-179','VMS-ACCEPTANCE']);
+const supervisedOperations=new Set(['SAFE-201','SAFE-212','OPS-168','OPS-179','VMS-ACCEPTANCE']);
 function readDurationRejection(duration){
   requireExecutedTap(duration,'independent 120-minute reservation, dispatch and final area readback agree on one offline fixture');
   const failures=duration.filter(line=>line.includes('longrun-contract-only '));
@@ -4911,7 +4937,7 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
           'missing supervised outcome');
         assert.deepEqual(validateCleanupMeasurement(summary.cleanup.measurement),[]);
       }
-      let previous=-1;
+      let previous=-1n;
       for(const name of expected){
         const files=[...runFiles.keys()].filter(f=>path.basename(f)===name);
         assert(files.length===1,'missing runtime source '+name);
@@ -4920,7 +4946,7 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
         const lines=raw.toString().trimEnd().split(/\r?\n/);
         assert(check.sources.some(s=>s.file===files[0] && s.lines?.[1]===lines.length),'missing final idle sample');
         if(name==='main_runtime_idle.ndjson')finalReturn={file:files[0],line:lines.length};
-        const sample=JSON.parse(lines.at(-1));
+        const sample=readMonotonicSample(lines.at(-1));
         assert(sample.state==='idle' && sample.http==='200' && sample.curlExit===0 &&
           sample.bytes>0 && hashPattern.test(sample.responseSha256) && sample.invalid.length===0 &&
           sample.missing.length===0 && sample.monotonicNs>previous,'runtime return differs');
@@ -5006,6 +5032,11 @@ export function compareArea(receipt, outcome, producer, predev) {
   assert.deepEqual(outcome.failures ?? [], [], 'supervisor retained failures');
   assert.deepEqual(producer.failures ?? [], [], 'producer retained failures');
   assert.equal(outcome.publishProducer, true);
+  assert(message(receipt.invocationId)&&outcome.cleanup.exitCode===0&&outcome.cleanup.groupAbsent===true&&!outcome.cleanup.errors.length&&
+    !outcome.cleanup.signals.length&&outcome.result==='PASS'&&outcome.firstFailure===null&&
+    outcome.reportedCleanup==='PASS'&&outcome.resourceHold===false&&producer.invocationId===receipt.invocationId&&
+    outcome.id===receipt.invocationId&&producer.result==='PASS'&&!producer.fixture&&!producer.fixtureMode&&
+    producer.cleanup.status==='PASS','different supervisor and child result');
   assert.equal(outcome.cleanup.residualAtFinish,0);
   if (receipt.area === 'stabilization') {
     assert.equal(producer.firstFailure, null);
@@ -5068,6 +5099,248 @@ export function compareProductExits({processes,exits}) {
 
 // 감독기 밖의 단일 예약 원본과 실행 전에 복사한 승인·범위 바이트를 함께 판독한다.
 // 통합 인수의 승인 범위는 후보의 현행 표에서 산출한다. 일반 변경분 검사의 범위와 분리한다.
+// 기존 execution-finish의 종료 행에서 승인 범위와 원문 지문을 다시 찾는다.
+// 실제 UI는 COLLECTED 상태 그대로 참조한다. 독립 판정은 기능 영수증과 424개 조작을 모두 읽은 뒤에만 가능하다.
+export function campaignRun(feature,area,candidate,receipt,readFile,producer){
+  assert.equal(feature.feature,'VMS-ACCEPTANCE');
+  const {commit,tree}=candidate;
+  const rows=feature.acceptanceRuns.filter(v=>receipt?v.invocation===receipt.invocationId:
+    v.area===area&&v.head===commit&&v.tree===tree&&v.status==='collected');
+  assert.equal(rows.length,1,'missing or mixed campaign run '+area);
+  const [row]=rows;
+  assert(row.area===area&&row.head===commit&&row.tree===tree&&row.status==='collected'&&row.cleanup==='returned'&&
+    !row.resourceHold&&!row.firstFailure&&!feature.ownedRun&&message(row.plan)&&message(row.run)&&message(row.approval)&&
+    feature.acceptanceRuns.filter(v=>v.run===row.run||v.area===area&&v.number===row.number).length===1,'incomplete campaign reservation');
+  const approvals=feature.executionApprovals.filter(v=>v.area===area&&v.decision===row.approval);
+  assert.equal(approvals.length,1);
+  const [a]=approvals;
+  assert(a.head===commit&&a.tree===tree&&a.ref===row.ref&&a.scopeSha256===row.scopeSha256&&
+    Number.isSafeInteger(a.cap)&&Number.isSafeInteger(row.number)&&row.number>0&&row.number<=a.cap&&
+    Date.parse(a.at)<=Date.parse(row.started)&&Date.parse(row.started)<=Date.parse(row.ended),'different approval scope');
+  const raw=readFile(a.scopeFile),scope=JSON.parse(raw);
+  assert(digest(raw)===a.scopeSha256&&scope.candidate===commit&&scope.release.head===commit&&
+    scope.release.tree===tree&&scope.release.inspectionCommit===commit&&scope.release.ref===row.ref,'unbound execution source');
+  if(receipt){
+    // 지문을 대조한 요약의 실제 실행 구간을 예약에 묶는다. 예정에 없는 UI 단계의 빈 시각은 실행 증거가 아니다.
+    assert(producer?.invocationId===receipt.invocationId,'different reserved producer');
+    const duration=area==='30min'||area==='120min';
+    const spans=duration?[{startedAt:producer.runStartedAt,endedAt:producer.runEndedAt}]:
+      producer.stages.filter(s=>s.status!=='not-run');
+    let previous=Date.parse(row.started);
+    assert(spans.length,'missing executed stages');
+    for(const span of spans){
+      const start=Date.parse(span.startedAt),end=Date.parse(span.endedAt);
+      assert(previous<=start&&start<=end&&end<=Date.parse(row.ended),'execution outside reservation or out of order');
+      previous=end;
+    }
+    assert(previous>Date.parse(spans[0].startedAt),'empty execution window');
+    const proof=row.evidence;
+    assert(proof.invocation===receipt.invocationId&&proof.sourceVerified===true&&proof.firstFailure===null&&
+      proof.status==='collected'&&proof.cleanup==='returned'&&proof.identitySha256===receipt.identity.sha256&&
+      proof.summarySha256===receipt.summary.sha256&&proof.sha256===receipt.outcome.sha256,'different supervisor originals');
+  }
+  return row;
+}
+
+// 양쪽 기존 배포 명령의 원본을 읽는다. Mac이 제공한 역할별 자산은 같아야 하며 실행 파일은 플랫폼별로 대조한다.
+export function comparePlatformDeployment(candidate,mac,linux){
+  const {commit,tree}=candidate;
+  // 시작·종료 원본과 단계별 주체를 대조한다. 빌더 반환은 빌드 뒤이며 이미지 검사와 독립이다.
+  const windows=new Map(),subjects=new Map();
+  const stage=(read,name,prior)=>{
+    const begin=JSON.parse(read(name+'.start')),d=JSON.parse(read(name+'.end'));
+    if(!subjects.has(read))subjects.set(read,begin.subject);
+    assert.deepEqual(begin.subject,subjects.get(read),'different deployment tools or owner');
+    assert.deepEqual(d.subject,begin.subject,'different stage owner '+name);
+    assert(d.subject.sha===commit&&d.subject.tree===tree&&d.exit===0&&
+      Number.isFinite(begin.time)&&Number.isFinite(d.time)&&begin.time<d.time&&
+      (!prior||windows.get(prior).end<=begin.time),'foreign deployment stage '+name);
+    windows.set(name,{start:begin.time,end:d.time});
+    return d.observed;
+  };
+  const build=stage(mac,'mac-build'),host=stage(mac,'mac-live','mac-build'),native=JSON.parse(mac('build/candidate-build.json'));
+  assert.deepEqual(native.source,{commit,tree});
+  assert.equal(native.schema,'media-server.vms-bundle-candidate-build.v1');
+  assert.deepEqual(native.stages.map(s=>s.name),['configure','build']);
+  for(const s of native.stages)assert(s.exit===0&&digest(mac('build/'+s.name+'.log'))===s.logSha256);
+  assert(native.native.binary===build.binary&&native.native.sdk===build.sdk&&hashPattern.test(build.sdk)&&
+    digest(mac('build/CMakeCache.txt'))===native.native.cmakeCacheSha256&&
+    digest(mac('build/media_server.native-sdk'))===native.native.bindingSha256,'wrong native build inputs');
+  const r=JSON.parse(mac('live/VMS-BUNDLE/actual-ui.json'));
+  const original=ref=>{
+    assert(ref.file.startsWith('VMS-BUNDLE/'+r.invocationId+'/'));
+    const raw=mac('live/'+ref.file);
+    assert.equal(digest(raw),ref.sha256,'foreign deployed application observation');
+    return JSON.parse(raw);
+  };
+  const summary=original(r.summary),obs=original(r.observations),owner=original(r.outcome),identity=original(r.identity);
+  const config=original(r.configurationArtifact);
+  assert.deepEqual(original(r.candidateBuild),native);
+  assert.deepEqual(summary.sourceProvenance,{commitSha:commit,tree});
+  assert(config.candidateBuildSha256===r.candidateBuild.sha256&&config.cmakeCacheSha256===native.native.cmakeCacheSha256&&
+    config.bindingSha256===native.native.bindingSha256&&config.auth==='auto'&&r.configuration===r.configurationArtifact.sha256&&
+    host.command.includes(commit)&&host.requestedSignals.length===0&&identity.suite==='feature-ui'&&
+    identity.pgid===owner.pgid,'different native configuration');
+  assert(r.id==='VMS-BUNDLE'&&r.commit===commit&&r.tree===tree&&r.binary===build.binary&&r.sdk===build.sdk&&
+    /^darwin \S+ arm64$/.test(r.platform)&&r.mode==='actual-product'&&r.result==='PASS'&&r.fixture===false&&
+    r.actualBrowserExecution===true&&r.cleanup==='PASS'&&r.firstFailure===null&&
+    identity.id===r.invocationId&&identity.commit===commit&&identity.tree===tree&&identity.pid===owner.pid&&
+    host.exit===0&&host.candidate===commit&&host.reason==='success'&&owner.pid===owner.pgid&&owner.groupAbsent===true&&
+    owner.exitCode===0&&owner.residualAtFinish===0&&!owner.signals.length&&!owner.errors.length&&
+    summary.cleanup.status==='PASS'&&summary.cleanup.portsClean&&summary.cleanup.serversStopped&&
+    summary.actualBrowserExecution===true&&summary.observationsSha256===r.observations.sha256&&summary.ownerOutcomeSha256===r.outcome.sha256&&
+    [obs,summary].every(p=>p.featureId===r.id&&p.invocationId===r.invocationId&&p.fixture===false&&p.result==='PASS')&&
+    ['normal','error','boundary'].every(k=>obs.checks[k].result==='PASS'&&message(obs.checks[k].observed)),'unqualified macOS deployment');
+  assert.deepEqual(host.ownerOutcomes,[owner]);
+  const screens=JSON.parse(obs.checks.normal.observed);
+  assert.deepEqual(screens.map(s=>s.id),['VMS-BUNDLE-OPS','VMS-BUNDLE-CLIENT']);
+  const denied=JSON.parse(obs.checks.error.observed),boundary=JSON.parse(obs.checks.boundary.observed);
+  for(const rows of [denied,boundary])assert.deepEqual(rows.map(s=>s.id),screens.map(s=>s.id));
+  const assets=screens.flatMap((s,i)=>{
+    const failures=denied[i].denied,transfers=boundary[i].transfers;
+    assert.deepEqual(s.labels,['본문으로 건너뛰기','Skip to main content']);
+    assert(s.focus==='vms-main-content'&&failures.filter(v=>v.status===404).length===4&&
+      transfers.at(-1).method==='POST'&&transfers.at(-1).status===405,'missing bundle boundaries');
+    for(const {url} of s.assets){
+      const deniedFor=(role,status)=>failures.filter(v=>v.url===url&&v.role===role&&v.status===status).length===1;
+      const hits=transfers.filter(v=>v.url===url&&v.getBytes>0&&v.headLength===String(v.getBytes)&&v.headBytes===0);
+      assert(deniedFor('anonymous',401)&&(i||deniedFor('viewer',403))&&hits.length===1,'wrong bundle role or transfer');
+    }
+    const root=i?'/client/assets/vms/':'/ops/assets/vms/';
+    assert(s.assets.length>=3&&s.assets.every(a=>a.url.startsWith(root)&&hashPattern.test(a.sha256))&&
+      s.assets.at(-1).url===root+'THIRD_PARTY_NOTICES.txt','missing role assets');
+    return s.assets;
+  });
+  const inputs=JSON.parse(linux('inputs.json')),worker=JSON.parse(linux('worker.json'));
+  assert.deepEqual(inputs,stage(linux,'linux-inputs'),'different source or SDK archive');
+  assert.equal(stage(linux,'linux-builder','linux-inputs').worker,worker);
+  const compile=stage(linux,'linux-build','linux-builder'),start=JSON.parse(linux('build-start.json'));
+  const exit=JSON.parse(linux('build-exit.json')),args=start.args;
+  const option=key=>args.flatMap((v,i)=>v===key?[args[i+1]]:[]);
+  assert.deepEqual(option('--builder'),[inputs.builder]);
+  assert.deepEqual(option('--platform'),['linux/amd64']);
+  assert.deepEqual(option('--network'),['none']);
+  assert.deepEqual(option('--resource'),['memory=6g','memory-swap=6g']);
+  assert.deepEqual(option('--build-context'),['vendor='+inputs.vendor]);
+  assert.deepEqual(option('--build-arg'),['BUILD_JOBS=1','MEDIA_SDK_PROFILE=native','NATIVE_SDK_SHA256='+inputs.sdk,
+    'PRODUCT_SOURCE_SHA='+inputs.source]);
+  assert(hashPattern.test(worker)&&hashPattern.test(inputs.source)&&hashPattern.test(compile.oci)&&
+    start.worker.split(' ')[0]===worker&&args.includes('--no-cache')&&
+    start.startTime>=windows.get('linux-build').start&&start.startTime<windows.get('linux-build').end&&
+    exit.seconds>0&&exit.reason===null&&exit.exit===0,'different Linux build');
+  assert.equal(stage(linux,'linux-stop','linux-build').stopped,worker,'builder not returned');
+  const image=stage(linux,'linux-load','linux-build'),live=stage(linux,'linux-live','linux-load');
+  const container=JSON.parse(linux('container.json')),stopped=JSON.parse(linux('stopped.json'));
+  const span=windows.get('linux-live'),started=Date.parse(stopped.StartedAt),finished=Date.parse(stopped.FinishedAt);
+  assert(started>=Math.floor(span.start*1000)&&finished>=started&&finished<=span.end*1000&&
+    start.tag===image.tag&&!stopped.Error,'wrong Linux container lifetime');
+  const metadata=linux('metadata.json'),journey=linux('journey.log');
+  assert(inputs.head===commit&&inputs.tree===tree&&hashPattern.test(inputs.sdk)&&hashPattern.test(inputs.archive)&&
+    digest(metadata)===compile.metadata&&
+    image.host==='arm64'&&image.target==='linux/amd64'&&image.emulated===true&&
+    [JSON.parse(metadata)['containerimage.digest'],JSON.parse(metadata)['containerimage.config.digest']].includes(image.image)&&image.image===container.image&&hashPattern.test(container.cid)&&
+    live.cid===container.cid&&live.journey===digest(journey)&&stopped.Status==='exited'&&stopped.Running===false&&
+    stopped.Pid===0&&stopped.OOMKilled===false&&stopped.ExitCode===0,'wrong Linux deployment or return');
+  const lines=journey.toString().trimEnd().split(/\r?\n/);
+  const binary=/^binary ([a-f0-9]{64})$/.exec(lines.shift())?.[1];
+  assert(binary,'missing deployed Linux SDK readback');
+  const request=(path,status=200)=>{
+    const match=/^(\S+) expected=(\d+) observed=(\d+) bytes=\s*(\d+)$/.exec(lines.shift());
+    assert(match&&match[1]===path&&+match[2]===status&&+match[3]===status&&+match[4]>0,'wrong Linux request '+path);
+  };
+  request('/setup');request('/setup',302);request('/ops/search',302);request(assets[0].url,401);request('/login',302);
+  for(const p of ['/auth/whoami','/ops/home','/ops/dashboard','/ops/sources','/ops/recordings','/ops/search','/client/live','/client/dashboard'])request(p);
+  for(const a of assets){
+    request(a.url);
+    assert.equal(lines.shift(),'mime='+a.mime.split(';')[0]+' sha256='+a.sha256+' private no-store nosniff','different deployed assets');
+  }
+  for(const s of ['ops','client'])for(const k of [s+'-previous.js','manifest.json'])request('/'+s+'/assets/vms/'+k,404);
+  request('/ops/api/recordings/status');request('/client/api/views');
+  assert(lines.length===2&&/^\s*[1-9]\d+ decoded\.raw$/.test(lines[0])&&/^[a-f0-9]{64}  decoded\.raw$/.test(lines[1]),
+    'missing deployed media readback');
+  return {image:image.image,source:inputs.source,sdk:inputs.sdk,binary};
+}
+
+// 배포 여정과 별도인 ext4 집중 관측이다. 실행 당시의 원본과 독립 판정이 같은 OCI를 소유해야 한다.
+export function campaignResource(privateRoot,feature,candidate,deployed){
+  const {commit,tree}=candidate,{image,binary,source,sdk}=deployed;
+  const matches=feature.focusedU7.filter(r=>r.feature==='VMS-ACCEPTANCE'&&r.source?.head===commit&&
+    r.source.tree===tree&&r.binarySha256===binary&&r.sdkBindingSha256===sdk&&r.output?.endsWith('/actual-copy'));
+  assert.equal(matches.length,1,'missing or ambiguous Linux resource measurement');
+  const [run]=matches,root=path.resolve(privateRoot,'v460-vms/VMS-ACCEPTANCE');
+  assert(run.state==='observed'&&run.kind==='verification'&&run.source.gateHead===commit&&
+    run.cleanup==='returned'&&run.exit===0&&run.result==='PASS'&&run.resourceHold===false&&
+    feature.focusedU7.filter(r=>r.cumulative===run.cumulative||r.output===run.output).length===1&&
+    safeFile(path.relative(root,run.output))&&path.resolve(run.output)===run.output,'unqualified resource run');
+  const originals={};
+  const record=file=>{
+    const raw=bytes(run.output,file+'.json');
+    originals[file]=digest(raw);
+    return JSON.parse(raw);
+  };
+  const plan=record('plan'),owner=record('product-owner'),start=record('product-start'),exit=record('product-exit');
+  assert(run.planSha256===originals.plan&&plan.kind==='copy'&&plan.image===image&&plan.source===source&&
+    plan.sdk===sdk&&plan.binary===binary&&plan.inputs['kit/linux_cgroup_observation.py']===
+    digest(bytes(projectRoot,'test/vms/linux_cgroup_observation.py')),'wrong Linux resource inputs');
+  assert(owner.id===start.id&&owner.token===run.owner.token&&plan.token===owner.token&&
+    start.at*1000>=Date.parse(run.startedAt)&&start.limit===180&&exit.seconds<=start.limit&&exit.code===0&&
+    exit.state.ExitCode===0&&exit.state.Status==='exited'&&exit.state.OOMKilled===false&&exit.state.Running===false&&
+    Date.parse(exit.state.StartedAt)>=Date.parse(run.startedAt)&&Date.parse(exit.state.FinishedAt)>=Date.parse(exit.state.StartedAt)&&
+    Date.parse(exit.state.FinishedAt)<=Date.parse(run.finishedAt),'wrong Linux resource owner or return');
+  assert.deepEqual(start.args.slice(-7),[image,'-B','/kit/storage.py','run','copy',plan.token,binary]);
+  const returned=record('returned'),final=record('final-return'),exported=record('export');
+  assert(run.reviewSha256===originals.returned&&returned.returned===true&&returned.result==='PASS'&&
+    returned.review===run.independentReview&&final.token===owner.token&&final.containersAbsent&&final.volumeAbsent&&
+    final.raw===run.archiveSha256&&exported.archive===run.archiveSha256&&hashPattern.test(exported.evidence),
+    'unconfirmed Linux resource cleanup');
+  const review=bytes(root,path.relative(root,returned.review)),r=JSON.parse(review);
+  assert(digest(review)===returned.reviewSha256&&message(r.reviewer)&&r.source===commit&&r.tree===tree&&
+    r.cumulative===run.cumulative&&r.returned===true&&r.result==='PASS'&&r.resourceHold===false&&r.oomKilled===false&&
+    r.export.evidence===exported.evidence&&r.export.archive===exported.archive,'different resource review');
+  const file=path.join(run.output,'evidence.tar');
+  assert(fs.realpathSync(file)===file&&fs.statSync(file).isFile());
+  // Python에서 원시 ns를 정수로 보존하고 기존 cgroup 판독기로 한 세대의 전 표본을 다시 검사한다.
+  const measurements=JSON.parse(execFileSync('python3',['-IB','-c',
+    'import json,runpy,sys; print(json.dumps(runpy.run_path(sys.argv[1])["read_resource_archive"](*sys.argv[2:])))',
+    path.join(projectRoot,'test/vms/linux_cgroup_observation.py'),file,exported.evidence,owner.id,binary],
+  {stdio:['ignore','pipe','pipe']}));
+  return {cumulative:run.cumulative,archive:exported.evidence,review:returned.reviewSha256,originals,measurements};
+}
+
+
+
+// 배포별 기존 검토 원문과 원본 디렉터리를 기능 관측에 결속한다. 전체 승인 원장은 복사하지 않는다.
+export function campaignPlatforms(privateRoot,candidate){
+  const readFile=file=>bytes(privateRoot,file);
+  const feature=JSON.parse(readFile('v460-vms/VMS-ACCEPTANCE/feature-run.json'));
+  const result={};
+  const readers=['cleanMacOS','cleanLinux'].map(area=>{
+    const row=campaignRun(feature,area,candidate,null,readFile);
+    const raw=readFile(row.evidence.path),review=JSON.parse(raw);
+    assert(digest(raw)===row.evidence.sha256&&review.run===row.run&&review.head===row.head&&review.tree===row.tree&&
+      review.decision==='PASS'&&message(review.reviewer)&&review.cleanup==='PASS','missing deployment review '+area);
+    const root=review.directory;
+    assert(safeFile(root)&&root.startsWith('v460-vms/VMS-ACCEPTANCE/'),'foreign deployment');
+    const originals={};
+    result[area]={run:row.run,review:row.evidence.sha256,scope:row.scopeSha256,originals};
+    return file=>{
+      assert(safeFile(file));
+      const raw=readFile(root+'/'+file);
+      originals[file]=digest(raw);
+      assert.equal(originals[file],review.evidence[file],'deployment original changed '+file);
+      if(file.endsWith('.start')||file.endsWith('.end')){
+        const time=JSON.parse(raw).time*1000;
+        assert(time>=Date.parse(row.started)&&time<=Date.parse(row.ended)+1,'wrong deployment generation');
+      }
+      return raw;
+    };
+  });
+  const deployed=comparePlatformDeployment(candidate,...readers);
+  result.resources=campaignResource(privateRoot,feature,candidate,deployed);
+  return result;
+}
+
+
 export function verifyCampaignDuration(definitions,mappings) {
   const required=definitions.filter(d=>d.areas.includes('120min')).map(d=>d.id).sort();
   const rows=index(mappings,'120 minute mapping');
@@ -6900,6 +7173,8 @@ export function primaryCoordinate(children,owner,path) {
 export function measurementReferences(definition,area,{collection,receipt,sealed,uiReceipt,uiObservations,stabilizationReceipt,stabilizationObservations}={}){
   const {id}=definition;
   assert(definition.areas.includes(area));
+  if(id==='VMS-ACCEPTANCE'&&area==='stabilization'&&receipt)
+    return {deployments:campaignPlatforms(path.join(projectRoot,'.media_server.test'),receipt)};
   if(area==='actual-ui' && (uiWindows.has(id)||scopeScreens.has(id))){
     if(intakeScreens.has(id))return {primary:intakePrimary(id,collection,receipt)};
     const child=collection.children.get(id);
@@ -7183,7 +7458,7 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
     return shared.get(key);
   };
   const reviewedUi=new Map(),transportActions=new Map();
-  let liveAdmissions=null;
+  let liveAdmissions=null,collectionProducer;
   if (requireCampaign) assert(collection && !uiOnly,'missing closed UI campaign');
   for (const f of [...features].sort((a,b)=>Number(a.id==='VMS-ACCEPTANCE')-Number(b.id==='VMS-ACCEPTANCE'))) {
     const def=f.definition, required=uiOnly ? def.areas.filter(a=>a==='actual-ui') : def.areas;
@@ -7426,6 +7701,7 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
           for (const key of ['binary','sdk','configuration','platform']) {
             assert.equal(r[key],collection[key],'collection environment differs: '+key);
           }
+          collectionProducer=producer;
           // 검토자가 지정한 실제 자식의 관측 값을 원본에서 다시 찾는다. 조작 의미는 독립 판독 대상이다.
           for (const kind of ['normal','error','boundary']) {
             const sample=observations.checks?.[kind];
@@ -7532,6 +7808,20 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
           if (collection) reviewedUi.set(f.id,{definition:def,receipt:r,observations,focused,collected,sha256:f.evidence[area]});
         }
         if (requireCampaign) {
+          if(f.id==='VMS-ACCEPTANCE'||f.id==='SAFE-212'){
+            const base=path.join(projectRoot,'.media_server.test');
+            const feature=read(base,'v460-vms/VMS-ACCEPTANCE/feature-run.json');
+            const row=campaignRun(feature,area,collection,r,file=>bytes(base,file),producer);
+            assert(r.commit===collection.commit&&row.evidence.processGroup===outcome.cleanup.pgid&&
+              outcome.cleanup.pgid===outcome.cleanup.pid&&Number.isSafeInteger(outcome.cleanup.pid)&&outcome.cleanup.pid>1&&
+              outcome.cleanup.exitCode===0&&outcome.id===producer.invocationId,'different campaign owner');
+            if(f.id==='VMS-ACCEPTANCE'&&area==='stabilization'){
+              const ui={invocationId:collection.id,identity:{sha256:collection.identity},summary:{sha256:collection.summary},
+                outcome:{sha256:collection.outcome}};
+              campaignRun(feature,'actualUI',collection,ui,file=>bytes(base,file),collectionProducer);
+              assert.deepEqual(observations.deployments,campaignPlatforms(base,collection),'deployment approvals differ');
+            }
+          }
           const key=f.id+'/'+area;
           qualified.set(key,{sha256:r.observations.sha256,checks:observations.checks,receipt:r,focused,primary:observations.primary});
           for (const kind of ['normal','error','boundary']) {

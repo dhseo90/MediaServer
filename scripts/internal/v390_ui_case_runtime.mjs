@@ -2414,6 +2414,28 @@ export async function observeOperation(screen,id,read){
       impact:graph.viewerSafeImpactSummary||graph.liveOperationsGraphSummary?.clientImpactSummary||
         plan.commandPlanSummary?.clientImpactSummary||body.impactPreview?.summary||"viewer-safe impact summary pending"};
   }
+  // 대상 행, 하위 셀과 선행 자료의 소유자를 구분한다. 주 화면의 잘린 문자열로 재조회를 대체하지 않는다.
+  const live="/ops/api/live-operations/",sim=live+"simulation/",site="/ops/api/site-operations/",act="/ops/api/actions/";
+  const source=async(route,key,fields)=>{
+    const doc=await screen.reply(route);
+    assert(Array.isArray(doc[key]),"missing operations input "+key);
+    return doc[key].map(row=>Object.fromEntries(fields.split(" ").filter(k=>Object.hasOwn(row,k)).map(k=>[k,row[k]])));
+  };
+  const projection=()=>source(site+"source-registry-projection","siteRegistryProjection","siteId sourceGroup sourceIds viewIds");
+  const graph=()=>source(site+"impact-graph","siteImpactGraphNodes","nodeId nodeType siteId sourceGroup sourceId viewerSafeImpactSummary");
+  const impacts=()=>source(sim+"impact-diff","sourceRuleImpactDiffs","candidateId candidateType sourceId diffId beforeState afterState sourceHealthDiff eventRiskDiff clientImpactDiff");
+  const attachments=()=>source(site+"field-evidence-attachment","fieldEvidenceAttachments",
+    "fieldEvidenceAttachmentId siteId sourceGroup sourceId bridgeKind evidenceRefs conditionRefs redactedFieldEvidence fieldSmokeStatus");
+  if(id==="UI-102"){
+    const approval=await screen.reply(act+"approval-decision-gate"),preflight=await screen.reply(act+"readiness-preflight");
+    const sourcePilot=await screen.reply(act+"source-recheck-pilot");
+    model.flow=[body.actionRequestLedgerContract.idempotencyKey,approval.approvalDecisionGate.reason,
+      preflight.readinessPreflight.defaultReadinessState,sourcePilot.sourceRecheckActionPilot.pilotCandidate];
+  }
+  if(["UI-085","UI-092","UI-095","UI-097","UI-098","UI-099","UI-100","UI-101","UI-102","UI-106"].includes(id)){
+    for(const key of [field,"handoffMapEntries","simulationHandoffMapEntries","exportHandoffMapEntries","actionRequestLedgerContract"])
+      assert(stableJson(current[key])===stableJson(body[key]),"different operation readback "+key);
+  }
   const details={},gates={};
   for(const name of Object.keys(operationDetails(id,model)))details[name]=await cellsFor(...("#dash"+name).split("/"));
   for(const name of Object.keys(gateCells(id,body))){
@@ -2426,34 +2448,58 @@ export async function observeOperation(screen,id,read){
   let refs;
   if(id==="UI-085"){
     const plans=await screen.reply("/ops/api/live-operations/command-plan");
-    refs=plans.commandPlanCandidates.slice(0,8).map(p=>p.candidateId);
+    refs={plans:plans.commandPlanCandidates.slice(0,8).map(p=>p.candidateId),
+      drills:await source(live+"drill-run-ledger","drillRunLedgerEntries","drillRunId"),
+      intake:await source(live+"field-evidence-intake","fieldEvidenceIntakeRecords","evidenceId executionStatus"),
+      nodes:await source(live+"graph","graphNodes","nodeType nodeId sourceId")};
+  }else if(id==="UI-092"){
+    const contract=await screen.reply(sim+"run-contract");
+    refs={run:contract.simulationRunSchema.simulationRunId,result:contract.simulationResultEnvelope,
+      inputs:await source(sim+"input-pack","simulationInputPackItems","inputId sourceRoute"),
+      ledger:await source(sim+"run-ledger","simulationRunLedgerEntries","simulationRunId"),
+      dry:await source(sim+"command-plan-dry-run","commandPlanDryRunResults","resultId"),
+      diffs:await impacts(),ready:await source(sim+"safe-apply-readiness","safeApplyReadinessItems","candidateId readinessId blockers readinessState operatorApprovalRequired fieldEvidenceRequired"),
+      what:await source(sim+"rule-va-what-if-replay-pack","whatIfReplayCandidates","whatIfReplayId"),
+      previews:await source(sim+"client-notice-preview","clientNoticePreviewItems","noticePreviewId")};
+  }else if(id==="UI-097"){
+    refs={sites:await projection(),graph:await graph(),diffs:await impacts(),
+      dry:await source(sim+"command-plan-dry-run","commandPlanDryRunResults","sourceId candidateId candidateType"),
+      ready:(await read("GET",site+"cross-site-safe-apply-readiness",null)).json.crossSiteSafeApplyReadinessItems};
+  }else if(id==="UI-106"){
+    refs=await attachments();
   }else if(id==="UI-090"){
     const dry=await screen.reply("/ops/api/live-operations/simulation/command-plan-dry-run");
     refs=dry.commandPlanDryRunResults.map(({candidateId,candidateType,sourceId})=>({candidateId,candidateType,sourceId}));
   }else if(id==="UI-098"||id==="UI-099"){
     const runs=await screen.reply("/ops/api/site-operations/runbook-instance-ledger");
     const tickets=await screen.reply("/ops/api/site-operations/approval-ticket-workflow");
-    refs={runs:runs.runbookInstanceLedgerEntries.map(({runbookId,siteId,sourceGroup,status})=>({runbookId,siteId,sourceGroup,status})),
+    refs={runs:runs.runbookInstanceLedgerEntries.map(({runbookId,siteId,sourceGroup,status,statusHistory,evidenceRefs})=>({runbookId,siteId,sourceGroup,status,statusHistory,evidenceRefs})),
       tickets:tickets.approvalTicketWorkflowItems.map(({approvalTicketId,runbookId,siteId,sourceGroup,status})=>
         ({approvalTicketId,runbookId,siteId,sourceGroup,status}))};
     if(id==="UI-098"){
       const intake=await screen.reply(operationPanel("UI-086").route);
-      refs.bridges=intake.fieldEvidenceIntakeRecords.map(p=>p.bridgeKind);
+      refs.intake=intake.fieldEvidenceIntakeRecords;
+      refs.bridges=refs.intake.map(p=>p.bridgeKind);
+      refs.conditions=intake.fieldEvidenceExecutionConditions;
     }else{
       const evidence=await screen.reply(operationPanel("UI-098").route);
       const previews=await screen.reply(operationPanel("UI-096").route);
-      refs.attachments=evidence.fieldEvidenceAttachments.map(({siteId,sourceGroup,sourceId})=>({siteId,sourceGroup,sourceId}));
-      refs.notices=previews.clientNoticeBySiteViewGroupItems.map(({siteId,sourceGroup,viewGroup,noticePreviewId})=>
-        ({siteId,sourceGroup,viewGroup,noticePreviewId}));
+      refs.attachments=evidence.fieldEvidenceAttachments.map(({siteId,sourceGroup,sourceId,fieldEvidenceAttachmentId})=>({siteId,sourceGroup,sourceId,fieldEvidenceAttachmentId}));
+      refs.notices=previews.clientNoticeBySiteViewGroupItems.map(({siteId,sourceGroup,viewGroup,noticePreviewId,evidenceRefs,deliveryQueueState,deliveryState})=>
+        ({siteId,sourceGroup,viewGroup,noticePreviewId,evidenceRefs,deliveryQueueState,deliveryState}));
     }
   }else if(id==="UI-100"){
-    const pilot=await screen.reply(operationPanel("UI-099").route);
-    refs=pilot.limitedSafeExecutionPilotActions.map(({siteId,sourceGroup,pilotActionId,actionKind,sourceRecheckRef,noticeQueueRef,pilotExecutionStatus})=>
-      ({siteId,sourceGroup,pilotActionId,actionKind,sourceRecheckRef,noticeQueueRef,pilotExecutionStatus}));
+    refs={pilots:await source(site+"limited-safe-execution-pilot","limitedSafeExecutionPilotActions",
+      "siteId sourceGroup sourceId pilotActionId actionKind sourceRecheckRef noticeQueueRef pilotExecutionStatus evidenceRefs"),
+      packs:(await read("GET",site+"simulation-input-pack",null)).json.siteSimulationInputPackItems,
+      graph:await graph(),diffs:await impacts(),
+      notices:await source(site+"client-notice-by-site-view-group","clientNoticeBySiteViewGroupItems","siteId sourceGroup noticePreviewId")};
   }else if(id==="UI-101"){
-    const outcomes=await screen.reply(operationPanel("UI-100").route);
-    refs=outcomes.outcomeReconciliationItems.map(({siteId,sourceGroup,reconciliationId,preSimulationRef,postExecutionRef})=>
-      ({siteId,sourceGroup,reconciliationId,preSimulationRef,postExecutionRef}));
+    refs={sites:await projection(),attachments:await attachments(),
+      runs:await source(site+"runbook-instance-ledger","runbookInstanceLedgerEntries","runbookId runbookTemplateId candidateId siteId sourceGroup evidenceRefs"),
+      tickets:await source(site+"approval-ticket-workflow","approvalTicketWorkflowItems","approvalTicketId runbookId runbookTemplateId candidateId siteId sourceGroup reviewer reason evidenceRefs"),
+      outcomes:await source(site+"outcome-reconciliation","outcomeReconciliationItems",
+        "siteId sourceGroup reconciliationId preSimulationRef postExecutionRef reconciliationStatus pendingReason evidenceRefs")};
   }else if(id==="UI-096"){
     const projection=await screen.reply(operationPanel("UI-095").route);
     operationRows("UI-095",projection);

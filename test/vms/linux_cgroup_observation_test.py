@@ -56,6 +56,47 @@ class ResourceContract(unittest.TestCase):
         report = self.audit()
         self.assertEqual((report["samples"], report["comparison"], report["initialEmptyReads"]), (8,4,2))
 
+    def test_archive_originals(self):
+        import hashlib
+        import io as streams
+        import json
+        import tarfile
+        import tempfile
+
+        binary = "2" * 64
+        self.exit.update(active=True, forced=False, sent=self.exit["term"], code=0)
+        rows = {"limits.json": self.limits, "window.json": self.window, "exit.json": self.exit,
+                "observer-return.json": self.receipt, "fs.json": {"binary": binary,
+                "mount": "12 1 254:1 /vol /var/lib/mediaserver rw - ext4 /dev/vda1 rw"}}
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / "evidence.tar"
+
+            def write(samples, skip=None):
+                with tarfile.open(file, "w") as tar:
+                    for name, value in [*rows.items(), ("samples.jsonl", samples)]:
+                        if name == skip:
+                            continue
+                        body = ("\n".join(map(json.dumps, samples)) if name == "samples.jsonl" else json.dumps(value)).encode()
+                        entry = tarfile.TarInfo("./" + name)
+                        entry.size = len(body)
+                        tar.addfile(entry, streams.BytesIO(body))
+                return hashlib.sha256(file.read_bytes()).hexdigest()
+
+            read = resource.read_resource_archive
+            valid = write(self.rows)
+            self.assertEqual(read(file, valid, HOST, binary), self.audit())
+            for host, executable in [("a"*64, binary), (HOST, "3"*64)]:
+                with self.assertRaises(ValueError):
+                    read(file, valid, host, executable)
+            for path in [*rows, "samples.jsonl"]:
+                with self.assertRaises(ValueError):
+                    read(file, write(self.rows, path), HOST, binary)
+            for replacement in [self.rows[:3]+self.rows[4:], self.rows+self.rows[-1:]]:
+                changed = write(replacement)
+                for seal in (valid, changed):
+                    with self.assertRaises(ValueError):
+                        read(file, seal, HOST, binary)
+
     def test_kernel_peak_above_configured_limit(self):
         limit = int(self.limits["memory.max"])
         for excess in (1, 2**20):

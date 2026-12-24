@@ -244,3 +244,31 @@ def validate(limits, samples, window, exit_status, host, mount, receipt):
     inside = [read_devices(r) for r in samples if window["start"] <= r["ns"] <= window["end"]]
     require(inside[-1][disk]["wbytes"] > inside[0][disk]["wbytes"], "no observed writes on storage device")
     return report
+
+
+def read_resource_archive(file, expected, host, binary):
+    """저장 인수의 원본 tar에서 표본과 비교·종료 경계를 함께 읽는다. 원본을 풀거나 수정하지 않는다."""
+    import hashlib
+    import json
+    import tarfile
+
+    names = {"limits.json", "samples.jsonl", "window.json", "exit.json", "fs.json", "observer-return.json"}
+    rows = {}
+    with Path(file).open("rb") as source:
+        require(hashlib.file_digest(source, "sha256").hexdigest() == expected, "changed resource evidence")
+        source.seek(0)
+        with tarfile.open(fileobj=source, mode="r:") as archive:
+            for member in archive:
+                name = member.name.removeprefix("./")
+                if name not in names:
+                    continue
+                require(name not in rows and member.isfile(), "non-unique resource record")
+                with archive.extractfile(member) as raw:
+                    rows[name] = [json.loads(line) for line in raw] if name == "samples.jsonl" else json.load(raw)
+    require(rows.keys() == names, "missing resource originals")
+    fs, status = rows["fs.json"], rows["exit.json"]
+    require(fs["binary"] == binary and status["active"] is True and status["forced"] is False
+            and status["code"] == 0 and status["term"] <= status["sent"] <= status["end"],
+            "wrong storage process or termination")
+    return validate(rows["limits.json"], rows["samples.jsonl"], rows["window.json"], status, host,
+                    fs["mount"], rows["observer-return.json"])

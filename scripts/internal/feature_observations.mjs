@@ -224,7 +224,7 @@ function operationRelation(id,p){
     'sourceRecheckRef:'+p.siteId+':'+p.sourceGroup+':'+p.sourceId].includes(p.sourceRecheckRef));
   if(id==='UI-100')assert(['sourceRecheckRef:pending','sourceRecheckRef:not-selected','sourceImpactAfterRef:not-run'].includes(p.sourceImpactAfterRef)||
     p.sourceImpactAfterRef.startsWith('sourceRecheckRef:'+p.siteId+':'+p.sourceGroup+':'));
-  if(id==='UI-101')assert(p.releaseSafe && p.nextOperatorRole && !/viewer|client/i.test(p.nextOperatorRole));
+  if(id==='UI-101')assert(p.releaseSafe===true && ['ops-reviewer','ops-approver','field-operator'].includes(p.nextOperatorRole));
   if(id==='UI-102'&&p.field==='actionRequestId')assert.equal(p.required,true);
   if(id==='UI-106'){
     const n=Number(p.connectorEvidencePackageId.split(':').at(-1));
@@ -265,12 +265,39 @@ export function operationDetails(id,b){
         ' · fieldEvidenceRequired='+p.fieldEvidenceRequired+' · blockers='+(p.blockers.join(', ')||'none')];
     });
   }
+  if(id==='UI-097'){
+    result.SiteRuleVaWhatIfImpactList=rows.slice(0,8).map(p=>[p.whatIfBySiteId,p.siteImpactSummary,p.whatIfResultDelta,
+      'before='+p.beforeMatchState+' · after='+p.afterMatchState]);
+    result.SiteRuleVaWhatIfFixtureList=rows.slice(0,8).map(p=>[p.eventRecordRef,p.vaFixtureRef,
+      'changedFields='+(join(p.changedFields,3)||'changed fields pending'),'affectedClientRefs='+(join(p.affectedClientRefs,3)||'none')]);
+  }
+  if(id==='UI-098')result.SiteFieldEvidenceAttachmentConditionList=rows.slice(0,8).map(p=>[
+    p.siteRunbookEvidenceRef,p.redactedFieldEvidence,'conditionRefs='+(join(p.conditionRefs,3)||'condition refs pending'),
+    'evidenceRefs='+join(p.evidenceRefs,3)+' · notRunReason='+p.notRunReason]);
+  if(id==='UI-099')result.SiteLimitedSafeExecutionPilotGateList=rows.slice(0,8).map(p=>[
+    p.approvalTicketId,p.executionRequestPreview,'expectedOutcome='+p.expectedOutcomeRef,
+    'blockerRefs='+(join(p.blockerRefs,3)||'none')+' · evidenceRefs='+join(p.evidenceRefs,3)]);
+  if(id==='UI-102'){
+    assert.deepEqual(b.flow,['siteId:actionKind:requestFingerprint','required-for-all-decisions','not-run','source-health-recheck']);
+    const path='/ops/api/actions/';
+    result.ActionControlWorkspaceFlow=[
+      ['request','request',b.flow[0],path+'request-ledger'],
+      ['approval','approval',b.flow[1],path+'approval-decision-gate'],
+      ['readiness','readiness',b.flow[2],path+'readiness-preflight'],
+      ['pilot','pilot/package',b.flow[3],path+'source-recheck-pilot · '+path+'rule-draft-package'],
+      ['receipt','receipt','not-run',path+'receipt-bundle']];
+  }
+  if(id==='UI-106')result.FieldConnectorConditionList=rows.slice(0,8).map(p=>[
+    p.connectorKind,p.endpointApprovalRef+' / '+p.credentialApprovalRef,'conditionRefs='+join(p.conditionRefs,4),
+    'evidenceRefs='+join(p.evidenceRefs,4)+' · outcome='+p.outcomeRef+' · redaction='+p.redactedConnectorEvidence]);
   if(id==='UI-095'){
+    verifyTickets(rows,b.runbookInstanceLedgerEntries,b.approvalTicketWorkflowItems);
+    verifySiteGraph(rows,b.siteHealthRollup,b.siteImpactGraphNodes);
     assert(b.siteHealthRollup.length && b.runbookInstanceLedgerEntries.length && b.siteImpactGraphNodes.length);
     result.SiteOperationsHealthList=b.siteHealthRollup.slice(0,8).map(p=>{
       assert(rows.some(s=>s.siteId===p.siteId));
       return [p.siteId,p.rollupState||p.healthState||p.status||'health rollup',p.siteId,
-        'offline='+(p.offlineCount??p.offlineSources??0)+' · degraded='+(p.degradedCount??p.degradedSources??0)+' · fieldNeeded='+(p.fieldNeededCount??p.fieldNeededSources??0)];
+        'offline='+p.offlineSourceCount+' · degraded='+p.degradedSourceCount+' · fieldNeeded='+p.fieldNeededSourceCount];
     });
     result.SiteOperationsRunbookQueue=b.runbookInstanceLedgerEntries.slice(0,5).map(p=>[p.runbookId||p.runbookInstanceId,
       p.status||p.runbookStatus||'queued',p.operatorNote||p.previousRunComparison||p.siteId,
@@ -297,7 +324,11 @@ export function operationDetails(id,b){
       const from=order[[0,1,0][i]],to=order[i+1];
       seededFacts(p,{handoffEntryId:'handoff:'+from+':'+to,fromBundleItemId:'bundle:'+from,toBundleItemId:'bundle:'+to,
         handoffStatus:['operator-review-required','blocked','viewer-safe-review'][i],
-        nextOperatorRole:['ops-operator','field-operator','client-ops-reviewer'][i]});
+        nextOperatorRole:['ops-operator','field-operator','client-ops-reviewer'][i],releaseSafe:true,
+        blockedReason:['operator-note-required','field-smoke-conditions-not-run','client-notice-not-sent'][i],
+        evidenceRefs:[[liveRoute+'command-plan',liveRoute+'drill-run-ledger'],
+          [liveRoute+'drill-run-ledger','/ops/api/source-registry/field-bridge-condition-gates'],
+          [liveRoute+'command-plan','/client/api/views','/client/api/views/{id}/events']][i]});
       return [p.handoffEntryId,p.handoffStatus,p.fromBundleItemId+' -> '+p.toBundleItemId,
         'nextOperatorRole='+p.nextOperatorRole+' · blockedReason='+p.blockedReason+' · evidence='+join(p.evidenceRefs,3)];
     });
@@ -319,7 +350,9 @@ export function operationDetails(id,b){
       const v=rows[i];
       seededFacts(p,{siteId:v.siteId,sourceGroup:v.sourceGroup,bundleId:v.bundleId,handoffStatus:v.handoffStatus,
         nextOperatorRole:v.nextOperatorRole,bundleRefs:v.handoffMapRefs});
-      assert(p.releaseSafetyRefs.includes(v.releaseSafeLabel) && v.redactionReview.length);
+      seededFacts(p,{handoffId:'exportHandoffMap:'+v.siteId+':'+v.sourceGroup+':'+(i+1),releaseSafe:true,
+        blockedReason:v.blockedReason,releaseSafetyRefs:['redacted-release-safe','redactionReview','artifactExportExecuted=false',
+          'fileWritePerformed=false','handoffWritePerformed=false']});
       return [p.handoffId,p.handoffStatus+' -> '+p.nextOperatorRole,p.blockedReason||'blocked reason pending',
         'bundleRefs='+(join(p.bundleRefs,4)||'bundle refs pending')+' · releaseSafetyRefs='+join(p.releaseSafetyRefs,4)];
     });
@@ -456,19 +489,163 @@ function verifyPilotTargets(rows,{runs,attachments,notices}){
   assert.equal(rows.length,index);
 }
 
-function verifySiteLinks(id,rows,refs){
+// 내보내기의 표시 한도와 원본 참조 한도는 다르다. 각 입력에서 생성 순서대로 다시 자른다.
+const siteRoute='/ops/api/site-operations/',liveRoute='/ops/api/live-operations/',simRoute=liveRoute+'simulation/';
+const uniqueRefs=(...lists)=>[...new Set(lists.flat().filter(Boolean))];
+const sameGroup=a=>b=>a.siteId===b.siteId&&a.sourceGroup===b.sourceGroup;
+// V370은 투영 행 순서로 현장·그룹과 각 소스의 하위 노드를 만든다. 표시가 잘리기 전에 원본을 대조한다.
+function verifySiteGraph(sites,health,nodes){
+  let index=0;
+  assert.equal(health.length,sites.length);
+  for(const [i,site] of sites.entries()){
+    const {siteId,sourceGroup,zone,sourceIds,viewIds,sourceCount}=site;
+    const roll=health[i];
+    seededFacts(roll,{siteId,sourceGroup,zone,sourceIds,sourceCount});
+    const {healthySourceCount:h,offlineSourceCount:o,degradedSourceCount:d,recoveringSourceCount:r,fieldNeededSourceCount:f}=roll;
+    assert([h,o,d,r,f].every(n=>Number.isSafeInteger(n)&&n>=0)&&h+o+d+r+f===sourceCount,'different health scope');
+    assert.equal(roll.rollupState,f?'field-needed':o&&o===sourceCount?'offline':r?'recovering':d||o?'degraded':'healthy');
+    const node=(nodeType,suffix,publishedViewIds,sourceId='')=>{
+      const n=nodes[index++];
+      assert(n,'missing site impact');
+      seededFacts(n,{siteId,sourceGroup:nodeType==='site'?'all-source-groups':sourceGroup,sourceId,
+        nodeType,nodeId:'siteImpactGraph:'+suffix,publishedViewIds});
+    };
+    node('site','site:'+siteId,viewIds);
+    node('sourceGroup','sourceGroup:'+siteId+':'+sourceGroup,viewIds);
+    const seen=new Set();
+    for(const sourceId of sourceIds){
+      const views=nodes[index]?.publishedViewIds;
+      assert(Array.isArray(views)&&views.every(v=>viewIds.includes(v)),'foreign site view');
+      for(const [type,key] of [['sourceRegistry','source'],['sourceHealth','sourceHealth'],['EventRecord','eventRecord'],['clientImpact','clientImpact']])
+        node(type,key+':'+sourceId,views,sourceId);
+      for(const view of views){
+        assert(!seen.has(view));seen.add(view);
+        node('PublishedView','publishedView:'+view,[view],sourceId);
+      }
+    }
+    assert.equal(seen.size,viewIds.length);
+  }
+  assert.equal(index,nodes.length);
+}
+
+function verifyTickets(sites,runs,tickets){
+  assert.equal(tickets.length,Math.min(runs.length,24));
+  for(const [i,t] of tickets.entries()){
+    const {runbookId,siteId,sourceGroup,candidateId,runbookTemplateId}=runs[i];
+    assert([runbookId,siteId,sourceGroup,candidateId,runbookTemplateId].every(Boolean)&&sites.some(sameGroup(runs[i])));
+    seededFacts(t,{runbookId,siteId,sourceGroup,candidateId,runbookTemplateId,approvalTicketId:'approval-ticket:'+runbookId+':'+(i+1)});
+  }
+}
+function verifyExports(id,rows,r,model){
+  const take=(list,n,fallback)=>list.length?list.slice(0,n):[fallback];
+  if(id==='UI-085'){
+    const drills=take(r.drills.map(p=>p.drillRunId),8,liveRoute+'drill-run-ledger');
+    const field=r.intake.map(p=>{
+      assert(p.evidenceId.startsWith('field-evidence:')&&p.executionStatus==='not-run');
+      return p.evidenceId.slice(15)+':'+p.executionStatus;
+    });
+    const views=r.nodes.filter(n=>n.nodeType==='publishedView').map(n=>'clientImpactForecast:'+n.nodeId.slice(14));
+    const sources=r.nodes.filter(n=>n.nodeType==='sourceRegistry').map(n=>'clientImpactForecast:source:'+n.sourceId);
+    for(const [i,row] of rows.entries())seededFacts(row,{
+      releaseSafe:true,status:i===2?'condition-gated':'release-safe',
+      summary:['release-safe commandPlanRefs only; command plan execution is not performed',
+        'drillLedgerRefs include run ids and evidence refs without creating a run',
+        'fieldEvidenceRefs are redacted condition gate keys; field smoke remains not-run',
+        'clientImpactForecastRefs point to viewer-safe digest projections only'][i],
+      label:['Command Plan refs','Drill Ledger refs','Field Evidence refs','Client Impact Forecast refs'][i],
+      blockedReason:i===2?'field-smoke-conditions-not-run':'operator-review-required',
+      route:[liveRoute+'command-plan',liveRoute+'drill-run-ledger','/ops/api/source-registry/field-bridge-condition-gates','/client/api/views'][i],
+      evidenceRefs:[[liveRoute+'graph',liveRoute+'command-plan'],[liveRoute+'drill-run-ledger'],
+        ['/ops/api/source-registry/field-bridge-condition-gates'],['/client/api/views','/client/api/views/{id}/events']][i],
+      commandPlanRefs:take(r.plans,8,liveRoute+'command-plan'),
+      drillLedgerRefs:i?drills:[],fieldEvidenceRefs:i===2?take(field,field.length,'/ops/api/source-registry/field-bridge-condition-gates'):[],
+      clientImpactForecastRefs:i===3?take(views.length?views:sources,8,'/client/api/views'):[]});
+  }
+  if(id==='UI-092'){
+    assert(r.run&&r.run===r.result.simulationRunId&&r.result.resultStatus==='not-run');
+    const labels=rows.map(p=>p.bundleItemId);
+    assert.equal(model.simulationHandoffMapEntries.length,Math.min(r.ready.length,12)||1);
+    for(const [i,p] of model.simulationHandoffMapEntries.entries()){
+      const v=r.ready[i],sources=[simRoute+'export-bundle',simRoute+'safe-apply-readiness'];
+      if(v)assert(v.candidateId&&v.readinessId&&v.readinessState&&typeof v.operatorApprovalRequired==='boolean'&&
+        typeof v.fieldEvidenceRequired==='boolean'&&Array.isArray(v.blockers),'missing handoff readiness');
+      seededFacts(p,{candidateId:v?v.candidateId:'candidate:pending',handoffId:'simulation-handoff:'+(v?v.candidateId:'pending'),
+        handoffStatus:v?.readinessState==='ready'?'ready-for-operator-review':'operator-review-required',
+        nextOperatorRole:v?.fieldEvidenceRequired?'field-operator':!v||v.operatorApprovalRequired?'operator':'ops-admin',
+        blockedReason:v?v.blockers.join(', ')||'none':'simulation-not-executed',bundleItemRefs:labels,
+        evidenceRefs:v?[...sources,v.readinessId]:sources,releaseSafe:true,readOnly:true});
+    }
+    const input=r.inputs.map(p=>p.inputId+'@'+p.sourceRoute);
+    const output=[r.run,'simulationResultEnvelope:'+r.result.resultStatus,simRoute+'command-plan-dry-run',simRoute+'impact-diff',
+      ...r.ledger.map(p=>p.simulationRunId),...r.dry.map(p=>p.resultId),...r.diffs.map(p=>p.diffId)];
+    const blockers=[...r.result.blockers,...r.ready.flatMap(p=>[p.readinessId,...p.blockers.map(b=>p.readinessId+':'+b)])];
+    const handoff=[...r.ready.slice(0,8).map(p=>'handoff:'+p.candidateId),...r.what.map(p=>'what-if:'+p.whatIfReplayId),
+      ...r.previews.map(p=>'notice-preview:'+p.noticePreviewId)];
+    for(const [i,row] of rows.entries())seededFacts(row,{
+      releaseSafe:true,readOnly:true,redactionPolicy:'redacted-release-safe',
+      summary:['redacted release-safe bundle of simulation input refs and computed output refs',
+        'redacted release-safe blocker map for simulation handoff review',
+        'redacted release-safe handoff map for operator review and release notes'][i],
+      bundleSection:['simulation input/output','readiness blocker','handoff map'][i],
+      evidenceRefs:[['input-pack','run-contract','run-ledger','command-plan-dry-run','impact-diff'],['safe-apply-readiness','impact-diff'],
+        ['rule-va-what-if-replay-pack','client-notice-preview','safe-apply-readiness']][i].map(k=>simRoute+k),
+      simulationInputRefs:take(input,[8,4,4][i],simRoute+'input-pack'),simulationOutputRefs:output.slice(0,[12,6,8][i]),
+      readinessBlockerRefs:take(blockers,[6,12,6][i],i===1?'safe-apply-readiness-not-approved':'simulation-not-executed'),
+      handoffMapRefs:take(handoff,[6,8,12][i],i===1?'handoff:blocker-review':'handoff:operator-review-required')});
+  }
+  if(id!=='UI-101')return;
+  verifyTickets(r.sites,r.runs,r.tickets);
+  assert.equal(rows.length,Math.min(24,r.outcomes.length));
+  for(const [i,p] of rows.entries()){
+    const v=r.outcomes[i],{siteId,sourceGroup}=v,same=sameGroup(v);
+    const site=r.sites.find(same),run=r.runs.find(same),attachment=r.attachments.find(same);
+    const ticket=r.tickets.find(t=>t.runbookId===run?.runbookId)??r.tickets.find(same);
+    const bundleId='exportHandoffBundle:'+siteId+':'+sourceGroup+':'+(i+1);
+    const handoffStatus=v.reconciliationStatus.includes('pending')?'pending-handoff':'handoff-ready';
+    const nextOperatorRole=ticket?.reviewer||'ops-reviewer',releaseSafeLabel='redacted-release-safe';
+    seededFacts(p,{siteId,sourceGroup,bundleId,handoffStatus,nextOperatorRole,releaseSafeLabel,
+      blockedReason:(ticket?ticket.reason+'; ':'')+v.pendingReason,
+      siteRefs:uniqueRefs(siteRoute+'source-registry-projection','site:'+siteId,'sourceGroup:'+sourceGroup,
+        (site?.sourceIds||[]).map(k=>'source:'+k),(site?.viewIds||[]).map(k=>'PublishedView:'+k)),
+      runbookRefs:uniqueRefs(siteRoute+'runbook-instance-ledger',run?.runbookId||'runbook:pending',run?.evidenceRefs),
+      approvalRefs:uniqueRefs(siteRoute+'approval-ticket-workflow',ticket?.approvalTicketId||'approval-ticket:pending',ticket?.evidenceRefs),
+      evidenceRefs:uniqueRefs(siteRoute+'field-evidence-attachment',attachment?.fieldEvidenceAttachmentId||'fieldEvidenceAttachment:pending',
+        v.evidenceRefs,attachment?.evidenceRefs),
+      outcomeRefs:[siteRoute+'outcome-reconciliation',v.reconciliationId,v.preSimulationRef,v.postExecutionRef],
+      handoffMapRefs:[siteRoute+'export-handoff-bundle',bundleId,handoffStatus,nextOperatorRole,releaseSafeLabel],
+      redactionReview:['rawLocatorIncluded=false','rawEndpointIncluded=false','credentialMaterialIncluded=false',
+        'rawProviderResponseIncluded=false','rawDiagnosticJsonIncluded=false','clientViewerRawMaterialIncluded=false']});
+  }
+}
+
+function verifySiteLinks(id,rows,refs,model){
+  verifyExports(id,rows,refs,model);
   if(id==='UI-099')verifyPilotTargets(rows,refs);
   if(id==='UI-098'||id==='UI-099'){
     const {runs,tickets}=refs;
+    const routes=[siteRoute+'source-registry-projection',siteRoute+'runbook-instance-ledger',siteRoute+'approval-ticket-workflow',simRoute+'field-evidence-adapter'];
+    if(id==='UI-098')assert.equal(rows.length,refs.intake.length||1);
     const priority=runs.find(r=>['field-needed','approval-needed','blocked'].includes(r.status));
     for(const [i,p] of rows.entries()){
       if(id==='UI-098'&&p.fieldEvidenceAttachmentId==='fieldEvidenceAttachment:pending'){
         assert.equal(refs.bridges.length,0);
+        seededFacts(p,{conditionRefs:['condition:pending:not-run'],evidenceRefs:routes,notRunReason:'field evidence adapter source is empty',
+          redactedFieldEvidence:'redactedFieldEvidence: no raw endpoint, credential, provider, or VLM material'});
         seededFacts(p,{runbookId:'runbook:pending',approvalTicketId:'approval-ticket:pending',
           siteRunbookEvidenceRef:'siteRunbookEvidenceRef:'+p.siteId+':'+p.sourceGroup+':pending'});
         continue;
       }
+      if(id==='UI-098'){
+        const record=refs.intake[i];
+        seededFacts(p,{conditionRefs:refs.conditions.filter(c=>c.evidenceId===record.evidenceId).map(c=>c.conditionId),
+          notRunReason:record.notRunReason,redactedFieldEvidence:record.redactedFieldEvidence,
+          conditionalNotRunEvidence:'conditionalNotRunEvidence: '+record.resultSummary,
+          evidenceRefs:[...record.evidenceRefs,...routes,p.siteRunbookEvidenceRef,
+            'runbookLedgerRef:'+p.runbookId+':conditional-field-evidence','approvalTicketRef:'+p.approvalTicketId+':field-needed']});
+      }
       if(!runs.length){
+        if(id==='UI-099')seededFacts(p,{executionRequestPreview:'executionRequestPreview: no eligible runbook candidate exists; not-run',
+          expectedOutcomeRef:'expectedOutcomeRef:pending:not-run',blockerRefs:['runbook-ledger-empty'],evidenceRefs:routes.slice(1,3)});
         assert.equal(p.runbookId,'runbook:pending');assert.equal(p.approvalTicketId,'approval-ticket:pending');continue;
       }
       const run=id==='UI-098'?(priority||runs[i%runs.length]):runs.find(r=>r.runbookId===p.runbookId);
@@ -484,23 +661,84 @@ function verifySiteLinks(id,rows,refs){
         const ready=ticket?.status==='approval',source=p.actionKind==='source-recheck-pilot';
         const gate=ready?(run.status==='ready'?'approval-gated-ready':'approval-gated-review'):
           ticket?.status==='field-needed'?'field-needed':'hold';
+        const notice=refs.notices.find(sameGroup(p)),attachment=refs.attachments.find(sameGroup(p));
+        seededFacts(p,{executionRequestPreview:'executionRequestPreview: '+(source?
+          'source recheck only after approval; no request is executed by this read model':'notice queue preview only; no send or queue write is performed'),
+          expectedOutcomeRef:'expectedOutcomeRef: '+(source?'source-health-recheck-result':'notice-queue-delivery')+':not-run',
+          blockerRefs:source?run.statusHistory:[notice.deliveryQueueState,notice.deliveryState],
+          evidenceRefs:source?[...run.evidenceRefs,...routes.slice(1,3),siteRoute+'field-evidence-attachment',
+            ...(attachment?[attachment.fieldEvidenceAttachmentId]:[])]:[...notice.evidenceRefs,siteRoute+'client-notice-by-site-view-group',routes[2]]});
         seededFacts(p,{approvalGateState:gate,pilotExecutionStatus:source&&gate==='approval-gated-ready'?gate:'approval-gated-not-run',
           pilotActionId:'limitedSafeExecutionPilot:'+p.siteId+':'+p.sourceGroup+':'+(source?'source-recheck':'notice-queue')+':'+(runs.indexOf(run)+1),
           idempotencyKey:'idempotencyKey:'+p.pilotActionId+':preview'});
       }
     }
   }
-  if(id==='UI-100'||id==='UI-101')for(const [i,p] of rows.entries()){
-    const v=refs[i];
-    assert(v,'missing site predecessor');
-    seededFacts(p,{siteId:v.siteId,sourceGroup:v.sourceGroup});
-    if(id==='UI-100')seededFacts(p,{pilotActionId:v.pilotActionId,actionKind:v.actionKind,
-      sourceImpactAfterRef:v.sourceRecheckRef,clientImpactAfterRef:v.noticeQueueRef,
-      reconciliationStatus:v.pilotExecutionStatus==='approval-gated-ready'?'pending-approved-execution':'pending-execution'});
-    else{
-      assert(p.siteRefs.includes('site:'+p.siteId)&&p.siteRefs.includes('sourceGroup:'+p.sourceGroup));
-      assert.deepEqual(p.outcomeRefs.slice(1,4),[v.reconciliationId,v.preSimulationRef,v.postExecutionRef]);
+  if(id==='UI-100'){
+    assert.equal(rows.length,Math.min(24,refs.pilots.length));
+    for(const [i,p] of rows.entries()){
+      const v=refs.pilots[i],{pilotActionId,actionKind,sourceId,siteId,sourceGroup,pilotExecutionStatus}=v;
+      const same=sameGroup(v),pack=type=>refs.packs.find(q=>same(q)&&q.inputType===type)?.packId;
+      const pre=pack('SourceRegistry')||'preSimulationRef:source-pack-pending';
+      const node=refs.graph.find(q=>q.sourceId===sourceId&&q.nodeType==='sourceRegistry')||
+        refs.graph.find(q=>same(q)&&q.nodeType==='sourceGroup');
+      const kinds=actionKind==='source-recheck-pilot'?['sourceRecheck','recovery']:['clientNotice'];
+      const diff=refs.diffs.find(q=>q.sourceId===sourceId&&kinds.includes(q.candidateType))||
+        refs.diffs.find(q=>q.sourceId===sourceId)||refs.diffs[0];
+      const notice=refs.notices.find(same);
+      assert(['approval-gated-not-run','approval-gated-ready'].includes(pilotExecutionStatus));
+      seededFacts(p,{pilotActionId,actionKind,siteId,sourceGroup,reconciliationId:'outcomeReconciliation:'+siteId+':'+sourceGroup+':'+(i+1),
+        preSimulationRef:pre,sourceImpactBeforeRef:node?.nodeId||pre,sourceImpactAfterRef:v.sourceRecheckRef||p.postExecutionRef,
+        eventImpactBeforeRef:pack('EventRecord')||'EventRecord:aggregate:pending',
+        clientImpactBeforeRef:notice?.noticePreviewId||pack('PublishedView')||'clientImpact:PublishedView:pending',
+        clientImpactAfterRef:v.noticeQueueRef||'noticeQueueRef:not-selected',
+        sourceImpactDiff:'source-reconciliation: '+(diff?diff.sourceHealthDiff:'pending impact diff'),
+        eventImpactDiff:'event-reconciliation: '+(diff?diff.eventRiskDiff:'pending EventRecord impact diff'),
+        clientImpactDiff:'client-reconciliation: '+(diff?diff.clientImpactDiff:'pending client impact diff'),
+        pendingReason:'pilotExecutionStatus='+pilotExecutionStatus+'; executionObserved=false; postExecutionRef=not-run',
+        evidenceRefs:uniqueRefs(siteRoute+'limited-safe-execution-pilot',siteRoute+'simulation-input-pack',simRoute+'impact-diff',
+          siteRoute+'impact-graph',siteRoute+'client-notice-by-site-view-group',pilotActionId,
+          pack('SourceRegistry'),pack('EventRecord'),pack('PublishedView'),diff?.diffId,notice?.noticePreviewId,v.evidenceRefs),
+        reconciliationStatus:pilotExecutionStatus==='approval-gated-ready'?'pending-approved-execution':'pending-execution'});
     }
+  }
+  if(id==='UI-097'){
+    const candidates=refs.dry.filter(p=>p.candidateType==='ruleFollowUp').slice(0,12);
+    assert.equal(rows.length,candidates.length||1);
+    for(const [i,p] of rows.entries()){
+      const v=candidates[i],site=refs.sites.find(s=>s.sourceIds.includes(v?.sourceId))||refs.sites[0];
+      const siteId=site?.siteId||'unassigned-site',sourceGroup=site?.sourceGroup||'unassigned-source-group';
+      const sourceId=(!v||v.sourceId==='pending-source')&&site?.sourceIds.length?site.sourceIds[0]:v?.sourceId||'pending-source';
+      const candidate=v?.candidateId||'candidate:default:ruleFollowUp',diff=refs.diffs.find(d=>d.candidateId===candidate);
+      const ready=refs.ready.find(d=>d.candidateId===candidate);
+      const node=refs.graph.find(n=>n.sourceId===sourceId&&n.nodeType==='EventRecord')||
+        refs.graph.find(n=>sameGroup({siteId,sourceGroup})(n)&&n.nodeType==='sourceGroup');
+      const threshold='thresholdCandidate:confidence+0.05',scenario='scenarioCandidate:'+(v?'loitering':'presence')+'-by-site';
+      const delta='ruleThresholdDelta='+threshold+'; scenarioDelta='+scenario;
+      seededFacts(p,{siteId,sourceGroup,sourceId,ruleCandidateId:candidate,ruleThresholdCandidate:threshold,scenarioCandidate:scenario,
+        eventRecordRef:'EventRecord:aggregate:'+siteId+':'+sourceGroup,vaFixtureRef:'vaFixtureRef:manual_ui_fulltest_va_seed_matrix',
+        changedFields:v?['ruleThresholdDelta','scenarioDelta','siteImpactDelta']:[],
+        siteImpactSummary:v?node?.viewerSafeImpactSummary??'siteImpactSummary: EventRecord, source health, PublishedView, and client impact are compared as read-only refs':
+          'siteImpactSummary: pending site impact graph, EventRecord aggregate, and VA fixture refs',
+        beforeMatchState:v?diff?.beforeState??'beforeMatchState: current site EventRecord/Rule projection':'beforeMatchState: current EventRecord/Rule projection',
+        afterMatchState:v&&diff?diff.afterState+' via siteRuleVaWhatIfBySite':'afterMatchState: siteRuleVaWhatIfBySite projection',
+        whatIfResultDelta:v?delta+'; '+(diff?diff.eventRiskDiff+'; '+diff.clientImpactDiff:'siteImpactDelta=viewer-safe-summary-only'):delta,
+        readinessState:v&&ready?ready.readinessState:'not-run'});
+      assert.deepEqual(p.affectedClientRefs,v?ready?.affectedClientRefs??(site?.viewIds||[]).map(k=>'PublishedView:'+k):[]);
+    }
+  }
+  if(id==='UI-106')for(const [i,p] of rows.entries()){
+    const a=refs[i%refs.length];
+    const kind=({'onvif-real-device':'onvif-connector-evidence','external-whep-turn':'external-whep-turn-connector-evidence',
+      'real-cloud-vlm-provider':'cloud-provider-connector-evidence'})[a.bridgeKind]||'field-connector-evidence';
+    seededFacts(p,{connectorKind:kind,fieldAttachmentRef:siteRoute+'field-evidence-attachment#'+a.fieldEvidenceAttachmentId,
+      endpointApprovalRef:'endpoint-approval-required:'+kind,credentialApprovalRef:'credential-approval-required:'+kind,
+      fieldSmokeStatus:a.fieldSmokeStatus||'field-smoke-not-run',redactedConnectorEvidence:'redactedConnectorEvidence: '+(a.redactedFieldEvidence||
+        'endpoint, locator, credential, provider, and debug material omitted'),
+      conditionRefs:[...a.conditionRefs,'credential-approval-required','endpoint-approval-required',p.fieldSmokeStatus],
+      evidenceRefs:[...a.evidenceRefs,'/ops/api/actions/readiness-preflight','/ops/api/actions/source-recheck-pilot',
+        '/ops/api/actions/outcome-reconciliation','/ops/api/actions/receipt-bundle',siteRoute+'field-evidence-attachment',
+        'onvif-connector-evidence','external-whep-turn-connector-evidence','cloud-provider-connector-evidence']});
   }
 }
 
@@ -514,8 +752,7 @@ function verifyOperations(id,p){
   assert.deepEqual(p.shown,p.reply,'different visible operation');
   assert.deepEqual(p.reply,operationRows(id,p.model),'different model projection');
   const entries=p.model[spec.field];
-  verifySiteLinks(id,entries,p.refs);
-  if(id==='UI-085')for(const row of entries)assert.deepEqual(row.commandPlanRefs,p.refs.length?p.refs:['/ops/api/live-operations/command-plan']);
+  verifySiteLinks(id,entries,p.refs,p.model);
   if(id==='UI-090')for(const row of entries){
     const candidate=p.refs.find(c=>c.candidateId===row.candidateId);
     const type=({maintenance:'maintenance',recovering:'recovery',degraded:'clientNotice'})[row.noticeStatus];
