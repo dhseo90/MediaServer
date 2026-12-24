@@ -5131,7 +5131,7 @@ export function campaignRun(feature,area,candidate,receipt,readFile,producer){
     // 지문을 대조한 요약의 실제 실행 구간을 예약에 묶는다. 예정에 없는 UI 단계의 빈 시각은 실행 증거가 아니다.
     assert(producer?.invocationId===receipt.invocationId,'different reserved producer');
     const duration=area==='30min'||area==='120min';
-    if(duration)assert.deepEqual(validateRunnerWindow(producer,Number.parseInt(area,10)),[]);
+    if(duration)assert.deepEqual(validateRunnerWindow(producer,Number.parseInt(area,10),{reservation:row}),[]);
     const spans=duration?[{startedAt:producer.runStartedAt,endedAt:producer.runEndedAt}]:
       producer.stages.filter(s=>s.status!=='not-run');
     let previous=Date.parse(row.started);
@@ -5438,6 +5438,7 @@ function compareLongrunCompletion(privateRoot,claim,receipt,producer) {
     !row.resourceHold && !row.firstFailure && feature.ownedRun!==row.run &&
     Date.parse(producer.runStartedAt)<=Date.parse(producer.runEndedAt) &&
     Date.parse(producer.runEndedAt)<=Date.parse(row.ended),'120 minute execution not closed');
+  assert.deepEqual(validateRunnerWindow(producer,120,{reservation:row}),[]);
   const proof=row.evidence;
   assert(proof.invocation===invocationId && proof.status==='collected' && proof.cleanup==='returned' &&
     proof.sourceVerified===true && proof.firstFailure===null,'ineligible 120 minute completion');

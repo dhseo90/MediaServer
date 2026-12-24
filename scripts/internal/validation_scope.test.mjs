@@ -324,7 +324,16 @@ test('independent 120-minute reservation, dispatch and final area readback agree
   }
   const storageEvidence={stored:2,generations:[{stored:1},{stored:1}],recoveryFixtures:1,
     cycles:1,detailed:['idle-1','final'],platform:'linux',hashes};
+  const wallSample=(ms,raw)=>({
+    rawBeforeNs:String(raw),rawAfterNs:String(raw+1n),utcNs:String(BigInt(ms)*1000000n),
+    beforeNs:String(BigInt(ms)*1000000n-1n),afterNs:String(BigInt(ms)*1000000n+1n),
+  });
+  const samples=shift=>({
+    start:wallSample(Date.parse('2026-01-01T00:02:00Z')+shift,20n),
+    end:wallSample(Date.parse('2026-01-01T02:02:00Z')+shift,7200000000022n),
+  });
   const producer = {result:'PASS',storageEvidence,authorization,command,ports,invocationId,outputDir:owner.root,
+    wallSamples:samples(0),
     runStartedAt:'2026-01-01T00:02:00Z',runEndedAt:'2026-01-01T02:02:00Z',
     sourceProvenance:{commitSha:f.third,branch:'fixture',worktreeClean:true},dispatchSha256:files['dispatch-120.json'],
     exitCode:0,failure:null,stopOnFirstFail:true,delegatedSteps:steps,iterationEvidence:{ledger},
@@ -381,13 +390,25 @@ test('independent 120-minute reservation, dispatch and final area readback agree
   // 결과와 영수증을 함께 다시 봉인해도 독립 종료 행과 달라진다.
   // 단조시간과 충돌하는 구간은 시간 대조에서, 길이가 같은 구간 이동은 독립 종료 원문에서 검출한다.
   assert.throws(()=>read(receipt,{...producer,runEndedAt:'2026-01-01T00:02:10Z'}),/runner wall interval/);
-  const altered={...producer,runStartedAt:'2026-01-01T00:02:01Z',runEndedAt:'2026-01-01T02:02:01Z'};
+  const altered={...producer,wallSamples:samples(1000),runStartedAt:'2026-01-01T00:02:01Z',runEndedAt:'2026-01-01T02:02:01Z'};
   const replacement=writeReceipt(f.directory,'altered/summary.json',altered);
   const rewritten={...outcome,summarySha256:replacement.sha256};
   const rewrittenReceipt={...receipt,summary:replacement,outcome:writeReceipt(f.directory,'altered-outcome.json',rewritten)};
   for (const file of Object.keys(files)) fs.copyFileSync(path.join(owner.root,file),
     path.join(f.directory,'altered',file));
   assert.throws(()=>read(rewrittenReceipt,altered,rewritten),/completed summary differs/);
+  // 원본·종료 결과·예약의 지문을 함께 갱신해도 시계 표본의 의미 오류는 거부한다.
+  for(const omit of [true,false]){
+    const bad=structuredClone(producer);
+    if(omit)delete bad.wallSamples;
+    else bad.wallSamples.end.beforeNs=bad.wallSamples.start.beforeNs;
+    const summary=writeReceipt(f.directory,'altered/summary.json',bad);
+    const result={...outcome,summarySha256:summary.sha256};
+    const updated={...receipt,summary,outcome:writeReceipt(f.directory,'altered-outcome.json',result)};
+    writeLedger([{...closed,evidence:{...evidence,summarySha256:summary.sha256,sha256:updated.outcome.sha256}}]);
+    assert.throws(()=>read(updated,bad,result),omit?/missing runner wall samples/:/overlapping runner wall samples/);
+  }
+  writeLedger([closed]);
   assert.throws(()=>read({...receipt,approval:undefined}));
   assert.throws(()=>read({...receipt,tree:f.initial}));
   assert.throws(()=>read(receipt,{...producer,authorization:{...authorization,candidate:undefined}}),/candidate differs/);

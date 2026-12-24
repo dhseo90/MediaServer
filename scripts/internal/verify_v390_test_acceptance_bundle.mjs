@@ -1361,7 +1361,8 @@ function validateLongrunSummary(payload, durationMinutes, childDir, historical =
   if (payload?.result !== "PASS") errors.push("longrun result is not PASS");
   if (Number(payload?.durationMinutes) !== durationMinutes) errors.push("longrun duration mismatch");
   if (payload?.realDurationEvidence !== true) errors.push("realDurationEvidence is not true");
-  errors.push(...validateMonotonicDurationEvidence(payload?.durationEvidence,{summary:payload}));
+  errors.push(...validateMonotonicDurationEvidence(payload?.durationEvidence,{summary:payload,
+    preservedFile:historical ? path.join(childDir,"summary.json") : undefined}));
   errors.push(...validateIterationLedger(payload?.iterationEvidence?.ledger, payload?.delegatedSteps));
   if (payload?.iterationEvidence?.valid !== true) errors.push("longrun iteration evidence is not valid");
   if (payload?.stopOnFirstFail !== true) errors.push("longrun stopOnFirstFail is not true");

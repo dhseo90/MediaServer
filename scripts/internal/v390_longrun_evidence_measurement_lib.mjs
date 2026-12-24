@@ -5,6 +5,7 @@ import os from "node:os";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {createHash} from "node:crypto";
+import {execFileSync} from "node:child_process";
 
 // 통합 smoke와 회차별 동일 세션의 생성·대조군·회수를 한 곳에서 확인한다.
 export function assertOwnedSession(row, owners) {
@@ -377,7 +378,7 @@ export function buildMonotonicDurationEvidence({
   return evidence;
 }
 
-export function validateMonotonicDurationEvidence(evidence, { ignoreEligibility = false, summary } = {}) {
+export function validateMonotonicDurationEvidence(evidence, { ignoreEligibility = false, summary, preservedFile, reservation } = {}) {
   const errors = [];
   if (evidence?.schema !== "media-server.v390-monotonic-duration-evidence.v1") errors.push("duration evidence schema mismatch");
   if (evidence?.clockSource !== "process.hrtime.bigint-monotonic") errors.push("runner clock is not monotonic");
@@ -418,30 +419,82 @@ export function validateMonotonicDurationEvidence(evidence, { ignoreEligibility 
   if (summary && !errors.length) {
     if (summary.durationMinutes !== undefined && summary.durationMinutes !== evidence.requestedMinutes)
       errors.push("child and measured duration differ");
-    errors.push(...wallIntervalErrors(summary,evidence));
+    errors.push(...wallIntervalErrors(summary,evidence,preservedFile,reservation));
   }
   return unique(errors);
 }
 
 // JSON 숫자로 남은 과거 단조시각도 Number 변환 전의 십진수 원문으로 복구한다.
 export function readRunnerSummary(raw) {
-  return JSON.parse(raw, (key,value,context)=>{
-    if (!["runnerStartedMonotonicNs","runnerEndedMonotonicNs","runnerElapsedNs"].includes(key) ||
-        typeof value !== "number") return value;
+  return JSON.parse(raw, function(key,value,context){
+    const runner = ["runnerStartedMonotonicNs","runnerEndedMonotonicNs","runnerElapsedNs"].includes(key);
+    const sample = Object.hasOwn(this,"rawBeforeNs") &&
+      ["rawBeforeNs","beforeNs","utcNs","afterNs","rawAfterNs"].includes(key);
+    if ((!runner && !sample) || typeof value !== "number") return value;
     const exact = context?.source ?? (Number.isSafeInteger(value) ? String(value) : "");
     return parseNanoseconds(exact).toString();
   });
 }
 
 // 실행 예약·자식·감독기의 요청 분량과 실제 부하를 같은 실행에 묶는다.
-export function validateRunnerWindow(summary, minutes) {
+export function validateRunnerWindow(summary, minutes, {preservedFile,reservation} = {}) {
   const clock = summary.durationEvidence;
-  const errors = validateMonotonicDurationEvidence(clock,{summary});
+  const errors = validateMonotonicDurationEvidence(clock,{summary,preservedFile,reservation});
   if (clock?.eligibleRealDuration !== true || clock.requestedMinutes !== minutes) errors.push("wrong runner duration");
   return errors;
 }
 
-function wallIntervalErrors({runStartedAt,runEndedAt,wallSamples},clock) {
+// 과거 시계의 호환 자격은 호출자가 지정한 보존 원본에서만 확인한다.
+// 원래 측정의 판독에만 사용하며 예약 승인이나 공식 실행의 적격 상태를 바꾸지 않는다.
+function preservedClock(summary,clock,file) {
+  if (typeof file !== "string") return false;
+  try {
+    const real = fs.realpathSync(file);
+    const relative = path.relative(process.cwd(),real);
+    const root = ".media_server.test/v460-vms/VMS-ACCEPTANCE/";
+    const published = relative.startsWith("docs/release-artifacts/");
+    if ((!published && !relative.startsWith(root)) || path.basename(real) !== "summary.json") return false;
+    const raw = fs.readFileSync(real);
+    const hash = data => createHash("sha256").update(data).digest("hex");
+    const git = (...args) => execFileSync("git",args,{stdio:["ignore","pipe","pipe"],maxBuffer:16*1024*1024});
+    assert.deepEqual(readRunnerSummary(raw),summary);
+    assert.deepEqual(summary.durationEvidence,clock);
+    const commit = summary.sourceProvenance?.commitSha;
+    if (!/^[0-9a-f]{40}$/.test(commit) || summary.result !== "PASS") return false;
+    if (published) {
+      if (!git("show","HEAD:"+relative).equals(raw)) return false;
+    } else {
+      if (!summary.invocationId) return false;
+      const {acceptanceRuns} = JSON.parse(fs.readFileSync(root+"feature-run.json"));
+      const rows = acceptanceRuns.filter(r => r.invocation === summary.invocationId);
+      const [row] = rows;
+      if (rows.length !== 1 || row.head !== commit || row.area !== clock.requestedMinutes+"min" ||
+          row.tree !== git("rev-parse",commit+"^{tree}").toString().trim()) return false;
+      if (row.originalMap) {
+        if (path.basename(row.originalMap) !== row.originalMap) return false;
+        const map = fs.readFileSync(root+row.originalMap);
+        if (hash(map) !== row.mapSha256 || JSON.parse(map)[relative] !== hash(raw)) return false;
+      } else if (row.evidence?.invocation !== summary.invocationId || row.evidence.sourceVerified !== true ||
+          row.evidence.summarySha256 !== hash(raw)) return false;
+    }
+    const runner = git("show",commit+":scripts/internal/verify_v390_server_longrun.mjs").toString();
+    return runner.includes("runStartedMonotonicNs") && !runner.includes("wallSamples");
+  } catch {
+    return false;
+  }
+}
+
+// Python 예약 원본의 마이크로초를 Date.parse의 밀리초로 절삭하지 않는다.
+function reservationNs(value) {
+  const iso = typeof value === "string" && value.match(/^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,9}))?(?:Z|\+00:00)$/);
+  if (!iso) return null;
+  const ms = Date.parse(iso[1]+"Z");
+  if (!Number.isSafeInteger(ms) || new Date(ms).toISOString() !== iso[1]+".000Z") return null;
+  return BigInt(ms)*1_000_000n + BigInt((iso[2] || "").padEnd(9,"0"));
+}
+
+function wallIntervalErrors(summary,clock,preservedFile,reservation) {
+  const {runStartedAt,runEndedAt,wallSamples} = summary;
   const errors = [];
   const instant = value => {
     const ms = Date.parse(value);
@@ -454,26 +507,55 @@ function wallIntervalErrors({runStartedAt,runEndedAt,wallSamples},clock) {
   // 과거에는 독립 시계 표본이 없다. 벽시계가 SECONDS로 잰 내부 부하를 포함해야 하며
   // 별도 시계의 속도 차이를 ms 반올림 오차로 가정해 단조 경과와 등치하지 않는다.
   const loadNs = BigInt(clock.delegated.elapsedSeconds) * 1_000_000_000n;
-  if (wallSamples === undefined && clock.delegated.elapsedSeconds * 1000 >= wallMs + 1000)
+  if (wallSamples === undefined) {
+    if (reservation !== undefined || !preservedClock(summary,clock,preservedFile)) return ["missing runner wall samples"];
+    if (clock.delegated.elapsedSeconds * 1000 >= wallMs + 1000)
+      errors.push("runner wall interval shorter than load");
+    return errors;
+  }
+  const read = (sample,ms) => {
+    const ns = name => parseNanoseconds(sample?.[name],errors,name);
+    const stamp = ns("utcNs"), before = ns("beforeNs"), after = ns("afterNs");
+    const rawBefore = ns("rawBeforeNs"), rawAfter = ns("rawAfterNs");
+    if (stamp/1_000_000n !== BigInt(ms)) errors.push("runner wall interval differs from UTC sample");
+    if (before > after || rawBefore > rawAfter) errors.push("unordered runner wall samples");
+    return {stamp,before,after,rawBefore,rawAfter};
+  };
+  const start = read(wallSamples?.start,startMs), end = read(wallSamples?.end,endMs);
+  if (errors.length) return errors;
+  // 양쪽 표본 사이에 Runner와 부하 전체가 있다. 겹친 표본으로 UTC 허용 구간을 넓히지 않는다.
+  if (start.after > end.before || start.rawAfter > end.rawBefore) return ["overlapping runner wall samples"];
+  const utc = end.stamp - start.stamp;
+  const inner = end.before - start.after;
+  const outer = end.after - start.before;
+  // Bash의 초 단위 절삭과 OS의 두 시계 해상도를 구분한다. 원점은 비교하지 않는다.
+  if (loadNs >= utc + 1_000_000_000n || loadNs >= inner + 1_000_000_000n + 2000n)
     errors.push("runner wall interval shorter than load");
-  if (wallSamples !== undefined) {
-    const read = (sample,ms) => {
-      const ns = name => parseNanoseconds(sample?.[name],errors,name);
-      const stamp = ns("utcNs"), before = ns("beforeNs"), after = ns("afterNs");
-      const rawBefore = ns("rawBeforeNs"), rawAfter = ns("rawAfterNs");
-      if (stamp/1_000_000n !== BigInt(ms) || before > after || rawBefore > rawAfter)
-        errors.push("unordered runner wall samples");
-      return {stamp,before,after,rawBefore,rawAfter};
-    };
-    const start = read(wallSamples?.start,startMs), end = read(wallSamples?.end,endMs);
-    const utc = end.stamp - start.stamp;
-    // 같은 시간축끼리 뺀 구간만 비교한다. UTC 호출 양쪽의 OS 단조 표본이 실제 측정 폭이다.
-    // 공식 Mac의 CLOCK_REALTIME과 CLOCK_MONOTONIC 해상도는 각각 1µs다.
-    // 두 경과의 절삭 차이는 합계 2µs 미만이며 Runner·위임 부하의 최소 시간은 그대로다.
-    if (loadNs >= utc + 1_000_000_000n) errors.push("runner wall interval shorter than load");
-    if (utc + 2000n <= end.before-start.after || utc >= end.after-start.before + 2000n ||
-        end.rawBefore-start.rawAfter < BigInt(clock.runnerElapsedNs))
-      errors.push("runner wall interval contradicts measured clocks");
+  // 공식 Mac SDK sys/timex.h의 MAXFREQ(나노초/초)로 raw 경과에 따른 주파수 보정만 계산한다.
+  // UTC와 CLOCK_MONOTONIC의 해상도는 각 1µs다. 이 오차로 최소 부하나 Runner 시간을 줄이지 않는다.
+  const adjustment = raw => (raw * 500_000n + 999_999_999n) / 1_000_000_000n;
+  const rawGap = end.rawBefore - start.rawAfter;
+  const rawSpan = end.rawAfter - start.rawBefore;
+  // 개별 표본에서는 raw가 바깥쪽이고 두 표본 사이에서는 보정 시계가 바깥쪽이다.
+  if ([start,end].some(s => {
+    const width = s.rawAfter - s.rawBefore;
+    return s.after-s.before >= width + adjustment(width) + 2000n;
+  }) || utc + 2000n <= inner || utc >= outer + 2000n ||
+      outer >= rawSpan + adjustment(rawSpan) + 2000n ||
+      rawGap < BigInt(clock.runnerElapsedNs) || rawGap >= inner + adjustment(rawGap) + 2000n)
+    errors.push("runner wall interval contradicts measured clocks");
+  // 실제 승인 원장이 있는 소비자에서는 표본 자체를 포함한 전체 측정이 예약 안에 있어야 한다.
+  if (reservation !== undefined) {
+    const from = reservationNs(reservation?.started), until = reservationNs(reservation?.ended);
+    // 시작 전과 종료 후의 여유는 서로 바꾸어 쓸 수 없다. 두 before는 종료 UTC까지,
+    // 두 after는 시작 UTC부터 각각 해당 쪽 예약 경계 안에 들어가야 한다.
+    const exceeds = (adjusted,raw,available) =>
+      adjusted >= available + 2000n || raw >= available + adjustment(raw) + 2000n;
+    if (from === null || until === null || start.stamp < from || end.stamp > until ||
+        exceeds(outer,rawSpan,until-from) ||
+        exceeds(end.before-start.before,end.rawBefore-start.rawBefore,end.stamp-from) ||
+        exceeds(end.after-start.after,end.rawAfter-start.rawAfter,until-start.stamp))
+      errors.push("runner clock samples outside reservation");
   }
   return errors;
 }

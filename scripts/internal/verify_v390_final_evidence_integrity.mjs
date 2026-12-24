@@ -420,7 +420,8 @@ check("actual child evidence uses measured cleanup", () => {
   if (summary.executionMode !== "actual") return;
   const longrun = readChild(summary.longrun30?.summaryPath, "30-minute");
   assert(!summary.invocationId || longrun.invocationId === summary.invocationId, "30-minute invocation differs");
-  validateLongrunChild(longrun, 30, "30-minute");
+  validateLongrunChild(longrun, 30, "30-minute",
+    summary.invocationId ? undefined : path.resolve(path.dirname(summaryPath),summary.longrun30.summaryPath));
   assert(longrun.cleanup?.verificationSource === "pid-port-artifact-before-after-observation", "30-minute cleanup source mismatch");
   assert(validateCleanupMeasurement(longrun.cleanup?.measurement).length === 0, "30-minute raw cleanup measurement invalid");
   remeasureCleanupAfter(longrun.cleanup?.measurement, "30-minute");
@@ -435,7 +436,8 @@ check("actual child evidence uses measured cleanup", () => {
   if (summary.longrun120?.status === "PASS") {
     const longrun120 = readChild(summary.longrun120?.summaryPath, "120-minute");
     assert(!summary.invocationId || longrun120.invocationId === summary.invocationId, "120-minute invocation differs");
-    validateLongrunChild(longrun120, 120, "120-minute");
+    validateLongrunChild(longrun120, 120, "120-minute",
+      summary.invocationId ? undefined : path.resolve(path.dirname(summaryPath),summary.longrun120.summaryPath));
     assert(longrun120.cleanup?.verificationSource === "pid-port-artifact-before-after-observation", "120-minute cleanup source mismatch");
     assert(validateCleanupMeasurement(longrun120.cleanup?.measurement).length === 0, "120-minute raw cleanup measurement invalid");
     remeasureCleanupAfter(longrun120.cleanup?.measurement, "120-minute");
@@ -480,11 +482,11 @@ function readChild(filePath, label) {
   return child;
 }
 
-function validateLongrunChild(child, durationMinutes, label) {
+function validateLongrunChild(child, durationMinutes, label, preservedFile) {
   assert(child.schema === "media-server.v390-server-longrun.v2", `${label} longrun schema mismatch`);
   assert(child.realDurationEvidence === true, `${label} real duration is not eligible`);
   assert(Number(child.durationMinutes) === durationMinutes, `${label} duration mismatch`);
-  assert(validateMonotonicDurationEvidence(child.durationEvidence,{summary:child}).length === 0,
+  assert(validateMonotonicDurationEvidence(child.durationEvidence,{summary:child,preservedFile}).length === 0,
     label + " inconsistent runner interval");
   assert(validateIterationLedger(child.iterationEvidence?.ledger, child.delegatedSteps).length === 0, `${label} iteration ledger invalid`);
 }

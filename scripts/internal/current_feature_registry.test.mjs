@@ -4408,7 +4408,7 @@ test('campaign duration contains the delegated load and fits the same reservatio
   const date=ms=>new Date(Date.UTC(2026,0,1)+ms).toISOString();
   for(const minutes of [30,120]){
     const area=minutes+'min',seconds=minutes*60,start=9007199254740993n,ns=BigInt(seconds)*1000000000n;
-    const check=(elapsed,load,wall,edit=()=>{})=>{
+    const check=(elapsed,load,wall,edit=()=>{},lead=1000,tail=1000)=>{
       const durationEvidence=buildMonotonicDurationEvidence({requestedMinutes:minutes,fixtureMode:false,
         runnerStartedNs:start,runnerEndedNs:start+elapsed,delegated:{schema:'media-server.predev-monotonic-duration.v1',
           clockSource:'bash-SECONDS-monotonic',startedSeconds:10,endedSeconds:10+load,elapsedSeconds:load,
@@ -4424,11 +4424,11 @@ test('campaign duration contains the delegated load and fits the same reservatio
       const encoded=JSON.stringify(s).replace('"'+start+'"',String(start)),sum=digest(encoded);
       const p=readRunnerSummary(encoded);
       assert.equal(p.durationEvidence.runnerStartedMonotonicNs,String(start));
-      const base={area,head:commit,tree,ref,scopeSha256:digest(raw)},approval={...base,decision:'bound',at:date(0),cap:1,scopeFile:'scope'};
+      const base={area,head:commit,tree,ref,scopeSha256:digest(raw)},approval={...base,decision:'bound',at:date(1000-lead),cap:1,scopeFile:'scope'};
       const receipt={invocationId:'observed',identity:{sha256:digest('identity')},outcome:{sha256:digest('outcome')},summary:{sha256:sum}};
       const evidence={invocation:'observed',sourceVerified:true,status:'collected',cleanup:'returned',firstFailure:null,
         identitySha256:receipt.identity.sha256,summarySha256:sum,sha256:receipt.outcome.sha256};
-      const row={...base,run:'one',plan:'plan',number:1,started:date(0),ended:date(wall+2000),approval:'bound',
+      const row={...base,run:'one',plan:'plan',number:1,started:date(1000-lead),ended:date(wall+1000+tail),approval:'bound',
         status:'collected',cleanup:'returned',invocation:'observed',evidence};
       campaignRun({feature:'VMS-ACCEPTANCE',executionApprovals:[approval],acceptanceRuns:[row]},area,{commit,tree},receipt,()=>raw,p);
       assert.deepEqual(validateRunnerWindow(p,minutes),[]);
@@ -4441,7 +4441,58 @@ test('campaign duration contains the delegated load and fits the same reservatio
     check(ns+500000000n,seconds+1,ms+500);
     check(ns,seconds,ms+4);
     check(ns+10000000000n,seconds,ms+9950);
-    for(const drift of [-3962,51])check(ns+10000000000n,seconds,ms+10000+drift,s=>delete s.wallSamples);
+    // 현행 후보는 시계 표본을 없애거나 과거 원본이라고 선언해도 호환 자격이 생기지 않는다.
+    const omit=s=>delete s.wallSamples;
+    for(const drift of [-3962,51])assert.throws(()=>check(ns+10000000000n,seconds,ms+10000+drift,omit),/missing runner wall samples/);
+    for(const drop of [omit,s=>{omit(s);s.historical=true;s.legacy=true;}])
+      assert.throws(()=>check(ns,seconds,ms,drop),/missing runner wall samples/);
+    // Runner와 바깥 raw 경과를 함께 늘려도 보정 시계 구간을 벗어난다.
+    assert.throws(()=>check(2n*ns,seconds,ms+120000),/contradicts measured clocks/);
+    check(ns+120000000000n,seconds,ms+120000-26);
+    for(const drop of [false,true]){
+      assert.throws(()=>check(2n*ns,seconds,ms+120000,s=>{
+        s.wallSamples.end.rawBeforeNs=String(start+ns+120000000000n);
+        s.wallSamples.end.rawAfterNs=String(start+ns+120000000002n);
+        if(drop)omit(s);
+      }),drop?/missing runner wall samples/:/contradicts measured clocks/);
+    }
+    for(const side of ['start','end']){
+      assert.throws(()=>check(ns,seconds,ms,s=>delete s.wallSamples[side]),/nanoseconds invalid/);
+      for(const key of ['rawBeforeNs','beforeNs','utcNs','afterNs','rawAfterNs']){
+        assert.throws(()=>check(ns,seconds,ms,s=>delete s.wallSamples[side][key]),/nanoseconds invalid/);
+        assert.throws(()=>check(ns,seconds,ms,s=>s.wallSamples[side][key]=[s.wallSamples[side][key]]),/nanoseconds invalid/);
+      }
+    }
+    // 두 시계는 각각 자기 축 안에서만 비교한다. 표본 내부 같은 눈금은 허용한다.
+    for(const [left,right] of [['beforeNs','afterNs'],['rawBeforeNs','rawAfterNs']]){
+      check(ns,seconds,ms,s=>s.wallSamples.start[left]=s.wallSamples.start[right]);
+      for(const change of [
+        (a,b)=>b[left]=String(BigInt(a[left])-1000000n),
+        (a,b)=>a[right]=String(BigInt(b[right])+1000000n),
+        (a,b)=>b[left]=a[left],
+        (a,b)=>b[left]=String(BigInt(b[right])+1n),
+      ])assert.throws(()=>check(ns,seconds,ms,s=>change(s.wallSamples.start,s.wallSamples.end)),/overlapping|unordered/);
+    }
+    assert.throws(()=>check(ns,seconds,ms,s=>s.wallSamples.end.afterNs=String(start+ns*2n)),/contradicts/);
+    for(const side of ['start','end'])for(const both of [true,false]){
+      assert.throws(()=>check(ns,seconds,ms,s=>{
+        const sample=s.wallSamples[side],first=side==='start',delta=(first?-3n:3n)*ns;
+        for(const key of [first?'rawBeforeNs':'rawAfterNs',...(both?[first?'beforeNs':'afterNs']:[])])
+          sample[key]=String(BigInt(sample[key])+delta);
+      }),/outside reservation/);
+    }
+    // 90초 선점은 그 표본이 속한 쪽에 여유가 있을 때만 허용한다.
+    for(const first of [true,false])for(const rawOnly of [true,false]){
+      const expand=s=>{
+        const sample=s.wallSamples[first?'start':'end'];
+        const fields=[first?'rawBeforeNs':'rawAfterNs'];
+        if(!rawOnly)fields.push(first?'beforeNs':'afterNs');
+        for(const key of fields)sample[key]=String(BigInt(sample[key])+(first?-90n:90n)*1000000000n);
+      };
+      const lead=first?180000:1000,tail=first?1000:180000;
+      check(ns,seconds,ms,expand,lead,tail);
+      assert.throws(()=>check(ns,seconds,ms,expand,tail,lead),/outside reservation/);
+    }
     assert.throws(()=>check(ns,seconds+1,ms));
     assert.throws(()=>check(ns-1n,seconds,ms));
     assert.throws(()=>check(ns+120000000000n,seconds*2,ms+120000));
