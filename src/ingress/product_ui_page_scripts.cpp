@@ -2289,7 +2289,7 @@ void AppendOpsShellScript(std::ostringstream& out,
                   item.siteId || item.sourceId || 'site-health',
                   item.rollupState || item.healthState || item.status || 'health rollup',
                   item.siteId || item.sourceGroup || item.sourceId || 'site',
-                  `offline=${display(item.offlineCount ?? item.offlineSources ?? 0)} · degraded=${display(item.degradedCount ?? item.degradedSources ?? 0)} · fieldNeeded=${display(item.fieldNeededCount ?? item.fieldNeededSources ?? 0)}`,
+                  `offline=${display(item.offlineSourceCount ?? item.offlineCount ?? item.offlineSources ?? 0)} · degraded=${display(item.degradedSourceCount ?? item.degradedCount ?? item.degradedSources ?? 0)} · fieldNeeded=${display(item.fieldNeededSourceCount ?? item.fieldNeededCount ?? item.fieldNeededSources ?? 0)}`,
                   String(item.rollupState || item.healthState || item.status || '').includes('field') ? 'warn' : ''))
               .join('')
             : '<div class="empty">site health rollup 항목이 아직 없습니다.</div>';

@@ -4,6 +4,7 @@ import {registerDirectory, ownsDirectory} from "./official_run_binding.mjs";
 
 import fs from "node:fs";
 import { validateReleaseRecordDocumentation } from "./documentation_contract_lib.mjs";
+import {stabilizationCommands} from "./current_feature_registry.mjs";
 import {testV450ReleaseRegistration,v450ReleaseCommands,v450ExplicitModelExperiments} from "./v450_release_checks.mjs";
 import path from "node:path";
 import process from "node:process";
@@ -1359,7 +1360,16 @@ check("native exact manifest contract is a unique early feature gate in the comp
   const required = [...new Set(registered.flatMap(f=>f.stabilizationCommands??[]))].sort();
   const nested=["verify-v320-source-reliability-runtime-sample","verify-v360-field-evidence-simulation-adapter",
     "verify-vlm-runtime-opt-in-contract","verify-vlm-privacy-transfer-guard"];
-  const added = required.filter(c=>!names.includes(c) && !nested.includes(c));
+  // 명시 명령과 안정화의 정적 runner를 구분한다. 중첩 네 개는 기존 상위 명령의 로그에서 소비한다.
+  const explicit = required.filter(name=>!nested.includes(name));
+  const fromRunners = stabilizationCommands(registered.map(f=>({...f,stabilizationCommands:[]})));
+  const extra = fromRunners.filter(name=>!explicit.includes(name));
+  assert(extra.length === 32 && extra.every(name=>registered.some(f=>f.areas.includes("stabilization") &&
+    f.runners.includes("scripts/internal/"+name.replaceAll("-","_")+".mjs"))),"missing registered static runner");
+  const planned = [...explicit,...extra].sort();
+  const added = planned.filter(name=>!names.includes(name));
+  assert(planned.length === 105 && added.length === 97 && nested.every(name=>required.includes(name)),
+    "registered stabilization command ownership differs");
   assert(required.includes("verify-auth-users") && required.includes("verify-v320-source-reliability-runtime-sample") &&
     required.includes("verify-v230-vlm-opt-in-operational-evidence"),"missing registered functional checks");
   const expectedIds = [

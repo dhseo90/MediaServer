@@ -1828,8 +1828,9 @@ def request(method, route):
     elif route.endswith("/source-health"):
         result={"ok":True,"schema":"media-server.ops.source-health.v1","status":"source-health",
                 "sourceHealth":[{"sourceId":"1","status":"offline","reason":"no-subscriber",
-                                 "checkedAt":"2026-01-01T00:00:0%dZ"%next(times)}],
+                                 "checkedAt":"2026-01-01T00:00:0%d.123Z"%next(times)}],
                 "summary":dict(total=1,offline=1,live=0,connecting=0,stale=0,unknown=0)}
+        result["generatedAt"]=result["sourceHealth"][0]["checkedAt"]
     else:
         result={"enabled":True,"sentCount":iteration,"enqueuedCount":iteration,"storedCount":iteration}
     return 200,json.dumps(result).encode()
@@ -1941,6 +1942,19 @@ for iteration in (1,2):
             if(r.step==='soak-1-va-events')delete r.observed.cycle;
           },other,area,false,draft),/missing operation cycle/);
           if(other.id==='SRC-012'){
+            // HTTP 원문과 회차 지문을 함께 갱신해도 다른 스냅샷의 시각을 사용할 수 없다.
+            for(const phase of ['before','after'])for(const change of [
+              a=>a.generatedAt='2011-01-01T00:00:00.000Z',a=>a.generatedAt='2030-01-01T00:00:00.000Z',
+              a=>delete a.generatedAt,a=>a.sourceHealth[0].checkedAt=a.generatedAt.replace('.123','.124'),
+              a=>a.generatedAt=a.sourceHealth[0].checkedAt='2026-02-30T00:00:00.000Z']){
+              assert.throws(()=>measure(r=>{
+                if(r.step!=='soak-2-va-events')return;
+                const c=r.observed.cycle,h=c.sourceHealth[phase],doc=JSON.parse(h.raw);
+                change(doc);h.raw=JSON.stringify(doc);
+                if(phase==='before')c.state.responseSha256['/ops/api/source-health']=c.requests[2].sha256=digest(h.raw);
+                else h.sha256=digest(h.raw);
+              },other,area,false,draft),/different source health snapshot/);
+            }
             for(const change of [v=>v.role='viewer',v=>delete v.after,v=>v.after.monotonicNs=v.before.monotonicNs,
               v=>{const a=JSON.parse(v.after.raw);a.sourceHealth[0].sourceId='11';v.after.raw=JSON.stringify(a);v.after.sha256=digest(v.after.raw);},
               v=>{v.after.raw=v.before.raw;v.after.sha256=digest(v.after.raw);}]){
@@ -4013,14 +4027,39 @@ test('Operation screens use the selected product rows, refetch, permissions and 
       other.details[name][0][1]=f.panelCell('different owner');
       assert.throws(()=>check(other),/missing side panels/);
     }
-    // 제품 렌더러가 집계 수치를 누락한 경우 표시 비교에서 차단한다. 서버의 0과 미표시를 구분한다.
-    if(id==='UI-095')for(const [key,state] of [['offline','offline'],['degraded','degraded'],['fieldNeeded','field-needed']]){
-      const sample=operationFixture(id,f,b=>Object.assign(b.siteHealthRollup[0],{
-        rollupState:state,healthySourceCount:0,[key+'SourceCount']:1}));
-      const markup=sample.panels['#dashSiteOperationsHealthList'].innerHTML;
-      if(markup.includes(key+'=1'))check(await j.observeOperation(sample.screen,id,sample.request));
-      else{
-        assert(markup.includes(key+'=0'));
+    // 실제 제품 표시와 권한·재조회를 통과한 후에만 과거의 잘못된 HTML을 따로 대입한다.
+    if(id==='UI-095'){
+      for(const [offline,degraded,fieldNeeded,state] of [[0,0,0,'healthy'],[1,0,0,'offline'],[0,1,0,'degraded'],
+        [0,0,1,'field-needed'],[1,2,3,'field-needed']]){
+        const sample=operationFixture(id,f,(b,site)=>{
+          const roll=b.siteHealthRollup[0],nodes=b.siteImpactGraphNodes;
+          const count=offline+degraded+fieldNeeded;
+          for(let n=1;n<count;n++){
+            const source='extra-'+n;
+            for(const target of [site,roll]){
+              target.sourceCount++;
+              target.sourceIds.push(source);
+            }
+            for(const node of nodes.slice(2,6))nodes.push({...node,sourceId:source,publishedViewIds:[],
+              nodeId:node.nodeId.replace('source-2',source)});
+          }
+          Object.assign(roll,{rollupState:state,healthySourceCount:count?0:1,offlineSourceCount:offline,
+            degradedSourceCount:degraded,fieldNeededSourceCount:fieldNeeded,offlineCount:9,degradedSources:9,fieldNeededCount:9});
+          if(count>1){
+            const copy=v=>JSON.parse(JSON.stringify(v).replaceAll('siteId-2','siteId-3').replaceAll('source-2','source-3')
+              .replaceAll('extra-','another-').replaceAll('9001','9002'));
+            b.siteRegistryProjection.push(copy(site));
+            b.siteHealthRollup.push({...copy(roll),offlineSourceCount:3,degradedSourceCount:2,fieldNeededSourceCount:1});
+            nodes.push(...copy(nodes));
+          }
+        });
+        const panel=sample.panels['#dashSiteOperationsHealthList'];
+        const expected='offline='+offline+' · degraded='+degraded+' · fieldNeeded='+fieldNeeded;
+        assert(panel.innerHTML.includes(expected),panel.innerHTML);
+        check(await j.observeOperation(sample.screen,id,sample.request));
+        const wrong=offline+degraded+fieldNeeded===6?'offline=3 · degraded=2 · fieldNeeded=1':
+          'offline='+(state==='healthy'?1:0)+' · degraded=0 · fieldNeeded=0';
+        panel.innerHTML=panel.innerHTML.replace(expected,wrong);
         await assert.rejects(j.observeOperation(sample.screen,id,sample.request),/different operation subpanel/);
       }
     }
@@ -4317,4 +4356,102 @@ test('campaign binds a single reservation to the approved candidate, return and 
   assert.throws(()=>check({},[row]));
   assert.throws(()=>check({},[],{...approval,at:'2026-01-04'}));
   assert.throws(()=>check({},[],approval,Buffer.concat([raw,Buffer.from(' ')])));
+});
+
+// 양쪽 서버에 동일하게 잘못 배포된 경우도 후보의 Vite 진입점·CSS 전체·고지 파일과 대조한다.
+test('deployment assets are distinct, ordered, role-bound and measured against the candidate',async()=>{
+  const {compareDeploymentAssets}=await import('./current_feature_registry.mjs');
+  const files=new Map(),normal=[],error=[],boundary=[];
+  for(const surface of ['ops','client']){
+    const ops=surface==='ops',role=ops?'operator':'viewer',id='VMS-BUNDLE-'+surface.toUpperCase();
+    const root='frontend/dist/'+surface+'/',prefix='/'+surface+'/assets/vms/';
+    const entry={src:'src/'+surface+'.tsx',isEntry:true,file:'assets/'+surface+'-v1.js',
+      css:['assets/base-v1.css','assets/'+surface+'-v2.css']};
+    files.set(root+'.vite/manifest.json',JSON.stringify({[entry.src]:entry}));
+    const assets=[],transfers=[],denied=[];
+    for(const file of [entry.file,...entry.css,'THIRD_PARTY_NOTICES.txt']){
+      const url=prefix+path.basename(file),bytes=Buffer.from(file);
+      const type=file.endsWith('.txt')?'plain':file.endsWith('.css')?'css':'javascript';
+      files.set((type==='plain'?'frontend/':root)+file,bytes);
+      assets.push({url,sha256:digest(bytes),mime:'text/'+type+'; charset=utf-8',cache:'private, no-store'});
+      transfers.push({url,getBytes:bytes.length,headLength:String(bytes.length),headBytes:0});
+      denied.push({url,role:'anonymous',status:401});
+      if(ops)denied.push({url,role:'viewer',status:403});
+    }
+    for(const name of [surface+'-previous.js','manifest.json','nested/'+surface+'-v1.js',(ops?'client':'ops')+'-v1.js'])
+      denied.push({url:prefix+name,role,status:404});
+    const rotation=[ops?'/ops/home':'/client/live',...assets.map(a=>a.url)].map(url=>({url,role,passwordChangeRequired:true,
+      get:{status:302,location:'/password/change'},head:{status:302,location:'/password/change',bodyBytes:0},
+      post:{status:403,error:'password change is required'}}));
+    normal.push({id,assets,focus:'vms-main-content',labels:['본문으로 건너뛰기','Skip to main content']});
+    error.push({id,denied});boundary.push({id,transfers:[...rotation,...transfers,{method:'POST',status:405,allow:'GET, HEAD'}]});
+  }
+  const check=edit=>{
+    const docs=structuredClone({normal,error,boundary});
+    if(edit)edit(docs.normal[0].assets,docs.error[0].denied,docs.boundary[0].transfers,docs.normal[1].assets);
+    return compareDeploymentAssets(Object.fromEntries(Object.entries(docs).map(([k,v])=>[k,{observed:JSON.stringify(v)}])),
+      file=>files.get(file));
+  };
+  assert.equal(check().length,8);
+  for(const change of [a=>a[0]=a[1],a=>a.splice(1,1),a=>a[2]=a[1],a=>a[0].sha256=digest('another build'),
+    (a,e,t,b)=>a[0]=b[0],a=>a[0].mime='text/plain',(a,e)=>e.fill(e.at(-3),-4),(a,e)=>e[0].role='operator',
+    (a,e,t)=>t.at(-1).allow='POST',(a,e,t)=>t.at(-2).headBytes=1,
+    (a,e,t)=>Object.assign(t.at(-5),{getBytes:777,headLength:'777'}),(a,e,t)=>t[0].get.status=200])
+    assert.throws(()=>check(change));
+});
+
+// 독립적인 Bash·Runner 경과와 승인 구간의 포함 관계를 나노초 원문으로 검사한다.
+test('campaign duration contains the delegated load and fits the same reservation',async()=>{
+  const {buildMonotonicDurationEvidence,readRunnerSummary,validateRunnerWindow}=await import('./v390_longrun_evidence_measurement_lib.mjs');
+  const commit='a'.repeat(40),tree='b'.repeat(40),ref='refs/heads/fixture';
+  const raw=Buffer.from(JSON.stringify({candidate:commit,release:{head:commit,tree,inspectionCommit:commit,ref}}));
+  const date=ms=>new Date(Date.UTC(2026,0,1)+ms).toISOString();
+  for(const minutes of [30,120]){
+    const area=minutes+'min',seconds=minutes*60,start=9007199254740993n,ns=BigInt(seconds)*1000000000n;
+    const check=(elapsed,load,wall,edit=()=>{})=>{
+      const durationEvidence=buildMonotonicDurationEvidence({requestedMinutes:minutes,fixtureMode:false,
+        runnerStartedNs:start,runnerEndedNs:start+elapsed,delegated:{schema:'media-server.predev-monotonic-duration.v1',
+          clockSource:'bash-SECONDS-monotonic',startedSeconds:10,endedSeconds:10+load,elapsedSeconds:load,
+          durationSec:load,requestedSoakSeconds:seconds}});
+      const sample=(offset,raw)=>{
+        const ns=BigInt(offset)*1000000n;
+        return {rawBeforeNs:String(raw-1n),beforeNs:String(start+ns-1n),utcNs:String(BigInt(Date.parse(date(offset)))*1000000n),
+          afterNs:String(start+ns+1n),rawAfterNs:String(raw+1n)};
+      };
+      const s={invocationId:'observed',durationMinutes:minutes,runStartedAt:date(1000),runEndedAt:date(wall+1000),durationEvidence,
+        wallSamples:{start:sample(1000,start-1n),end:sample(wall+1000,start+elapsed+1n)}};
+      edit(s);
+      const encoded=JSON.stringify(s).replace('"'+start+'"',String(start)),sum=digest(encoded);
+      const p=readRunnerSummary(encoded);
+      assert.equal(p.durationEvidence.runnerStartedMonotonicNs,String(start));
+      const base={area,head:commit,tree,ref,scopeSha256:digest(raw)},approval={...base,decision:'bound',at:date(0),cap:1,scopeFile:'scope'};
+      const receipt={invocationId:'observed',identity:{sha256:digest('identity')},outcome:{sha256:digest('outcome')},summary:{sha256:sum}};
+      const evidence={invocation:'observed',sourceVerified:true,status:'collected',cleanup:'returned',firstFailure:null,
+        identitySha256:receipt.identity.sha256,summarySha256:sum,sha256:receipt.outcome.sha256};
+      const row={...base,run:'one',plan:'plan',number:1,started:date(0),ended:date(wall+2000),approval:'bound',
+        status:'collected',cleanup:'returned',invocation:'observed',evidence};
+      campaignRun({feature:'VMS-ACCEPTANCE',executionApprovals:[approval],acceptanceRuns:[row]},area,{commit,tree},receipt,()=>raw,p);
+      assert.deepEqual(validateRunnerWindow(p,minutes),[]);
+    };
+    const ms=seconds*1000;
+    check(ns,seconds,ms);
+    check(ns+1n,seconds+1,ms,s=>{
+      s.wallSamples.end.utcNs=String(BigInt(s.wallSamples.end.utcNs)+1n);
+    });
+    check(ns+500000000n,seconds+1,ms+500);
+    check(ns,seconds,ms+4);
+    check(ns+10000000000n,seconds,ms+9950);
+    for(const drift of [-3962,51])check(ns+10000000000n,seconds,ms+10000+drift,s=>delete s.wallSamples);
+    assert.throws(()=>check(ns,seconds+1,ms));
+    assert.throws(()=>check(ns-1n,seconds,ms));
+    assert.throws(()=>check(ns+120000000000n,seconds*2,ms+120000));
+    assert.throws(()=>check(ns,seconds,10000));
+    assert.throws(()=>check(ns,seconds,10000,s=>delete s.wallSamples));
+    assert.throws(()=>check(ns,seconds,ms,s=>s.runEndedAt=date(ms+11000)));
+    assert.throws(()=>check(ns,seconds,ms,s=>s.durationMinutes=minutes===30?120:30));
+    assert.throws(()=>check(ns,seconds,ms,s=>s.wallSamples.end.rawBeforeNs=String(start)));
+    assert.throws(()=>check(ns,seconds,ms,s=>s.wallSamples.end.afterNs=s.wallSamples.start.afterNs));
+    assert.throws(()=>check(ns,seconds,ms,s=>s.durationEvidence.runnerElapsedSeconds++));
+    assert.throws(()=>check(ns,seconds,ms,s=>s.wallSamples.start.beforeNs=String(start+ns)));
+  }
 });

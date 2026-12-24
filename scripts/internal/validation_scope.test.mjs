@@ -379,7 +379,9 @@ test('independent 120-minute reservation, dispatch and final area readback agree
   assert.throws(()=>read(),/changed storage evidence/);
   fs.writeFileSync(trace,'offline trace');
   // 결과와 영수증을 함께 다시 봉인해도 독립 종료 행과 달라진다.
-  const altered={...producer,runEndedAt:'2026-01-01T02:02:01Z'};
+  // 단조시간과 충돌하는 구간은 시간 대조에서, 길이가 같은 구간 이동은 독립 종료 원문에서 검출한다.
+  assert.throws(()=>read(receipt,{...producer,runEndedAt:'2026-01-01T00:02:10Z'}),/runner wall interval/);
+  const altered={...producer,runStartedAt:'2026-01-01T00:02:01Z',runEndedAt:'2026-01-01T02:02:01Z'};
   const replacement=writeReceipt(f.directory,'altered/summary.json',altered);
   const rewritten={...outcome,summarySha256:replacement.sha256};
   const rewrittenReceipt={...receipt,summary:replacement,outcome:writeReceipt(f.directory,'altered-outcome.json',rewritten)};

@@ -377,7 +377,7 @@ export function buildMonotonicDurationEvidence({
   return evidence;
 }
 
-export function validateMonotonicDurationEvidence(evidence, { ignoreEligibility = false } = {}) {
+export function validateMonotonicDurationEvidence(evidence, { ignoreEligibility = false, summary } = {}) {
   const errors = [];
   if (evidence?.schema !== "media-server.v390-monotonic-duration-evidence.v1") errors.push("duration evidence schema mismatch");
   if (evidence?.clockSource !== "process.hrtime.bigint-monotonic") errors.push("runner clock is not monotonic");
@@ -390,23 +390,24 @@ export function validateMonotonicDurationEvidence(evidence, { ignoreEligibility 
   if (![30, 120].includes(Number(evidence?.requestedMinutes)) || requestedSeconds !== Number(evidence?.requestedMinutes) * 60) {
     errors.push("requested duration mismatch");
   }
-  const runnerElapsedSeconds = Number(evidence?.runnerElapsedSeconds);
-  if (!Number.isFinite(runnerElapsedSeconds) || runnerElapsedSeconds + 0.001 < requestedSeconds) {
+  if (evidence?.runnerElapsedSeconds !== Number(elapsed) / 1e9 ||
+      evidence?.runnerElapsedMilliseconds !== Number(elapsed) / 1e6) errors.push("runner elapsed display mismatch");
+  if (!Number.isSafeInteger(requestedSeconds) || elapsed < BigInt(requestedSeconds) * 1_000_000_000n) {
     errors.push("runner requested elapsed time not reached");
   }
   const delegated = evidence?.delegated;
   if (delegated?.schema !== "media-server.predev-monotonic-duration.v1" || delegated?.clockSource !== "bash-SECONDS-monotonic") {
     errors.push("delegated monotonic duration schema mismatch");
   } else {
-    const delegatedStart = Number(delegated.startedSeconds);
-    const delegatedEnd = Number(delegated.endedSeconds);
-    const delegatedElapsed = Number(delegated.elapsedSeconds);
-    if (![delegatedStart, delegatedEnd, delegatedElapsed].every(Number.isFinite) ||
-        delegatedEnd < delegatedStart || delegatedEnd - delegatedStart !== delegatedElapsed ||
-        Number(delegated.durationSec) !== delegatedElapsed) {
+    const {startedSeconds:start, endedSeconds:end, elapsedSeconds:delegatedElapsed} = delegated;
+    if (![start,end,delegatedElapsed].every(v => Number.isSafeInteger(v) && v >= 0) ||
+        end - start !== delegatedElapsed || delegated.durationSec !== delegatedElapsed) {
       errors.push("delegated monotonic elapsed arithmetic mismatch");
+    } else if (BigInt(delegatedElapsed) * 1_000_000_000n >= elapsed + 1_000_000_000n) {
+      // Bash SECONDS는 양 끝에서 초 미만을 버린다. 차이의 과대 측정은 1초 미만이다.
+      errors.push("delegated load exceeds runner duration");
     }
-    if (Number(delegated.requestedSoakSeconds) !== requestedSeconds) errors.push("delegated requested duration mismatch");
+    if (delegated.requestedSoakSeconds !== requestedSeconds) errors.push("delegated requested duration mismatch");
     if (delegatedElapsed < requestedSeconds) errors.push("delegated requested elapsed time not reached");
   }
   if (evidence?.fixtureMode === true) errors.push("fixture duration is not real duration evidence");
@@ -414,7 +415,67 @@ export function validateMonotonicDurationEvidence(evidence, { ignoreEligibility 
     const shouldBeEligible = evidence?.fixtureMode !== true && errors.length === 0;
     if (evidence?.eligibleRealDuration !== shouldBeEligible) errors.push("duration eligibility claim mismatch");
   }
+  if (summary && !errors.length) {
+    if (summary.durationMinutes !== undefined && summary.durationMinutes !== evidence.requestedMinutes)
+      errors.push("child and measured duration differ");
+    errors.push(...wallIntervalErrors(summary,evidence));
+  }
   return unique(errors);
+}
+
+// JSON 숫자로 남은 과거 단조시각도 Number 변환 전의 십진수 원문으로 복구한다.
+export function readRunnerSummary(raw) {
+  return JSON.parse(raw, (key,value,context)=>{
+    if (!["runnerStartedMonotonicNs","runnerEndedMonotonicNs","runnerElapsedNs"].includes(key) ||
+        typeof value !== "number") return value;
+    const exact = context?.source ?? (Number.isSafeInteger(value) ? String(value) : "");
+    return parseNanoseconds(exact).toString();
+  });
+}
+
+// 실행 예약·자식·감독기의 요청 분량과 실제 부하를 같은 실행에 묶는다.
+export function validateRunnerWindow(summary, minutes) {
+  const clock = summary.durationEvidence;
+  const errors = validateMonotonicDurationEvidence(clock,{summary});
+  if (clock?.eligibleRealDuration !== true || clock.requestedMinutes !== minutes) errors.push("wrong runner duration");
+  return errors;
+}
+
+function wallIntervalErrors({runStartedAt,runEndedAt,wallSamples},clock) {
+  const errors = [];
+  const instant = value => {
+    const ms = Date.parse(value);
+    return typeof value === "string" && Number.isSafeInteger(ms) &&
+      new Date(ms).toISOString() === value.replace(/:\d\dZ$/,s=>s.slice(0,-1)+".000Z") ? ms : NaN;
+  };
+  const startMs = instant(runStartedAt), endMs = instant(runEndedAt);
+  const wallMs = endMs - startMs;
+  if (!Number.isSafeInteger(wallMs) || wallMs <= 0) return ["invalid runner wall interval"];
+  // 과거에는 독립 시계 표본이 없다. 벽시계가 SECONDS로 잰 내부 부하를 포함해야 하며
+  // 별도 시계의 속도 차이를 ms 반올림 오차로 가정해 단조 경과와 등치하지 않는다.
+  const loadNs = BigInt(clock.delegated.elapsedSeconds) * 1_000_000_000n;
+  if (wallSamples === undefined && clock.delegated.elapsedSeconds * 1000 >= wallMs + 1000)
+    errors.push("runner wall interval shorter than load");
+  if (wallSamples !== undefined) {
+    const read = (sample,ms) => {
+      const ns = name => parseNanoseconds(sample?.[name],errors,name);
+      const stamp = ns("utcNs"), before = ns("beforeNs"), after = ns("afterNs");
+      const rawBefore = ns("rawBeforeNs"), rawAfter = ns("rawAfterNs");
+      if (stamp/1_000_000n !== BigInt(ms) || before > after || rawBefore > rawAfter)
+        errors.push("unordered runner wall samples");
+      return {stamp,before,after,rawBefore,rawAfter};
+    };
+    const start = read(wallSamples?.start,startMs), end = read(wallSamples?.end,endMs);
+    const utc = end.stamp - start.stamp;
+    // 같은 시간축끼리 뺀 구간만 비교한다. UTC 호출 양쪽의 OS 단조 표본이 실제 측정 폭이다.
+    // 공식 Mac의 CLOCK_REALTIME과 CLOCK_MONOTONIC 해상도는 각각 1µs다.
+    // 두 경과의 절삭 차이는 합계 2µs 미만이며 Runner·위임 부하의 최소 시간은 그대로다.
+    if (loadNs >= utc + 1_000_000_000n) errors.push("runner wall interval shorter than load");
+    if (utc + 2000n <= end.before-start.after || utc >= end.after-start.before + 2000n ||
+        end.rawBefore-start.rawAfter < BigInt(clock.runnerElapsedNs))
+      errors.push("runner wall interval contradicts measured clocks");
+  }
+  return errors;
 }
 
 export function validateIterationLedger(ledger, steps) {
@@ -551,10 +612,12 @@ export function validateCleanupMeasurement(evidence) {
 
 function parseNanoseconds(value, errors = null, label = "nanoseconds") {
   try {
-    if (!/^[0-9]+$/.test(String(value ?? ""))) throw new Error("invalid");
+    if (typeof value === "number" && !Number.isSafeInteger(value)) throw new Error("imprecise nanoseconds");
+    if (!["bigint","string","number"].includes(typeof value) || !/^[0-9]+$/.test(String(value))) throw new Error("invalid");
     return BigInt(value);
   } catch {
-    if (errors) errors.push(`${label} nanoseconds invalid`);
+    if (!errors) throw new Error("invalid runner nanoseconds");
+    errors.push(label+" nanoseconds invalid");
     return 0n;
   }
 }

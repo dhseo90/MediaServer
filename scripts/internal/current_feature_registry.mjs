@@ -4,7 +4,7 @@ import {createRequire} from "node:module";
 import assert from 'node:assert/strict';
 import {isDeepStrictEqual} from 'node:util';
 import fs from 'node:fs';
-import {readMonotonicSample,assertOwnedSession,assertClipSeries,assertStorageSeries,validateCleanupMeasurement,validateIterationLedger,buildMonotonicDurationEvidence,verifyStorageEvidence} from './v390_longrun_evidence_measurement_lib.mjs';
+import {readRunnerSummary,validateRunnerWindow,readMonotonicSample,assertOwnedSession,assertClipSeries,assertStorageSeries,validateCleanupMeasurement,validateIterationLedger,buildMonotonicDurationEvidence,verifyStorageEvidence} from './v390_longrun_evidence_measurement_lib.mjs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
@@ -1673,6 +1673,11 @@ function cycleHealth(c,previous){
     const doc=JSON.parse(sample.raw),rows=doc.sourceHealth;
     assert(doc.status==='source-health'&&doc.ok===true&&doc.schema==='media-server.ops.source-health.v1'&&
       Array.isArray(rows)&&rows.length===doc.summary.total&&new Set(rows.map(r=>r.sourceId)).size===rows.length,'invalid source list');
+    // FormatUnixMsUtc의 동일한 스냅샷 시각을 확인한 뒤에만 이전 측정과 진척을 비교한다.
+    const stamp=doc.generatedAt;
+    assert(typeof stamp==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(stamp)&&
+      Number.isFinite(Date.parse(stamp))&&new Date(stamp).toISOString()===stamp&&rows.every(row=>row.checkedAt===stamp),
+      'different source health snapshot');
     const target=rows.find(r=>r.sourceId==='1');
     const reasons={live:['receiving'],connecting:['initializing','no-egress-session'],stale:['last-frame-aged','metadata-aged'],
       offline:['unreachable','no-subscriber']};
@@ -4551,7 +4556,7 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
   const delegated=definition && (duration || supervision?.area==='stabilization')?
     screenConditions(definition,supervision.area):[];
   const registered=definition && supervision;
-  const summary=registered?JSON.parse(supervision.raw):null;
+  const summary=registered?readRunnerSummary(supervision.raw):null;
   const coordinates=new Set();
   let finalReturn;
   const assertions=[];
@@ -4912,6 +4917,7 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
       if(producer==='iteration order and duration' || producer==='supervised phases and cleanup'){
         assert(summary.durationEvidence?.eligibleRealDuration===true && summary.iterationEvidence.valid===true &&
           summary.durationEvidence.requestedMinutes===Number.parseInt(supervision.area,10),'unbound measured duration');
+        assert.deepEqual(validateRunnerWindow(summary,Number.parseInt(supervision.area,10)),[]);
         const clock=summary.durationEvidence;
         const actual=buildMonotonicDurationEvidence({requestedMinutes:clock.requestedMinutes,fixtureMode:false,
           runnerStartedNs:clock.runnerStartedMonotonicNs,runnerEndedNs:clock.runnerEndedMonotonicNs,delegated:clock.delegated});
@@ -5061,6 +5067,7 @@ export function compareArea(receipt, outcome, producer, predev) {
   });
   assert(duration.eligibleRealDuration, 'insufficient measured duration');
   assert.deepEqual(producer.durationEvidence, duration);
+  assert.deepEqual(validateRunnerWindow(producer,Number.parseInt(receipt.area,10)),[]);
   assert.deepEqual(producer.iterationEvidence.ledger, predev.soakIterationLedger);
   assert.deepEqual(validateIterationLedger(predev.soakIterationLedger, predev.steps), []);
   assert.deepEqual(producer.delegatedSteps, predev.steps.map(({name,result}) => ({name,result})));
@@ -5124,6 +5131,7 @@ export function campaignRun(feature,area,candidate,receipt,readFile,producer){
     // 지문을 대조한 요약의 실제 실행 구간을 예약에 묶는다. 예정에 없는 UI 단계의 빈 시각은 실행 증거가 아니다.
     assert(producer?.invocationId===receipt.invocationId,'different reserved producer');
     const duration=area==='30min'||area==='120min';
+    if(duration)assert.deepEqual(validateRunnerWindow(producer,Number.parseInt(area,10)),[]);
     const spans=duration?[{startedAt:producer.runStartedAt,endedAt:producer.runEndedAt}]:
       producer.stages.filter(s=>s.status!=='not-run');
     let previous=Date.parse(row.started);
@@ -5140,6 +5148,57 @@ export function campaignRun(feature,area,candidate,receipt,readFile,producer){
       proof.summarySha256===receipt.summary.sha256&&proof.sha256===receipt.outcome.sha256,'different supervisor originals');
   }
   return row;
+}
+
+// roleAssets와 같은 순서로 후보 Tree의 배포 파일을 읽는다. 양 플랫폼이 같은 잘못된 파일을 제공해도 배제한다.
+export function compareDeploymentAssets(checks,read){
+  const [screens,denied,boundary]=['normal','error','boundary'].map(k=>JSON.parse(checks[k].observed));
+  const plans=['ops','client'].map(surface=>{
+    const base='frontend/dist/'+surface+'/',prefix='/'+surface+'/assets/vms/';
+    const manifest=JSON.parse(read(base+'.vite/manifest.json'));
+    const [entry]=Object.values(manifest);
+    assert(Object.keys(manifest).length===1&&entry.isEntry===true&&entry.src==='src/'+surface+'.tsx'&&
+      Array.isArray(entry.css)&&entry.css.length,'missing Vite entry');
+    const asset=(name,file,mime)=>{
+      const bytes=read(file);
+      assert(bytes.length,'empty deployment file');
+      return {url:prefix+path.posix.basename(name),sha256:digest(bytes),bytes:bytes.length,mime};
+    };
+    const assets=[entry.file,...entry.css].map((name,i)=>{
+      assert.match(name,i?/^assets\/[\w-]+-[\w-]+\.css$/:/^assets\/[\w-]+-[\w-]+\.js$/);
+      return asset(name,base+name,i?'text/css':'text/javascript');
+    });
+    const notice='THIRD_PARTY_NOTICES.txt';
+    assets.push(asset(notice,'frontend/'+notice,'text/plain'));
+    assert.equal(new Set(assets.map(a=>a.url)).size,assets.length,'duplicate deployment file');
+    return {prefix,assets};
+  });
+  for(const rows of [screens,denied,boundary])assert.deepEqual(rows.map(s=>s.id),['VMS-BUNDLE-OPS','VMS-BUNDLE-CLIENT']);
+  return plans.flatMap(({prefix,assets},i)=>{
+    const s=screens[i],role=i?'viewer':'operator',route=i?'/client/live':'/ops/home';
+    assert.deepEqual(s.labels,['본문으로 건너뛰기','Skip to main content']);
+    assert(s.focus==='vms-main-content'&&s.assets.length===assets.length,'missing role assets');
+    const errors=[],transfers=[route,...assets.map(a=>a.url)].map(url=>({url,role,passwordChangeRequired:true,
+      get:{status:302,location:'/password/change'},head:{status:302,location:'/password/change',bodyBytes:0},
+      post:{status:403,error:'password change is required'}}));
+    for(const [j,{url,sha256,bytes,mime}] of assets.entries()){
+      const get=s.assets[j];
+      assert(get.url===url&&get.sha256===sha256&&get.mime.split(';')[0]===mime,'different deployment asset');
+      assert.deepEqual(get.cache.toLowerCase().split(',').map(v=>v.trim()).sort(),['no-store','private']);
+      transfers.push({url,getBytes:bytes,headLength:String(bytes),headBytes:0});
+      errors.push({url,role:'anonymous',status:401});
+      if(!i)errors.push({url,role:'viewer',status:403});
+    }
+    const entry=assets[0].url,foreign=path.posix.basename(plans[1-i].assets[0].url);
+    const missing=[entry.replace(/-[\w-]+\.js$/,'-previous.js'),prefix+'manifest.json',
+      prefix+'nested/'+path.posix.basename(entry),prefix+foreign];
+    assert(new Set(missing).size===4&&assets.every(a=>!missing.includes(a.url)),'ambiguous missing assets');
+    for(const url of missing)errors.push({url,role,status:404});
+    transfers.push({method:'POST',status:405,allow:'GET, HEAD'});
+    assert.deepEqual(denied[i].denied,errors,'wrong bundle denial');
+    assert.deepEqual(boundary[i].transfers,transfers,'wrong bundle transfer');
+    return assets;
+  });
 }
 
 // 양쪽 기존 배포 명령의 원본을 읽는다. Mac이 제공한 역할별 자산은 같아야 하며 실행 파일은 플랫폼별로 대조한다.
@@ -5192,25 +5251,9 @@ export function comparePlatformDeployment(candidate,mac,linux){
     [obs,summary].every(p=>p.featureId===r.id&&p.invocationId===r.invocationId&&p.fixture===false&&p.result==='PASS')&&
     ['normal','error','boundary'].every(k=>obs.checks[k].result==='PASS'&&message(obs.checks[k].observed)),'unqualified macOS deployment');
   assert.deepEqual(host.ownerOutcomes,[owner]);
-  const screens=JSON.parse(obs.checks.normal.observed);
-  assert.deepEqual(screens.map(s=>s.id),['VMS-BUNDLE-OPS','VMS-BUNDLE-CLIENT']);
-  const denied=JSON.parse(obs.checks.error.observed),boundary=JSON.parse(obs.checks.boundary.observed);
-  for(const rows of [denied,boundary])assert.deepEqual(rows.map(s=>s.id),screens.map(s=>s.id));
-  const assets=screens.flatMap((s,i)=>{
-    const failures=denied[i].denied,transfers=boundary[i].transfers;
-    assert.deepEqual(s.labels,['본문으로 건너뛰기','Skip to main content']);
-    assert(s.focus==='vms-main-content'&&failures.filter(v=>v.status===404).length===4&&
-      transfers.at(-1).method==='POST'&&transfers.at(-1).status===405,'missing bundle boundaries');
-    for(const {url} of s.assets){
-      const deniedFor=(role,status)=>failures.filter(v=>v.url===url&&v.role===role&&v.status===status).length===1;
-      const hits=transfers.filter(v=>v.url===url&&v.getBytes>0&&v.headLength===String(v.getBytes)&&v.headBytes===0);
-      assert(deniedFor('anonymous',401)&&(i||deniedFor('viewer',403))&&hits.length===1,'wrong bundle role or transfer');
-    }
-    const root=i?'/client/assets/vms/':'/ops/assets/vms/';
-    assert(s.assets.length>=3&&s.assets.every(a=>a.url.startsWith(root)&&hashPattern.test(a.sha256))&&
-      s.assets.at(-1).url===root+'THIRD_PARTY_NOTICES.txt','missing role assets');
-    return s.assets;
-  });
+  const git=repositoryReader(fs.realpathSync(projectRoot));
+  assert(/^[0-9a-f]{40}$/.test(commit)&&git('rev-parse',commit+'^{tree}').toString().trim()===tree,'foreign asset tree');
+  const assets=compareDeploymentAssets(obs.checks,file=>git('cat-file','blob',commit+':'+file));
   const inputs=JSON.parse(linux('inputs.json')),worker=JSON.parse(linux('worker.json'));
   assert.deepEqual(inputs,stage(linux,'linux-inputs'),'different source or SDK archive');
   assert.equal(stage(linux,'linux-builder','linux-inputs').worker,worker);
@@ -5244,14 +5287,15 @@ export function comparePlatformDeployment(candidate,mac,linux){
   const lines=journey.toString().trimEnd().split(/\r?\n/);
   const binary=/^binary ([a-f0-9]{64})$/.exec(lines.shift())?.[1];
   assert(binary,'missing deployed Linux SDK readback');
-  const request=(path,status=200)=>{
+  const request=(path,status=200,bytes)=>{
     const match=/^(\S+) expected=(\d+) observed=(\d+) bytes=\s*(\d+)$/.exec(lines.shift());
     assert(match&&match[1]===path&&+match[2]===status&&+match[3]===status&&+match[4]>0,'wrong Linux request '+path);
+    if(bytes!==undefined)assert.equal(+match[4],bytes,'different Linux asset length');
   };
   request('/setup');request('/setup',302);request('/ops/search',302);request(assets[0].url,401);request('/login',302);
   for(const p of ['/auth/whoami','/ops/home','/ops/dashboard','/ops/sources','/ops/recordings','/ops/search','/client/live','/client/dashboard'])request(p);
   for(const a of assets){
-    request(a.url);
+    request(a.url,200,a.bytes);
     assert.equal(lines.shift(),'mime='+a.mime.split(';')[0]+' sha256='+a.sha256+' private no-store nosniff','different deployed assets');
   }
   for(const s of ['ops','client'])for(const k of [s+'-previous.js','manifest.json'])request('/'+s+'/assets/vms/'+k,404);
@@ -5423,7 +5467,7 @@ function compareLongrunDispatch(root,receipt,outcome,producer,originals,runner,p
   for (const [ref,record] of [[receipt.outcome,outcome],[receipt.summary,producer]]) {
     const raw=bytes(root,ref.file);
     assert.equal(digest(raw),ref.sha256,'completed 120 minute artifact changed');
-    assert.deepEqual(JSON.parse(raw),record,'foreign 120 minute artifact');
+    assert.deepEqual(readRunnerSummary(raw),record,'foreign 120 minute artifact');
   }
   const auth=producer.authorization;
   assert(['direct-user-entrypoint-120','explicit-120-minute-commit'].includes(auth.source));
@@ -5621,7 +5665,7 @@ export function readOfficialArea(root, receipt, outcome, producer, runner, priva
   // compareArea가 감독 원본과 위임 원장을 대조한 다음에만 제한된 보조 인용을 허용한다.
   const raw=bytes(root,receipt.summary.file);
   assert(digest(raw)===receipt.summary.sha256,'supervisor measurement digest differs');
-  assert.deepEqual(JSON.parse(raw),producer,'supervisor content differs');
+  assert.deepEqual(readRunnerSummary(raw),producer,'supervisor content differs');
   assert(!files.has('summary.json'),'supervisor summary is not a gate measurement');
   // 저장 원본은 별도 하위 디렉터리에 있고 검증한 summary에 해시가 있다.
   // 구조화된 측정과 순서 원본만 지연 로드한다. 제품 로그나 임의 파일은 인용하지 않는다.
@@ -7453,7 +7497,7 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
     if (!shared.has(key)) {
       const data=bytes(base,ref?.file);
       assert(hashPattern.test(ref.sha256) && digest(data)===ref.sha256,'run artifact digest differs');
-      shared.set(key,JSON.parse(data));
+      shared.set(key,readRunnerSummary(data));
     }
     return shared.get(key);
   };

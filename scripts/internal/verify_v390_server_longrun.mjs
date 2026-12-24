@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { assertKnownOptions, hasHelpFlag, printUsageAndExit } from "./script_arg_utils.mjs";
 import { collectSourceProvenance, scanArtifactTree } from "./evidence_integrity_lib.mjs";
 import {
-  buildMonotonicDurationEvidence,
+  buildMonotonicDurationEvidence, validateRunnerWindow,
   reconcileStorage,
   assertOwnedSession, assertClipSeries,
   validateCleanupMeasurement,
@@ -112,7 +112,22 @@ const allocatedPorts = fixtureMode
   : await allocatePortPair();
 process.env.MEDIA_SERVER_VERIFY_PREDEV_HTTP_PORT = String(allocatedPorts.http);
 process.env.MEDIA_SERVER_VERIFY_PREDEV_RTSP_PORT = String(allocatedPorts.rtsp);
-const runStartedAt = new Date().toISOString();
+// Darwin의 hrtime과 보정되는 시스템 시계는 속도가 다를 수 있다. 같은 표본에서 두 경과를 독립 보존한다.
+function sampleRunnerClock() {
+  const sample = execFileSync("python3", ["-IB", "-c", [
+    "import time",
+    "raw = time.monotonic_ns()",
+    "before = time.clock_gettime_ns(time.CLOCK_MONOTONIC)",
+    "utc = time.time_ns()",
+    "after = time.clock_gettime_ns(time.CLOCK_MONOTONIC)",
+    "print(raw, before, utc, after, time.monotonic_ns())",
+  ].join("\n")], {encoding:"utf8"}).trim().split(" ");
+  const [rawBeforeNs,beforeNs,utcNs,afterNs,rawAfterNs] = sample;
+  return {rawBeforeNs,beforeNs,utcNs,afterNs,rawAfterNs};
+}
+const sampleTime = s => new Date(Number(BigInt(s.utcNs)/1_000_000n)).toISOString();
+const wallSamples = {start:sampleRunnerClock()};
+const runStartedAt = sampleTime(wallSamples.start);
 const ports = {...allocatedPorts, allocation:"runner-owned-ephemeral-loopback"};
 const runStartedMonotonicNs = process.hrtime.bigint();
 const phases = [];
@@ -141,7 +156,8 @@ fs.mkdirSync(outputDir, { recursive: true });
 await runPhases();
 
 const runEndedMonotonicNs = process.hrtime.bigint();
-const runEndedAt = new Date().toISOString();
+wallSamples.end = sampleRunnerClock();
+const runEndedAt = sampleTime(wallSamples.end);
 const finalPredevSummary = readPredevSummary(predevSummaryPath);
 const durationEvidence = buildMonotonicDurationEvidence({
   requestedMinutes: options.durationMinutes,
@@ -150,6 +166,7 @@ const durationEvidence = buildMonotonicDurationEvidence({
   runnerEndedNs: runEndedMonotonicNs.toString(),
   delegated: finalPredevSummary?.monotonicDuration || null,
 });
+const clockErrors = validateRunnerWindow({durationEvidence,runStartedAt,runEndedAt,wallSamples},options.durationMinutes);
 const iterationErrors = validateIterationLedger(finalPredevSummary?.soakIterationLedger, finalPredevSummary?.steps);
 const iterationEvidence = {
   schema: "media-server.v390-iteration-evidence.v1",
@@ -157,8 +174,8 @@ const iterationEvidence = {
   errors: iterationErrors,
   ledger: finalPredevSummary?.soakIterationLedger || null,
 };
-if (!fixtureMode && exitCode === 0 && (!durationEvidence.eligibleRealDuration || !iterationEvidence.valid)) {
-  const errors = [...durationEvidence.validationErrors, ...iterationEvidence.errors];
+if (!fixtureMode && exitCode === 0 && (clockErrors.length || !iterationEvidence.valid)) {
+  const errors = [...clockErrors, ...iterationEvidence.errors];
   exitCode = 1;
   failedPhase = "soak-case-loop";
   failedCase = "duration-iteration-evidence-qualification";
@@ -190,6 +207,7 @@ const summary = {
   durationMinutes: options.durationMinutes,
   runStartedAt,
   runEndedAt,
+  wallSamples,
   durationEvidence,
   storageEvidence,
   ...(durationScreens && {durationScreens:{identity:durationScreens.identity,cleanup:durationScreenCleanup}}),

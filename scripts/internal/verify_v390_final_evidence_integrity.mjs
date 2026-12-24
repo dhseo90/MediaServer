@@ -26,7 +26,7 @@ import {
   verifyStorageEvidence,
   validateCleanupMeasurement,
   validateIterationLedger,
-  validateMonotonicDurationEvidence,
+  readRunnerSummary, validateMonotonicDurationEvidence,
 } from "./v390_longrun_evidence_measurement_lib.mjs";
 import { validatePublicReleaseManifest } from "./public_release_evidence_lib.mjs";
 
@@ -473,7 +473,7 @@ function readChild(filePath, label) {
   assert(filePath, `${label} summary path missing`);
   const resolved = path.isAbsolute(filePath) ? filePath : path.resolve(path.dirname(summaryPath), filePath);
   const contained = requireContainedFile(outputReal, resolved, `${label} summary`);
-  const child = JSON.parse(fs.readFileSync(contained, "utf8"));
+  const child = readRunnerSummary(fs.readFileSync(contained, "utf8"));
   if (label === "30-minute" || label === "120-minute") {
     verifyStorageEvidence(path.join(path.dirname(contained),"storage"), child.storageEvidence);
   }
@@ -484,7 +484,8 @@ function validateLongrunChild(child, durationMinutes, label) {
   assert(child.schema === "media-server.v390-server-longrun.v2", `${label} longrun schema mismatch`);
   assert(child.realDurationEvidence === true, `${label} real duration is not eligible`);
   assert(Number(child.durationMinutes) === durationMinutes, `${label} duration mismatch`);
-  assert(validateMonotonicDurationEvidence(child.durationEvidence).length === 0, `${label} monotonic duration invalid`);
+  assert(validateMonotonicDurationEvidence(child.durationEvidence,{summary:child}).length === 0,
+    label + " inconsistent runner interval");
   assert(validateIterationLedger(child.iterationEvidence?.ledger, child.delegatedSteps).length === 0, `${label} iteration ledger invalid`);
 }
 

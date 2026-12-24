@@ -42,7 +42,7 @@ import {
   verifyStorageEvidence,
   validateCleanupMeasurement,
   validateIterationLedger,
-  validateMonotonicDurationEvidence,
+  readRunnerSummary, validateMonotonicDurationEvidence,
 } from "./v390_longrun_evidence_measurement_lib.mjs";
 import {
   discardInheritedAcceptanceSecrets,
@@ -477,7 +477,7 @@ async function runRealStage(stageId) {
       "--duration-minutes", "30",
       "--output-dir", childDir,
     ]), childSummaryPath);
-    if (fs.existsSync(childSummaryPath)) longrun30Summary = readJson(childSummaryPath);
+    if (fs.existsSync(childSummaryPath)) longrun30Summary = readRunnerSummary(fs.readFileSync(childSummaryPath));
     if (stageStatus(stageId) === "PASS") {
       const errors = validateLongrunSummary(longrun30Summary, 30, childDir);
       if (errors.length > 0) replaceStageWithValidationFailure(stageId, errors.join("; "));
@@ -646,7 +646,7 @@ async function runRealStage(stageId) {
       "--approved-scope-digest", approvedScopeDigest, "--output-dir", childDir, ...(fixtureMode ? ["--fixture-pass"] : [])],
       {MEDIA_SERVER_VALIDATION_SCOPE: path.resolve(options.scopeFile)});
     await runSingleCommandStage(stageId, spec, childSummaryPath);
-    if (fs.existsSync(childSummaryPath)) longrun120Summary = readJson(childSummaryPath);
+    if (fs.existsSync(childSummaryPath)) longrun120Summary = readRunnerSummary(fs.readFileSync(childSummaryPath));
     if (stageStatus(stageId) === "PASS" && !fixtureMode) {
       const errors = validateLongrunSummary(longrun120Summary, 120, childDir);
       if (errors.length > 0) replaceStageWithValidationFailure(stageId, errors.join("; "));
@@ -1361,7 +1361,7 @@ function validateLongrunSummary(payload, durationMinutes, childDir, historical =
   if (payload?.result !== "PASS") errors.push("longrun result is not PASS");
   if (Number(payload?.durationMinutes) !== durationMinutes) errors.push("longrun duration mismatch");
   if (payload?.realDurationEvidence !== true) errors.push("realDurationEvidence is not true");
-  errors.push(...validateMonotonicDurationEvidence(payload?.durationEvidence));
+  errors.push(...validateMonotonicDurationEvidence(payload?.durationEvidence,{summary:payload}));
   errors.push(...validateIterationLedger(payload?.iterationEvidence?.ledger, payload?.delegatedSteps));
   if (payload?.iterationEvidence?.valid !== true) errors.push("longrun iteration evidence is not valid");
   if (payload?.stopOnFirstFail !== true) errors.push("longrun stopOnFirstFail is not true");
@@ -1787,7 +1787,7 @@ function readPreservedLongrun30Evidence() {
   const relative = "docs/release-artifacts/v3.9.0/server-longrun-30min-final/summary.json";
   const full = path.join(rootDir, relative);
   if (!fs.existsSync(full)) return { status: "missing-existing-evidence", summaryPath: relative };
-  const payload = readJson(full);
+  const payload = readRunnerSummary(fs.readFileSync(full));
   const valid = validateLongrunSummary(payload, 30, path.dirname(full), true).length === 0;
   return { status: valid ? "pass-existing-evidence" : "invalid-existing-evidence", summaryPath: relative, result: payload.result || "", durationMinutes: payload.durationMinutes ?? null, realDurationEvidence: payload.realDurationEvidence === true };
 }
