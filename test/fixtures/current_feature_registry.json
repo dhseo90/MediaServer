@@ -26030,7 +26030,8 @@
         "scripts/internal/verify_feature_inventory_coverage.mjs",
         "scripts/internal/verify_auth_workflow.sh",
         "docs/stream-verification.md",
-        "packaging/frontend/embed_bundle.py"
+        "packaging/frontend/embed_bundle.py",
+        "scripts/internal/verify_script_inventory.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -26131,7 +26132,8 @@
         "scripts/internal/verify_feature_inventory_coverage.mjs",
         "scripts/internal/verify_auth_workflow.sh",
         "docs/stream-verification.md",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "scripts/internal/verify_script_inventory.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -27180,7 +27182,8 @@
         "scripts/internal/verify_feature_inventory_coverage.mjs",
         "docs/stream-verification.md",
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
-        "packaging/frontend/embed_bundle.py"
+        "packaging/frontend/embed_bundle.py",
+        "scripts/internal/verify_script_inventory.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -27272,7 +27275,8 @@
         "scripts/internal/verify_feature_inventory_coverage.mjs",
         "scripts/internal/verify_auth_workflow.sh",
         "docs/stream-verification.md",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "scripts/internal/verify_script_inventory.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -27455,7 +27459,8 @@
         "scripts/internal/verify_feature_inventory_coverage.mjs",
         "scripts/internal/verify_auth_workflow.sh",
         "docs/stream-verification.md",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "scripts/internal/verify_script_inventory.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -42414,7 +42419,8 @@
         "scripts/internal/verify_feature_inventory_coverage.mjs",
         "scripts/internal/verify_auth_workflow.sh",
         "docs/stream-verification.md",
-        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs",
+        "scripts/internal/verify_script_inventory.mjs"
       ],
       "uiCases": [
         {

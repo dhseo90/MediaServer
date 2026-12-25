@@ -353,13 +353,14 @@ class FocusedObservation:
         table = subprocess.check_output(['/bin/ps','-axo','pid=,ppid=,pgid=,stat='], text=True, timeout=3)
         if not table.strip():
             raise RuntimeError('process table unavailable')
-        children, groups = {}, {}
+        children, groups, parents = {}, {}, {}
         for row in table.splitlines():
             pid, parent, group, status = row.split()
             pid, parent, group = map(int, (pid, parent, group))
             if not status.startswith('Z'):
                 children.setdefault(parent, []).append(pid)
                 groups[pid] = group
+                parents[pid] = parent
         # 표를 읽은 직후 부모가 종료돼도 표에 있던 자손과 세션 그룹을 추적한다.
         todo = [*(p for p, g in groups.items() if g == leader), *self.remaining(leader, live_only=True), leader]
         seen = set()
@@ -379,14 +380,23 @@ class FocusedObservation:
                 continue
             sample, info, image = measured
             birth = sample[8]
-            rss += sample[6]
-            footprint += sample[7]
             if pid not in self.births and info[2] != leader:
                 parent = self.process(info[1]) if info[1] in self.births else None
                 if parent is None or parent[8] != self.births[info[1]]:
-                    raise RuntimeError(f'unconfirmed descendant pid={pid} birth={birth} ppid={info[1]} pgid={info[2]}')
+                    # ps와 proc 사이에 그룹 리더가 종료된 경우만 같은 표본에서 소실 여부를 재확인한다.
+                    # 살아 있거나 회수 대기인 고아, 세대·그룹 변경에는 소유권을 부여하지 않는다.
+                    former = parents[pid]
+                    if (info[1] == 1 and former == info[2] == groups[pid] and former in seen
+                            and self.departed.get(former) == 'absent' and self.process(former) is None
+                            and self.departed.get(former) == 'absent' and self.process(pid) is None
+                            and self.departed.get(pid) == 'absent'):
+                        continue
+                    raise RuntimeError(f'unconfirmed descendant pid={pid} birth={birth} ppid={info[1]} '
+                                       f'pgid={info[2]} ps_ppid={former} ps_pgid={groups[pid]}')
             if self.births.setdefault(pid, birth) != birth:
                 raise RuntimeError(f'pid reused pid={pid} birth={self.births[pid]} observed={birth}')
+            rss += sample[6]
+            footprint += sample[7]
             self.groups.add(info[2])
             self.io[pid] = (sample[16], sample[17])
             scanners += self.scanner_cost(pid, birth, image)

@@ -991,7 +991,14 @@ async function runCommandListStage(stageId, commands, buildUnavailable = false, 
           return fs.readFileSync(file);
         }));
       }
-      result = await (simulate || runCommand)(spec, logPath);
+      if(!simulate && spec.id==="v390-review4-lab-core-api"){
+        // 이 자식의 기동 전 거부만 자원 미취득이다. 기동 후 실패에는 종전 정리 요건을 유지한다.
+        const messages=[];
+        result=await runCommand(spec,logPath,message=>messages.push(message));
+        if(result.actualExitCode===1 && !result.signal && !result.error && messages.length===1 &&
+            messages[0]?.stage==="lab-package-rejected-before-acquisition" && messages[0].pid===result.pid)
+          result.cleanup={acquired:false,stage:messages[0].stage,pid:result.pid};
+      }else result = await (simulate || runCommand)(spec, logPath);
     } catch (error) {
       result = {exitCode: 1, actualExitCode: null, error: error.message, tail: [error.message]};
       fs.appendFileSync(logPath, error.message + "\n");

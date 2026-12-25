@@ -762,10 +762,12 @@ function verifyOperations(id,p){
     assert.equal(row.noticeStatus,kind==='maintenance'?'maintenance':kind==='clientNotice'?'degraded':'recovering');
     assert.equal(row.viewerSafeTitle,row.noticeStatus[0].toUpperCase()+row.noticeStatus.slice(1)+' preview');
   }
-  if(id==='UI-096')for(const row of entries){
-    const source=p.refs.find(s=>s.siteId===row.siteId && s.sourceGroup===row.sourceGroup);
-    assert(source && (source.viewGroups.length?source.viewGroups:['default-view-group']).includes(row.viewGroup));
-    assert.deepEqual(row.affectedViewIds,source.viewIds);
+  if(id==='UI-096'){
+    // 제품은 projection별로 view group을 순회한다. 같은 site/group도 서로 다른 View를 소유한다.
+    const expected=p.refs.flatMap(s=>(s.viewGroups.length?s.viewGroups:['default-view-group'])
+      .map(group=>[s.siteId,s.sourceGroup,group,s.viewIds]));
+    assert.deepEqual(entries.map(row=>[row.siteId,row.sourceGroup,row.viewGroup,row.affectedViewIds]),expected,
+      'different site notice projection');
   }
   assert.deepEqual(p.details,operationDetails(id,p.model),'missing side panels');
   assert.deepEqual(p.gates,gateCells(id,p.model),'wrong gate display');
@@ -866,7 +868,7 @@ export function decisionCells(id,origin,payload,when){
   const record=one(payload.records.map(v=>({...v,eventId:v.event.eventId})));
   seededFacts(record.event,{sourceId:source,channelId:source,eventType:'presence',status:'recorded',
     startTime:time,endTime:time,updateTime:time,snapshotPath:'',clipPath:''});
-  if(kind!=='handoff')seededFacts(record.review,{reviewStatus:'reviewing',classification:'needs-review',
+  if(kind!=='handoff')seededFacts(record.review,{reviewStatus:'reviewing',classification:'unclassified',
     updatedAtMs:updated,incidentStatus:'new'});
   const model=payload[decisionModels[kind]],selectors=[];
   const add=(selector,...values)=>selectors.push([selector,values.map(panelCell)]);
@@ -1026,6 +1028,7 @@ function verifyDecision(item,p){
   assert.equal(p.before,mutationTextDigest(JSON.stringify(origin,Object.keys(origin).sort())));
   assert(Number.isSafeInteger(when)&&when>=origin.time);
   assert.deepEqual(p.first,decisionCells(id,origin,data,when),'different decision projection');
+  if(kind!=='handoff')assert.deepEqual(p.reviewFields,['reviewing','unclassified'],'wrong displayed review fields');
   assert.deepEqual(p.first,p.displayed,'decision not reflected');
   assert.deepEqual(p.first,p.confirmed,'decision changed after operation');
   assert(p.first.every(([css,cells])=>css.includes(key)&&cells.length&&cells.every(v=>/^[a-f0-9]{64}$/.test(v))),'missing cells');
@@ -1264,7 +1267,8 @@ function verifyScopeEvent(id,r){
   assert(r.path==='/ops/api/events/reviews' && r.status===200 && r.eventId && r.eventId===r.owner &&
     r.writes===0 && r.forbidden===0,'wrong event scope');
   if(id==='UI-032'){
-    assert(r.selector==='[data-testid="ops-vlm-event-review-card"]' && r.outside===0 && r.expected.length===4 &&
+    assert(r.owner===registeredExactCase(id).workflow.setup.find(s=>s.kind==='seed-reviewed-state').fixtureId &&
+      r.selector==='[data-testid="ops-vlm-event-review-card"]' && r.outside===0 && r.expected.length===4 &&
       r.expected.every(x=>x) && r.evidence.length===2,'missing review card');
     assert.deepEqual(r.values,r.expected,'wrong event explanations');
     assert.deepEqual(r.tags,r.evidence,'wrong evidence state');
@@ -1425,7 +1429,7 @@ export function verifyVlmPanel(id,r,m){
     const verifyGuard=(v,key,a,b,blocked)=>{
       const remote=key===cloud;
       const expected=[['외부 전송',remote?(a?'acknowledged':'ack-required'):'not-applicable'],
-        ['Provider logging',remote?(b?'accepted':'review-required'):'not-applicable'],['Redaction','enforced']];
+        ['Provider logging',remote?(b?'accepted':'review-required-before-activation'):'not-applicable'],['Redaction','enforced']];
       const warnings=[remote?'cloud provider 후보는 profile 저장 전 외부 전송 경고 확인과 provider policy 검토가 필요합니다.':
         'local 후보는 외부 provider 전송을 만들지 않습니다.',remote?
         'provider logging/retention/terms 검토는 저장 payload의 privacyGuard에 accepted 상태로 남깁니다.':
@@ -1651,7 +1655,7 @@ function verifyIncident(item,r,m){
     assert.deepEqual(p.confirmed,p.stored,'different review response');
     assert(p.id===key && p.source===source && p.timeline.length && p.review &&
       p.header===key+' · '+p.source+' · review '+p.review,'wrong evidence timeline owner');
-    assert.deepEqual(p.points,p.timeline.map(o=>[o.phase,o.status,(search?o.reason:o.label)||o.ref||(search?'local evidence':'evidence ref')]));
+    assert.deepEqual(p.points,p.timeline.map(o=>[o.phase.toUpperCase(),o.status,(search?o.reason:o.label)||o.ref||(search?'local evidence':'evidence ref')]));
     if(search){
       assert(p.indexed===true && p.reasons.length && p.retry.retryWritePerformed===false && p.pin.pinWritePerformed===false &&
         p.retention.retentionCleanupExecuted===false && p.retry.status && p.retention.status,'missing indexed evidence');
@@ -1670,14 +1674,14 @@ function verifyIncident(item,r,m){
         p.retry.providerCallPerformed===false && p.pin.pinned===false && p.pin.pinEligible===true && p.pin.pinActionAvailable===true &&
         p.pin.status==='eligible-not-pinned' && p.retention.status==='seven-day-window' && p.retention.defaultRetentionDays===7 &&
         p.retention.pinnedExcludesAutomaticCleanup===true && p.retention.cleanupExecutionRequired===false,'wrong evidence lifecycle');
-      assert.deepEqual(p.shown,p.reasons.map(o=>[o.field,String(o.value||'-')]));
+      assert.deepEqual(p.shown,p.reasons.map(o=>[o.field.toUpperCase(),String(o.value||'-')]));
       assert.deepEqual(p.states,[p.retry.status+' · write not-run',(p.pin.pinned?'pinned':'eligible')+' · write not-run',
         p.retention.status+' · cleanup not-run']);
     }else{
       const clip=p.artifacts[3];
       assert.deepEqual(p.shown,['eventFrame','representativeImage','frameBundle','encodedClip'].map((k,i)=>{
         const a=p.artifacts[i];
-        return [k,a.status||(a.available?'present':'missing'),a.storageKey||a.encodedClipManifestPath||a.encodedClipMediaPath||'not-available'];
+        return [k.toUpperCase(),a.status||(a.available?'present':'missing'),a.storageKey||a.encodedClipManifestPath||a.encodedClipMediaPath||'not-available'];
       }));
       // 이 준비 행의 .mp4는 clip manifest가 아니다. 없는 시간축을 0이나 임의 PTS로 채우지 않는다.
       const none='not-available';
@@ -1704,7 +1708,8 @@ function verifyIncident(item,r,m){
     assert(s.provider===false && s.viewer===false && s.query===key && h.documentId==='event-record:'+key && h.sourceId===stream &&
       h.sourceKind==='event-record' && h.score>0 && s.terms.length && s.fragments.length,'wrong incident search');
     assert.deepEqual(s.terms,h.matchedTerms);
-    assert.deepEqual(s.fragments,h.highlightFragments);
+    // HTML p 안의 공백은 innerText에서 접힌다. 검색어·행·순서와 나머지 문자는 보존한다.
+    assert.deepEqual(s.fragments,h.highlightFragments.map(text=>text.replace(/[ \t\r\n\f]+/g,' ').trim()));
     const tokens=key.split('-');
     assert(s.terms.every(t=>tokens.includes(t)) && s.marks.length && s.marks.every(mark=>s.terms.includes(mark.toLowerCase())) &&
       s.fragments.some(f=>f.toLowerCase().includes(key)),'unrelated search highlight');

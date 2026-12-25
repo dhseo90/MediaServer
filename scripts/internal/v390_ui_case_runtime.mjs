@@ -1502,12 +1502,18 @@ export async function observeAssignedDashboard({file,assign,login,visit,username
   return {...result,restored:stateSnapshotEqual(snapshots[0])};
 }
 
+// 화면에는 미포함 정책 이름도 표시된다. 정확한 부정 표기 한정으로 제외하고 원문·다른 값은 거부한다.
+export function restrictedMaterial(text,extra){
+  return extra.filter(key=>key && (key==="rawProviderResponse"?
+    text.replace(/\brawProviderResponseIncluded=false(?=\s|$)/g,"").includes(key):text.includes(key))).length;
+}
 async function restrictedScreen(page,extra=[]){
   const text=await page.evaluate(()=>document.body.innerText+"\n"+
     Array.from(document.querySelectorAll("input,textarea"),v=>v.value).join("\n"));
   const client=new URL(page.url()).pathname.startsWith("/client/");
   return [/passwordHash|passwordHistory|tokenHash|Bearer\s+\S+|-----BEGIN PRIVATE KEY/i,
-    ...(client? [/(?:rtsp|whep):\/\//i]:[]),...extra].filter(s=>s instanceof RegExp?s.test(text):s && text.includes(s)).length;
+    ...(client? [/(?:rtsp|whep):\/\//i]:[])].filter(s=>s.test(text)).length+
+    (client?extra.filter(s=>s && text.includes(s)).length:restrictedMaterial(text,extra));
 }
 function accountFields(v){
   return {username:mutationTextDigest(v.username),name:mutationTextDigest(v.displayName),
@@ -1688,24 +1694,33 @@ async function clientStatus(screen,page,target){
       x.videoFrameStatus,x.metadataStatus,x.summaryText,x.severity,x.timelineHint]))};
 }
 
-async function readEventScreen(id,screen){
+function reviewCardValues(e){
+  return [e.summary||"VLM explanation pending",
+    e.eventExplanation||"EventRecord evidence와 matching observation이 있으면 설명을 표시합니다.",
+    "오탐: "+(e.falsePositiveHints?.slice(0,2).join(" · ")||"오탐 힌트 없음"),
+    "확인: "+(e.operatorReviewQuestions?.slice(0,2).join(" · ")||"운영자 질문 없음")];
+}
+
+async function readEventScreen(id,screen,context){
   const {page}=screen,path="/ops/api/events/reviews";
   const payload=await screen.reply(path);
   const result={path,status:200,writes:screen.calls.filter(c=>c.method!=="GET").length};
   if(id==="UI-032"){
     const selector='[data-testid="ops-vlm-event-review-card"]';
-    const card=page.locator(selector).first();
-    await card.waitFor({state:"attached"});
+    const original=context.reviewExplanation;
+    assert(original?.eventId===context.fixtureId,"unowned explanation");
+    const card=page.locator('[data-event-review-row][data-event-id="'+original.eventId+'"] '+selector);
+    await card.waitFor({state:"visible"});
     const {owner,values,tags}=await card.evaluate(n=>({owner:n.closest("[data-event-review-row]").dataset.eventId,
       values:["summary","eventExplanation","falsePositiveHints","operatorReviewQuestions"].map(k=>
         n.querySelector('[data-event-semantic-field="'+k+'"]').textContent),
       tags:Array.from(n.querySelectorAll(".badge-row .chip"),x=>x.textContent).slice(1,3)}));
     const entry=payload.records.find(e=>(e.review?.eventId||e.event?.eventId)===owner);
     const {explanation:e,evidence}=entry.vlmReview;
-    const expected=[e.summary||"VLM explanation pending",
-      e.eventExplanation||"EventRecord evidence와 matching observation이 있으면 설명을 표시합니다.",
-      "오탐: "+(e.falsePositiveHints.slice(0,2).join(" · ")||"오탐 힌트 없음"),
-      "확인: "+(e.operatorReviewQuestions.slice(0,2).join(" · ")||"운영자 질문 없음")];
+    assert(owner===original.eventId && entry.vlmReview.observationPresent===true &&
+      ["summary","eventExplanation","falsePositiveHints","operatorReviewQuestions"].every(k=>
+        JSON.stringify(e[k])===JSON.stringify(original[k])),"different owned VLM observation");
+    const expected=reviewCardValues(e);
     return {...result,selector,owner,eventId:entry.event.eventId,values:values.map(mutationTextDigest),
       expected:expected.map(mutationTextDigest),tags,evidence:[evidence.snapshotPathPresent?"snapshot":"snapshot 없음",
         evidence.clipPathPresent?"short clip":"clip 없음"]};
@@ -2169,6 +2184,26 @@ export async function observeIncident(screen,id,target,events,eventPath,reviewSt
   };
   const selected=key=>row('[data-event-review-row][data-event-id="'+key+'"]');
   await selected(target);
+  // UI-044의 정확한 시각 필터는 이웃 사건을 제외한다. 필터 적용 전 같은 대상의 목록을 먼저 관측한다.
+  const adjacent={};
+  if(similarCases.has(id)){
+    const payload=await screen.reply(route);
+    ownedRow(payload.records.map(v=>v.event),"eventId",target);
+    const result=adjacent;
+    const group=ownedRow(payload.similarIncidents.groups,"baseEventId",target);
+    const node=await row('[data-similar-incident-group="'+target+'"]');
+    result.similar={id:group.baseEventId,source:group.baseSourceId,related:group.related.map(q=>[q.eventId,q.score,q.explanationTerms]),
+      shown:await node.locator("[data-similar-incident-related]").evaluateAll(nodes=>nodes.map(n=>[n.dataset.similarIncidentRelated,
+        n.querySelector(".similar-incident-score").innerText,Array.from(n.querySelectorAll(".chip"),c=>c.innerText)]))};
+    if(id==="UI-044"){
+      const brief=ownedRow(payload.incidentBrief.briefs,"eventId",target);
+      const node=await row('[data-incident-brief-card="'+target+'"]');
+      result.details={title:brief.title,shown:await node.locator(".table-cell-main strong").innerText(),
+        span:payload.timelineGraph.nodes.map(n=>[n.id,n.stage,n.title||n.id]),
+        timeline:await page.locator("[data-incident-timeline-node]").evaluateAll(nodes=>nodes.map(n=>[
+          n.dataset.incidentTimelineNode,n.dataset.stage,n.querySelector("strong").innerText]))};
+    }
+  }
   let first=0,params;
   if(searchCases.has(id)){
     // 먼저 설정한 제약과 실제 마지막 검색 요청의 값을 함께 읽는다.
@@ -2260,21 +2295,7 @@ export async function observeIncident(screen,id,target,events,eventPath,reviewSt
       terms:await node.locator('[data-event-semantic-field="matchedTerms"]').allInnerTexts(),
       fragments:await node.locator(".incident-memory-fragments p").allInnerTexts(),marks:await node.locator("mark").allInnerTexts()};
   }
-  if(similarCases.has(id)){
-    const group=ownedRow(payload.similarIncidents.groups,"baseEventId",target);
-    const node=await row('[data-similar-incident-group="'+target+'"]');
-    result.similar={id:group.baseEventId,source:group.baseSourceId,related:group.related.map(q=>[q.eventId,q.score,q.explanationTerms]),
-      shown:await node.locator("[data-similar-incident-related]").evaluateAll(nodes=>nodes.map(n=>[n.dataset.similarIncidentRelated,
-        n.querySelector(".similar-incident-score").innerText,Array.from(n.querySelectorAll(".chip"),c=>c.innerText)]))};
-  }
-  if(id==="UI-044"){
-    const brief=ownedRow(payload.incidentBrief.briefs,"eventId",target);
-    const node=await row('[data-incident-brief-card="'+target+'"]');
-    result.details={title:brief.title,shown:await node.locator(".table-cell-main strong").innerText(),
-      span:payload.timelineGraph.nodes.map(n=>[n.id,n.stage,n.title||n.id]),
-      timeline:await page.locator("[data-incident-timeline-node]").evaluateAll(nodes=>nodes.map(n=>[
-        n.dataset.incidentTimelineNode,n.dataset.stage,n.querySelector("strong").innerText]))};
-  }
+  Object.assign(result,adjacent);
   if(bundleCases.has(id))result.release=await releaseEvidence(page,target,seed);
   result.forbidden=await restrictedScreen(page,[]);
   return result;
@@ -2283,6 +2304,14 @@ export async function observeIncident(screen,id,target,events,eventPath,reviewSt
 // 주 화면을 소유한 브라우저 응답만 표시 근거로 사용한다. 재조회는 직접 관측과 별개다.
 
 // 준비한 사건·검토·후보를 조작 전후 별도로 읽는다. 다른 사건의 첫 행을 대신 쓰지 않는다.
+export function verifyPreparedReview(eventId,input,saved,persisted,confirmed){
+  assert(input.reviewStatus==="reviewing" && input.classification==="unclassified","invalid review fixture input");
+  assert(Number.isSafeInteger(persisted?.updatedAtMs)&&persisted.updatedAtMs>0,"missing review revision");
+  for(const row of [saved,persisted,confirmed])
+    assert(row?.eventId===eventId && row.reviewStatus==="reviewing" && row.classification==="unclassified" &&
+      row.updatedAtMs===persisted.updatedAtMs,"different prepared review");
+}
+
 function decisionSource(descriptor,target,kind,reviews){
   const file=descriptor.eventStoragePath;
   const rows=p=>fs.readFileSync(p,"utf8").split("\n").filter(Boolean).map(JSON.parse);
@@ -2292,7 +2321,7 @@ function decisionSource(descriptor,target,kind,reviews){
   if(kind==="handoff")return result;
   const review=ownedRow(reviews(),"eventId",target);
   const obs=ownedRow(rows(vlmObservationStoragePath(file)),"eventId",target);
-  assert(review.reviewStatus==="reviewing" && review.classification==="needs-review" &&
+  assert(review.reviewStatus==="reviewing" && review.classification==="unclassified" &&
     obs.sourceId===event.sourceId && obs.ruleSuggestion.candidateId===vlmRuleSuggestionCandidateId(target),"wrong stored decision");
   return {...result,updated:review.updatedAtMs,summary:obs.summary,review:mutationTextDigest(stableJson(review)),
     observation:mutationTextDigest(stableJson(obs))};
@@ -2306,7 +2335,8 @@ export async function observeDecision(screen,id,origin,read,visit){
     assert(await node.count()===1,"duplicate decision owner");
     return node;
   };
-  await one('[data-event-review-row][data-event-id="'+key+'"]');
+  const eventRow='[data-event-review-row][data-event-id="'+key+'"]';
+  await one(eventRow);
   const search=kind==="summary"?registeredExactCase(id).actions.find(a=>a.kind==="fill-control").value:null;
   if(search){
     assert(await page.locator("#opsIncidentSearchInput").inputValue()===search,"different primary search");
@@ -2327,6 +2357,13 @@ export async function observeDecision(screen,id,origin,read,visit){
     })).then(values=>values.map(panelCell))]);
   }
   const outcome={path:route,method:response.method,query:url.search,first,displayed,evidence:decisionEvidence(id,origin,result,when)};
+  if(kind!=="handoff"){
+    outcome.reviewFields=[];
+    for(const field of ["reviewStatus","classification"]){
+      const select=await one(eventRow+' select[data-event-review-field="'+field+'"]');
+      outcome.reviewFields.push(await select.inputValue());
+    }
+  }
   if(kind==="approval"){
     const anchor=await one('[data-approval-gated-rule-draft-event="'+key+'"] [data-approval-gated-rule-draft-route]');
     const href=await anchor.getAttribute("href");
@@ -2510,6 +2547,34 @@ export async function observeOperation(screen,id,read){
     reply,confirmed,shown,model,details,gates,refs,denied,writes:calls.filter(c=>c.method!=="GET").length};
 }
 
+// Ops의 같은 사건에 한해 검색 후보에도 원래 요약 한 문단이 표시된다.
+// 검토 질문·오탐 힌트, 다른 사건, viewer 노출에는 예외를 적용하지 않는다.
+export function outsideReviewText({values,displays,query,wrapper}){
+  const copy=document.body.cloneNode(true);
+  for(const node of copy.querySelectorAll('script,style'))node.remove();
+  const cards=Array.from(copy.querySelectorAll('[data-testid="ops-vlm-event-review-card"]'));
+  const fields=["summary","eventExplanation","falsePositiveHints","operatorReviewQuestions"];
+  const rows=Array.from(copy.querySelectorAll("#opsVlmSummaryCandidateRows > article.vlm-summary-candidate-card > p:not(.form-note)"));
+  const candidates=wrapper?.sourceCandidateReport?.candidates;
+  const manual=wrapper?.opsOnly===true && wrapper.manualReviewRoute==="/ops/events" &&
+    wrapper.contract?.viewerClientExposureAdded===false && wrapper.query===query && query && Array.isArray(candidates);
+  for(const {owner,sourceId,summary,expected} of displays){
+    const card=cards.find(c=>c.closest("[data-event-review-row]")?.dataset.eventId===owner);
+    fields.forEach((key,i)=>{
+      const node=card?.querySelector(':scope > [data-event-semantic-field="'+key+'"]');
+      if(node && node.textContent===expected[i])node.remove();
+    });
+    if(!manual || !summary || !sourceId)continue;
+    const matches=candidates.filter(c=>c.eventId===owner);
+    if(matches.length===1 && matches[0].sourceId===sourceId && matches[0].summary===summary){
+      const paragraph=rows.find(p=>p.parentElement.dataset.vlmSummaryCandidateEvent===owner &&
+        p.parentElement.dataset.eventSemanticEventId===owner && p.textContent===summary);
+      paragraph?.remove();
+    }
+  }
+  return values.filter(v=>typeof v==="string" && v.trim() && copy.textContent.includes(v)).length;
+}
+
 export async function observeScope(item,context,browser,observed,{descriptor,requestEndpoint,scopeRuntimeViewerToViews,freshRoleStorageState,roleSecrets,reviewBytes}){
   const id=item.caseId,group=scopeScreens.get(id),auth=descriptor.auth;
   const base=String(auth.defaultViewId),registry=descriptor.registrySeedPayloadPaths;
@@ -2655,7 +2720,7 @@ export async function observeScope(item,context,browser,observed,{descriptor,req
         r.pages.push(await visit(context.primaryRoleStatePath,"/client/"+name+"#view="+base,p=>clientStatus(p,name,base)));
       }
     }
-    if(group==="event")Object.assign(r,await readEventScreen(id,main));
+    if(group==="event")Object.assign(r,await readEventScreen(id,main,context));
     if(group==="provider"){
       const read=async screen=>{
         const {page}=screen;
@@ -2681,19 +2746,19 @@ export async function observeScope(item,context,browser,observed,{descriptor,req
       const restricted=["rawResponse","rawPrompt","rawProviderResponse","credentialRef","frameBase64","rawFrameBytes","passwordHash"];
       const onlyOperator=[];
       if(id==="UI-032"){
-        const records=(await main.reply("/ops/api/events/reviews")).records;
+        const {records,memorySearch}=await main.reply("/ops/api/events/reviews");
+        const original=context.reviewExplanation,displays=[];
         for(const row of records){
-          const e=row.vlmReview?.explanation;
-          if(e)onlyOperator.push(e.summary,e.eventExplanation,...(e.falsePositiveHints||[]),...(e.operatorReviewQuestions||[]));
+          const e=row.vlmReview?.explanation,owner=row.event?.eventId;
+          if(!e)continue;
+          onlyOperator.push(e.summary,e.eventExplanation,...(e.falsePositiveHints||[]),...(e.operatorReviewQuestions||[]));
+          if(!owner || (row.review?.eventId && row.review.eventId!==owner))continue;
+          const input=owner===original.eventId?original:{...e,sourceId:row.event.sourceId};
+          displays.push({owner,sourceId:input.sourceId,summary:input.summary,expected:reviewCardValues(input)});
         }
-      }
-      if(id==="UI-032"){
-        const explanations=onlyOperator.filter(value=>typeof value==="string" && value.trim());
-        r.outside=await main.page.evaluate(values=>{
-          const copy=document.body.cloneNode(true);
-          for(const node of copy.querySelectorAll('[data-testid="ops-vlm-event-review-card"],script,style'))node.remove();
-          return values.filter(v=>copy.textContent.includes(v)).length;
-        },explanations);
+        const query=registeredExactCase(id).actions.find(a=>a.kind==="fill-control").value;
+        r.outside=await main.page.evaluate(outsideReviewText,{values:onlyOperator,displays,query,
+          wrapper:memorySearch?.vlmSummaryCandidateReview});
       }
       if(id==="UI-031"){
         const payload=await main.reply("/ops/api/vlm/install-connection/dry-run");
@@ -4897,14 +4962,15 @@ export function createV390UiCaseRuntime({
     const eventFixture = item.caseId.startsWith("EVT-") || fixtureNames.some(name =>
       /(?:event|incident|review|rule-suggestion|vlm-summary|resolution)/i.test(String(name)));
     const decision=decisionCases.has(item.caseId)&&item.caseId!=="UI-080";
-    if (!decision && (!spec || !eventFixture)) return;
+    const card=item.caseId==="UI-032";
+    if (!card && !decision && (!spec || !eventFixture)) return;
     if (item.caseId.startsWith("EVT-")) {
       if (usesEventExactRuntimeBindings(item.caseId)) {
         await captureEventExactRuntimeBindings(item, context, spec);
       }
       return;
     }
-    if (!decision && !item.caseId.startsWith("EVT-") &&
+    if (!card && !decision && !item.caseId.startsWith("EVT-") &&
         !["/ops/events", "/client/dashboard", "/client/events", "/client/live"].includes(spec.route)) return;
     const eventPath = descriptor?.eventStoragePath;
     assert(eventPath, `${item.caseId} catalog EventRecord storage is unavailable`);
@@ -4913,13 +4979,13 @@ export function createV390UiCaseRuntime({
       context.snapshots.push(...snapshotStateFiles([observationPath]));
     }
     const source = defaultPublishedSourceIdentity(descriptor);
-    const searchQuery = String((decision && item.actions.find(a=>a.kind==="fill-control")?.value) ||
+    const searchQuery = String(((card || decision) && item.actions.find(a=>a.kind==="fill-control")?.value) ||
       (item.workflow.inputs || []).find(input =>
       input.kind === "literal-control-value" && typeof input.actualValue === "string")?.actualValue || context.fixtureId);
-    const fixtureSafeIncidentDigestRequired = !decision && requiresFixtureSafeIncidentDigest(spec);
+    const fixtureSafeIncidentDigestRequired = !decision && !card && requiresFixtureSafeIncidentDigest(spec);
     const existing = fs.existsSync(eventPath) &&
       fs.readFileSync(eventPath, "utf8").includes(`\"eventId\":\"${context.fixtureId}\"`);
-    if(decision){
+    if(decision||card){
       const owned=filename=>fs.existsSync(filename)&&fs.readFileSync(filename,"utf8").split("\n")
         .filter(Boolean).some(line=>JSON.parse(line).eventId===context.fixtureId);
       assert(!owned(eventPath)&&!owned(observationPath)&&!reviewLines("event_reviews").some(v=>v.eventId===context.fixtureId),
@@ -4930,27 +4996,26 @@ export function createV390UiCaseRuntime({
         eventId: context.fixtureId,
         sourceId: source.sourceId,
         streamId: source.streamId,
-        scenarioName: fixtureSafeIncidentDigestRequired ? context.fixtureId : "",
+        scenarioName: card ? searchQuery : fixtureSafeIncidentDigestRequired ? context.fixtureId : "",
         timeline: decisionCases.get(item.caseId)==="graph",
       });
     }
     const observation = seedVlmRuleSuggestionFixture(observationPath, {
       eventId: context.fixtureId,
       sourceId: source.sourceId,
-      searchTerm: decision?context.fixtureId+' '+searchQuery:searchQuery,
+      searchTerm:card?"owned-explanation-"+context.fixtureId:decision?context.fixtureId+' '+searchQuery:searchQuery,
+      reviewHints:card&&{hint:"reflection "+context.fixtureId,question:"confirm "+context.fixtureId+"?"},
     });
     let reviewStatus = 0;
     let readbackStatus = 0;
     let recordCount = 0;
     if (["operator", "admin"].includes(item.accountRole)) {
+      const input={reviewStatus:"reviewing",classification:"unclassified",
+        note:`REVIEW4 ${item.caseId} acceptance-owned review fixture`};
       const review = await requestEndpoint(
         "PUT",
         `/ops/api/events/reviews/${encodeURIComponent(context.fixtureId)}`,
-        {
-          reviewStatus: "reviewing",
-          classification: "needs-review",
-          note: `REVIEW4 ${item.caseId} acceptance-owned review fixture`,
-        },
+        input,
         item,
         context,
         [200, 201],
@@ -4966,6 +5031,12 @@ export function createV390UiCaseRuntime({
       const records = Array.isArray(readback.json?.records) ? readback.json.records : [];
       assert(records.some(record => String(record?.event?.eventId || record?.eventId || "") === context.fixtureId),
         `${item.caseId} catalog EventRecord/review fixture readback is missing`);
+      if(decision||card){
+        const persisted=ownedRow(reviewLines("event_reviews"),"eventId",context.fixtureId);
+        const match=ownedRow(records.map(v=>({eventId:v.event?.eventId,review:v.review})),"eventId",context.fixtureId);
+        verifyPreparedReview(context.fixtureId,input,review.json?.review,persisted,match.review);
+        if(card)context.reviewExplanation=observation;
+      }
       reviewStatus = review.status;
       readbackStatus = readback.status;
       recordCount = records.length;
@@ -8349,7 +8420,7 @@ export async function observeRuleOutputs(browser,caseRuntime,item,context){
   try{
     for(const kind of kinds){
       const target=selector+`[data-ops-rule-copy-kind="${kind}"][data-ops-rule-copy-id="${vaRuleId}"]`;
-      await browser.waitForSelector(target);
+      await browser.waitForSelector(target+'[data-ops-rule-copy-view="'+viewId+'"]');
       const snapshot=await browser.snapshot(target);
       assert(snapshot.candidateCount===1,"ambiguous Rule output control");
       await browser.click(target);
@@ -9923,8 +9994,8 @@ export function seedVlmRuleSuggestionFixture(observationPath, { eventId, sourceI
     inputEvidenceRefs: {},
     summary: `REVIEW4 exact local rule draft candidate ${String(searchTerm || "").trim()}`.trim(),
     eventExplanation: `test-owned manual draft candidate ${String(searchTerm || "").trim()}`.trim(),
-    falsePositiveHints: reviewHints ? ["tree"] : [],
-    operatorReviewQuestions: reviewHints ? ["object?"] : [],
+    falsePositiveHints: reviewHints ? [reviewHints===true?"tree":reviewHints.hint] : [],
+    operatorReviewQuestions: reviewHints ? [reviewHints===true?"object?":reviewHints.question] : [],
     ruleSuggestion: {
       kind: "line-crossing",
       candidateId: vlmRuleSuggestionCandidateId(eventId),

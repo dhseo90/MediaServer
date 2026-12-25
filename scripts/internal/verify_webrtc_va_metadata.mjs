@@ -3,7 +3,7 @@ import { isolatedChromeArgs, stopOwnedChrome, bindChromeCleanup, browserEnvironm
 // 파일 용도: WebRTC VA metadata DataChannel을 브라우저 RTCPeerConnection으로 자동 검증한다.
 // 동작 요약: vaMetadata=1 세션에서 video track, ICE 연결, DataChannel open, metadata schema를 확인한다.
 
-import {metadataShape} from "./managed_api_observations.mjs";
+import {metadataShape,checkWebRtcPackages} from "./managed_api_observations.mjs";
 import {assertLocalIceConfig} from "./verify_local_ice_guard.mjs";
 import {validateOffer, validateCreated, validateIce, validateDeleted, validateMalformed} from './verify_whep_local_signaling.mjs';
 import fs from "node:fs";
@@ -103,7 +103,7 @@ assertSourceContract(
   "MEDIA-025 DataChannel close must precede pipeline NULL teardown",
 );
 assertSourceContract(
-  cmakeSource.includes("gstreamer-webrtc-1.0>=1.28") &&
+  checkWebRtcPackages(cmakeSource) &&
     readmeKo.includes("GStreamer 1.28+") &&
     readmeEn.includes("GStreamer 1.28+") &&
     stopSource.includes('g_signal_lookup("close", G_OBJECT_TYPE(webrtcbin_))') &&

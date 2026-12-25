@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 파일 용도: REVIEW4-53 LAB core API의 실제 HTTP mutation/readback/cleanup oracle을 검증한다.
 
-import { bundleDispatch, observeVlmRefusals, observeEvidenceAccess, observeDraftSelection, videoStarts, metadataShape, rejectedTrackerObservation, observeBundleAssets, observeResponse, captureOwnedOutput, finishOwnedApi } from "./managed_api_observations.mjs";
+import { checkWebRtcPackages, bundleDispatch, observeVlmRefusals, observeEvidenceAccess, observeDraftSelection, videoStarts, metadataShape, rejectedTrackerObservation, observeBundleAssets, observeResponse, captureOwnedOutput, finishOwnedApi } from "./managed_api_observations.mjs";
 import { promisify } from "node:util";
 import { spawn, execFile } from "node:child_process";
 import crypto from "node:crypto";
@@ -39,6 +39,14 @@ for (let index = 0; index < rawArgs.length; index += 1) {
 
 if (process.env.MEDIA_SERVER_API_OBSERVATIONS === "1" && externalServerRequested) {
   throw new Error("acceptance observations require the owned loopback server");
+}
+// 동일한 정적 선행 오류는 서버·포트·임시 저장소를 소유하기 전에 반환한다.
+if(process.env.MEDIA_SERVER_API_OBSERVATIONS==="1"){
+  try { checkWebRtcPackages(fs.readFileSync("CMakeLists.txt","utf8")); }
+  catch(error){
+    process.send?.({stage:"lab-package-rejected-before-acquisition",pid:process.pid});
+    throw error;
+  }
 }
 const suffix = `${Date.now()}${process.pid}`.slice(-9);
 const profileId = `6${suffix.slice(-8)}`;

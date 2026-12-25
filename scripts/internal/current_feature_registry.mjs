@@ -3908,6 +3908,20 @@ const assertionParts=new Map(Object.entries({
 }));
 const provenanceGate='v390-vlm-incident-rule-provenance',durableGate='v390-analysis-registry-durable-write';
 const operationalGate='v230-vlm-opt-in-operational-evidence';
+// 명령 조각은 증거가 아니다. 실제 dispatch 이름과 이 단계가 소유한 옵션만 복원한다.
+export function verificationGateCommand(id,logPath){
+  assert(typeof id==='string' && /^[a-z0-9][a-zA-Z0-9_.-]*$/.test(id),'invalid verification gate');
+  const {parseServerDispatches}=createRequire(import.meta.url)('./script_dispatch_parser.mjs');
+  const command='verify-'+id;
+  assert(parseServerDispatches(fs.readFileSync(path.join(projectRoot,'server.sh'),'utf8'))
+    .some(entry=>entry.command===command),'unregistered verification gate '+command);
+  const args=['./server.sh',command];
+  if(id===operationalGate){
+    assert(typeof logPath==='string' && path.isAbsolute(logPath) && !/[\r\n]/.test(logPath),'missing gate log');
+    args.push('--json-report',path.join(path.dirname(logPath),'vlm-operational.json'));
+  }
+  return args.join(' ');
+}
 const sourceGate='ops-source-registry-api',labGate='v390-review4-lab-core-api';
 const durableFixture='test/fixtures/v390_analysis_registry_durable_write/cases.json';
 
@@ -4753,10 +4767,9 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
         for(const source of check.sources){
           const matches=gates.filter(g=>path.basename(g.logPath)===path.basename(source.file));
           const [gate]=matches;
-          const option=gate?.id===operationalGate?' --json-report '+path.join(path.dirname(gate.logPath),'vlm-operational.json'):'';
           assert(assigned.has(source) && matches.length===1 && gates.filter(g=>g.id===gate.id).length===1 &&
             gate.command===(gate.id===storageGate?'python3 -B scripts/internal/duration_observations.py --acceptance-contracts':
-              './server.sh verify-'+gate.id+option),'wrong or incomplete operation gate');
+              verificationGateCommand(gate.id,gate.logPath)),'wrong or incomplete operation gate');
         }
         facts.push(...check.sources.map(s=>[s.file,s.lines]));
       }
@@ -4770,7 +4783,7 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
           for(const extra of ruleSupport(definition.id,runFiles,readBytes)){
             assert([...assigned].some(s=>isDeepStrictEqual(s,extra)),'missing rule gate coordinate');
             const gate=gates.find(g=>path.basename(g.logPath)===path.basename(extra.file));
-            assert(gate.command==='./server.sh verify-'+gate.id,'wrong rule gate command');
+            assert(gate.command===verificationGateCommand(gate.id),'wrong rule gate command');
           }
         }
         if(kind==='normal' && definition.id==='RULE-018'){

@@ -3043,7 +3043,11 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
     }
     if(item.caseId==="RULE-033")controlObservation=caseContext.trackingSummary;
     if(ruleControls[item.caseId]?.kind==="reference-warning")controlObservation=caseContext.ruleReferenceWarning;
-    if(item.caseId==="RULE-014")controlObservation=caseContext.ruleOutputs;
+    if(item.caseId==="RULE-014"){
+      controlObservation=caseContext.ruleOutputs;
+      // 실패해도 세 출력의 대상과 판독 결과를 남긴다. 클립보드 URL 자체는 수집하지 않는다.
+      primaryVisualObservation.controlObservation=controlObservation;
+    }
     if(item.caseId==="UI-018")controlObservation=await browser.observeRetiredRoutes(retiredUiPaths);
     if(item.caseId==="UI-093"){
       // 첫 항목만으로 세 공급 조건을 대표하지 않는다. 공개된 상태 필드만 읽는다.

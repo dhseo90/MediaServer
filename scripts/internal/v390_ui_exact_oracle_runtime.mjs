@@ -2984,7 +2984,8 @@ async function observeDom(
     assert(compareNumber(observed.count, operator, expected),
       `${item.caseId} exact DOM cardinality mismatch ${selector}: ${observed.count} ${operator} ${expected}`);
   }
-  const textChecks = measureExactDomText(observed, requiredText, forbiddenText, forbiddenMaterial);
+  const textChecks = measureExactDomText(item.caseId==="SAFE-045" && selector==="body" ?
+    {...observed,text:publicIncidentText(observed.text)}:observed, requiredText, forbiddenText, forbiddenMaterial);
   for (const [index, present] of textChecks.required.entries()) {
     assert(present, `${item.caseId} exact DOM token missing ${selector}: ${requiredText[index]}`);
   }
@@ -3596,6 +3597,11 @@ export function assertRuleResponseSafe(value, type) {
     return " ";
   });
   checkRuleText(decode(visible.replace(/<\/[\w-]+\s*>/g," ")));
+}
+
+// Ops 사건 화면의 실제 비노출 상태 표기만 분리한다. 원문 필드·긍정 상태·별도 값은 그대로 검사한다.
+export function publicIncidentText(text){
+  return text.replace(/\b(?:sourceUrl|rawJson)Exposed(?: |[=:])false(?=\s|$)/g,"");
 }
 
 export function measureExactDomText(observed, required, forbidden, material) {

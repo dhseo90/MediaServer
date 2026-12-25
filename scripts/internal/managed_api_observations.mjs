@@ -360,6 +360,24 @@ export function captureOwnedOutput(child, dir) {
     fs.createWriteStream(path.join(dir,name+'.log'),{flags:'wx',mode:0o600}))));
 }
 
+// CMake의 두 분기는 같은 패키지 목록에 서로 다른 버전 제약을 붙인다.
+export function checkWebRtcPackages(source) {
+  const text=source.replace(/#[^\n]*/g,'').replace(/\s+/g,' ');
+  const packages=[...text.matchAll(/set\(media_server_gst_packages ([^)]+)\)/g)];
+  assert(packages.length===1 && packages[0][1].trim().split(' ').includes('gstreamer-webrtc-1.0'),
+    'missing WebRTC package');
+  const assembly='set(gst_version ">=1.28") if(native_root) set(gst_version "=1.28.1") endif() '+
+    'set(gst_requirements) foreach(package IN LISTS media_server_gst_packages) '+
+    'list(APPEND gst_requirements "${package}${gst_version}") endforeach() ';
+  const native='if(native_root) pkg_check_modules(GSTREAMER REQUIRED IMPORTED_TARGET NO_CMAKE_PATH NO_CMAKE_ENVIRONMENT_PATH ${gst_requirements})';
+  const generic='else() pkg_check_modules(GSTREAMER REQUIRED IMPORTED_TARGET ${gst_requirements}) endif() '+
+    'target_link_libraries(media_server_runtime PUBLIC PkgConfig::GSTREAMER)';
+  assert(text.includes(assembly+native) && text.indexOf(generic)>text.indexOf(assembly+native) &&
+    (text.match(/\bgst_version\b/g)||[]).length===3 && (text.match(/\bgst_requirements\b/g)||[]).length===4 &&
+    (text.match(/\bmedia_server_gst_packages\b/g)||[]).length===2,'wrong native or generic WebRTC requirement');
+  return true;
+}
+
 export async function finishOwnedApi(child, ports, timeoutMs, output) {
   try {
     await stopOwnedApi(child,ports,timeoutMs);

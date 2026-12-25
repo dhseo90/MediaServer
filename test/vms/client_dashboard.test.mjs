@@ -147,3 +147,16 @@ test('client request history must contain restoration, rejected submission, crea
   }
   assert.throws(()=>replay([...log,log.at(-2)]),/after logout/);
 });
+
+test('viewer clock permits only an equivalent Korean day period for the seeded instant',async()=>{
+  const {viewerClock}=await import('./client_dashboard_browser.mjs');
+  const time=Date.UTC(2026,11,24,9,45,41);
+  for(const [at,token,wrong] of [[time,'PM','AM'],[time-43200000,'AM','PM']]){
+    const stamp='2026. 12. 24. '+token+' 6:45:41';
+    const format=(s,z='Asia/Seoul')=>viewerClock(at,'ko-KR',z,[['','presence · recorded · '+s]]);
+    assert.equal(format(stamp),stamp);
+    for(const altered of [stamp.replace(token,wrong),stamp.replace('24.','23.'),stamp.replace('41','42'),stamp+' UTC'])
+      assert.notEqual(format(altered),altered);
+    assert.notEqual(format(stamp,'UTC'),stamp);
+  }
+});

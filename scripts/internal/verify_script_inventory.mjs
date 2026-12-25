@@ -63,9 +63,10 @@ check("documented server.sh commands resolve to dispatch table", () => {
   const misses = [];
   for (const file of files) {
     const text = readText(file);
-    for (const match of text.matchAll(/\.\/server\.sh\s+([a-zA-Z0-9_.-]+)/g)) {
+    // 정적 이름 뒤에 이어 붙인 미확정 명령도 완성된 dispatch로 인정하지 않는다.
+    for (const match of text.matchAll(/\.\/server\.sh[ \t]+([a-zA-Z0-9_.-]+)(\$\{|["'\x60]\s*\+)?/g)) {
       const command = match[1];
-      if (!commands.has(command)) {
+      if (match[2] || !commands.has(command)) {
         misses.push(`${path.relative(rootDir, file)}: ${command}`);
       }
     }

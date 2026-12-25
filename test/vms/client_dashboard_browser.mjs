@@ -265,6 +265,21 @@ function normalized(value){
   return value.replace(/\s+/gu,' ').trim();
 }
 
+// 브라우저와 Node의 ICU가 한국어 오전·오후 표기를 다르게 제공할 수 있다.
+// 날짜, 시분초, 시간대와 해당 위치의 오전/오후 의미는 모두 같은 경우만 허용한다.
+export function viewerClock(time,locale,zone,rows){
+  const options={timeZone:zone};
+  const value=normalized(new Date(time).toLocaleString(locale,options));
+  if(!/^ko(?:-|$)/i.test(locale))return value;
+  const labels={오전:'AM',오후:'PM',AM:'오전',PM:'오후'};
+  const parts=new Intl.DateTimeFormat(locale,{...options,year:'numeric',month:'numeric',day:'numeric',
+    hour:'numeric',minute:'numeric',second:'numeric'}).formatToParts(time);
+  const period=parts.find(p=>p.type==='dayPeriod')?.value;
+  if(!Object.hasOwn(labels,period)||normalized(parts.map(p=>p.value).join(''))!==value)return value;
+  const alternate=normalized(parts.map(p=>p.type==='dayPeriod'?labels[period]:p.value).join(''));
+  return rows?.[0]?.[1]==='presence · recorded · '+alternate?alternate:value;
+}
+
 export function verifyViewerDigests(samples,seed){
   const {time,event,view}=seed;
   assert(Number.isSafeInteger(time) && time>1e12 && view==='9001' && event.startsWith('client-summary-'),'wrong event seed');
@@ -277,7 +292,7 @@ export function verifyViewerDigests(samples,seed){
     assert.deepEqual(api.recent,[{eventId:event,eventType:'presence',status:'recorded',className:'person',trackId:1,
       startTime:time,updateTime:time,endTime:time,zoneId:'',lineId:'',scenarioName:summary,scenarioPhase:''}],'wrong scoped event');
     verifyViewerScope(sample.scope);
-    const value=normalized(new Date(time).toLocaleString(locale,{timeZone:zone}));
+    const value=viewerClock(time,locale,zone,dom.incidentDigest?.rows);
     const expected=offlineView(time,value);
     assert.deepEqual(Object.keys(api).sort(),['recent',...Object.keys(expected)].sort(),'wrong scoped client fields');
     assert.deepEqual(Object.keys(dom).sort(),Object.keys(expected).sort(),'missing client panel');

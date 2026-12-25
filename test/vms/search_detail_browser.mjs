@@ -348,6 +348,24 @@ export async function observeExpiry(page, expectedUrl, inspectPage, recover, rec
 }
 
 // 같은 선택이 7개 추가 발급 뒤에도 재생되고 8번째에 퇴출되는지 확인한다. 시간 만료는 전용 검색에서 관측한다.
+// 제품은 410 상태에서 본문을 읽지 않는다. 바로 그 요청의 복제 스트림만 소비한다.
+// 별도 GET, 합성 응답, 상태만으로의 대체 없이 아래 wire 판독이 실제 본문과 종료를 확인한다.
+export function observeSeekBody(expectedUrl){
+  const original=window.fetch;
+  function observed(input,init){
+    const reply=original.call(this,input,init);
+    const url=new URL(input?.url ?? input,window.location.href);
+    if(url.href===expectedUrl && (init?.method??input?.method??'GET').toUpperCase()==='GET'){
+      reply.then(response=>{
+        if(response.url===expectedUrl && response.status===410)return response.clone().arrayBuffer();
+      }).catch(()=>{}); // 복제 실패는 성공 증거가 아니다. 실제 응답 판독과 기한은 그대로 적용한다.
+    }
+    return reply;
+  }
+  window.fetch=observed;
+  return ()=>{if(window.fetch===observed)window.fetch=original;};
+}
+
 async function evictedSelection(page, test, input, record) {
   const started = performance.now();
   const batch = await submit(page,test,input);
@@ -446,8 +464,16 @@ async function evictedSelection(page, test, input, record) {
     if (stage === 'response') elapsedMs = performance.now()-started;
     record(stage,stage === 'response' ? {...fields,elapsedMs} : fields);
   };
-  page.on('request',watch);
-  const outcomes = await Promise.allSettled([observeExpiry(page,valid.seekUrl,inspectPage,recover,checkpoint)]);
+  const run=async()=>{
+    const observer=await page.evaluateHandle(observeSeekBody,valid.seekUrl);
+    try {
+      page.on('request',watch);
+      return await observeExpiry(page,valid.seekUrl,inspectPage,recover,checkpoint);
+    } finally {
+      try { await observer.evaluate(restore=>restore()); } finally { await observer.dispose(); }
+    }
+  };
+  const outcomes = await Promise.allSettled([run()]);
   outcomes.push(...await Promise.allSettled([stopWatching()]));
   const [[wire, state, {logout,...recovery}]] = observedValues(outcomes);
   assert(elapsedMs<300000);

@@ -790,6 +790,33 @@ def focused_offline(root):
         with check.assertRaises(subprocess.CalledProcessError):
             observer.sample(100)
 
+    # ps의 자손이 재부모화되면 명백히 소실된 경우에만 계속한다. 소유 등록과 신호는 금지한다.
+    table = '100 1 100 S\n101 100 101 S\n102 101 101 S\n'
+    for end in ['absent','zombie','live','reused']:
+        with patch.object(api.sys,'platform','darwin'), patch.object(api.ctypes,'CDLL'):
+            observer = api.FocusedObservation(root)
+        calls = []
+        def measure(pid):
+            if pid==101 or (pid==102 and calls and end in ('absent','zombie')):
+                observer.departed[pid] = 'absent' if pid==101 else end
+                return None
+            sample=[0]*18
+            sample[8]=999 if pid==102 and calls and end=='reused' else pid
+            if pid==102:
+                sample[6] = sample[7] = 8 << 30
+                calls.append(pid)
+            return sample,[pid,1,100 if pid==100 else 101],b'image'
+        observer.measure=measure
+        with patch.object(api.subprocess,'check_output',return_value=table), patch.object(observer,'scanner_cost',return_value=0):
+            if end=='absent':
+                check.assertFalse(observer.sample(100))
+                check.assertEqual(observer.peak,[0,0])
+            else:
+                with check.assertRaisesRegex(RuntimeError,'unconfirmed descendant'):
+                    observer.sample(100)
+            check.assertEqual(observer.births,{100:100})
+            check.assertEqual(observer.sent,[])
+
     # 최초 지도 이후의 로그 추가·변경은 최초 exit나 지도를 덮어쓸 수 없다.
     owned = api.runpy.run_path(str(HERE/'development_unit.py'))['owned_file']
     folder=root/'partial'

@@ -9,7 +9,7 @@ import {test} from 'node:test';
 import {buildExactDomAttributeBindingEvidence} from './v390_ui_exact_oracle_runtime.mjs';
 import {domSnapshotDigest} from './v390_ui_completion_oracle_lib.mjs';
 import {numericRuleFields,ruleControls,generatedIdFields,registeredExactCase,requireRuleControl,checkControlObservation} from './feature_observations.mjs';
-import {campaignRun,overlayRounds,compareLinkedMeasurement,verifyScreenLinks,verifyPrimaryAction,uiOwnedConditions,sharedSourceChecks,attachMeasurementReferences,reviewedRunDelta,stabilizationCommands,verifyDirectSupport,executionRequirement,verifyCampaignDuration,expectationsForArea,reviewReceipts,compareProductExits,compareSupplement,compareArea,compareChecks,readMeasurement,readOfficialArea,historicalApprovalFiles,attestationsFile,definitionsFile,digest,inventoryFile,manifestFile,projectRoot,splitInventory} from './current_feature_registry.mjs';
+import {verificationGateCommand,campaignRun,overlayRounds,compareLinkedMeasurement,verifyScreenLinks,verifyPrimaryAction,uiOwnedConditions,sharedSourceChecks,attachMeasurementReferences,reviewedRunDelta,stabilizationCommands,verifyDirectSupport,executionRequirement,verifyCampaignDuration,expectationsForArea,reviewReceipts,compareProductExits,compareSupplement,compareArea,compareChecks,readMeasurement,readOfficialArea,historicalApprovalFiles,attestationsFile,definitionsFile,digest,inventoryFile,manifestFile,projectRoot,splitInventory} from './current_feature_registry.mjs';
 import {resolveValidationScope,delegatedAuthority,scopeDigest} from './validation_scope_lib.mjs';
 
 import {evaluateLongrun120Decision} from './v390_longrun_evidence_measurement_lib.mjs';
@@ -2664,7 +2664,12 @@ test('development projection retains only registered rule variants and source st
       sseMetadataSchemaChanged:false,wsMetadataSchemaChanged:false,decisionWritePerformed:false,approvalDecisionPersisted:false}};
   const permission='v380-approval-decision-gate',api='ops-source-registry-api',sha=digest('original');
   const d=JSON.parse(fs.readFileSync(definitionsFile)).features.find(x=>x.id==='LAB-114');
-  const gate=(id,i)=>({id,logPath:'feature-gates-'+i+'-'+id+'.log',command:'./server.sh verify-'+id,
+  for(const id of ['','v380-approval-decision-gat','ops-source-registry-api --wrong','x;true','v380-approval-decision-gate '])
+    assert.throws(()=>verificationGateCommand(id),/verification gate/);
+  const report='v230-vlm-opt-in-operational-evidence';
+  assert.throws(()=>verificationGateCommand(report),/gate log/);
+  assert.equal(verificationGateCommand(report,'/tmp/run/55.log'),'./server.sh verify-v230-vlm-opt-in-operational-evidence --json-report /tmp/run/vlm-operational.json');
+  const gate=(id,i)=>({id,logPath:'feature-gates-'+i+'-'+id+'.log',command:verificationGateCommand(id),
     status:'PASS',exitCode:0,actualExitCode:0});
   const endpoints=[gate(api,54),gate(permission,105)];
   const contract=[
@@ -3015,7 +3020,7 @@ async function scopedPanelFixture(id,mutation){
           const remote=choice===cloud;
           const chip=innerText=>({...el(innerText),checked:false});
           const cards=[['외부 전송',remote?(ack?'acknowledged':'ack-required'):'not-applicable'],
-            ['Provider logging',remote?(ack===2?'accepted':'review-required'):'not-applicable'],['Redaction','enforced']]
+            ['Provider logging',remote?(ack===2?'accepted':'review-required-before-activation'):'not-applicable'],['Redaction','enforced']]
             .map(([title,status])=>({...el(),querySelectorAll:s=>[chip(s.endsWith('strong')?title:s.endsWith('span')?status:
               title==='외부 전송'?(remote?'cloud provider 후보는 profile 저장 전 외부 전송 경고 확인과 provider policy 검토가 필요합니다.':'local 후보는 외부 provider 전송을 만들지 않습니다.'):
               title==='Redaction'?'credential, prompt, raw response, source URL, raw frame bytes는 profile, sidecar, viewer/client에 저장하거나 노출하지 않습니다.':
@@ -3108,7 +3113,8 @@ test('Rule and VLM panels bind the selected registration, displayed result and t
     for(const change of [mutate,r=>r.role='viewer',r=>r.closed=false,r=>r.action='foreign',
       ...(id==='RULE-015'?[r=>r.panel.table[1][3]='92020',r=>r.panel.table[1][4]='91020']:[]),
       ...(id==='UI-024'?[
-        r=>r.cloud.steps[2].cards[1][1]=['review-required'],r=>{r.cloud.steps[2].cards[0][1]=['ack-required'];r.cloud.steps[2].cards[1][1]=['review-required']},
+        r=>r.cloud.steps[0].cards[1][1]=['review-required'],r=>r.cloud.steps[1].cards[1][1]=['review-required'],
+        r=>r.cloud.steps[2].cards[1][1]=['review-required-before-activation'],r=>r.cloud.steps[2].cards[1][1]=['review-required'],r=>{r.cloud.steps[2].cards[0][1]=['ack-required'];r.cloud.steps[2].cards[1][1]=['review-required']},
         r=>r.cloud.steps[2].cards.reverse(),r=>r.cloud.steps[0].cards[0][3]=r.local.cards[0][3],r=>r.cloud.steps[2].cards[1][1].push('accepted'),
         r=>r.cloud.steps[2].cards[1][1]=[],r=>r.local.cards[0][1]=['ack-required'],r=>r.cloud.steps.reverse(),
         r=>r.cloud.steps[2].cards[1][1]=['not-accepted'],r=>r.cloud.steps[1].checks[0][0]=false,
@@ -3607,11 +3613,11 @@ async function incidentPanelFixture(id,mutation,alter=()=>{}){
           boundedShortSegment:true,continuousRecording:false,archiveApi:false},
         frameRefPtsMapping:{eventClipPtsMs:null,sourceFrameRefBasis:'unavailable',timescale:1000,startMs:stamp,eventMs:stamp,endMs:stamp}}]};
       lookup('.table-cell-main span',target+' · 1 · review reviewing');
-      lookup('[data-v300-evidence-phase]',steps.map(([phase,status,,reason])=>[phase,status,reason]));
-      lookup('[data-v310-replay-phase]',timeline.map(([phase,status,,label])=>[phase,status,label]));
-      lookup('[data-v300-feature-reason]',structuredClone(features));
+      lookup('[data-v300-evidence-phase]',steps.map(([phase,status,,reason])=>[phase,status,reason]).map(([label,...values])=>[label.toUpperCase(),...values]));
+      lookup('[data-v310-replay-phase]',timeline.map(([phase,status,,label])=>[phase,status,label]).map(([label,...values])=>[label.toUpperCase(),...values]));
+      lookup('[data-v300-feature-reason]',structuredClone(features).map(([label,...values])=>[label.toUpperCase(),...values]));
       lookup('.v300-retention-status-grid span',['retryable · write not-run','eligible · write not-run','seven-day-window · cleanup not-run']);
-      lookup('[data-v310-replay-artifact]',timeline.map(v=>v.slice(0,3)));
+      lookup('[data-v310-replay-artifact]',timeline.map(v=>v.slice(0,3)).map(([label,...values])=>[label.toUpperCase(),...values]));
       lookup('p.ops-rule-note','FrameRef/PTS eventClipPtsMs - · encodedClipMediaPath not-available · sourceUrlExposed false · rawJsonExposed false · debugMaterialExposed false');
       data.memorySearch={query:target,modelProviderDependency:false,viewerClientExposureAdded:false,hits:[{documentId:'event-record:'+target,
         sourceKind:'event-record',sourceId:'sample',matchedTerms:['fixture'],highlightFragments:[target],score:2}]};
@@ -4014,6 +4020,11 @@ test('Operation screens use the selected product rows, refetch, permissions and 
     const check=op=>f.verifyScopeReadback(item,{action:{correlationId:'owner'},semanticReadback:{observation:{}},
       scopeReadback:{id,role,action:'owner',route,forbidden:0,closed:true,operation:JSON.parse(JSON.stringify(op))}});
     check(operation);
+    if(id==='UI-096'){
+      const wrong=structuredClone(operation);
+      wrong.refs[0].viewIds=['9002'];
+      assert.throws(()=>check(wrong));
+    }
     // 등록된 하위 화면 이름은 관측 대상 산출과 독립적으로 고정한다.
     const required={'UI-097':['SiteRuleVaWhatIfImpactList','SiteRuleVaWhatIfFixtureList'],
       'UI-098':['SiteFieldEvidenceAttachmentConditionList'],'UI-099':['SiteLimitedSafeExecutionPilotGateList'],
@@ -4156,7 +4167,7 @@ function decisionFixture(id,f,stored){
   const event={eventId,eventType:'presence',sourceId,channelId:sourceId,status:'recorded',startTime:time,endTime:time,updateTime:time,
     clipPath:'',snapshotPath:''};
   const item={eventId,sourceId},tag='candidate-only-manual-rule-save',review={incidentStatus:'new',reviewStatus:'reviewing',
-    classification:'needs-review',updatedAtMs:updated},prefix='incident-timeline:'+eventId+':';
+    classification:'unclassified',updatedAtMs:updated},prefix='incident-timeline:'+eventId+':';
   const draft={eventType:'line-crossing',classes:['person'],minConfidence:0.8,minDurationMs:1000};
   const ruleSuggestion={draftRule:draft,manualReviewRequired:true,autoApply:false,candidateId:eventId+'-candidate'};
   const record={event,review,incidentRuleSuggestionReview:{matchingRuleSuggestionPresent:true,manualDraftRoute:'/ops/rules',candidateStatus:tag,
@@ -4266,7 +4277,8 @@ function decisionFixture(id,f,stored){
   let offset=0;
   const screen={calls,reply,page:{locator:css=>{
     assert(css.includes(eventId)||css==='#opsIncidentSearchInput');
-    const node={first:()=>node,waitFor:async()=>{},count:async()=>1,inputValue:async()=>query,
+    const node={first:()=>node,waitFor:async()=>{},count:async()=>1,inputValue:async()=>css.includes('field="classification"')?'unclassified':
+        css.includes('field="reviewStatus"')?'reviewing':query,
       getAttribute:async()=>link+'&approvalDraft=1&approvalState=approval-required',
       evaluateAll:async fn=>fn(values[offset++].map(innerText=>({innerText,checkVisibility:()=>true})))};
     return node;
@@ -4293,6 +4305,10 @@ test('Decision displays bind the owning incident, stored state, scores, derived 
     const check=p=>f.verifyScopeReadback(item,{action:{correlationId:'primary'},semanticReadback:{observation:{}},
       scopeReadback:{id,role,action:'primary',route:id==='UI-046'?'/ops/rules':route,forbidden:0,closed:true,decision:JSON.parse(JSON.stringify(p))}});
     check(decision);
+    if(kind!=='handoff'){
+      assert.throws(()=>check({...decision,reviewFields:['reviewing','needs-review']}),/displayed review/);
+      assert.throws(()=>check({...decision,reviewFields:['new','unclassified']}),/displayed review/);
+    }
     for(const patch of [{after:digest('other')},{target:'other'},{writes:1},{denied:200},{displayed:[]},{confirmed:[]}]){
       assert.throws(()=>check({...decision,...patch}));
     }
@@ -4505,4 +4521,82 @@ test('campaign duration contains the delegated load and fits the same reservatio
     assert.throws(()=>check(ns,seconds,ms,s=>s.durationEvidence.runnerElapsedSeconds++));
     assert.throws(()=>check(ns,seconds,ms,s=>s.wallSamples.start.beforeNs=String(start+ns)));
   }
+});
+
+test('review inputs survive product normalization, storage and display without exposing material',async()=>{
+  const {verifyPreparedReview,restrictedMaterial}=await import('./v390_ui_case_runtime.mjs');
+  const {publicIncidentText,measureExactDomText}=await import('./v390_ui_exact_oracle_runtime.mjs');
+  const source=fs.readFileSync('src/ingress/webrtc_http_server_ops_foundation.cpp','utf8');
+  const rule=source.split('bool OpsEventReviewClassificationAllowed(')[1].split('return kAllowed.count')[0];
+  const values=[...rule.matchAll(/"([a-z-]+)"/g)].map(m=>m[1]);
+  assert.deepEqual(values,['unclassified','true-positive','false-positive','duplicate','needs-tuning']);
+  assert(source.includes('return OpsEventReviewClassificationAllowed(value) ? value : "unclassified";'));
+  const row={eventId:'one',reviewStatus:'reviewing',classification:'unclassified',updatedAtMs:20};
+  const check=(...parts)=>verifyPreparedReview('one',...parts);
+  check(row,row,row,row);
+  for(const patch of [{classification:'needs-review'},{classification:'needs-tuning'},{reviewStatus:'unclassified'}]){
+    const wrong={...row,...patch};
+    assert.throws(()=>check(wrong,row,row,row));
+    for(const i of [0,1,2]){
+      const parts=[row,row,row];parts[i]=wrong;
+      assert.throws(()=>check(row,...parts));
+    }
+  }
+  assert.throws(()=>check(row,row,row,{...row,updatedAtMs:21}));
+  assert.throws(()=>check(row,row,{...row,eventId:'two'},row));
+  const policy='rawProviderResponseIncluded=false · rawDiagnosticJsonIncluded=false';
+  assert.equal(restrictedMaterial(policy,['rawProviderResponse']),0);
+  for(const added of ['rawProviderResponseIncluded=true','rawProviderResponse=private','rawProviderResponseIncluded=false!'])
+    assert.equal(restrictedMaterial(policy+' · '+added,['rawProviderResponse']),1);
+  const base='sourceUrlExposed false · rawJsonExposed false · debugMaterialExposed false';
+  const checkText=text=>measureExactDomText({text:publicIncidentText(text)},[],['sourceUrl','rawJson'],[]).forbidden;
+  assert.deepEqual(checkText(base),[false,false]);
+  const folded="sourceUrlExposed false\nno-warning-context rawJsonExposed false\nsaved view".replace(/\s+/g," ");
+  assert.deepEqual(checkText(folded),[false,false]);
+  assert.deepEqual(checkText(folded+" rawJson=x"),[false,true]);
+  assert.equal(restrictedMaterial("rawProviderResponseIncluded=false\nnext",["rawProviderResponse"]),0);
+  for(const suffix of ['sourceUrlExposed true','sourceUrl: dummy','rawJsonExposed false!','rawJson=sample'])
+    assert(checkText(base+' · '+suffix).some(Boolean));
+});
+
+test('UI-032 allows the same Ops summary only in the owned search candidate paragraph',async()=>{
+  const {outsideReviewText}=await import('./v390_ui_case_runtime.mjs');
+  const {runInNewContext}=await import('node:vm');
+  const source=fs.readFileSync('src/ingress/product_ui_page_scripts.cpp','utf8');
+  const renderer=source.slice(source.indexOf('function renderVlmSummaryCandidateReview('),
+    source.indexOf('function renderIncidentTriageBoard('));
+  const root={},owner='ui-032-review4-fixture',summary='REVIEW4 exact owned',sourceId='9001',query='ui-032-exact';
+  const wrapper={manualReviewRoute:'/ops/events',opsOnly:true,contract:{viewerClientExposureAdded:false},query,
+    sourceCandidateReport:{candidates:[{eventId:owner,sourceId,summary}]}};
+  runInNewContext(renderer+';renderVlmSummaryCandidateReview(wrapper)',{wrapper,renderBadges(){},setText(){},
+    display:String,escapeHtml:String,document:{getElementById:key=>key==='opsVlmSummaryCandidateRows'?root:null}});
+  const event=root.innerHTML.match(/data-vlm-summary-candidate-event="([^"]+)" data-event-semantic-event-id="([^"]+)"/);
+  const paragraph={textContent:root.innerHTML.match(/<p>([^<]+)<\/p>/)[1],
+    parentElement:{dataset:{vlmSummaryCandidateEvent:event[1],eventSemanticEventId:event[2]}}};
+  const displays=[{owner,sourceId,summary,expected:[summary,'first explanation','오탐: hint','확인: review question']},
+    {owner:'other',sourceId:'9002',summary:'other event',expected:['other event','next explanation','오탐: hint','확인: other question']}];
+  const input={displays,query,wrapper,values:[summary,'review question','other event','hint','other question']};
+  function leaks(change,extra=''){
+    const arg=structuredClone(input),p=structuredClone(paragraph);
+    const cards=displays.map(({owner,expected})=>{
+      const fields=['summary','eventExplanation','falsePositiveHints','operatorReviewQuestions'];
+      const nodes=expected.map(textContent=>({textContent,remove(){this.textContent='';}}));
+      return {nodes,closest:()=>({dataset:{eventId:owner}}),querySelector:s=>nodes[fields.indexOf(s.split('"')[1])]};
+    });
+    change?.(arg,p,cards);
+    p.remove=()=>{p.textContent='';};
+    const copy={get textContent(){return cards.flatMap(c=>c.nodes.map(n=>n.textContent)).join(' ')+p.textContent+extra;},
+      querySelectorAll:s=>s==='#opsVlmSummaryCandidateRows > article.vlm-summary-candidate-card > p:not(.form-note)'?[p]:
+        s==='[data-testid="ops-vlm-event-review-card"]'?cards:[]};
+    return runInNewContext('('+outsideReviewText+')(arg)',{arg,document:{body:{cloneNode:()=>copy}}});
+  }
+  assert.equal(leaks((a,p,cards)=>cards[1].nodes[0].textContent=summary),1);
+  assert.equal(leaks((a,p,cards)=>cards[0].nodes[3].textContent='확인: other question'),1);
+  assert.equal(leaks(),0);
+  assert.equal(leaks(null,'review question'),1);
+  assert.equal(leaks(null,summary),1);
+  for(const change of [a=>a.wrapper.opsOnly=false,a=>a.wrapper.contract.viewerClientExposureAdded=true,
+    a=>a.wrapper.query='other',a=>a.wrapper.sourceCandidateReport.candidates[0].sourceId='9002',
+    (_,p)=>p.parentElement.dataset.vlmSummaryCandidateEvent+='0',(_,p)=>p.textContent+=' other'])
+    assert.equal(leaks(change),1);
 });

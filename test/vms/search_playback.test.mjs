@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import test from 'node:test';
 import { verifyProductShutdown } from './product_shutdown.mjs';
-import { observeExpiry } from './search_detail_browser.mjs';
+import { observeExpiry, observeSeekBody } from './search_detail_browser.mjs';
 import { attachVideo, hitQuery, resolveTarget } from '../../frontend/src/search-playback.ts';
 
 const prefix = '/ops/api/recordings/media/';
@@ -182,4 +182,25 @@ test('첫 신호의 기한과 실제 종료를 함께 판정한다', () => {
   assert.throws(() => verifyProductShutdown(result));
   result.shutdown.events.pop();
   assert.throws(() => verifyProductShutdown(result));
+});
+
+test('a single seek response is consumed without replacing the reply or refetching',async()=>{
+  const url='http://localhost/seek?snapshot=1';
+  const bodies=[],calls=[];
+  const original=async input=>{
+    const href=new URL(input,url).href;
+    calls.push(href);
+    return {url:href,status:410,clone:()=>({arrayBuffer:async()=>bodies.push(href)})};
+  };
+  const {runInNewContext}=await import('node:vm');
+  const window={fetch:original,location:{href:url}};
+  const restore=runInNewContext('('+observeSeekBody.toString()+')(url)',{window,url,URL});
+  try{
+    assert.equal((await window.fetch('/seek?snapshot=1')).url,url);
+    await window.fetch('/seek?snapshot=2');
+    await window.fetch(url,{method:'POST'});
+    assert.deepEqual(bodies,[url]);
+    assert.equal(calls.length,3);
+  }finally{restore();}
+  assert.equal(window.fetch,original);
 });

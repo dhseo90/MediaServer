@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import {execFileSync} from 'node:child_process';
-import {prepareSourceRegistryFixture,observeResolution,checkResolution,videoStarts,metadataShape,rejectedTrackerObservation,observeResponse,stopOwnedApi} from './managed_api_observations.mjs';
+import {checkWebRtcPackages,prepareSourceRegistryFixture,observeResolution,checkResolution,videoStarts,metadataShape,rejectedTrackerObservation,observeResponse,stopOwnedApi} from './managed_api_observations.mjs';
 
 test('관측은 명시 실행에서만 순서와 공개 값을 남긴다', t => {
   const previous = process.env.MEDIA_SERVER_API_OBSERVATIONS;
@@ -209,7 +209,7 @@ test('해결과 재개는 같은 격리 사건에 순서대로 기록하고 응�
     assert.equal(write.observed.review.resolutionNote,step.input.resolutionNote);
     assert.equal(read.observed.records[0].review.resolutionStatus,step.input.resolutionStatus);
   }
-  const {digest,compareChecks,definitionsFile,readMeasurement}=await import('./current_feature_registry.mjs');
+  const {verificationGateCommand,digest,compareChecks,definitionsFile,readMeasurement}=await import('./current_feature_registry.mjs');
   const def=JSON.parse(fs.readFileSync(definitionsFile)).features.find(d=>d.id==='EVT-063');
   const source='feature-gates-54-ops-source-registry-api.log',contract='feature-gates-151-v320-resolution-state-contract.log';
   const baseline={method:'GET',role:'admin',status:200,route:'/ops/api/events/reviews',
@@ -222,7 +222,7 @@ test('해결과 재개는 같은 격리 사건에 순서대로 기록하고 응�
     const map=new Map([source,contract].map(file=>[file,digest(get(file))]));
     const stage={id:'feature-gates',checks:[source,contract].map(file=>{
       const id=file.split('-').slice(3).join('-').replace(/\.log$/,'');
-      return {id,logPath:file,status:'PASS',exitCode:0,actualExitCode:0,command:'./server.sh verify-'+id};
+      return {id,logPath:file,status:'PASS',exitCode:0,actualExitCode:0,command:verificationGateCommand(id)};
     })};
     const ref=(first,last=first,file=source)=>({file,lines:[first,last],sha256:map.get(file)});
     const fact=(...sources)=>({sources,observed:JSON.stringify(sources.map(s=>readMeasurement(get,s)))});
@@ -287,4 +287,14 @@ test('해결과 재개는 같은 격리 사건에 순서대로 기록하고 응�
     }
     return reply;
   }}),/wrong search classification/);
+});
+
+test('WebRTC requires both generic and private GStreamer package selections',()=>{
+  const cmake=fs.readFileSync('CMakeLists.txt','utf8');
+  assert.equal(checkWebRtcPackages(cmake),true);
+  for(const [token,wrong] of [['gstreamer-webrtc-1.0','gstreamer-webrtc-1.00'],['>=1.28','>=1.27'],
+    ['=1.28.1','>=1.28.1'],['${package}${gst_version}','${package}'],['NO_CMAKE_PATH',''],
+    ['IMPORTED_TARGET ${gst_requirements}','IMPORTED_TARGET gstreamer-1.0']]){
+    assert.throws(()=>checkWebRtcPackages(cmake.replace(token,wrong)+'\n# '+token));
+  }
 });
