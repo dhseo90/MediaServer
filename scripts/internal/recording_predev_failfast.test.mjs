@@ -33,6 +33,7 @@ function execute(label, args, inject, report = null) {
   if ((source.match(/^main "\$@"$/gm) || []).length !== 1 || !/\nmain "\$@"\s*$/.test(source)) {
     throw new Error('entry-boundary-not-exact');
   }
+  fs.writeFileSync(path.join(dir, 'scripts/internal/env_common.sh'), 'media_server_official_product_active() { return 1; }\n');
   const hooks = `
 ${report?.environment ? environmentFixture(dir) : ''}
 printf '%s\\n' "$WORK_DIR" >"$ROOT_DIR/work-path"
@@ -189,7 +190,7 @@ function renderedMetrics(report) {
 }
 function verifyRecordingStorageEnv() {
   const source = fs.readFileSync(path.join(repo, 'scripts/internal/verify_predev_stability.sh'), 'utf8');
-  const start = source.indexOf('start_server() {');
+  const start = source.indexOf('server_outcome() {');
   const end = source.indexOf('\n# runtime status', start);
   if (start < 0 || end < start) throw new Error('start-server-boundary-missing');
   const body = source.slice(start, end);
@@ -204,6 +205,7 @@ function verifyRecordingStorageEnv() {
   fs.mkdirSync(path.join(dir, 'include'));
   fs.copyFileSync(path.join(repo, 'include/stdafx.h'), path.join(dir, 'include/stdafx.h'));
   fs.writeFileSync(path.join(dir, 'scripts/internal/env_common.sh'), `
+media_server_prepare_product_launcher() { [[ -z "\${MallocStackLogging:-}\${MallocStackLoggingDirectory:-}" ]]; }
 media_server_apply_homebrew_gst_env() { :; }
 media_server_check_native_binary() { [[ "$2" == "$ROOT_DIR/capture-server" ]]; }
 media_server_read_const_charp() { :; }
@@ -212,9 +214,12 @@ media_server_resolve_project_path() { printf '%s' "$2"; }
   fs.writeFileSync(path.join(dir, 'scripts/.media_server.env'),
     'MEDIA_SERVER_RECORDING_STORAGE_ROOT="$ROOT_DIR/protected"\nprintf "loaded\\n" >>"$ROOT_DIR/local-env-used"\n');
   fs.writeFileSync(path.join(dir, 'capture-server'), `#!/bin/bash
+if [[ -n "$MEDIA_SERVER_LONGRUN_STORAGE_ROOT" ]]; then
+  [[ "$MallocStackLogging" == lite && "$(cat "$MallocStackLoggingDirectory/exec-requested")" == "$$" ]] || exit 8
+fi
 printf '%s\\n' "$MEDIA_SERVER_RECORDING_STORAGE_ROOT" >>"$ROOT_DIR/captured-roots"
 `, { mode: 0o700 });
-  const run = () => spawnSync('bash', ['-c', `
+  const run = (minutes = "") => spawnSync('bash', ['-c', `
 set -eu
 export ROOT_DIR="$1"; WORK_DIR="$ROOT_DIR/work"; SERVER_LOG="$ROOT_DIR/server.log"
 SCRIPT_DIR="$2/scripts/internal"
@@ -227,12 +232,17 @@ append_step() { printf '%s\\n' "$*" >>"$ROOT_DIR/steps"; }
 mark_first_failure() { printf '%s\\n' "$1" >>"$ROOT_DIR/failures"; }
 wait_for_health() { wait "$SERVER_OWNER"; }
 ${body}
+if [[ -n "$SOAK_MINUTES" ]]; then
+  export MEDIA_SERVER_LONGRUN_STORAGE_ROOT="$WORK_DIR"
+  OSTYPE=darwin
+  verify_longrun_services() { :; }
+fi
 start_server 256
 start_server 2
 `, 'fixture', dir, repo], { encoding: 'utf8', timeout: 5000,
     env: { PATH: process.env.PATH, MEDIA_SERVER_RECORDING_STORAGE_ROOT: protectedRoot,
       MEDIA_SERVER_VERIFY_PREDEV_SKIP_LOCAL_ENV: '0', MEDIA_SERVER_SKIP_ENV_CHECK: '1',
-      MEDIA_SERVER_BIN_PATH: path.join(dir, 'capture-server') } });
+      SOAK_MINUTES:minutes, MEDIA_SERVER_BIN_PATH: path.join(dir, 'capture-server') } });
   const normal = run();
   const recordingRoot = path.join(work, 'recordings');
   check('predev actual start_server overrides parent recording root for both starts', normal.status === 0 &&
@@ -241,6 +251,9 @@ start_server 2
   fs.writeFileSync(path.join(recordingRoot, 'restart-state'), 'same-state');
   check('predev repeated start preserves owned recording state', run().status === 0 &&
     fs.readFileSync(path.join(recordingRoot, 'restart-state'), 'utf8') === 'same-state');
+  for (const minutes of ["30","120"]) {
+    check(minutes+" product-only logging and matching pid",run(minutes).status===0);
+  }
   fs.unlinkSync(path.join(recordingRoot, 'restart-state')); fs.rmdirSync(recordingRoot);
   const captured = fs.readFileSync(path.join(dir, 'captured-roots'), 'utf8');
   for (const target of [protectedRoot, path.join(protectedRoot, 'missing')]) {
@@ -254,7 +267,39 @@ start_server 2
   check('predev protected storage unchanged', fs.readdirSync(protectedRoot).join() === 'sentinel' &&
     fs.readFileSync(path.join(protectedRoot, 'sentinel'), 'utf8') === 'unchanged');
 }
+// 실제 대기와 제품 대신 ps, health, 초 경계만 대체한다.
+function verifyFirstExit() {
+  const src=fs.readFileSync(path.join(repo,'scripts/internal/verify_predev_stability.sh'),'utf8');
+  const functions=src.slice(src.indexOf('wait_for_health() {'),src.indexOf('# event POST 설정을 포함한'));
+  for(const [mode,expected] of [['prepare','pre-exec-exit'],['early','product-early-exit'],['timeout','health-timeout'],['race','health-timeout'],
+      ['ready','ready'],['foreign','early-exit']]){
+    const dir=fs.mkdtempSync(path.join(root,'owner-'));
+    const code=JSON.stringify({pid:944,pgid:mode==='foreign'?945:944,groupAbsent:true,errors:[],signals:[],exitCode:-6});
+    const result=spawnSync('bash',['-c',functions+`
+SERVER_CONTROL="$1"; SERVER_OWNER=942; SERVER_PID=944; PRODUCT_OBSERVED=0
+echo 944 >"$1/pid.json"
+if [[ "$2" != prepare ]]; then echo 944 >"$1/exec-requested"; fi
+if [[ "$2" == prepare || "$2" == foreign ]]; then echo "$3" >"$1/exit.json"; fi
+kill(){ return 0; }
+ps(){ if [[ "$*" == *pgid* ]]; then echo 944; else echo media_server; fi; }
+curl(){ [[ "$mode" == ready ]]; }
+lsof(){ return 0; }
+sleep(){ if [[ "$mode" == early ]]; then echo "$record" >"$SERVER_CONTROL/exit.json"; fi; SECONDS=$((SECONDS+2)); }
+mode="$2"; record="$3"; start=$SECONDS
+wait_for_health
+if [[ "$mode" == race ]]; then echo "$record" >"$SERVER_CONTROL/exit.json"; fi
+server_outcome start "$HEALTH_RESULT" "$((SECONDS-start))"
+if [[ -f "$SERVER_CONTROL/exit.json" ]]; then server_outcome cleanup stop 0; fi
+`,'offline',dir,mode,code],{encoding:'utf8',timeout:3000});
+    const record=JSON.parse(fs.readFileSync(path.join(dir,'start.json')));
+    check('owned first exit '+mode,record.reason===expected && (mode==='foreign'?result.status===1:result.status===0) &&
+      (['timeout','race'].includes(mode)?record.elapsedSeconds>=60:record.elapsedSeconds<60) &&
+      (!['prepare','early','race'].includes(mode) || (record.signal===6 && record.exitCode===-6)));
+  }
+}
+
 try {
+  verifyFirstExit();
   verifyRecordingStorageEnv();
   const envPredev = execute('environment-predev', ['--skip-build', '--soak-minutes', '0', '--fail-fast'], true, {environment: true});
   check('PE01 predev integrated PATH sentinel', envPredev.read('sentinel-used').split('\n').includes('test'));

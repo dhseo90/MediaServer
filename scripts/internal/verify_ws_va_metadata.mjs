@@ -340,6 +340,7 @@ try {
       resumed:resumeAck.subscribed,reset:resetAck.filter.eventTypes,metrics:resetAck.includeMetrics};
   }
 } finally {
+  if(observation) observation.releaseNs=String(process.hrtime.bigint());
   await fetchJson(`/lab/analysis/taps/${encodeURIComponent(tapId)}`, {method:"DELETE"});
   const absent = await fetch(new URL(`/lab/analysis/taps/${encodeURIComponent(tapId)}`, base));
   if (absent.status !== 404) fail("owned tap still present");

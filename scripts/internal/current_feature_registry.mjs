@@ -1707,6 +1707,28 @@ function compareCycle(read,files,summary,row,iteration,owners,previous,id){
     return r.method==='GET' && r.route===route && r.status===200 && hashPattern.test(r.sha256) &&
       r.sha256===s?.responseSha256?.[route];
   }),'missing targeted status readback');
+  const {verifyHandoff}=loadOperator('../../test/vms/events_browser.mjs');
+  const ownersExpected=iteration===1 ? ['integrated-smoke', ...(summary.delegatedSteps.some(
+    r=>r.name==='external-turn-hard-gate' && r.result==='pass')?['external-turn-hard-gate']:[])] : [];
+  assert.deepEqual((c.handoffs??[]).map(h=>h.owner),ownersExpected,'missing duration handoff');
+  for(const proof of c.handoffs??[])verifyHandoff(proof,proof.owner,pid,'http://127.0.0.1:'+port,c.invocation);
+  assert(c.entry?.length===2,'missing cycle entry');
+  let prior=c.startedNs;
+  for(const [index,entry] of c.entry.entries()){
+    const life=entry.sourceLifecycle;
+    assert(entry.pid===pid && entry.invocation===c.invocation && entry.port===port && entry.http===200 &&
+      entry.route===routes[index] && entry.sha256===c.requests[index].sha256 &&
+      BigInt(entry.monotonicNs)>BigInt(prior) && BigInt(entry.monotonicNs)<BigInt(s.monotonicNs) &&
+      life.idle===true && ['activeSessions','resourceActiveSessions','resourceActiveStreams','registryActiveStreams',
+        'activeAnalysisTaps','clientSessionAliases','httpEgressSessions','whipPublishSessions',
+        'activePublishSources','activeMetadataClients'].every(k=>life[k]===0),'invalid immediate cycle entry');
+    prior=entry.monotonicNs;
+    for(const key of ['sharedStreamSubscriberAddedCount','sharedStreamSubscriberRemovedCount','analysisTapCreatedCount',
+        'analysisTapAttachedCount','analysisTapDetachedCount']){
+      assert(Number.isSafeInteger(entry.debugCounters[key]) && entry.debugCounters[key]===s.lab.activity[key] &&
+        (iteration!==1 || entry.debugCounters[key]===c.handoffs.at(-1).samples.at(-1).activity[key]),'inconsistent cycle counters');
+    }
+  }
   assert.deepEqual(s.lab,s.ops,'different runtime projections');
   const idle=s.lab?.sessions;
   assert(['activeSessions','resourceActiveSessions','registryActiveStreams','resourceActiveStreams','activeAnalysisTaps']
@@ -3601,6 +3623,9 @@ function checkLabPlayback(id,kind,rows){
   assert.deepEqual(parsed.map(([,codec,type])=>[codec,type]).sort(),[['aac','audio'],['h264','video']],'wrong RTSP codecs');
   const plays=rows.filter(r=>r.playback);
   assert.equal(plays.length,1,'missing RTSP playback');
+  const {boundary,handoff}=plays[0].playback.sample.predecessor;
+  loadOperator('../../test/vms/events_browser.mjs').verifyLabEntry(boundary,handoff,'http://127.0.0.1:'+probe.httpPort);
+  assert.deepEqual(boundary.initial,plays[0].playback.sample.initial);
   compareTransportCycle(id,{rtsp:{...plays[0].playback,iteration:'lab'},iteration:'lab',port:probe.httpPort},
     {ports:{rtsp:probe.rtspPort,http:probe.httpPort}},new Set());
   return kind==='normal'?plays:[probe];
@@ -4838,7 +4863,13 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
       if(mediaOperations.has(definition.id) || ['MEDIA-002','MEDIA-003','MEDIA-008'].includes(definition.id)){
         if(kind==='boundary' && /^(정적 자산 GET|권한이 있는 계정의 자산 조회)/.test(definition.expect.boundary))
           checkAssetReturn(product,definition.id.startsWith('LAB-'));
-        else used=checkMediaCondition(definition.id,kind,product);
+        else {
+          used=checkMediaCondition(definition.id,kind,product);
+          for(const child of product.filter(r=>['verify-ws-metadata','verify-webrtc-va-metadata'].includes(r.command))){
+            loadOperator('../../test/vms/events_browser.mjs').verifyHandoff(child.handoff,child.command,
+              child.pid,child.httpBase,child.inputSha256);
+          }
+        }
       }
       if(definition.id==='EVT-059'){
         const selected=product.filter(v=>v.durationObservations?.eventClip);
@@ -5102,7 +5133,7 @@ export function compareArea(receipt, outcome, producer, predev) {
 }
 
 // 감독기 자체의 무신호 종료와 제품에 요청한 정상 종료를 구분한다.
-export function compareProductExits({processes,exits}) {
+export function compareProductExits({processes,exits,lifecycle}) {
   assert(processes.length && exits.length===processes.length,'missing product exit');
   const pending=new Set(processes.map(row=>row.pid));
   for (const exit of exits) {
@@ -5113,6 +5144,25 @@ export function compareProductExits({processes,exits}) {
       exit.pgid===exit.pid && exit.exitCode===0 && exit.groupAbsent===true && exit.errors?.length===0 &&
       hashPattern.test(exit.sourceSha256),'invalid product exit');
     assert(Array.isArray(exit.signals) && exit.signals.every(signal=>signal==='SIGTERM'),'forced product exit');
+    const controller=lifecycle?.find(row=>row.pid===exit.pid);
+    assert(lifecycle?.length===exits.length && controller,'missing controller lifecycle');
+    assert(controller.exitFile?.text===exit.original && controller.exitFile.sha256===exit.sourceSha256,
+      'unbound controller exit');
+    const parse=raw=>{
+      assert(raw && digest(raw.text)===raw.sha256,'changed controller input');
+      return JSON.parse(raw.text);
+    };
+    assert.equal(parse(controller.pidFile),exit.pid);
+    assert.deepEqual(Object.keys(controller.phases).sort(),['cleanup','start']);
+    for(const phase of ['start','cleanup']){
+      const record=parse(controller.phases[phase]);
+      assert(record.stage===phase && record.pid===exit.pid && record.bound===true && record.execRequested===true &&
+        record.productObserved===true && Number.isSafeInteger(record.elapsedSeconds) && record.elapsedSeconds>=0 &&
+        record['pid.json']===controller.pidFile.sha256,'foreign controller stage');
+      if(phase==='start')assert(record.reason==='ready' && !record['exit.json'],'unconfirmed startup');
+      else assert(record.reason==='stop' && record['exit.json']===sourceSha256 && record.groupReturned===true &&
+        record.exitCode===0 && record.signal===null && isDeepStrictEqual(record.signals,exit.signals),'abnormal cleanup');
+    }
   }
   assert.equal(pending.size,0);
 }
@@ -5339,6 +5389,10 @@ export function campaignResource(privateRoot,feature,candidate,deployed){
   assert(run.planSha256===originals.plan&&plan.kind==='copy'&&plan.image===image&&plan.source===source&&
     plan.sdk===sdk&&plan.binary===binary&&plan.inputs['kit/linux_cgroup_observation.py']===
     digest(bytes(projectRoot,'test/vms/linux_cgroup_observation.py')),'wrong Linux resource inputs');
+  const pins=Object.fromEntries([...bytes(projectRoot,'test/vms/linux_cgroup_consumer.patch').toString()
+    .matchAll(/^# sha256 (\S+) ([a-f0-9]{64})$/gm)].map(([,file,pin])=>[file,pin]));
+  for(const file of ['actual.py','kit/observe.py','kit/storage.py','kit/smoke.py','kit/oracle4.py','kit/detail.py'])
+    assert(hashPattern.test(pins[file]) && pins[file]===plan.inputs[file],'unbound Linux kit '+file);
   assert(owner.id===start.id&&owner.token===run.owner.token&&plan.token===owner.token&&
     start.at*1000>=Date.parse(run.startedAt)&&start.limit===180&&exit.seconds<=start.limit&&exit.code===0&&
     exit.state.ExitCode===0&&exit.state.Status==='exited'&&exit.state.OOMKilled===false&&exit.state.Running===false&&

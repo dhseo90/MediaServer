@@ -47,6 +47,28 @@ def sample(value):
 
 
 class Observations(unittest.TestCase):
+    def test_busy_entry_preserves_only_targeted_fields_before_failure(self):
+        for busy in (True,False):
+            status = {"sourceLifecycle": dict.fromkeys(
+                "activeSessions resourceActiveSessions resourceActiveStreams registryActiveStreams activeAnalysisTaps "
+                "clientSessionAliases httpEgressSessions whipPublishSessions activePublishSources activeMetadataClients".split(),0),
+                "debugCounters": dict.fromkeys(
+                    "sharedStreamSubscriberAddedCount sharedStreamSubscriberRemovedCount analysisTapCreatedCount "
+                    "analysisTapAttachedCount analysisTapDetachedCount".split(),0)}
+            status["sourceLifecycle"].update(idle=not busy,resourceActiveStreams=1,private="dummy")
+            if not busy:
+                del status["debugCounters"]["analysisTapCreatedCount"]
+            raw = json.dumps(status).encode()
+            log = io.StringIO()
+            with patch.object(observations.os, "getpgid", return_value=49), redirect_stdout(log):
+                with self.assertRaisesRegex(Exception, "asset baseline|missing lifecycle"):
+                    observations.observe_iteration("test",1,49,9001,lambda *_:(200,raw))
+            self.assertNotIn("dummy",log.getvalue())
+            entry, = json.loads(log.getvalue().split(" ",1)[1])["entry"]
+            self.assertEqual((entry["pid"],entry["route"],entry["sha256"],entry["sourceLifecycle"]["resourceActiveStreams"]),
+                             (49,"/lab/runtime/status",observations.digest(raw),1))
+            self.assertGreater(int(entry["monotonicNs"]),0)
+
     def test_screen_span_requires_all_screens_same_session_and_full_interval(self):
         first = dict(iteration=1, primaryPid=81, pid=82, invocation="offline",
                      features={"live": {"startNs":"10","finishNs":"15"}, "search":{"startNs":"20","finishNs":"25"}})

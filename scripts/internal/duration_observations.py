@@ -738,6 +738,25 @@ def observe_iteration(invocation, iteration, pid, port, request, rtsp_port=None)
 
     def get(method, route):
         status, body = request(method, route)
+        if route in ("/lab/runtime/status", "/ops/api/runtime/status"):
+            # idle 판정 전에 실패 원인을 보존한다. 원본 URL, 세션 및 인증 자료는 출력하지 않는다.
+            entry = dict(route=route, http=status, monotonicNs=str(time.monotonic_ns()), sha256=digest(body),
+                         pid=pid, port=port, invocation=invocation)
+            row.setdefault("entry", []).append(entry)
+            data = read_json(body)
+            for group, fields in (
+                ("sourceLifecycle", "idle activeSessions resourceActiveSessions resourceActiveStreams registryActiveStreams "
+                 "activeAnalysisTaps clientSessionAliases httpEgressSessions whipPublishSessions activePublishSources activeMetadataClients"),
+                ("debugCounters", "sharedStreamSubscriberAddedCount sharedStreamSubscriberRemovedCount analysisTapCreatedCount "
+                 "analysisTapAttachedCount analysisTapDetachedCount")):
+                entry[group] = {k:v for k,v in data[group].items() if k in fields.split() and type(v) in (int,bool)}
+                require(set(entry[group]) == set(fields.split()), "missing lifecycle counters")
+            life = entry["sourceLifecycle"]
+            require(life["idle"] is True and all(type(n) is int and n == 0 for k,n in life.items() if k != "idle"),
+                    "asset baseline must be idle")
+            if row.get("handoffs"):
+                last = row["handoffs"][-1]["samples"][-1]
+                require(last["activity"] == entry["debugCounters"], "reactivated media before cycle")
         row["requests"].append(dict(method=method, route=route, status=status, sha256=digest(body)))
         require(status == 200, "iteration readback failed: " + route)
         if route == "/ops/api/source-health":
@@ -750,6 +769,21 @@ def observe_iteration(invocation, iteration, pid, port, request, rtsp_port=None)
 
     try:
         require(os.getpgid(pid) == pid, "foreign runtime process")
+        if rtsp_port is not None:
+            control = Path(os.environ["MEDIA_SERVER_DURATION_CONTROL"]).resolve(strict=True)
+            require(control.parent == Path(os.environ["MEDIA_SERVER_PREDEV_OWNED_WORK"]).resolve(strict=True)
+                    and not (control / "exit.json").exists() and read_json((control / "pid.json").read_bytes()) == pid,
+                    "foreign server generation")
+            if iteration == 1:
+                names = ["integrated-smoke"]
+                if os.environ["MEDIA_SERVER_DURATION_TURN"] == "1":
+                    names.append("external-turn-hard-gate")
+                row["handoffs"] = []
+                for name in names:
+                    proof = read_json((control / (name + ".json")).read_bytes())
+                    require(proof["owner"] == name and proof["pid"] == pid and proof["invocation"] == invocation and
+                            proof["httpBase"] == f"http://127.0.0.1:{port}", "foreign duration handoff")
+                    row["handoffs"].append(proof)
         row["state"] = state(get)
         if rtsp_port is not None:
             with os.fdopen(os.dup(3), "r+b", buffering=0) as screen_pipe:

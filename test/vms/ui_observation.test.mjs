@@ -577,7 +577,7 @@ test('only one completed mandatory TAP observation is eligible',()=>{
 
 import vm from 'node:vm';
 import {isolateDashboardCopy,checkCopiedFilter} from './ops_dashboard_browser.mjs';
-import {verifyReviewReturn,assertLedgerMedia,collectReturns} from './events_browser.mjs';
+import {verifyReviewReturn,verifyHandoff,observeHandoff,assertLedgerMedia,collectReturns} from './events_browser.mjs';
 
 test('종료 작업의 첫 실패와 후속 실패는 거부 순서로 함께 보존한다',async()=>{
   const errors=[];
@@ -648,6 +648,56 @@ test('검토 전송의 세션과 유휴 만료를 같은 기산점에서 독립 
     p=>p.samples[2].resourceActiveStreams=1,p=>p.samples.pop()]){
     const p=structuredClone(proof);mutate(p);assert.throws(()=>check(p));
   }
+});
+
+test('전송부터 다음 진입까지 같은 서버의 등록 해제와 유예 반환을 분리한다',async()=>{
+  const counters={sharedStreamSubscriberAddedCount:2,sharedStreamSubscriberRemovedCount:2,
+    analysisTapCreatedCount:1,analysisTapAttachedCount:1,analysisTapDetachedCount:1};
+  const initial={activeSessions:0,resourceActiveSessions:0,activeAnalysisTaps:0,httpEgressSessions:0,
+    clientSessionAliases:0,whipPublishSessions:0,activePublishSources:0,activeMetadataClients:0,
+    resourceActiveStreams:0,registryActiveStreams:0,idle:true};
+  const origin='http://127.0.0.1:12446';
+  const old=global.fetch;
+  try{
+    for(const owner of ['verify-ws-metadata','verify-webrtc-va-metadata','integrated-smoke','external-turn-hard-gate']){
+      let count=0;
+      global.fetch=async url=>{
+        assert.equal(url,origin+'/lab/runtime/status');
+        const life=count++ ? initial : {...initial,idle:false,resourceActiveStreams:1,registryActiveStreams:1};
+        return Response.json({ok:true,debugCounters:counters,sessionManager:life,sourceLifecycle:life,
+          webrtcHttp:{egressSessions:0,publishSessions:0,metadataSideChannel:{activeSseClients:0,activeWebSocketClients:0},
+            metadataDataChannel:{sessions:[]}}});
+      };
+      const args=[owner,78,origin,'same'];
+      const proof=await observeHandoff(...args,process.hrtime.bigint(),()=>true,()=>{});
+      assert.equal(count,2);
+      const evidence=JSON.parse(JSON.stringify(proof));
+      verifyHandoff(evidence,...args);
+      for(const change of [p=>p.pid++,p=>p.samples[0].pid++,p=>p.invocation='other',
+          p=>delete p.samples[1].activity.analysisTapDetachedCount,
+          p=>p.samples[1].activity.sharedStreamSubscriberRemovedCount--,
+          p=>p.samples[1].resourceActiveStreams=1,p=>p.samples[1].activeSessions=1,
+          p=>p.samples[1].activeMetadataClients=1,p=>p.samples[1].elapsedMs=p.idleAt=12001]){
+        const other=structuredClone(evidence);
+        change(other);assert.throws(()=>verifyHandoff(other,...args));
+      }
+      const good=JSON.parse(await (await global.fetch(origin+'/lab/runtime/status')).text());
+      for(const change of [s=>s.debugCounters.analysisTapAttachedCount++,s=>delete s.debugCounters.analysisTapAttachedCount,
+        s=>delete s.webrtcHttp.metadataDataChannel]){
+        const wrong=structuredClone(good),reports=[];
+        change(wrong);
+        global.fetch=async()=>Response.json(wrong);
+        await assert.rejects(observeHandoff(...args,process.hrtime.bigint(),()=>true,(_,v)=>reports.push(v)));
+        assert.equal(reports.length,1);
+        const row=reports[0].partial??reports[0].samples.at(-1);
+        assert.equal(row.http,200);
+        assert.equal(row.activity.analysisTapDetachedCount,1);
+        assert.equal(row.sha256,createHash('sha256').update(JSON.stringify(wrong)).digest('hex'));
+      }
+      await assert.rejects(observeHandoff(...args,process.hrtime.bigint()-12000000001n,()=>true,()=>{}));
+      await assert.rejects(observeHandoff(...args,process.hrtime.bigint(),()=>false,()=>{}));
+    }
+  }finally{global.fetch=old;}
 });
 
 test('접수한 사건과 화면용 입력을 구분하고 PID별 접수 순서와 종료를 검사한다',()=>{

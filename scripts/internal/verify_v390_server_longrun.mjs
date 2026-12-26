@@ -751,6 +751,16 @@ function validateDelegatedPhaseLedger(predevSummary, durationMinutes) {
     }
   }
 
+  // 종료 실패는 재기동 직전 또는 최종 정리에서만 한 번 발생할 수 있다.
+  const stops = exact("owned-server-stop");
+  const switching = stops.length && indexOf("owned-server-stop") === runtimeIndex + 1;
+  if (stops.length && (stops.length !== 1 || stops[0].result !== "fail" ||
+      (switching && exact("main-runtime-idle")[0]?.result !== "pass"))) {
+    addError("runtime-idle", "invalid owned-server-stop");
+  }
+  const runtimeIds = ["main-runtime-idle", ...(switching ? ["owned-server-stop"] : []),
+    "server-start-queue-2", "event-post-queue", "queue-runtime-idle",
+    ...(stops.length && !switching ? ["owned-server-stop"] : [])];
   const expectedCaseIds = [
     "build",
     "server-start-queue-256",
@@ -758,10 +768,7 @@ function validateDelegatedPhaseLedger(predevSummary, durationMinutes) {
     "external-turn-hard-gate",
     ...expectedSoakIds,
     ...(soakFuture.length === 1 ? ["soak-future-iterations"] : []),
-    "main-runtime-idle",
-    "server-start-queue-2",
-    "event-post-queue",
-    "queue-runtime-idle",
+    ...runtimeIds,
     "ports-clean",
     "summary-report",
     ...(exact("summary-report-refresh").length === 1 ? ["summary-report-refresh"] : []),
@@ -793,6 +800,7 @@ function validateDelegatedPhaseLedger(predevSummary, durationMinutes) {
     addError("runtime-idle", `delegated summary status mismatch: expected ${expectedStatus} observed ${String(predevSummary?.status)}`);
   }
   const mandatoryTailIds = new Set(["ports-clean", "summary-report", "summary-report-refresh"]);
+  if (!switching) mandatoryTailIds.add("owned-server-stop");
   const executableSteps = steps.filter(step => !mandatoryTailIds.has(String(step?.name || "")));
   const firstExecutableFailure = executableSteps.findIndex(step => step?.result === "fail");
   for (let index = 0; index < executableSteps.length; index += 1) {
@@ -815,15 +823,15 @@ function validateDelegatedPhaseLedger(predevSummary, durationMinutes) {
 
   const phaseObservedIds = {
     "start-server": ["server-start-queue-256"].flatMap(id => exact(id)),
-    "integrated-smoke": ["integrated-smoke"].flatMap(id => exact(id)),
+    "integrated-smoke": ["integrated-smoke", "external-turn-hard-gate"].flatMap(id => exact(id)),
     "soak-case-loop": aggregateSoak.length > 0 ? aggregateSoak : soakRegion,
-    "runtime-idle": ["main-runtime-idle", "server-start-queue-2", "event-post-queue", "queue-runtime-idle"].flatMap(id => exact(id)),
+    "runtime-idle": runtimeIds.flatMap(id => exact(id)),
   };
   const phaseExpectedIds = {
     "start-server": ["server-start-queue-256"],
-    "integrated-smoke": ["integrated-smoke"],
+    "integrated-smoke": ["integrated-smoke", "external-turn-hard-gate"],
     "soak-case-loop": [...expectedSoakIds, ...(soakFuture.length === 1 ? ["soak-future-iterations"] : [])],
-    "runtime-idle": ["main-runtime-idle", "server-start-queue-2", "event-post-queue", "queue-runtime-idle"],
+    "runtime-idle": runtimeIds,
   };
   const phasesEvidence = [...errorsByPhase].map(([parentPhase, errors]) => ({
     parentPhase,
@@ -914,7 +922,7 @@ async function measureAndApplyCleanup() {
     .filter(entry => entry.name.startsWith("server.") && !(entry.name === "server.log" && entry.isFile()))
     .map(entry => entry.name) : [];
   // 임시 경로 반환 뒤에도 각 제품 프로세스의 정상 종료와 신호를 다시 판독한다.
-  const exits = [];
+  const exits = [], lifecycle = [];
   if (!controllerNames.length || controllerNames.length !== processes.length) {
     artifactErrors.push(`controller-count-${controllerNames.length}-expected-${processes.length}`);
   }
@@ -923,12 +931,35 @@ async function measureAndApplyCleanup() {
       const control = path.join(workDir,name);
       assert(/^server\.[a-zA-Z0-9]{6}$/.test(name) && fs.lstatSync(control).isDirectory() &&
         fs.realpathSync(control) === control, "invalid controller directory");
-      const original = measuredInput(control, "exit.json");
-      const exit = JSON.parse(original.text);
-      const pid = JSON.parse(measuredInput(control, "pid.json").text);
-      assert(Number.isSafeInteger(pid) && pid > 0 && pid === exit.pid && !exits.some(row => row.pid === pid),
-        "invalid or duplicate controller PID");
+      // 시작·종료 중 하나가 누락되거나 실패해도 최초 정리와 후속 반환을 모두 보존한다.
+      const phases = {};
+      const entry = {pid:null,phases};
+      lifecycle.push(entry);
+      for (const stage of ["pid","exit","start","cleanup","return"]) {
+        try {
+          if (stage==="return" && !fs.lstatSync(path.join(control,"return.json"),{throwIfNoEntry:false})) continue;
+          const raw = measuredInput(control,stage+".json");
+          if (stage==="pid") entry.pidFile=raw;
+          else if (stage==="exit") entry.exitFile=raw;
+          else phases[stage]=raw;
+        } catch (error) {
+          artifactErrors.push(`controller-${name}-${stage}: ${error.message}`);
+        }
+      }
+      const {pidFile,exitFile:original}=entry;
+      const pid=JSON.parse(pidFile.text);
+      assert(Number.isSafeInteger(pid) && pid>0 && !exits.some(row=>row.pid===pid),"invalid or duplicate controller PID");
+      entry.pid=pid;
+      const exit=JSON.parse(original.text);
+      assert(exit.pid===pid,"foreign controller exit");
       exits.push({...exit, original:original.text, sourceSha256:original.sha256});
+      for (const [stage,file] of Object.entries(phases)) {
+        const record=JSON.parse(file.text);
+        assert(record.stage===stage && record.pid===pid && record["pid.json"]===pidFile.sha256 &&
+          record.bound && (stage==="start" ? record.reason==="ready" && record.productObserved && record.execRequested :
+          record["exit.json"]===original.sha256 && record.groupReturned && record.reason==="stop" &&
+          record.exitCode===exit.exitCode),"unconfirmed controller "+stage);
+      }
       assert(exit.pgid === pid && exit.exitCode === 0 && Array.isArray(exit.signals) &&
         exit.signals.every(signal => signal === "SIGTERM") && exit.groupAbsent === true &&
         exit.residualAtFinish === 0 && Array.isArray(exit.errors) && exit.errors.length === 0 &&
@@ -972,7 +1003,7 @@ async function measureAndApplyCleanup() {
   const measurement = {
     schema: "media-server.v390-cleanup-measurement.v1",
     processes,
-    exits,
+    exits, lifecycle,
     ports,
     artifacts: [{
       path: workDir,
@@ -1632,7 +1663,7 @@ function readDelegatedFailure(summaryFilePath) {
     const failedIndex = steps.findIndex(step => step?.result === "fail");
     const failedStep = failedIndex >= 0 ? steps[failedIndex] : null;
     if (!failedStep?.name) return null;
-    const mandatoryAfterFailure = new Set(["ports-clean", "summary-report", "summary-report-refresh"]);
+    const mandatoryAfterFailure = new Set(["owned-server-stop", "ports-clean", "summary-report", "summary-report-refresh"]);
     const laterSteps = steps.slice(failedIndex + 1);
     const laterNotRunCases = laterSteps
       .filter(step => step?.result === "not-run")
@@ -1748,6 +1779,8 @@ function dispatchIdentity() {
 
 function longrunChildEnv() {
   const env = { ...process.env };
+  delete env.MallocStackLogging;
+  delete env.MallocStackLoggingDirectory;
   // Event POST 자식의 요약과 case.txt는 이 실행의 전용 출력 아래에 둔다.
   delete env.MEDIA_SERVER_VERIFY_EVENT_POST_SUMMARY_FILE;
   env.MEDIA_SERVER_VERIFY_EVENT_POST_EVIDENCE_ROOT = outputDir;

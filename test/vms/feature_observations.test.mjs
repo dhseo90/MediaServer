@@ -355,7 +355,11 @@ test('RULE-014 operates three owned copy controls and restores capture state on 
     pending=nodes.get(selector).dataset.opsRuleCopyKind;
     document.execCommand('copy');
   };
-  browser.waitForSelector=async selector=>assert(nodes.has(selector),'unowned copy selector');
+  browser.waitForSelector=async selector=>{
+    const node=[...nodes].find(([key,n])=>selector===key+'[data-ops-rule-copy-view="'+n.dataset.opsRuleCopyView+'"]')?.[1];
+    assert(node,'unowned copy selector');
+    assert.equal(node,document.querySelector(selector.slice(0,selector.lastIndexOf('['))));
+  };
   browser.snapshot=async selector=>({visible:nodes.has(selector),candidateCount:fault==='ambiguous'?2:1,disabled:false});
   const runtime={observeRuleViewerDenial:async()=>{
     denied++;
@@ -367,12 +371,16 @@ test('RULE-014 operates three owned copy controls and restores capture state on 
   };
   await verify();
   assert.equal(denied,1);
-  for(const [f,reason] of [['copy-omitted',/captured/],['other-view',/urlMatched/],
+  const client=[...nodes.values()].find(n=>n.dataset.opsRuleCopyKind==='client');
+  for(const [f,reason] of [['wrong-view',/unowned copy selector/],['copy-omitted',/captured/],['other-view',/urlMatched/],
     ['ambiguous',/ambiguous Rule output/],['viewer-allowed',/status/]]){
     fault=f;
+    client.dataset.opsRuleCopyView=f==='wrong-view'?'94114':'94014';
     await assert.rejects(verify(),reason);
     assert.equal(navigator.clipboard,originalClipboard);
     assert(!Object.hasOwn(document,'execCommand')&&!Object.hasOwn(window,'ruleOutputCapture'));
+    client.dataset.opsRuleCopyView='94014'; fault=undefined;
+    await verify();
   }
 });
 

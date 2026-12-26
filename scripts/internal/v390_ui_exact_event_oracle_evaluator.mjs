@@ -1,6 +1,7 @@
 // 파일 용도: exact EVT oracle catalog의 response/DOM/network/state assertion을 누락 없이 fail-closed로 평가한다.
 
 import crypto from "node:crypto";
+import assert from "node:assert/strict";
 
 import {
   eventExactOracleFor,
@@ -1521,6 +1522,48 @@ export function assertEventExactRuntimeBindings(caseId, context = {}, {
   return requirements;
 }
 
+export function validateFixtureSafeIncidentDigestReadback({
+  caseId,
+  fixtureId,
+  response,
+  record,
+} = {}) {
+  assert(caseId && fixtureId, "fixture-safe incident digest identity is incomplete");
+  const recent = response?.events?.recent;
+  const digest = response?.events?.incidentDigest;
+  assert(Array.isArray(recent), `${caseId} viewer-scoped recent event projection is missing`);
+  const eventCandidates = recent.filter(record => String(record?.eventId || "") === fixtureId);
+  assert(eventCandidates.length === 1,
+    `${caseId} authoritative fixture event cardinality mismatch`);
+  assert(digest?.schema === "media-server.client.incident-digest.v1" &&
+    digest?.viewerSafe === true &&
+    Number(digest?.itemCount) === recent.length &&
+    Array.isArray(digest?.digestItems) &&
+    digest.digestItems.length === Math.min(recent.length, 5),
+  `${caseId} fixture-safe incident digest structure mismatch`);
+  const event = eventCandidates[0];
+  assert(record && record.eventId===fixtureId && record.scenarioName===fixtureId &&
+    event.eventType===record.eventType && event.status===record.status, "foreign incident projection");
+  const expectedSummary = `${fixtureId} / ${String(event?.status || "recorded")}`;
+  const digestCandidates = digest.digestItems.filter(item =>
+    item?.summaryText === expectedSummary &&
+    item?.eventType === event?.eventType &&
+    item?.status === event?.status);
+  assert(digestCandidates.length === 1,
+    `${caseId} fixture-safe incident digest identity cardinality mismatch`);
+  const sha256 = value => crypto.createHash("sha256").update(String(value || "")).digest("hex");
+  return Object.freeze({
+    schema: "media-server.v390-ui-fixture-safe-incident-digest-readback.v1",
+    authoritativeFixturePresent: true,
+    authoritativeFixtureCandidateCount: eventCandidates.length,
+    digestItemCandidateCount: digestCandidates.length,
+    eventIdSha256: sha256(fixtureId),
+    summaryTextSha256: sha256(expectedSummary),
+    eventTypeSha256: sha256(event.eventType),
+    statusSha256: sha256(event.status),
+  });
+}
+
 export function evaluateEventExactResponseAssertion({ caseId, assertion, responseJson, responseText = "", responseHeaders = {}, context = {} }) {
   let actual;
   const rowLocalActualPresent = Object.prototype.hasOwnProperty.call(
@@ -1547,6 +1590,15 @@ export function evaluateEventExactResponseAssertion({ caseId, assertion, respons
   if (caseId === "EVT-049" && assertion.operator === "matches-reentry") {
     return {pass:rowLocalActualPresent && actual === "confirmed", assertion, actual,
       reason:"owner-bound confirmed re-entry phase"};
+  }
+  if (assertion.operator === "contains-fixture-safe-summary") {
+    try {
+      validateFixtureSafeIncidentDigestReadback({caseId,fixtureId:context.fixtureId,
+        response:responseJson,record:context.seedByPath?.storedDigestEvent});
+      return {pass:true,reason:"stored incident and viewer summary",assertion,actual};
+    } catch(error) {
+      return {pass:false,reason:error.message,assertion,actual};
+    }
   }
   const direct = evaluateDirectResponse({ assertion, actual, context });
   if (direct) return { ...direct, assertion, actual };

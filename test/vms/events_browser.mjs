@@ -293,13 +293,88 @@ export function verifyReviewReturn(proof,owner) {
   assert.deepEqual([proof.logicalAt,proof.idleAt],[logicalAt,idleAt]);
 }
 
+// LAB과 장시간 부하의 선행 세션 종료를 같은 서버의 누적 카운터와 함께 읽는다.
+const handoffCounters=['sharedStreamSubscriberAddedCount','sharedStreamSubscriberRemovedCount',
+  'analysisTapCreatedCount','analysisTapAttachedCount','analysisTapDetachedCount'];
+export function verifyHandoff(proof,owner,pid,base,invocation) {
+  assert(proof,'missing media handoff');
+  verifyReviewReturn(proof,owner);
+  assert(pid>1 && Number.isSafeInteger(pid) && proof.pid===pid && proof.httpBase===base &&
+    proof.invocation===invocation && proof.path==='/lab/runtime/status' &&
+    Number.isSafeInteger(proof.idleGraceMs) && proof.idleGraceMs>=0,'foreign handoff');
+  let previous;
+  for(const sample of proof.samples){
+    const {activity}=sample;
+    assert(/^[a-f0-9]{64}$/.test(sample.sha256) && sample.pid===pid && sample.http===200);
+    for(const key of handoffCounters){
+      assert(Number.isSafeInteger(activity[key]) && activity[key]>=(previous?.activity[key]??0),key);
+    }
+    assert(activity.analysisTapDetachedCount<=activity.analysisTapAttachedCount &&
+      activity.sharedStreamSubscriberRemovedCount<=activity.sharedStreamSubscriberAddedCount,'foreign detach');
+    if(previous){
+      for(const key of [...logical,...streams,'dataChannels'])assert(sample[key]<=previous[key],'reactivated '+key);
+      for(const key of ['sharedStreamSubscriberAddedCount','analysisTapCreatedCount','analysisTapAttachedCount'])
+        assert.equal(activity[key],previous.activity[key],'new media during return');
+    }
+    assert(Number.isSafeInteger(sample.dataChannels) && sample.dataChannels>=0);
+    if(sample.elapsedMs>=proof.logicalAt)assert.equal(sample.dataChannels,0);
+    previous=sample;
+  }
+  assert.equal(previous.activity.sharedStreamSubscriberAddedCount,previous.activity.sharedStreamSubscriberRemovedCount,
+    'unreturned stream subscription');
+  assert.equal(previous.activity.analysisTapAttachedCount,previous.activity.analysisTapDetachedCount,
+    'unreturned analysis tap');
+  return proof;
+}
+
+export async function observeHandoff(owner,pid,httpBase,invocation,releaseNs,alive,report) {
+  const route='/lab/runtime/status';
+  const start=performance.now()-Number(process.hrtime.bigint()-releaseNs)/1e6;
+  const identity={owner,path:route,pid,httpBase,invocation,
+    idleGraceMs:Number(process.env.MEDIA_SERVER_IDLE_GRACE_MS??10000)};
+  let partial;
+  const status=async()=>{
+    assert(alive() && /^http:\/\/127\.0\.0\.1:\d+$/.test(httpBase),'lost server generation');
+    const remaining=Math.ceil(12000-(performance.now()-start));
+    assert(remaining>0,'expired media return');
+    const response=await fetch(httpBase+route,{redirect:'error',signal:AbortSignal.timeout(remaining)});
+    partial={pid,http:response.status,elapsedMs:performance.now()-start};
+    const raw=Buffer.from(await response.arrayBuffer());
+    partial.sha256=createHash('sha256').update(raw).digest('hex');
+    const value=JSON.parse(raw);
+    const life=value.sourceLifecycle, http=value.webrtcHttp, side=http?.metadataSideChannel;
+    const channels=http?.metadataDataChannel?.sessions;
+    const fields=(src,keys)=>Object.fromEntries(keys.filter(k=>Number.isSafeInteger(src?.[k])).map(k=>[k,src[k]]));
+    Object.assign(partial,fields(life,[...logical,...streams]),{
+      idle:typeof life?.idle==='boolean'?life.idle:null,activity:fields(value.debugCounters,handoffCounters),
+      dataChannels:Array.isArray(channels)?channels.length:null});
+    assert(alive() && response.status===200 && value.ok===true && Array.isArray(channels));
+    for(const key of ['activeSessions','resourceActiveSessions','activeAnalysisTaps',...streams])
+      assert.equal(life[key],value.sessionManager[key]);
+    assert.equal(life.httpEgressSessions,http.egressSessions);
+    assert.equal(life.whipPublishSessions,http.publishSessions);
+    assert.equal(life.activeMetadataClients,side.activeSseClients+side.activeWebSocketClients);
+    value.returnEvidence=partial;
+    partial=undefined;
+    return value;
+  };
+  const diagnostic=(phase,proof)=>report(phase,{...identity,...proof,partial});
+  const proof=await observeReturn(status,start,owner,diagnostic);
+  try {
+    return verifyHandoff({...identity,...proof},owner,pid,httpBase,invocation);
+  } catch(error) {
+    diagnostic('lifecycle-'+owner,proof);
+    throw error;
+  }
+}
+
 async function observeReturn(status,start,owner,report) {
   const proof={owner,samples:[],logicalAt:null,idleAt:null};
   let pending=['status'];
   try {
     return await eventually(async()=>{
       const value=await status();
-      const sample={elapsedMs:performance.now()-start,idle:value.sourceLifecycle.idle};
+      const sample={...value.returnEvidence,elapsedMs:performance.now()-start,idle:value.sourceLifecycle.idle};
       for(const key of [...logical,...streams])sample[key]=value.sourceLifecycle[key];
       proof.samples.push(sample);
       const {busy,remaining}=reviewReturnFields(sample);
@@ -457,6 +532,14 @@ export function verifyReviewRtspFrames(stdout) {
   return {frames:result.frameRows,timebase:result.timebase};
 }
 
+export function verifyLabEntry(entry,proof,base) {
+  verifyHandoff(proof,'verify-webrtc-va-metadata',entry.pid,base,entry.invocation);
+  assert.equal(entry.path,'/ops/api/runtime/status');
+  assert(entry.http===200 && /^[a-f0-9]{64}$/.test(entry.sha256) && /^[a-f0-9]{64}$/.test(entry.invocation));
+  assert.deepEqual(entry.activity,proof.samples.at(-1).activity,'reactivated media before RTSP');
+  assert.deepEqual(reviewReturnFields({...entry.initial,elapsedMs:0}),{busy:[],remaining:[]});
+}
+
 export async function observeReviewRtsp(request,runtime,phase,report) {
   assert(Number.isInteger(runtime.rtspPort) && runtime.rtspPort >= 1024 && runtime.rtspPort <= 65535);
   const sample = async () => {
@@ -471,7 +554,27 @@ export async function observeReviewRtsp(request,runtime,phase,report) {
     assert.equal(response.status(),200);
     return response.json();
   };
-  const initial=(await status()).sourceLifecycle;
+  let initial,predecessor;
+  if(phase==='lab'){
+    const {handoff,pid,httpBase,alive}=runtime;
+    const boundary={pid,path:'/ops/api/runtime/status',invocation:handoff?.invocation};
+    try {
+      assert(alive() && handoff.pid===pid,'foreign LAB generation');
+      const response=await request.get(httpBase+boundary.path,{maxRedirects:0,timeout:2500});
+      boundary.http=response.status();
+      const raw=await response.body();
+      boundary.sha256=createHash('sha256').update(raw).digest('hex');
+      const value=JSON.parse(raw);
+      initial=boundary.initial=Object.fromEntries([...logical,...streams,'idle'].map(k=>[k,value.sourceLifecycle?.[k]]));
+      boundary.activity=Object.fromEntries(handoffCounters.map(k=>[k,value.debugCounters?.[k]]));
+      assert(alive(),'lost LAB generation');
+      verifyLabEntry(boundary,handoff,httpBase);
+      predecessor={boundary,handoff};
+    } catch(error) {
+      report('rtsp-entry-lab',boundary);
+      throw error;
+    }
+  }else initial=(await status()).sourceLifecycle;
   const entry=reviewReturnFields({...initial,elapsedMs:0});
   if(entry.busy.length||entry.remaining.length)report('rtsp-entry-'+phase,{initial,entry});
   assert.deepEqual(entry,{busy:[],remaining:[]});
@@ -507,7 +610,7 @@ export async function observeReviewRtsp(request,runtime,phase,report) {
     }catch(error){errors.push(error);}
     throw new AggregateError(errors,'RTSP decoding or return failed',{cause:errors[0]});
   }
-  return {initial,lifecycle,countersSeen,transport:'tcp',file:reviewPostFile,framehashSha256:hash(stdout),framehashBase64:Buffer.from(stdout).toString('base64'),
+  return {initial,...(predecessor?{predecessor}:{}),lifecycle,countersSeen,transport:'tcp',file:reviewPostFile,framehashSha256:hash(stdout),framehashBase64:Buffer.from(stdout).toString('base64'),
     ...frames,before,returned};
 }
 

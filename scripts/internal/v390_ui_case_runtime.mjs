@@ -20,6 +20,7 @@ import { exactRuntimeOracleFor } from "./v390_ui_exact_oracle_catalog.mjs";
 import {
   eventExactRuntimeBindingRequirements,
   eventExactValuesAtPath,
+  validateFixtureSafeIncidentDigestReadback,
   materializeEventExactTemplate,
   validateIncidentMemorySearchResponseProjection,
 } from "./v390_ui_exact_event_oracle_evaluator.mjs";
@@ -1113,6 +1114,34 @@ export function runtimeFixturePlanFor(spec) {
   return Object.freeze([...plan]);
 }
 
+// 카드 검색어와 viewer 요약 식별자의 생산 경로를 분리한다.
+export function materializeCatalogEvent(eventPath,{caseId,spec,fixtureId,source,searchQuery,existing}) {
+  const card=caseId==="UI-032";
+  const digest=!card && !decisionCases.has(caseId) && requiresFixtureSafeIncidentDigest(spec);
+  if(!existing)seedEventRecordFixture(eventPath,{
+    eventId:fixtureId,sourceId:source.sourceId,streamId:source.streamId,
+    scenarioName:card ? searchQuery : digest ? fixtureId : "",
+    timeline:decisionCases.get(caseId)==="graph",
+  });
+  if(!digest)return;
+  return storedDigestEvent(eventPath,fixtureId,source,caseId);
+}
+
+export function storedDigestEvent(eventPath,fixtureId,source,caseId) {
+  const matches=fs.readFileSync(eventPath,"utf8").split(/\r?\n/).filter(Boolean)
+    .map(line=>JSON.parse(line)).filter(row=>row.eventId===fixtureId);
+  const [record]=matches;
+  // dispatch의 EventRecordJson은 metadata에 소스를 싣고, client seed는 최상위에도 쓴다.
+  const dispatch=caseId==="EVT-023";
+  assert(matches.length===1 && record.scenarioName===fixtureId && record.streamId===source.streamId &&
+    record.metadata?.sourceId===source.sourceId && (dispatch
+      ? record.metadata.route===eventRecordFixtureFamilyExpectations[caseId].route &&
+        (!Object.hasOwn(record,"sourceId") || record.sourceId===source.sourceId)
+      : record.sourceId===source.sourceId && record.channelId===source.sourceId) &&
+    record.eventType==="presence" && record.status===(dispatch?"open":"recorded"),"wrong stored incident identity");
+  return {eventId:fixtureId,scenarioName:record.scenarioName,eventType:record.eventType,status:record.status};
+}
+
 export function requiresFixtureSafeIncidentDigest(spec) {
   if (!spec || typeof spec !== "object") return false;
   const fixtures = Array.isArray(spec.setup?.fixtures)
@@ -1131,44 +1160,7 @@ export function requiresFixtureSafeIncidentDigest(spec) {
     fixtures.includes("source-health");
 }
 
-export function validateFixtureSafeIncidentDigestReadback({
-  caseId,
-  fixtureId,
-  response,
-} = {}) {
-  assert(caseId && fixtureId, "fixture-safe incident digest identity is incomplete");
-  const recent = response?.events?.recent;
-  const digest = response?.events?.incidentDigest;
-  assert(Array.isArray(recent), `${caseId} viewer-scoped recent event projection is missing`);
-  const eventCandidates = recent.filter(record => String(record?.eventId || "") === fixtureId);
-  assert(eventCandidates.length === 1,
-    `${caseId} authoritative fixture event cardinality mismatch`);
-  assert(digest?.schema === "media-server.client.incident-digest.v1" &&
-    digest?.viewerSafe === true &&
-    Number(digest?.itemCount) === recent.length &&
-    Array.isArray(digest?.digestItems) &&
-    digest.digestItems.length === Math.min(recent.length, 5),
-  `${caseId} fixture-safe incident digest structure mismatch`);
-  const event = eventCandidates[0];
-  const expectedSummary = `${fixtureId} / ${String(event?.status || "recorded")}`;
-  const digestCandidates = digest.digestItems.filter(item =>
-    item?.summaryText === expectedSummary &&
-    item?.eventType === event?.eventType &&
-    item?.status === event?.status);
-  assert(digestCandidates.length === 1,
-    `${caseId} fixture-safe incident digest identity cardinality mismatch`);
-  const sha256 = value => crypto.createHash("sha256").update(String(value || "")).digest("hex");
-  return Object.freeze({
-    schema: "media-server.v390-ui-fixture-safe-incident-digest-readback.v1",
-    authoritativeFixturePresent: true,
-    authoritativeFixtureCandidateCount: eventCandidates.length,
-    digestItemCandidateCount: digestCandidates.length,
-    eventIdSha256: sha256(fixtureId),
-    summaryTextSha256: sha256(expectedSummary),
-    eventTypeSha256: sha256(event.eventType),
-    statusSha256: sha256(event.status),
-  });
-}
+export { validateFixtureSafeIncidentDigestReadback };
 
 export function buildDiagnosticMarkerFileStageEvidence({
   invocationCount = 0,
@@ -4991,15 +4983,9 @@ export function createV390UiCaseRuntime({
       assert(!owned(eventPath)&&!owned(observationPath)&&!reviewLines("event_reviews").some(v=>v.eventId===context.fixtureId),
         "existing decision owner");
     }
-    if (!existing) {
-      seedEventRecordFixture(eventPath, {
-        eventId: context.fixtureId,
-        sourceId: source.sourceId,
-        streamId: source.streamId,
-        scenarioName: card ? searchQuery : fixtureSafeIncidentDigestRequired ? context.fixtureId : "",
-        timeline: decisionCases.get(item.caseId)==="graph",
-      });
-    }
+    const digestRecord = materializeCatalogEvent(eventPath, {
+      caseId:item.caseId, spec, fixtureId:context.fixtureId, source, searchQuery, existing,
+    });
     const observation = seedVlmRuleSuggestionFixture(observationPath, {
       eventId: context.fixtureId,
       sourceId: source.sourceId,
@@ -5055,6 +5041,7 @@ export function createV390UiCaseRuntime({
         `${item.caseId} viewer-scoped EventRecord fixture readback is missing`);
       const fixtureSafeIncidentDigest = fixtureSafeIncidentDigestRequired
         ? validateFixtureSafeIncidentDigestReadback({
+            record: digestRecord,
             caseId: item.caseId,
             fixtureId: context.fixtureId,
             response: readback.json,
@@ -6028,6 +6015,14 @@ export function createV390UiCaseRuntime({
       responseSamplesByRequest[identity] = samples;
       responseByRequest[identity] = samples.at(-1);
       const body = samples.at(-1)?.json ?? samples.at(-1)?.text ?? null;
+      if(item.caseId==="EVT-023" && request.assertions.some(a=>a.operator==="contains-fixture-safe-summary")){
+        const record=storedDigestEvent(descriptor.eventStoragePath,context.fixtureId,
+          defaultPublishedSourceIdentity(descriptor),item.caseId);
+        context.fixtureSafeIncidentDigestReadback=validateFixtureSafeIncidentDigestReadback({
+          caseId:item.caseId,fixtureId:context.fixtureId,response:body,record,
+        });
+        seedByPath.storedDigestEvent=record;
+      }
       baselineBodies.push(body);
       baselineResponses.push(Object.freeze({
         method: String(request.method).toUpperCase(),
@@ -6370,6 +6365,8 @@ export function createV390UiCaseRuntime({
       const status = String(fixtureRows[0]?.status || "").trim();
       assert(eventType && status,
         "EVT-023 authoritative Ops event type/status is unavailable");
+      assert(seedByPath.storedDigestEvent?.eventType===eventType && seedByPath.storedDigestEvent.status===status,
+        "EVT-023 inconsistent stored and Ops event projection");
       const rowLocalBaseline = {
         schema: "media-server.v390-ui-event-row-local-response-baseline.v1",
         identityKind: "event-record",

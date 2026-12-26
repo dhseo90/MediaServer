@@ -1337,6 +1337,17 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
   });
 
   // 실제 자식의 성공·실패 반환과 명령 로그를 같은 소비자에 전달한다.
+  function mediaHandoff(media){
+    return {owner:media.command,pid:media.pid,httpBase:media.httpBase,invocation:media.inputSha256,
+      path:'/lab/runtime/status',idleGraceMs:10000,logicalAt:12,idleAt:12,samples:[{
+        pid:media.pid,http:200,elapsedMs:12,sha256:digest('status'),idle:true,dataChannels:0,
+        activeSessions:0,resourceActiveSessions:0,activeAnalysisTaps:0,httpEgressSessions:0,
+        clientSessionAliases:0,whipPublishSessions:0,activePublishSources:0,activeMetadataClients:0,
+        resourceActiveStreams:0,registryActiveStreams:0,activity:{
+          analysisTapCreatedCount:1,analysisTapAttachedCount:1,analysisTapDetachedCount:1,
+          sharedStreamSubscriberAddedCount:1,sharedStreamSubscriberRemovedCount:1}}]};
+  }
+
   test('owned LAB playback, directional counts and failed probes cannot be replaced by gate success',()=>{
     const definitions=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features;
     const gateId='v390-review4-lab-core-api',file='feature-gates-55-'+gateId+'.log';
@@ -1387,9 +1398,18 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
     const assets={durationObservations:{assetProbe:{samples:Array(3).fill({lab,ops:lab}),
       requests:['GET','HEAD'].map(method=>({route:'/ops/assets/a',method,contentLength:3,status:200,
         readBytes:method==='GET'?3:0,bodySha256:digest('abc')}))}}};
+    const handoff=mediaHandoff({command:'verify-webrtc-va-metadata',pid:812,httpBase:'http://127.0.0.1:'+base.httpPort,
+      inputSha256:digest('video')});
+    const {pid,activity,sha256,dataChannels,http,elapsedMs,...initial}=handoff.samples[0];
+    sample.initial=initial;
+    sample.predecessor={handoff,boundary:{pid,http,invocation:handoff.invocation,initial,path:'/ops/api/runtime/status',
+      sha256:digest('entry'),activity:structuredClone(activity)}};
     const watch=(patch={},played=sample)=>verify('MEDIA-001',[{playback:{...base,sample:played}},{...probe,...patch},assets],
       [[1,2],[1,2],[3,3]]);
     watch();
+    const reactivated=structuredClone(sample);
+    for(const key in reactivated.predecessor.boundary.activity)reactivated.predecessor.boundary.activity[key]++;
+    assert.throws(()=>watch({},reactivated),/reactivated/);
     assert.throws(()=>watch({stdout:good.stdout.replace('h264','hevc')}),/wrong RTSP codecs/);
     assert.throws(()=>watch({exit:1}),/missing owned LAB/);
     assert.throws(()=>watch({rtspPort:12304}),/probe target/);
@@ -1566,6 +1586,8 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
           sentAtMs:'number',videoFramePtsMs:'number',analysisPtsMs:'number',syncDeltaMs:'number',
           syncToleranceMs:'number',coordinateSpace:'string'},
         isolation:{before:{open:true,sent:4,frames:12,failed:0},after:{open:false,connection:'connected',frames:22,failed:1}}}};
+    media.pid=512;
+    media.handoff=mediaHandoff(media);
     const timing='videoFramePtsMs analysisPtsMs syncDeltaMs syncStatus syncToleranceMs metadataSequence sentAtMs frameWidth frameHeight coordinateSpace';
     const metadataShape={forbidden:0,invalid:false,keys:('schema streamId channelId profileKey frameId pts timestampMs tracks events '+timing).split(' ').sort()};
     const track={track:digest('track'),line:digest('line'),session:digest('session')};
@@ -1583,6 +1605,8 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
     ]){
       const read=patch=>verify(id,'v390-review4-lab-core-api',{...media,observed:{...media.observed,...terms,...patch}});
       read({});
+      assert.throws(()=>verify(id,'v390-review4-lab-core-api',{...media,handoff:null,
+        observed:{...media.observed,...terms}}),/missing media handoff/);
       for(const patch of invalid)assert.throws(()=>read(patch),why);
     }
     const {checkMediaCondition}=await import('./current_feature_registry.mjs');
@@ -1825,6 +1849,8 @@ def request(method, route):
     if route.endswith("/runtime/status"):
         result={"ok":True,"sourceLifecycle":{"idle":True,"clientSessionAliases":0,"activePublishSources":0,"activeMetadataClients":0},
                 "debugCounters":{},"sessionManager":{},"webrtcHttp":{"metadataDataChannel":{"sessions":[]},"publishSources":[],"metadataSideChannel":{}},"analysisMatching":{}}
+        result["sourceLifecycle"].update(dict.fromkeys("activeSessions resourceActiveSessions resourceActiveStreams registryActiveStreams activeAnalysisTaps httpEgressSessions whipPublishSessions".split(),0))
+        result["debugCounters"].update(dict.fromkeys("sharedStreamSubscriberAddedCount sharedStreamSubscriberRemovedCount analysisTapCreatedCount analysisTapAttachedCount analysisTapDetachedCount".split(),0))
     elif route.endswith("/source-health"):
         result={"ok":True,"schema":"media-server.ops.source-health.v1","status":"source-health",
                 "sourceHealth":[{"sourceId":"1","status":"offline","reason":"no-subscriber",
@@ -1846,6 +1872,10 @@ for iteration in (1,2):
 `],{cwd:path.join(projectRoot,'scripts/internal'),encoding:'utf8'}).trimEnd().split('\n')
       .map(line=>JSON.parse(line.slice('duration-cycle '.length)));
     const pid=produced[0].pid;
+    const first=produced[0].entry[0];
+    produced[0].handoffs=[{owner:'integrated-smoke',pid,invocation:'offline',httpBase:'http://127.0.0.1:12345',
+      path:first.route,idleGraceMs:10000,logicalAt:10,idleAt:10,samples:[{...first.sourceLifecycle,pid,http:200,
+        elapsedMs:10,dataChannels:0,sha256:first.sha256,activity:first.debugCounters}]}];
     const storageEvidence={pid,cycles:2,hashes:{}};
     const returns=produced.map((cycle,i)=>{
       const file='storage/idle-'+(i+1)+'.json';
@@ -2494,7 +2524,22 @@ test('product shutdown retains each owned exit and rejects forced termination',(
   const fields={pid:42,pgid:42,exitCode:0,groupAbsent:true,errors:[],signals:['SIGTERM']};
   const exit=seal(fields);
   assert.throws(()=>compareProductExits({processes,exits:[{...exit,signals:[]}]}),/fields differ/);
-  compareProductExits({processes,exits:[exit]});
+  const raw=value=>({text:JSON.stringify(value),sha256:digest(JSON.stringify(value))});
+  const pidFile=raw(42);
+  const stage={pid:42,bound:true,execRequested:true,productObserved:true,elapsedSeconds:1,'pid.json':pidFile.sha256};
+  const start=raw({...stage,stage:'start',reason:'ready'});
+  const cleanup=raw({...stage,stage:'cleanup',reason:'stop','exit.json':exit.sourceSha256,groupReturned:true,
+    signal:null,signals:fields.signals,exitCode:0});
+  const check=(phases,exitFile=raw(fields))=>compareProductExits({processes,exits:[exit],
+    lifecycle:[{pid:42,pidFile,exitFile,phases}]});
+  assert.throws(()=>check({start,cleanup},raw({...fields,exitCode:-6})),/unbound controller/);
+  check({start,cleanup});
+  for(const reason of ['pre-exec-exit','product-early-exit','health-timeout'])
+    assert.throws(()=>check({start:raw({...JSON.parse(start.text),reason}),cleanup}));
+  for(const change of [{groupReturned:false},{signal:6},{reason:'previous-exit'},{pid:44},{'exit.json':start.sha256}])
+    assert.throws(()=>check({start,cleanup:raw({...JSON.parse(cleanup.text),...change})}));
+  assert.throws(()=>check({start,cleanup,return:cleanup}));
+  assert.throws(()=>compareProductExits({processes,exits:[exit]}));
   for (const change of [{signals:['SIGKILL']},{exitCode:1},{pgid:41},{groupAbsent:false}]) {
     assert.throws(()=>compareProductExits({processes,exits:[seal({...fields,...change})]}));
   }

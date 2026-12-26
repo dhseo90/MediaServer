@@ -100,7 +100,17 @@ fi
 echo "stop: Ctrl-C"
 
 cd "${ROOT_DIR}"
-exec env \
+# 소유권 확인과 준비가 끝난 뒤 제품 exec에만 힙 계측을 전달한다.
+set --
+if [[ -n "${MEDIA_SERVER_PREDEV_CONTROL:-}" ]]; then
+  [[ -d "$MEDIA_SERVER_PREDEV_CONTROL" && ! -L "$MEDIA_SERVER_PREDEV_CONTROL" ]] || exit 1
+  (set -C; printf '%s\n' "$$" >"$MEDIA_SERVER_PREDEV_CONTROL/exec-requested") || exit 1
+  if [[ "$OSTYPE" == darwin* && -n "${MEDIA_SERVER_LONGRUN_STORAGE_ROOT:-}" ]]; then
+    set -- MallocStackLogging=lite "MallocStackLoggingDirectory=$MEDIA_SERVER_PREDEV_CONTROL"
+  fi
+  unset MEDIA_SERVER_PREDEV_CONTROL
+fi
+exec env "$@" \
   MEDIA_SERVER_LISTEN_PORT="${RTSP_PORT}" \
   MEDIA_SERVER_LISTEN_ADDRESS="${RTSP_ADDRESS}" \
   MEDIA_SERVER_HTTP_LISTEN_PORT="${HTTP_PORT}" \

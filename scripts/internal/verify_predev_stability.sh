@@ -2,6 +2,7 @@
 # 파일 용도: 기능 개발 재개 전 smoke, VA/event POST, cleanup, summary report를 한 번에 검증한다.
 # 동작 요약: 테스트 서버를 직접 시작/종료하며 30~60분 단위 안정화 검증과 리포트 생성을 수행한다.
 set -euo pipefail
+unset MallocStackLogging MallocStackLoggingDirectory MEDIA_SERVER_PREDEV_CONTROL
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
@@ -361,7 +362,27 @@ run_step() {
   local started_at="${SECONDS}"
   local next_heartbeat=$((SECONDS + HEARTBEAT_INTERVAL_S))
   log_info "${name} 시작"
-  (cd "${ROOT_DIR}" && env -u BASH_ENV MEDIA_SERVER_VERIFY_EVENT_POST_CASE="${name}" MEDIA_SERVER_VERIFY_EVENT_POST_EVIDENCE_ROOT="${event_root}" bash -c "${command}") >"${stdout_file}" 2>"${stderr_file}" &
+  (
+    cd "${ROOT_DIR}" || exit 1
+    env -u BASH_ENV MEDIA_SERVER_VERIFY_EVENT_POST_CASE="${name}" MEDIA_SERVER_VERIFY_EVENT_POST_EVIDENCE_ROOT="${event_root}" bash -c "${command}" || exit $?
+    if [[ -n "${MEDIA_SERVER_LONGRUN_INVOCATION:-}" && -n "${MEDIA_SERVER_PREDEV_OWNED_WORK:-}" &&
+          ( "$name" == integrated-smoke || "$name" == external-turn-hard-gate ) ]]; then
+      # 같은 단계 안에서 한 번만 반환을 기다린다. 다음 cycle의 즉시 idle 검사는 유지한다.
+      node --input-type=module - "$name" "$SERVER_CONTROL" "$SERVER_PID" "$HTTP_BASE" "$SERVER_OWNER" <<'JS' || exit 2
+const release=process.hrtime.bigint();
+const [owner,dir,pid,base,supervisor]=process.argv.slice(2);
+const fs=await import("node:fs");
+const {observeHandoff}=await import("./test/vms/events_browser.mjs");
+const alive=()=>{
+  for(const id of [Number(supervisor),Number(pid),-Number(pid)])process.kill(id,0);
+  return !fs.existsSync(dir+"/exit.json") && JSON.parse(fs.readFileSync(dir+"/pid.json"))===Number(pid);
+};
+const proof=await observeHandoff(owner,Number(pid),base,process.env.MEDIA_SERVER_LONGRUN_INVOCATION,release,
+  alive,(phase,result)=>console.error(JSON.stringify({phase,pid,result})));
+fs.writeFileSync(dir+"/"+owner+".json",JSON.stringify(proof),{flag:"wx",mode:0o600});
+JS
+    fi
+  ) >"${stdout_file}" 2>"${stderr_file}" &
   local step_pid="$!"
   while kill -0 "${step_pid}" >/dev/null 2>&1; do
     if [[ "${HEARTBEAT_INTERVAL_S}" =~ ^[0-9]+$ ]] && (( HEARTBEAT_INTERVAL_S > 0 && SECONDS >= next_heartbeat )); then
@@ -462,17 +483,73 @@ ensure_start_ports_free() {
 
 # health endpoint가 응답할 때까지 foreground 서버 기동을 기다린다.
 wait_for_health() {
-  local deadline=$((SECONDS + 60))
+  local deadline=$((SECONDS + 60)) pgid command
+  HEALTH_RESULT=owner-unconfirmed
+  [[ "$SERVER_PID" =~ ^[1-9][0-9]*$ ]] || return 1
   while (( SECONDS < deadline )); do
-    if curl -fsS --max-time 2 "${HTTP_BASE}/health" >/dev/null 2>&1; then
-      return 0
-    fi
-    if [[ -n "${SERVER_PID}" ]] && ! kill -0 "${SERVER_PID}" >/dev/null 2>&1; then
+    if [[ -f "$SERVER_CONTROL/exit.json" ]] || ! kill -0 "$SERVER_OWNER" 2>/dev/null; then
+      HEALTH_RESULT=early-exit
       return 1
+    fi
+    pgid="$(ps -p "$SERVER_PID" -o pgid= 2>/dev/null | tr -d ' ' || true)"
+    command="$(ps -p "$SERVER_PID" -o comm= 2>/dev/null || true)"
+    if [[ "$pgid" == "$SERVER_PID" && "${command##*/}" == media_server &&
+          "$(cat "$SERVER_CONTROL/exec-requested" 2>/dev/null || true)" == "$SERVER_PID" ]]; then
+      PRODUCT_OBSERVED=1
+      if curl -fsS --max-time 2 "${HTTP_BASE}/health" >/dev/null 2>&1 &&
+          lsof -nP -a -p "$SERVER_PID" -iTCP:"$HTTP_PORT" -sTCP:LISTEN >/dev/null 2>&1 &&
+          [[ ! -f "$SERVER_CONTROL/exit.json" ]]; then
+        HEALTH_RESULT=ready
+        return 0
+      fi
     fi
     sleep 1
   done
+  if [[ -f "$SERVER_CONTROL/exit.json" ]] || ! kill -0 "$SERVER_OWNER" 2>/dev/null; then
+    HEALTH_RESULT=early-exit
+    return 1
+  fi
+  HEALTH_RESULT=launch-timeout
+  if [[ "$PRODUCT_OBSERVED" == 1 && "$pgid" == "$SERVER_PID" && ! -f "$SERVER_CONTROL/exit.json" ]] &&
+      kill -0 "$SERVER_PID" 2>/dev/null && kill -0 "$SERVER_OWNER" 2>/dev/null; then
+    HEALTH_RESULT=health-timeout
+  fi
   return 1
+}
+
+# 최초 상태와 나중에 확인한 반환을 분리한다. 감독기 원본은 수정하지 않는다.
+server_outcome() {
+  python3 -IB - "$SERVER_CONTROL" "$SERVER_PID" "$1" "$2" "$3" "$PRODUCT_OBSERVED" <<'PY'
+import hashlib, json, sys
+from pathlib import Path
+control, expected, stage, reason, elapsed, observed = sys.argv[1:]
+root = Path(control)
+record = dict(stage=stage, reason=reason, elapsedSeconds=int(elapsed), productObserved=observed=="1")
+def read(name):
+    try:
+        data = (root/name).read_bytes()
+        record[name] = hashlib.sha256(data).hexdigest()
+        return json.loads(data)
+    except (OSError, ValueError):
+        return None
+pid, result, request = map(read, ["pid.json","exit.json","exec-requested"])
+bound = type(pid) is int and pid > 0 and str(pid) == expected
+returned = False
+if bound and isinstance(result, dict) and pid == result.get("pid") == result.get("pgid"):
+    code = result.get("exitCode")
+    returned = result.get("groupAbsent") is True and result.get("errors") == [] and type(code) is int
+    record.update(exitCode=code, signal=-code if type(code) is int and code < 0 else None,
+                  signals=result.get("signals"), groupReturned=returned)
+    if stage == "start" and reason == "early-exit":
+        record["reason"] = ("product-early-exit" if observed == "1" else
+                            "exec-unconfirmed-exit" if request == pid else "pre-exec-exit")
+record.update(pid=pid, bound=bound, execRequested=bound and request==pid)
+with (root/(stage+".json")).open("x") as out:
+    json.dump(record, out)
+print(json.dumps(record, separators=(",",":")))
+if not bound or (stage != "start" and not returned):
+    sys.exit(1)
+PY
 }
 
 # event POST 설정을 포함한 테스트 서버를 foreground script 기반 background process로 시작한다.
@@ -501,6 +578,9 @@ start_server() {
     log_info "테스트 소유 녹화 저장소 준비 실패: ${recording_root}"
     return 1
   fi
+  local launch_start=$SECONDS
+  HEALTH_RESULT=ready
+  PRODUCT_OBSERVED=0
   SERVER_CONTROL="$(mktemp -d "${WORK_DIR}/server.XXXXXX")"
   if [[ -n "${MEDIA_SERVER_LONGRUN_STORAGE_ROOT:-}" ]]; then
     SERVER_LOG="${WORK_DIR}/product-${queue_size}.log"
@@ -519,10 +599,9 @@ start_server() {
       if [[ "${SOAK_MINUTES}" == 30 && "${queue_size}" == 256 ]]; then export MEDIA_SERVER_WEBRTC_TRACE=1; fi
       export MEDIA_SERVER_VERIFY_RECORDING_RESOURCE_TRACE=0
       if [[ "${SOAK_MINUTES}" == 30 ]]; then export MEDIA_SERVER_VERIFY_RECORDING_RESOURCE_TRACE=1; fi
-      if [[ "${OSTYPE}" == darwin* ]]; then
-        launch=(env MallocStackLogging=lite "MallocStackLoggingDirectory=${SERVER_CONTROL}" "${launch[@]}")
-      fi
     fi
+    export MEDIA_SERVER_PREDEV_CONTROL="$SERVER_CONTROL"
+    unset MallocStackLogging MallocStackLoggingDirectory
     MEDIA_SERVER_BUILD_DIR="${BUILD_DIR}" \
     MEDIA_SERVER_SKIP_BUILD=1 \
     MEDIA_SERVER_RECORDING_STORAGE_ROOT="${recording_root}" \
@@ -540,26 +619,36 @@ start_server() {
   local startup_limit=$((SECONDS + 5))
   while [[ ! -f "${SERVER_CONTROL}/pid.json" && "${SECONDS}" -lt "${startup_limit}" ]] && kill -0 "${SERVER_OWNER}" 2>/dev/null; do sleep 0.05; done
   SERVER_PID="$(cat "${SERVER_CONTROL}/pid.json" 2>/dev/null || true)"
+  local elapsed outcome
   if wait_for_health; then
+    elapsed=$((SECONDS-launch_start))
+    if ! outcome="$(server_outcome start ready "$elapsed")"; then
+      mark_first_failure "server-start-queue-${queue_size}"
+      FAIL_COUNT=$((FAIL_COUNT + 1))
+      append_step "server-start-queue-${queue_size}" "fail" "owned readiness" "$SERVER_LOG" "$elapsed" "unconfirmed $outcome"
+      return 1
+    fi
     if ! verify_longrun_services "${queue_size}"; then
       mark_first_failure "server-start-queue-${queue_size}"
       FAIL_COUNT=$((FAIL_COUNT + 1))
-      append_step "server-start-queue-${queue_size}" "fail" "storage and POST readiness" "${SERVER_LOG}" 0 "service configuration mismatch"
+      append_step "server-start-queue-${queue_size}" "fail" "storage and POST readiness" "${SERVER_LOG}" "$((SECONDS-launch_start))" "service configuration mismatch"
       return 1
     fi
     PASS_COUNT=$((PASS_COUNT + 1))
-    append_step "server-start-queue-${queue_size}" "pass" "run_server_foreground" "${SERVER_LOG}" 0
+    append_step "server-start-queue-${queue_size}" "pass" "run_server_foreground" "${SERVER_LOG}" "$((SECONDS-launch_start))" "$outcome"
     echo "[pass] server 시작 pid=${SERVER_PID}"
     return 0
   fi
   FAIL_COUNT=$((FAIL_COUNT + 1))
   mark_first_failure "server-start-queue-${queue_size}"
-  append_step "server-start-queue-${queue_size}" "fail" "run_server_foreground" "${SERVER_LOG}" 60 \
-    "case=server-start-queue-${queue_size}; health timeout; rtspPort=${RTSP_PORT}; httpPort=${HTTP_PORT}; httpBase=${HTTP_BASE}" "" "${SERVER_LOG}" \
+  elapsed=$((SECONDS-launch_start))
+  outcome="$(server_outcome start "$HEALTH_RESULT" "$elapsed")" || outcome="unconfirmed $HEALTH_RESULT $outcome"
+  append_step "server-start-queue-${queue_size}" "fail" "run_server_foreground" "${SERVER_LOG}" "$elapsed" \
+    "case=server-start-queue-${queue_size}; ${outcome}; rtspPort=${RTSP_PORT}; httpPort=${HTTP_PORT}; httpBase=${HTTP_BASE}" "" "${SERVER_LOG}" \
     "MEDIA_SERVER_LISTEN_PORT=${RTSP_PORT} MEDIA_SERVER_HTTP_LISTEN_PORT=${HTTP_PORT} ./scripts/internal/run_server_foreground.sh"
   echo "[fail] server 시작 실패 log=${SERVER_LOG}"
   print_first_failure_evidence "server-start-queue-${queue_size}" \
-    "case=server-start-queue-${queue_size}; health timeout; rtspPort=${RTSP_PORT}; httpPort=${HTTP_PORT}; httpBase=${HTTP_BASE}" \
+    "case=server-start-queue-${queue_size}; ${outcome}; rtspPort=${RTSP_PORT}; httpPort=${HTTP_PORT}; httpBase=${HTTP_BASE}" \
     "${SERVER_LOG}" \
     "MEDIA_SERVER_LISTEN_PORT=${RTSP_PORT} MEDIA_SERVER_HTTP_LISTEN_PORT=${HTTP_PORT} ./scripts/internal/run_server_foreground.sh"
   tail -n 120 "${SERVER_LOG}" || true
@@ -624,6 +713,12 @@ assert_runtime_idle() {
 # 서버 process를 종료하고 wait한다.
 stop_server() {
   [[ -n "${SERVER_OWNER}" ]] || return 0
+  local stop_start=$SECONDS outcome reason=stop stage=cleanup
+  if [[ -e "$SERVER_CONTROL/cleanup.json" ]]; then
+    stage=return
+    [[ ! -e "$SERVER_CONTROL/return.json" ]] || return 1
+  fi
+  if [[ -e "$SERVER_CONTROL/exit.json" ]]; then reason=previous-exit; fi
   local pid="${SERVER_PID}" command_identity="" owned_ports="" alive_before=false alive_after=true
   if [[ "${pid}" =~ ^[0-9]+$ && ! -e "${SERVER_CONTROL}/exit.json" ]]; then
     command_identity="$(ps -p "${pid}" -o command= 2>/dev/null || true)"
@@ -639,14 +734,22 @@ stop_server() {
   while [[ ! -f "${SERVER_CONTROL}/exit.json" && "${SECONDS}" -lt "${limit}" ]] && kill -0 "${SERVER_OWNER}" 2>/dev/null; do sleep 0.1; done
   if [[ -f "${SERVER_CONTROL}/exit.json" ]]; then
     if wait "${SERVER_OWNER}"; then stopped=true; fi
-    if python3 -IB -c 'import json,sys; r=json.load(open(sys.argv[1])); sys.exit(not (r["groupAbsent"] and not r["errors"]))' "${SERVER_CONTROL}/exit.json"; then alive_after=false; fi
   fi
+  if outcome="$(server_outcome "$stage" "$reason" "$((SECONDS-stop_start))")"; then
+    alive_after=false
+  fi
+  if [[ "$reason" != stop || "$alive_after" == true ]]; then stopped=false; fi
   if [[ "${pid}" =~ ^[0-9]+$ ]]; then append_server_process_measurement "${pid}" "${command_identity}" "${alive_before}" "${alive_after}" "${owned_ports}"; fi
   if [[ "${alive_after}" == false ]]; then SERVER_OWNER=""; SERVER_PID=""; fi
+  if [[ "$stage" == return ]]; then
+    echo "[return] $outcome"
+    return 1
+  fi
   if [[ "${stopped}" != true ]]; then
+    FAIL_FAST=1
     FAIL_COUNT=$((FAIL_COUNT + 1))
     mark_first_failure "owned-server-stop"
-    append_step "owned-server-stop" "fail" "observe owned group exit" "${SERVER_LOG}" 0 "forced, abnormal or unconfirmed owned exit"
+    append_step "owned-server-stop" "fail" "observe owned group exit" "${SERVER_LOG}" "$((SECONDS-stop_start))" "forced, abnormal or unconfirmed owned exit $outcome"
     return 1
   fi
 }
@@ -801,7 +904,7 @@ run_soak_loop() {
     local va_command="${child_env} MEDIA_SERVER_VERIFY_VA_HTTP_BASE=${HTTP_BASE} MEDIA_SERVER_VERIFY_VA_EVENTS_DURATION_S=${VA_EVENT_DURATION_S} ./server.sh verify-va-events --duration ${VA_EVENT_DURATION_S}"
     # 같은 감독 자식 안에서 동작시킨다. 회수 실패 시 뒤의 부하가 성공해도 가릴 수 없다.
     if [[ -n "${MEDIA_SERVER_PREDEV_OWNED_WORK:-}" && -n "${MEDIA_SERVER_LONGRUN_INVOCATION:-}" ]]; then
-      va_command="python3 -B scripts/internal/duration_observations.py cycle ${iteration} ${SERVER_PID} ${HTTP_PORT} ${RTSP_PORT} && ${va_command}"
+      va_command="MEDIA_SERVER_DURATION_CONTROL='$SERVER_CONTROL' MEDIA_SERVER_DURATION_TURN=$INCLUDE_EXTERNAL_TURN python3 -B scripts/internal/duration_observations.py cycle ${iteration} ${SERVER_PID} ${HTTP_PORT} ${RTSP_PORT} && ${va_command}"
     fi
     local schema_command="${child_env} MEDIA_SERVER_VERIFY_EVENT_POST_HTTP_BASE=${HTTP_BASE} ./server.sh verify-event-post --mode schema"
     local recovery_command="${child_env} MEDIA_SERVER_VERIFY_EVENT_POST_HTTP_BASE=${HTTP_BASE} ./server.sh verify-event-post --mode recovery"
@@ -1095,7 +1198,9 @@ main() {
       append_not_run_step "queue-runtime-idle" "curl -fsS ${HTTP_BASE}/lab/runtime/status" "event-post queue failure"
     fi
   elif fail_fast_triggered; then
-    append_not_run_step "server-start-queue-2" "run_server_foreground" "earlier first failure"
+    if [[ "$FIRST_FAILED_CASE" != "server-start-queue-2" ]]; then
+      append_not_run_step "server-start-queue-2" "run_server_foreground" "earlier first failure"
+    fi
     append_not_run_step "event-post-queue" "./server.sh verify-event-post --mode queue" "earlier first failure"
     append_not_run_step "queue-runtime-idle" "curl -fsS ${HTTP_BASE}/lab/runtime/status" "earlier first failure"
   fi

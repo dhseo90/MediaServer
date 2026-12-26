@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {evaluateEventExactResponseAssertion} from "./v390_ui_exact_event_oracle_evaluator.mjs";
 // 파일 용도: V390-REVIEW2-24 exact 424 native 실행 manifest의 positive/negative 계약을 검증한다.
 
 import fs from "node:fs";
@@ -60,6 +61,8 @@ import {
   runAuthoritativeReadbackWithSnapshotRestore,
   seedExactAccessRequestFixture,
   seedEventRecordFixture,
+  materializeCatalogEvent,
+  storedDigestEvent,
   selectChannelPair,
   selectEventReviewJoinedCleanupRecord,
   selectEventReviewJoinedReview,
@@ -1677,6 +1680,7 @@ check("event review seed keeps the official top-level note schema and uses struc
   "event review note sibling audit scope drift");
 });
 
+let dispatchedIncident;
 check("records.records fixture family uses product dispatch with exact readback and cleanup", () => {
   assert(JSON.stringify(eventRecordFixtureFamilyCaseIds) ===
     JSON.stringify(["EVT-007", "EVT-020", "EVT-023", "EVT-026", "EVT-048", "EVT-049"]),
@@ -1881,29 +1885,37 @@ check("records.records fixture family uses product dispatch with exact readback 
   const clipsPath = path.join(helperRoot, "clips");
   fs.mkdirSync(snapshotsPath, { recursive: true });
   fs.mkdirSync(clipsPath, { recursive: true });
+  const [incident]=eventRecordFixtureFamilyExpectedRecords({
+    caseId:"EVT-023",fixtureId:"fixture-safe-incident",sourceId:"9001",streamId:"source-9001"});
   const helperRun = spawnSync(helperBinary, [
     storagePath,
     snapshotsPath,
     clipsPath,
-    "evt-fixture",
-    "9001",
-    "source-9001",
-    "open",
-    "presence",
-    "/ops/events",
-    "review4-exact", "marker-only",
+    incident.eventId, incident.sourceId, incident.streamId, incident.status, "presence",
+    incident.route, incident.scenarioName, "marker-only",
   ], { cwd: rootDir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   assert(helperRun.status === 0,
     `EventRecord helper smoke failed:\n${helperRun.stdout || ""}\n${helperRun.stderr || ""}`);
   const helperEvidence = JSON.parse(String(helperRun.stdout || "").trim());
+  const actual=fs.readFileSync(storagePath,"utf8").trim().split(/\r?\n/).map(line=>JSON.parse(line))
+    .filter(row=>row.eventId===incident.eventId);
+  assert(actual.length===1 && actual[0].scenarioName===incident.eventId && actual[0].eventType==="presence" &&
+    actual[0].streamId===incident.streamId && actual[0].status==="open","missing dispatched incident");
+  dispatchedIncident=storedDigestEvent(storagePath,incident.eventId,incident,"EVT-023");
+  for(const patch of [{sourceId:"foreign"},{route:"/other"}]){
+    const altered=storagePath+"-"+Object.keys(patch)[0];
+    fs.writeFileSync(altered,JSON.stringify({...actual[0],sourceId:incident.sourceId,
+      metadata:{...actual[0].metadata,...patch}})+"\n",{flag:"wx"});
+    throws(()=>storedDigestEvent(altered,incident.eventId,incident,"EVT-023"),/wrong stored incident/);
+  }
   const digest = value => crypto.createHash("sha256").update(String(value || "")).digest("hex");
   assert(helperEvidence.productDispatch.observedSourceId === "9001" &&
     helperEvidence.productDispatch.observedStreamId === "source-9001" &&
-    helperEvidence.productDispatch.observedRoute === "/ops/events" &&
+    helperEvidence.productDispatch.observedRoute === incident.route &&
     helperEvidence.productDispatch.observedStatus === "open" &&
     helperEvidence.canonicalQuery.observedSourceId === "9001" &&
     helperEvidence.canonicalQuery.observedStreamId === "source-9001" &&
-    helperEvidence.canonicalQuery.observedRoute === "/ops/events" &&
+    helperEvidence.canonicalQuery.observedRoute === incident.route &&
     helperEvidence.canonicalQuery.observedStatus === "open" &&
     helperEvidence.canonicalQuery.snapshotPathPresent === true &&
     helperEvidence.canonicalQuery.clipPathPresent === true &&
@@ -1923,7 +1935,8 @@ check("fixture-safe incident digests bind one authoritative event to one safe su
     JSON.stringify(["EVT-023", "CLIENT-006", "CLIENT-007", "CLIENT-023"]),
   `fixture-safe incident digest audit scope drift: ${affected.join(",")}`);
   assert(runtimeSource.includes('"/client/dashboard", "/client/events", "/client/live"') &&
-    runtimeSource.includes("scenarioName: fixtureSafeIncidentDigestRequired ? context.fixtureId : \"\"") &&
+    runtimeSource.includes("const digestRecord = materializeCatalogEvent(eventPath,") &&
+    runtimeSource.includes("record: digestRecord,") &&
     runtimeSource.includes("scenarioName: typedRecordFields.scenarioName || familyRecord.scenarioName ||") &&
     runtimeSource.includes("validateFixtureSafeIncidentDigestReadback({"),
   "fixture-safe incident digest materialization is not bound at both runtime boundaries");
@@ -2000,9 +2013,56 @@ check("fixture-safe incident digests bind one authoritative event to one safe su
       },
     },
   };
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"digest-contract-"));
+  try {
+    const source={sourceId:"fixture-source",streamId:"fixture-stream"};
+    for (const caseId of [...affected,"UI-032","UI-080"]) {
+      const spec=runtimeCatalog.find(row=>row.caseId===caseId);
+      const file=path.join(tmp,caseId);
+      const args={caseId,spec,source,fixtureId,searchQuery:"distinct-query"};
+      let record;
+      if(caseId==="EVT-023"){
+        record=dispatchedIncident;
+      }else{
+        materializeCatalogEvent(file,args);
+        record=JSON.parse(fs.readFileSync(file,"utf8"));
+        if(!affected.includes(caseId)){
+          deepEqual(record.scenarioName,caseId==="UI-032"?"distinct-query":"");
+          continue;
+        }
+        fs.writeFileSync(file,JSON.stringify({...record,scenarioName:"foreign"})+"\n");
+        throws(()=>materializeCatalogEvent(file,{...args,existing:true}),/stored incident/);
+      }
+      deepEqual(record.scenarioName,fixtureId);
+      const response=structuredClone(validResponse);
+      const recent=response.events.recent[0], item=response.events.incidentDigest.digestItems[0];
+      recent.status=item.status=caseId==="EVT-023"?"open":"recorded";
+      item.summaryText=fixtureId+" / "+item.status;
+      const verify=()=>validateFixtureSafeIncidentDigestReadback({caseId,fixtureId,record,response});
+      verify();
+      if(caseId==="EVT-023"){
+        const assertion={path:"events.incidentDigest.digestItems",operator:"contains-fixture-safe-summary"};
+        const evaluate=storedDigestEvent=>evaluateEventExactResponseAssertion({
+          caseId,assertion,responseJson:response,context:{fixtureId,seedByPath:{storedDigestEvent}},
+        }).pass;
+        assert(evaluate(record) && !evaluate(), "missing stored digest origin");
+        const wrong={summaryText:"foreign / closed",status:"closed",eventType:fixtureId};
+        const original={...item};
+        Object.assign(item,wrong);
+        assert(!evaluate(record),"fixture ID in foreign digest field");
+        Object.assign(item,original);
+      }
+      item.summaryText="foreign / "+item.status;
+      throws(verify,/identity cardinality/);
+      item.summaryText=fixtureId+" / "+item.status;
+      recent.eventType=item.eventType="intrusion";
+      throws(verify,/foreign incident/);
+    }
+  } finally { fs.rmSync(tmp,{recursive:true,force:true}); }
   const valid = validateFixtureSafeIncidentDigestReadback({
     caseId: "EVT-023",
     fixtureId,
+    record: dispatchedIncident,
     response: validResponse,
   });
   assert(valid.authoritativeFixtureCandidateCount === 1 &&
@@ -2015,6 +2075,7 @@ check("fixture-safe incident digests bind one authoritative event to one safe su
       validateFixtureSafeIncidentDigestReadback({
         caseId: "EVT-023",
         fixtureId,
+        record: dispatchedIncident,
         response: mutation(structuredClone(validResponse)),
       });
       return false;

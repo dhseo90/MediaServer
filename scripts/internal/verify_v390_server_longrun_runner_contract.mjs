@@ -220,6 +220,27 @@ check("delegated phase projection maps start, runtime, and successful ledgers wi
   assertPhaseStatus(startSummary, "soak-case-loop", "not-run");
   assertPhaseStatus(startSummary, "runtime-idle", "not-run");
 
+  for (const [name, position, result, valid] of [
+    ["return-after-start",9,"fail",true], ["misplaced-stop",7,"fail",false],
+    ["false-return",9,"pass",false], ["duplicate-stop",9,"fail",false], ["switch-stop",6,"fail",true],
+  ]) {
+    const steps = canonicalDelegatedStartFailureSteps();
+    if (name === "switch-stop") {
+      const runtime = canonicalDelegatedRuntimeFailureSteps();
+      runtime.find(row=>row.name==="main-runtime-idle").result="pass";
+      steps.splice(0, steps.length, ...runtime);
+      steps.splice(steps.findIndex(row=>row.name==="server-start-queue-2"),0,delegatedStep("owned-server-stop",result));
+    } else {
+      steps.splice(position,0,delegatedStep("owned-server-stop",result));
+      if(name==="duplicate-stop") steps.splice(position,0,delegatedStep("owned-server-stop",result));
+    }
+    const file = writeDelegatedSummaryFixture(name, "fail", steps);
+    const run = runFixture(name, ["--fixture-fail-phase","soak-case-loop","--fixture-predev-summary",file]);
+    const summary = readJson(run.summaryPath);
+    assert(summary.delegatedPhaseLedger?.valid===valid, name + JSON.stringify(summary.delegatedPhaseLedger?.errors));
+    assert(summary.failedPhase===(name==="switch-stop"?"runtime-idle":"start-server"), name+" first failure");
+  }
+
   const runtimeFailurePath = writeDelegatedSummaryFixture("runtime-fail", "fail", canonicalDelegatedRuntimeFailureSteps());
   const runtimeRun = runFixture("delegated-runtime-fail", [
     "--fixture-fail-phase", "soak-case-loop",

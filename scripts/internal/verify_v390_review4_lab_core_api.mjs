@@ -329,8 +329,8 @@ try {
       console.error(JSON.stringify({command,exit:error.code,signal:error.signal,stdout:error.stdout,stderr:error.stderr}));
       throw error;
     }
-    await observeMediaTransports();
-    await observeOwnedPlayback();
+    const handoff=await observeMediaTransports();
+    await observeOwnedPlayback(handoff);
 
   }
   completed = true;
@@ -573,15 +573,17 @@ async function observeSelectedTap() {
 
 // 자식이 시작 시 tap을 정리하므로 격리 서버의 기존 작업이 모두 반환된 뒤에만 호출한다.
 // 공식 LAB의 격리 서버를 공유한다. 디코더·프로브·규칙 대조를 별도 서버나 브라우저 없이 수행한다.
-async function observeOwnedPlayback() {
+async function observeOwnedPlayback(handoff) {
+  const server=managedServer;
   const [httpPort,rtspPort]=ownedPorts;
   const {observeReviewRtsp}=await import("../../test/vms/events_browser.mjs");
   const reader={get:async (url,options)=>{
     assert(new URL(url).origin===httpBase,"outside owned RTSP server");
     const res=await fetch(url,{redirect:"error",signal:AbortSignal.timeout(options.timeout)});
-    return {status:()=>res.status,json:()=>res.json()};
+    return {status:()=>res.status,json:()=>res.json(),body:async()=>Buffer.from(await res.arrayBuffer())};
   }};
-  const sample=await observeReviewRtsp(reader,{rtspPort,httpBase},"lab",
+  const sample=await observeReviewRtsp(reader,{rtspPort,httpBase,handoff,pid:server.pid,
+    alive:()=>managedServer===server && server.exitCode===null && server.signalCode===null},"lab",
     (phase,result)=>console.error(JSON.stringify({phase,result})));
   console.log(JSON.stringify({playback:{httpPort,rtspPort,sample}}));
   const run=async (cmd,args,env={})=>{
@@ -649,8 +651,11 @@ async function observeMediaTransports() {
     Array.isArray(readback.result.detections),"LAB-014 image content differs");
   console.log(JSON.stringify({command:"verify-redaction",exit:0,signal:null,asset,images,comparison,
     role:"development-off",detections:readback.result.detections.length}));
+  const {observeHandoff}=await import("../../test/vms/events_browser.mjs");
+  const server=managedServer, pid=server.pid;
   const ws="verify-ws-metadata",rtc="verify-webrtc-va-metadata";
   for(const command of [ws,rtc]){
+    const launched=process.hrtime.bigint();
     const args=[command,"--http-base",httpBase,"--file",fileToken];
     const summary=path.join(managedWorkDir,"webrtc-metadata.json");
     let port;
@@ -689,10 +694,17 @@ async function observeMediaTransports() {
         "offerH264Pts","answerH264Pts","videoPayloadType","missingAnswer","emptyAnswer",
         "videoTrack","connectionState","iceConnectionState","deleteStatus","retiredStatus","dataChannelLabel",
         "metadataMessageCount","metadataSequence","metadataSchema","metadataFieldTypes","metadataStalled","postedIce","invalidIce","isolation"];
-      console.log(JSON.stringify({command,exit:0,signal:null,httpBase,role:"development-off",
+      const release=BigInt(observed.releaseNs);
+      assert(release>=launched && release<=process.hrtime.bigint() && observed.retiredStatus===404,
+        "unbound media retirement");
+      const handoff=await observeHandoff(command,pid,httpBase,digest(fileToken),release,
+        ()=>managedServer===server && server.pid===pid && server.exitCode===null && server.signalCode===null,
+        (phase,result)=>console.error(JSON.stringify({phase,pid,result})));
+      console.log(JSON.stringify({command,exit:0,signal:null,httpBase,role:"development-off",pid,handoff,
         inputSha256:digest(fileToken),stdoutSha256:digest(stdout),stderrSha256:digest(stderr),
         observed:command===ws?observed:Object.fromEntries(fields.map(key=>[key,observed[key]]))}));
       await idle();
+      if(command===rtc)return handoff;
     }catch(error){
       console.error(JSON.stringify({command,exit:error.code,signal:error.signal,stdout:error.stdout,stderr:error.stderr}));
       throw error;

@@ -254,7 +254,11 @@ try {
     assertLocalIceConfig(await fetchJson("/webrtc/config"),Number(process.env.MEDIA_SERVER_LONGRUN_ICE_PORT));
   }
   browser = await launchBrowser(debugPort);
+  // 브라우저의 경과만 사용한다. 왕복 지연만큼 앞선 보수적 시작점이다.
+  const before=process.hrtime.bigint();
+  const browserStart=await browser.evaluate("performance.now()",timeoutMs);
   const result = await browser.evaluate(buildBrowserVerificationExpression(), timeoutMs + holdMs + 5000);
+  result.releaseNs=String(before+BigInt(Math.floor((result.releaseMs-browserStart)*1e6)));
   if(process.env.MEDIA_SERVER_DURATION_TRANSPORT === "1"){
     const run=await browser.evaluate(`(${durationWhep.toString()})(${JSON.stringify(httpBase)},${JSON.stringify("sample_h264_video_only.mp4")})`,25000);
     const offer=validateOffer(run.offer);
@@ -686,6 +690,7 @@ function buildBrowserVerificationExpression() {
         }
         return state;
       } finally {
+        state.releaseMs=performance.now();
         if (iceTimer) clearInterval(iceTimer);
         if (metadataChannel) {
           try { metadataChannel.close(); } catch (_) {}

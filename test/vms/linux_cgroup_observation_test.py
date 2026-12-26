@@ -4,7 +4,11 @@ import copy
 import errno
 from pathlib import Path
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
+import json
+import tempfile
+import threading
+import time
 
 import linux_cgroup_observation as resource
 
@@ -49,8 +53,78 @@ class ResourceContract(unittest.TestCase):
         self.window = {"start":3*S, "end":6*S}
         self.exit = {"term":6*S+1, "end":8*S, "pid":8}
 
+        self.details = [dict(sequence=0, ns=4*S, process=self.rows[0]["process"].copy(), openTypes={},
+                             processIO="read_bytes: 0\nwrite_bytes: 0\n", processMemory={"VmRSS":"4 kB", "VmHWM":"8 kB"},
+                             tasks=[["8", "worker", "0", "0", "1 2 3\n", "errno=13"]])]
+        for items, a, b in [(self.rows,"reads","writes"), (self.details,"detailReads","detailWrites")]:
+            self.receipt[a] = [[i, *([row["ns"]] * 3)] for i, row in enumerate(items)]
+            self.receipt[b] = [[i, *([row["ns"]] * 4)] for i, row in enumerate(items)]
+
+    def test_delay_and_drain(self):
+        stop, release = threading.Event(), threading.Event()
+        encode = json.dumps
+        calls = []
+        def delayed(row, **kwargs):
+            if "cgroup" in row:
+                self.assertTrue(release.wait(3))
+            return encode(row, **kwargs)
+        def detail(pid):
+            self.assertTrue(release.wait(3))
+            return self.details[0].copy()
+        def read(pid):
+            calls.append(time.monotonic_ns())
+            if len(calls) == 6:
+                release.set()
+                stop.set()
+            return sample(calls[-1], stop.is_set())
+        with tempfile.TemporaryDirectory() as directory, patch.object(resource, "process_identity",
+                return_value=self.rows[0]["process"]), patch.object(json, "dumps", delayed):
+            out = Path(directory)
+            resource.collect(8, out, stop, read, detail)
+            receipt = json.loads((out / "observer-return.json").read_text())
+            rows = list(map(json.loads, (out / "samples.jsonl").read_text().splitlines()))
+            self.assertEqual(len(rows), 7)
+            self.assertTrue(receipt["detailReads"][0][2] > calls[4])
+            self.assertTrue(receipt["writes"][0][2] > calls[4])
+            resource.check_times(rows, receipt["reads"], receipt["writes"], critical=True)
+
+    def test_completed_window_reads(self):
+        for i, row in enumerate(self.rows):
+            if i:
+                io(row, devices(0 if row["ns"] < self.window["end"] else 100))
+            at = row["ns"]
+            done = at + S//2
+            self.receipt["reads"][i] = [i, at, done, done]
+            self.receipt["writes"][i] = [i, done, done, done, done]
+        with self.assertRaisesRegex(ValueError, "no observed writes"):
+            self.audit()
+        io(self.rows[4], devices(10))
+        self.assertEqual(self.audit()["comparison"], 3)
+
+    def test_detail_loss_and_exit_race(self):
+        for mutate in [lambda: self.details.clear(), lambda: self.details[0].update(tasks=[]),
+                       lambda: self.details[0].update(processIO="unread_bytes: unavailable"),
+                       lambda: self.details[0]["processMemory"].update(VmRSS=""),
+                       lambda: self.details[0].update(tasks=[["8"] + ["errno=2"] * 5]),
+                       lambda: self.details[0]["process"].update(start=2),
+                       lambda: self.receipt["writes"][-1].__setitem__(-1, 0),
+                       lambda: self.rows[2].update(ns=3*S+1)]:
+            self.setUp()
+            mutate()
+            with self.assertRaises(ValueError):
+                self.audit()
+        stop = threading.Event()
+        def detail(pid):
+            stop.set()
+            return {}
+        with tempfile.TemporaryDirectory() as directory, patch.object(resource, "process_identity",
+                side_effect=[self.rows[0]["process"], {"absent":8}]):
+            with self.assertRaisesRegex(ValueError, "incomplete observer"):
+                resource.collect(8, Path(directory), stop, lambda pid: sample(time.monotonic_ns()), detail)
+            self.assertFalse((Path(directory)/"observer-return.json").exists())
+
     def audit(self):
-        return resource.validate(self.limits, self.rows, self.window, self.exit, HOST, "12 1 254:1 /vol /var/lib/mediaserver rw - ext4 /dev/vda1 rw", self.receipt)
+        return resource.validate(self.limits, self.rows, self.window, self.exit, HOST, "12 1 254:1 /vol /var/lib/mediaserver rw - ext4 /dev/vda1 rw", self.receipt, self.details)
 
     def test_success(self):
         report = self.audit()
@@ -65,7 +139,7 @@ class ResourceContract(unittest.TestCase):
 
         binary = "2" * 64
         self.exit.update(active=True, forced=False, sent=self.exit["term"], code=0)
-        rows = {"limits.json": self.limits, "window.json": self.window, "exit.json": self.exit,
+        rows = {"process-samples.jsonl": self.details, "limits.json": self.limits, "window.json": self.window, "exit.json": self.exit,
                 "observer-return.json": self.receipt, "fs.json": {"binary": binary,
                 "mount": "12 1 254:1 /vol /var/lib/mediaserver rw - ext4 /dev/vda1 rw"}}
         with tempfile.TemporaryDirectory() as directory:
@@ -76,7 +150,7 @@ class ResourceContract(unittest.TestCase):
                     for name, value in [*rows.items(), ("samples.jsonl", samples)]:
                         if name == skip:
                             continue
-                        body = ("\n".join(map(json.dumps, samples)) if name == "samples.jsonl" else json.dumps(value)).encode()
+                        body = ("\n".join(map(json.dumps, value)) if name.endswith(".jsonl") else json.dumps(value)).encode()
                         entry = tarfile.TarInfo("./" + name)
                         entry.size = len(body)
                         tar.addfile(entry, streams.BytesIO(body))

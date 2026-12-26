@@ -248,14 +248,16 @@ check("EVT-023 binds the required incident digest schema through the canonical e
   "EVT-023 runtime request paths drifted from the audited response paths");
 
   const fixtureId = "evt-023-review4-fixture";
+  const storedDigestEvent={eventId:fixtureId,scenarioName:fixtureId,eventType:"presence",status:"open"};
   const response = {
     ok: true,
     events: {
+      recent: [{eventId:fixtureId,eventType:"presence",status:"open"}],
       incidentDigest: {
         schema: "media-server.client.incident-digest.v1",
         itemCount: 1,
         viewerSafe: true,
-        digestItems: [{ summaryText: `${fixtureId} / open` }],
+        digestItems: [{ eventType:"presence", status:"open", summaryText: `${fixtureId} / open` }],
       },
     },
   };
@@ -264,7 +266,7 @@ check("EVT-023 binds the required incident digest schema through the canonical e
       caseId: "EVT-023",
       assertion,
       responseJson: response,
-      context: { fixtureId },
+      context: { fixtureId, seedByPath:{storedDigestEvent} },
     });
     assert(result.pass, `EVT-023 canonical events wrapper failed: ${assertion.path}`);
   }
@@ -452,7 +454,8 @@ check("review item GET siblings use the collection envelope and reject stale PUT
     ],
     "EVT-068": [
       "unifiedResolutionWorkspace.resolutionQueue[].operatorResolutionFlow",
-      "unifiedResolutionWorkspace.resolutionQueue[].operatorResolutionFlow.closeReopenAvailability",
+      "unifiedResolutionWorkspace.resolutionQueue[].operatorResolutionFlow.closeActionAvailable",
+      "unifiedResolutionWorkspace.resolutionQueue[].operatorResolutionFlow.reopenActionAvailable",
     ],
   };
   const stale = {
@@ -462,7 +465,8 @@ check("review item GET siblings use the collection envelope and reject stale PUT
     "EVT-037": ["review.incidentWorkflow", "review.eventId"],
     "EVT-061": ["review.featureCorrection"],
     "EVT-066": ["sourceReliability.sourceId", "sourceReliability.recheckHint"],
-    "EVT-068": ["operatorResolutionFlow", "operatorResolutionFlow.closeReopenAvailability"],
+    "EVT-068": ["operatorResolutionFlow", "operatorResolutionFlow.closeReopenAvailability",
+      "operatorResolutionFlow.closeActionAvailable", "operatorResolutionFlow.reopenActionAvailable"],
   };
   const replacement = {
     "EVT-019": {
@@ -492,7 +496,9 @@ check("review item GET siblings use the collection envelope and reject stale PUT
     "EVT-068": {
       operatorResolutionFlow: "unifiedResolutionWorkspace.resolutionQueue[].operatorResolutionFlow",
       "operatorResolutionFlow.closeReopenAvailability":
-        "unifiedResolutionWorkspace.resolutionQueue[].operatorResolutionFlow.closeReopenAvailability",
+        "unifiedResolutionWorkspace.resolutionQueue[].operatorResolutionFlow.closeActionAvailable",
+      "operatorResolutionFlow.closeActionAvailable": "unifiedResolutionWorkspace.resolutionQueue[].operatorResolutionFlow.closeActionAvailable",
+      "operatorResolutionFlow.reopenActionAvailable": "unifiedResolutionWorkspace.resolutionQueue[].operatorResolutionFlow.reopenActionAvailable",
     },
   };
   for (const [caseId, requiredPaths] of Object.entries(expected)) {

@@ -5038,7 +5038,9 @@
         "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -5096,7 +5098,9 @@
         "scripts/internal/duration_observations.py",
         "scripts/internal/verify_v390_server_longrun.mjs",
         "scripts/internal/official_run.py",
-        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs"
+        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [
         {
@@ -5907,7 +5911,9 @@
         "test/vms/live_browser.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -5981,7 +5987,9 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/product_shutdown.mjs",
         "test/vms/ui_observation.mjs",
-        "test/vms/live_cases.json"
+        "test/vms/live_cases.json",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [
         {
@@ -9919,7 +9927,9 @@
       ],
       "oracles": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "scripts/internal/verify_v390_ui_native_exact_cases_contract.mjs",
+        "test/vms/feature_observations.test.mjs"
       ],
       "action": "channel analysis setting output URL 표시",
       "expect": {
@@ -9957,7 +9967,9 @@
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
-        "scripts/internal/current_feature_registry.mjs"
+        "scripts/internal/current_feature_registry.mjs",
+        "scripts/internal/verify_v390_ui_native_exact_cases_contract.mjs",
+        "test/vms/feature_observations.test.mjs"
       ],
       "uiCases": [
         {
@@ -16491,7 +16503,9 @@
       "runners": [
         "scripts/internal/verify_ops_rule_relationships.mjs",
         "test/vms/rules_browser.mjs",
-        "test/vms/live_browser.mjs"
+        "test/vms/live_browser.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -16557,7 +16571,9 @@
         "src/ingress/webrtc_http_server.cpp",
         "scripts/internal/official_run_binding.mjs",
         "scripts/internal/feature_observations.mjs",
-        "test/vms/live_browser.mjs"
+        "test/vms/live_browser.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -17182,7 +17198,9 @@
         "test/vms/live_browser.mjs",
         "test/vms/bundle_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -17267,7 +17285,9 @@
         "test/vms/product_shutdown.mjs",
         "test/vms/ui_observation.mjs",
         "test/vms/ops_dashboard_cases.json",
-        "test/vms/live_cases.json"
+        "test/vms/live_cases.json",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [
         {
@@ -17299,7 +17319,9 @@
         "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_ops_ui_click_e2e.mjs"
+        "scripts/internal/verify_ops_ui_click_e2e.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -17344,7 +17366,9 @@
         "scripts/internal/duration_observations.py",
         "scripts/internal/verify_v390_server_longrun.mjs",
         "scripts/internal/official_run.py",
-        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs"
+        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -17393,7 +17417,9 @@
         "test/vms/live_browser.mjs",
         "test/vms/bundle_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -17479,7 +17505,9 @@
         "test/vms/product_shutdown.mjs",
         "test/vms/ui_observation.mjs",
         "test/vms/ops_dashboard_cases.json",
-        "test/vms/live_cases.json"
+        "test/vms/live_cases.json",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [
         {
@@ -17686,7 +17714,9 @@
         "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_ops_event_records_scope.mjs"
+        "scripts/internal/verify_ops_event_records_scope.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -17739,7 +17769,9 @@
         "scripts/internal/duration_observations.py",
         "scripts/internal/verify_v390_server_longrun.mjs",
         "scripts/internal/official_run.py",
-        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs"
+        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -18586,7 +18618,9 @@
         "scripts/internal/verify_ops_source_lifecycle.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_native_adapter.mjs",
-        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs"
+        "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -18666,7 +18700,9 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [
         {
@@ -18812,7 +18848,9 @@
         "scripts/internal/prepare_manual_ui_fulltest_seed.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -18902,7 +18940,9 @@
         "test/vms/product_shutdown.mjs",
         "test/vms/ui_observation.mjs",
         "test/vms/ops_dashboard_cases.json",
-        "test/vms/live_cases.json"
+        "test/vms/live_cases.json",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [
         {
@@ -19817,7 +19857,9 @@
         "test/vms/live_browser.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -19894,7 +19936,9 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/product_shutdown.mjs",
         "test/vms/ui_observation.mjs",
-        "test/vms/live_cases.json"
+        "test/vms/live_cases.json",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [
         {
@@ -19939,7 +19983,9 @@
         "scripts/internal/verify_ops_rule_relationships.mjs",
         "test/vms/live_browser.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -20002,7 +20048,9 @@
         "scripts/internal/verify_webrtc_va_metadata.mjs",
         "test/vms/product_shutdown.mjs",
         "test/vms/ui_observation.mjs",
-        "test/vms/live_cases.json"
+        "test/vms/live_cases.json",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -20037,7 +20085,9 @@
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
         "test/vms/focused_sdk.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -20107,7 +20157,9 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [
         {
@@ -20160,7 +20212,8 @@
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/verify_v390_ui_native_exact_cases_contract.mjs"
       ],
       "action": "viewer dashboard 조회",
       "expect": {
@@ -20199,7 +20252,8 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/verify_v390_ui_native_exact_cases_contract.mjs"
       ],
       "uiCases": [
         {
@@ -20249,7 +20303,8 @@
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/verify_v390_ui_native_exact_cases_contract.mjs"
       ],
       "action": "viewer events 조회",
       "expect": {
@@ -20288,7 +20343,8 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/verify_v390_ui_native_exact_cases_contract.mjs"
       ],
       "uiCases": [
         {
@@ -21236,7 +21292,9 @@
       ],
       "runners": [
         "scripts/internal/verify_ops_client_ui_smoke.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -21293,7 +21351,9 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [
         {
@@ -21427,7 +21487,9 @@
         "test/vms/live_browser.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -21505,7 +21567,9 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/product_shutdown.mjs",
         "test/vms/ui_observation.mjs",
-        "test/vms/live_cases.json"
+        "test/vms/live_cases.json",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [
         {
@@ -21653,7 +21717,8 @@
       ],
       "oracles": [
         "scripts/internal/verify_v250_client_safe_incident_digest.mjs",
-        "scripts/internal/v390_ui_exact_oracle_catalog.mjs"
+        "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
+        "scripts/internal/verify_v390_ui_native_exact_cases_contract.mjs"
       ],
       "action": "Client-safe incident digest API/UI",
       "expect": {
@@ -21702,7 +21767,8 @@
         "test/vms/product_shutdown.mjs",
         "test/vms/ui_observation.mjs",
         "test/vms/client_dashboard_cases.json",
-        "test/vms/live_cases.json"
+        "test/vms/live_cases.json",
+        "scripts/internal/verify_v390_ui_native_exact_cases_contract.mjs"
       ],
       "uiCases": [
         {
@@ -23276,7 +23342,9 @@
         "scripts/internal/whip_publish_test.py"
       ],
       "runners": [
-        "scripts/internal/verify_ops_source_lifecycle.mjs"
+        "scripts/internal/verify_ops_source_lifecycle.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -23323,7 +23391,9 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/verify_predev_stability.sh",
         "scripts/internal/official_run.py",
-        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs"
+        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -23362,7 +23432,9 @@
         "test/vms/official_build_profile.py"
       ],
       "runners": [
-        "scripts/internal/verify_whep_local_signaling.mjs"
+        "scripts/internal/verify_whep_local_signaling.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -23419,7 +23491,9 @@
         "scripts/internal/verify_webrtc_va_metadata.mjs",
         "scripts/internal/verify_predev_stability.sh",
         "scripts/internal/official_run.py",
-        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs"
+        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -23462,7 +23536,9 @@
       "runners": [
         "scripts/internal/verify_codec_matrix.sh",
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -23517,7 +23593,9 @@
         "scripts/internal/official_run.py",
         "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -23544,7 +23622,9 @@
         "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_webrtc_va_metadata.mjs"
+        "scripts/internal/verify_webrtc_va_metadata.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -23580,7 +23660,9 @@
         "scripts/internal/whip_publish_test.py",
         "scripts/internal/verify_webrtc_va_metadata.mjs",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -23606,7 +23688,9 @@
         "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_webrtc_va_metadata.mjs"
+        "scripts/internal/verify_webrtc_va_metadata.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -23645,7 +23729,9 @@
         "scripts/internal/whip_publish_test.py",
         "scripts/internal/verify_webrtc_va_metadata.mjs",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -23671,7 +23757,9 @@
         "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_webrtc_va_metadata.mjs"
+        "scripts/internal/verify_webrtc_va_metadata.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -23710,7 +23798,9 @@
         "scripts/internal/whip_publish_test.py",
         "scripts/internal/verify_webrtc_va_metadata.mjs",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -23729,7 +23819,9 @@
         "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_ops_source_lifecycle.mjs"
+        "scripts/internal/verify_ops_source_lifecycle.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -23774,7 +23866,9 @@
         "scripts/internal/duration_observations.py",
         "scripts/internal/verify_v390_server_longrun.mjs",
         "scripts/internal/official_run.py",
-        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs"
+        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -23802,7 +23896,9 @@
       ],
       "runners": [
         "scripts/internal/verify_webrtc_va_metadata.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -23863,7 +23959,9 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [
         {
@@ -23898,7 +23996,9 @@
         "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_webrtc_va_metadata.mjs"
+        "scripts/internal/verify_webrtc_va_metadata.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -23947,7 +24047,9 @@
         "scripts/internal/duration_observations.py",
         "scripts/internal/verify_v390_server_longrun.mjs",
         "scripts/internal/official_run.py",
-        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs"
+        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -24768,7 +24870,9 @@
         "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -24812,7 +24916,9 @@
         "scripts/internal/verify_v390_server_longrun.mjs",
         "scripts/internal/official_run.py",
         "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
-        "scripts/internal/va_metadata_stream_smoke.py"
+        "scripts/internal/va_metadata_stream_smoke.py",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -24832,7 +24938,9 @@
         "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_ws_va_metadata.mjs"
+        "scripts/internal/verify_ws_va_metadata.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -24877,7 +24985,9 @@
         "scripts/internal/duration_observations.py",
         "scripts/internal/verify_v390_server_longrun.mjs",
         "scripts/internal/official_run.py",
-        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs"
+        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -24954,7 +25064,9 @@
         "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_v390_review4_lab_core_api.mjs"
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -24998,7 +25110,9 @@
         "scripts/internal/verify_v390_server_longrun.mjs",
         "scripts/internal/official_run.py",
         "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
-        "scripts/internal/va_metadata_stream_smoke.py"
+        "scripts/internal/va_metadata_stream_smoke.py",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -26372,7 +26486,9 @@
       ],
       "runners": [
         "scripts/internal/verify_ws_va_metadata.mjs",
-        "scripts/internal/managed_api_observations.test.mjs"
+        "scripts/internal/managed_api_observations.test.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -26406,7 +26522,9 @@
         "scripts/internal/current_feature_registry.mjs",
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/managed_api_observations.test.mjs"
+        "scripts/internal/managed_api_observations.test.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -29215,7 +29333,9 @@
         "test/vms/live_browser.mjs",
         "test/vms/bundle_browser.mjs",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -29285,7 +29405,9 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [
         {
@@ -30366,7 +30488,8 @@
       "oracles": [
         "scripts/internal/verify_vlm_ops_event_review_ui.mjs",
         "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_ui_native_exact_cases_contract.mjs"
       ],
       "action": "/ops/events VLM review detail control",
       "expect": {
@@ -30399,7 +30522,8 @@
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/verify_v390_ui_native_exact_cases_contract.mjs"
       ],
       "uiCases": [
         {
@@ -35501,7 +35625,9 @@
         "test/vms/bundle_browser.mjs",
         "test/vms/rule_effects_browser.mjs",
         "test/vms/focused_sdk.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -35573,7 +35699,9 @@
         "scripts/internal/verify_v390_server_longrun.mjs",
         "scripts/internal/official_run.py",
         "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [
         {
@@ -35629,7 +35757,9 @@
         "test/vms/bundle_browser.mjs",
         "test/vms/rule_effects_browser.mjs",
         "test/vms/focused_sdk.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -35701,7 +35831,9 @@
         "scripts/internal/verify_v390_server_longrun.mjs",
         "scripts/internal/official_run.py",
         "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [
         {
@@ -35757,7 +35889,9 @@
         "test/vms/bundle_browser.mjs",
         "test/vms/rule_effects_browser.mjs",
         "test/vms/focused_sdk.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -35829,7 +35963,9 @@
         "scripts/internal/verify_v390_server_longrun.mjs",
         "scripts/internal/official_run.py",
         "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [
         {
@@ -35999,7 +36135,9 @@
         "test/vms/bundle_browser.mjs",
         "test/vms/rule_effects_browser.mjs",
         "test/vms/focused_sdk.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -36071,7 +36209,9 @@
         "scripts/internal/verify_v390_server_longrun.mjs",
         "scripts/internal/official_run.py",
         "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [
         {
@@ -38191,7 +38331,9 @@
         "scripts/internal/v390_ui_exact_oracle_catalog.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
-        "scripts/internal/v390_ui_completion_oracle_lib.mjs"
+        "scripts/internal/v390_ui_completion_oracle_lib.mjs",
+        "scripts/internal/verify_v390_ui_native_exact_cases_contract.mjs",
+        "scripts/internal/verify_v390_ui_exact_event_oracles_contract.mjs"
       ],
       "action": "dashboard event 요약",
       "expect": {
@@ -38232,7 +38374,9 @@
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "scripts/internal/verify_v390_ui_native_exact_cases_contract.mjs",
+        "scripts/internal/verify_v390_ui_exact_event_oracles_contract.mjs"
       ],
       "uiCases": [
         {
@@ -41831,7 +41975,9 @@
       ],
       "runners": [
         "scripts/internal/verify_webrtc_va_metadata.mjs",
-        "test/vms/live_browser.mjs"
+        "test/vms/live_browser.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -41885,7 +42031,9 @@
         "scripts/internal/duration_observations.py",
         "scripts/internal/verify_v390_server_longrun.mjs",
         "scripts/internal/official_run.py",
-        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs"
+        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -42017,7 +42165,9 @@
         "test/vms/live_browser.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "test/vms/product_shutdown.mjs",
-        "test/vms/ui_observation.mjs"
+        "test/vms/ui_observation.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -42099,7 +42249,9 @@
         "scripts/internal/v390_acceptance_ui_environment.mjs",
         "test/vms/product_shutdown.mjs",
         "test/vms/ui_observation.mjs",
-        "test/vms/live_cases.json"
+        "test/vms/live_cases.json",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [
         {
@@ -45228,7 +45380,9 @@
         "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_webrtc_va_metadata.mjs"
+        "scripts/internal/verify_webrtc_va_metadata.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -45266,7 +45420,9 @@
         "scripts/internal/whip_publish_test.py",
         "scripts/internal/verify_webrtc_va_metadata.mjs",
         "scripts/internal/current_feature_registry.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -45285,7 +45441,9 @@
         "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_webrtc_va_metadata.mjs"
+        "scripts/internal/verify_webrtc_va_metadata.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -45330,7 +45488,9 @@
         "scripts/internal/duration_observations.py",
         "scripts/internal/verify_v390_server_longrun.mjs",
         "scripts/internal/official_run.py",
-        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs"
+        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -45352,7 +45512,9 @@
         "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_webrtc_va_metadata.mjs"
+        "scripts/internal/verify_webrtc_va_metadata.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -45397,7 +45559,9 @@
         "scripts/internal/duration_observations.py",
         "scripts/internal/verify_v390_server_longrun.mjs",
         "scripts/internal/official_run.py",
-        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs"
+        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -45421,7 +45585,9 @@
         "scripts/internal/current_feature_registry.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_webrtc_va_metadata.mjs"
+        "scripts/internal/verify_webrtc_va_metadata.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -45466,7 +45632,9 @@
         "scripts/internal/duration_observations.py",
         "scripts/internal/verify_v390_server_longrun.mjs",
         "scripts/internal/official_run.py",
-        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs"
+        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -45593,7 +45761,9 @@
         "test/vms/product_shutdown.mjs",
         "test/vms/ui_observation.mjs",
         "test/vms/focused_sdk.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/vms/shell_cases.json",
@@ -45767,7 +45937,9 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [
         {
@@ -46175,7 +46347,9 @@
       "runners": [
         "scripts/internal/verify_v310_event_clip_contract.mjs",
         "scripts/internal/event_clip_reuse_smoke.cpp",
-        "scripts/internal/analysis_state_smoke.cpp"
+        "scripts/internal/analysis_state_smoke.cpp",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -46232,7 +46406,9 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
         "scripts/internal/verify_predev_stability.sh",
-        "scripts/internal/official_run.py"
+        "scripts/internal/official_run.py",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -46535,7 +46711,8 @@
         "test/vms/focused_sdk.mjs",
         "scripts/internal/duration_observations.py",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
-        "test/vms/search_browser.mjs"
+        "test/vms/search_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/vms/search_detail_cases.json",
@@ -46715,7 +46892,8 @@
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "test/vms/search_browser.mjs"
+        "test/vms/search_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "uiCases": [
         {
@@ -47480,7 +47658,9 @@
         "test/vms/bundle_browser.mjs",
         "test/vms/source_effects_browser.mjs",
         "scripts/internal/v390_ui_native_adapter.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -47566,7 +47746,9 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [
         {
@@ -47622,7 +47804,9 @@
         "scripts/internal/v390_ui_case_runtime.mjs",
         "test/vms/bundle_browser.mjs",
         "test/vms/source_effects_browser.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -47707,7 +47891,9 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [
         {
@@ -47768,7 +47954,9 @@
         "scripts/internal/v390_ui_case_runtime.mjs",
         "test/vms/bundle_browser.mjs",
         "test/vms/source_effects_browser.mjs",
-        "test/vms/focused_sdk.mjs"
+        "test/vms/focused_sdk.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -47857,7 +48045,9 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [
         {
@@ -47916,7 +48106,9 @@
         "test/vms/bundle_browser.mjs",
         "test/vms/source_effects_browser.mjs",
         "test/vms/focused_sdk.mjs",
-        "scripts/internal/verify_local_ice_guard.mjs"
+        "scripts/internal/verify_local_ice_guard.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
@@ -48002,7 +48194,9 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [
         {
@@ -48595,7 +48789,9 @@
         "scripts/internal/whip_publish_test.py",
         "test/vms/source_effects_browser.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -48651,7 +48847,9 @@
         "scripts/internal/official_run.py",
         "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -48688,7 +48886,9 @@
       ],
       "runners": [
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
-        "test/vms/source_effects_browser.mjs"
+        "test/vms/source_effects_browser.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -48751,7 +48951,9 @@
         "scripts/internal/duration_observations.py",
         "scripts/internal/verify_v390_server_longrun.mjs",
         "scripts/internal/official_run.py",
-        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs"
+        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -48992,7 +49194,9 @@
         "test/vms/product_shutdown.mjs",
         "test/vms/ui_observation.mjs",
         "test/vms/focused_sdk.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/vms/channels_cases.json",
@@ -49165,7 +49369,9 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [
         {
@@ -50040,7 +50246,9 @@
         "test/vms/ui_observation.mjs",
         "test/vms/focused_sdk.mjs",
         "test/vms/channels_browser.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "scripts/internal/official_sdk_child.keys",
@@ -50200,7 +50408,9 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [
         {
@@ -50611,7 +50821,9 @@
         "test/vms/ui_observation.mjs",
         "test/vms/focused_sdk.mjs",
         "scripts/internal/duration_observations.py",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/vms/search_detail_cases.json",
@@ -50799,7 +51011,9 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [
         {
@@ -50945,7 +51159,8 @@
         "test/vms/ui_observation.mjs",
         "test/vms/focused_sdk.mjs",
         "scripts/internal/duration_observations.py",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/vms/search_detail_cases.json",
@@ -51124,7 +51339,8 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "uiCases": [
         {
@@ -51305,7 +51521,8 @@
         "test/vms/ui_observation.mjs",
         "test/vms/focused_sdk.mjs",
         "scripts/internal/duration_observations.py",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/vms/search_detail_cases.json",
@@ -51490,7 +51707,8 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "uiCases": [
         {
@@ -51677,7 +51895,8 @@
         "test/vms/ui_observation.mjs",
         "test/vms/focused_sdk.mjs",
         "scripts/internal/duration_observations.py",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/vms/search_detail_cases.json",
@@ -51862,7 +52081,8 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "uiCases": [
         {
@@ -52080,7 +52300,8 @@
         "test/vms/ui_observation.mjs",
         "test/vms/focused_sdk.mjs",
         "scripts/internal/duration_observations.py",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/vms/search_detail_cases.json",
@@ -52277,7 +52498,8 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "uiCases": [
         {
@@ -52457,7 +52679,9 @@
         "scripts/internal/v390_ui_exact_event_oracles.mjs",
         "test/vms/ui_observation.mjs",
         "test/vms/focused_sdk.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/vms/shell_cases.json",
@@ -52643,7 +52867,9 @@
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [
         {
@@ -52848,7 +53074,9 @@
         "scripts/internal/verify_ui_copy_matrix.mjs",
         "test/vms/ui_observation.mjs",
         "test/vms/focused_sdk.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/vms/shell_cases.json",
@@ -53042,7 +53270,9 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
-        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs"
+        "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [
         {
@@ -53252,7 +53482,9 @@
         "scripts/internal/verify_ops_ui_click_e2e.mjs",
         "test/vms/ui_observation.mjs",
         "test/vms/focused_sdk.mjs",
-        "scripts/internal/run_v390_ui_native_exact_cases.mjs"
+        "scripts/internal/run_v390_ui_native_exact_cases.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/vms/shell_cases.json",
@@ -53453,7 +53685,9 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/verify_vlm_evaluation_result_workflow.mjs"
+        "scripts/internal/verify_vlm_evaluation_result_workflow.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [
         {
@@ -55583,7 +55817,9 @@
       "runners": [
         "scripts/internal/verify_v390_test_acceptance_bundle_contract.mjs",
         "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
-        "scripts/internal/verify_v390_user_test_launchers_contract.mjs"
+        "scripts/internal/verify_v390_user_test_launchers_contract.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -55630,7 +55866,9 @@
         "scripts/internal/verify_predev_stability.sh",
         "scripts/internal/duration_observations.py",
         "scripts/internal/verify_v390_server_longrun.mjs",
-        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs"
+        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -55757,7 +55995,9 @@
         "scripts/internal/verify_v390_server_longrun_runner_contract.mjs",
         "scripts/internal/verify_v390_server_longrun.mjs",
         "scripts/internal/verify_v390_user_test_launchers_contract.mjs",
-        "scripts/internal/verify_v390_test_acceptance_bundle.mjs"
+        "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -55806,7 +56046,9 @@
         "test/vms/official_build_profile.py",
         "scripts/internal/verify_predev_stability.sh",
         "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
-        "scripts/internal/verify_v390_test_acceptance_bundle.mjs"
+        "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -55837,7 +56079,9 @@
         "scripts/internal/verify_v390_server_longrun_runner_contract.mjs",
         "scripts/internal/verify_v390_server_longrun.mjs",
         "scripts/internal/verify_v390_user_test_launchers_contract.mjs",
-        "scripts/internal/verify_v390_test_acceptance_bundle.mjs"
+        "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -55886,7 +56130,9 @@
         "test/vms/official_build_profile.py",
         "scripts/internal/verify_predev_stability.sh",
         "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
-        "scripts/internal/verify_v390_test_acceptance_bundle.mjs"
+        "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
+        "scripts/internal/run_server_foreground.sh",
+        "test/vms/events_browser.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -57122,7 +57368,8 @@
       ],
       "runners": [
         "scripts/internal/verify_v390_event_post_application_boundary.mjs",
-        "scripts/internal/verify_event_post_dispatch.sh"
+        "scripts/internal/verify_event_post_dispatch.sh",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "docs/config-reference.md",
@@ -57182,7 +57429,8 @@
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/verify_predev_stability.sh",
         "scripts/internal/duration_observations.py",
-        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs"
+        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "uiCases": [],
       "normalByArea": {
@@ -59563,7 +59811,8 @@
         "test/vms/events_cases.json"
       ],
       "oracles": [
-        "scripts/internal/verify_v320_operator_resolution_flow.mjs"
+        "scripts/internal/verify_v320_operator_resolution_flow.mjs",
+        "scripts/internal/verify_v390_ui_exact_event_oracles_contract.mjs"
       ],
       "action": "V320 Step 7 operator resolution flow view model · /ops/api/events/reviews · OpsV320OperatorResolutionFlowInfoFor",
       "expect": {
@@ -59623,7 +59872,8 @@
         "scripts/internal/duration_observations.py",
         "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
         "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
-        "test/vms/events_cases.json"
+        "test/vms/events_cases.json",
+        "scripts/internal/verify_v390_ui_exact_event_oracles_contract.mjs"
       ],
       "uiCases": [
         {
@@ -62342,7 +62592,8 @@
         "scripts/internal/duration_observations.py",
         "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
         "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
-        "scripts/internal/managed_api_observations.test.mjs"
+        "scripts/internal/managed_api_observations.test.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -62404,7 +62655,8 @@
         "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
         "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
         "test/vms/events_cases.json",
-        "scripts/internal/managed_api_observations.test.mjs"
+        "scripts/internal/managed_api_observations.test.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -63259,7 +63511,8 @@
       ],
       "runners": [
         "scripts/internal/verify_codec_matrix.sh",
-        "test/vms/events_browser.mjs"
+        "test/vms/events_browser.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -63307,7 +63560,8 @@
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/verify_predev_stability.sh",
         "scripts/internal/official_run.py",
-        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs"
+        "scripts/internal/v390_longrun_evidence_measurement_lib.mjs",
+        "scripts/internal/run_server_foreground.sh"
       ],
       "uiCases": [],
       "version": "v4.6.0",

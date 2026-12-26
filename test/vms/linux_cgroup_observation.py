@@ -1,6 +1,10 @@
 # 파일 용도: Linux 저장 인수에서 cgroup 세대, 읽기 결과와 장치별 누적 카운터를 검증한다.
 
 import errno
+import json
+import queue
+import threading
+import time
 import os
 import re
 from pathlib import Path
@@ -53,7 +57,7 @@ def process_identity(pid):
         membership = (root / "cgroup").read_text().strip()
         ticks = (root / "stat").read_text().rsplit(")", 1)[1].split()[19]
         return dict(pid=pid, start=int(ticks), membership=membership)
-    except FileNotFoundError:
+    except (FileNotFoundError, ProcessLookupError):
         return {"absent": pid}
 
 
@@ -63,6 +67,102 @@ def observe(row, pid=None):
     if pid is not None:
         row["process"] = process_identity(pid)
     return row
+
+
+def collect(pid, out, stop, sample, detail, *, clock=time.monotonic_ns):
+    """필수 표본은 실제 읽은 시각으로만 기록한다. 지연된 상세 자료를 이전 표본에 붙이지 않는다."""
+    frames = queue.Queue(128)
+    reads, writes, detail_reads, detail_writes, errors = [], [], [], [], []
+    interval = SECOND // 4
+
+    def emit(stream, row, ledger):
+        start = clock()
+        data = json.dumps(row, separators=(",", ":"), allow_nan=False)
+        serialized = clock()
+        stream.write(data + "\n")
+        written = clock()
+        stream.flush()
+        ledger.append([row["sequence"], start, serialized, written, clock()])
+
+    def drain():
+        with (out / "samples.jsonl").open("x") as stream:
+            while (row := frames.get()) is not None:
+                emit(stream, row, writes)
+
+    def pause(row, ledger, done, terminal=False):
+        if not terminal:
+            stop.wait(max(0, row["ns"] + interval - clock()) / SECOND)
+        ledger.append([row["sequence"], row["ns"], done, clock()])
+
+    def inspect():
+        with (out / "process-samples.jsonl").open("x") as stream:
+            while not stop.is_set():
+                start = clock()
+                before = process_identity(pid)
+                if "absent" in before:
+                    break
+                row = detail(pid)
+                after = process_identity(pid)
+                if "absent" in after:
+                    break  # 종료와 경합한 미완성 표본은 해당 세대의 상세 관측이 아니다.
+                require(before == after, "detail process changed")
+                row.update(ns=start, sequence=len(detail_reads), process=before)
+                done = clock()
+                emit(stream, row, detail_writes)
+                pause(row, detail_reads, done)
+
+    def worker(fn):
+        try:
+            fn()
+        except BaseException as exc:
+            errors.append(exc)
+
+    writer, inspector = [threading.Thread(target=worker, args=(fn,), daemon=True) for fn in (drain, inspect)]
+    writer.start()
+    inspector.start()
+    try:
+        while True:
+            terminal = stop.is_set()
+            row = sample(pid)
+            done = clock()
+            row["sequence"] = len(reads)
+            frames.put_nowait(row)
+            pause(row, reads, done, terminal)
+            if terminal:
+                break
+    finally:
+        while writer.is_alive():
+            try:
+                frames.put(None, timeout=interval / SECOND)
+                break
+            except queue.Full:
+                continue
+        writer.join()
+        inspector.join()
+    if errors:
+        raise errors[0]
+    require(len(reads) == len(writes) and len(detail_reads) == len(detail_writes) > 0, "incomplete observer")
+    with (out / "observer-return.json").open("x") as stream:
+        json.dump(dict(count=len(reads), pid=pid, host=row["cgroup"]["host"],
+                       reads=reads, writes=writes, detailReads=detail_reads, detailWrites=detail_writes), stream)
+
+
+def check_times(rows, reads, writes, *, critical):
+    require(len(rows) == len(reads) == len(writes) > 0, "missing observer timings")
+    wake = flushed = previous = 0
+    for i, (row, read, write) in enumerate(zip(rows, reads, writes)):
+        require(len(read) == 4 and len(write) == 5 and
+                all(type(t) is int for t in [*read, *write, row["sequence"], row["ns"]]), "invalid observer time")
+        seq, start, done, returned = read
+        number, encoding, serialized, written, end = write
+        require(i == row["sequence"] == seq == number and 0 < start == row["ns"] and
+                wake <= start <= done <= returned and max(flushed, done) <= encoding <= serialized <= written <= end,
+                "observer timing order")
+        if critical:
+            require(done - start <= SECOND and (not previous or done - previous <= SECOND), "cgroup read gap")
+        else:
+            require(end <= returned, "detail wait order")
+        wake, flushed, previous = returned, end, done
 
 
 def integer(value):
@@ -146,7 +246,11 @@ def sample_counters(row, limits):
     return cumulative
 
 
-def validate_measurements(limits, samples, window, exit_status, reader=read_devices):
+def comparison_rows(samples, reads, window):
+    return [row for row, read in zip(samples, reads) if window["start"] <= row["ns"] <= read[2] <= window["end"]]
+
+
+def validate_measurements(limits, samples, window, exit_status, reads, reader=read_devices):
     start, end, stopped = window["start"], window["end"], exit_status["end"]
     require(0 < start < end <= exit_status["term"] <= stopped and samples, "invalid observation window")
     quota, period = map(integer, limits["cpu.max"].split())
@@ -163,7 +267,8 @@ def validate_measurements(limits, samples, window, exit_status, reader=read_devi
     times = [r["ns"] for r in samples]
     require(initial["ns"] < times[0] <= start and stopped <= times[-1] <= stopped + SECOND, "sampling endpoints")
     require(all(0 < b-a <= SECOND for a, b in zip(times, times[1:])), "sampling gap")
-    inside = [ts for ts in times if start <= ts <= end]
+    require(reads[0][2] <= start and reads[-1][2] <= stopped + SECOND, "sample completion endpoints")
+    inside = [r["ns"] for r in comparison_rows(samples, reads, window)]
     require(len(inside) >= 2 and inside[0]-start <= SECOND and end-inside[-1] <= SECOND, "comparison boundaries")
 
     previous = {}
@@ -181,7 +286,7 @@ def validate_measurements(limits, samples, window, exit_status, reader=read_devi
                 require(devices.keys() == previous.keys(), "device set changed in required interval")
             for device, delta in device_deltas(previous, devices).items():
                 require(min(delta.values()) >= 0, f"device counter reset {device}")
-            if index and row["ns"] <= start:
+            if index and reads[index-1][2] <= start:
                 valid_before = True
             previous = devices
         cumulative = sample_counters(row, limits)
@@ -214,12 +319,13 @@ def check_group(group, hostname, mount):
             re.fullmatch(r"[0-9]+:[0-9]+", storage["disk"]), "wrong storage target")
 
 
-def validate(limits, samples, window, exit_status, host, mount, receipt):
+def validate(limits, samples, window, exit_status, host, mount, receipt, details):
     initial = limits["first"]
     group = initial["cgroup"]
     check_group(group, host[:12], mount)
     require(re.fullmatch(r"[0-9a-f]{64}", host), "container identity")
-    require(receipt == {"count": len(samples), "pid": exit_status["pid"], "host": group["host"]} and
+    require(receipt["count"] == len(samples) and receipt["pid"] == exit_status["pid"] and
+            receipt["host"] == group["host"] and
             all(r["sequence"] == i for i, r in enumerate(samples)), "observer sequence or return")
     child = None
     retired = False
@@ -239,9 +345,25 @@ def validate(limits, samples, window, exit_status, host, mount, receipt):
                 child = current
 
     require(child and retired and "absent" in samples[-1]["process"], "product not returned")
-    report = validate_measurements(limits, samples, window, exit_status)
+    check_times(samples, receipt["reads"], receipt["writes"], critical=True)
+    report = validate_measurements(limits, samples, window, exit_status, receipt["reads"])
+    check_times(details, receipt["detailReads"], receipt["detailWrites"], critical=False)
+    covered = False
+    for detail, read in zip(details, receipt["detailReads"]):
+        memory, tasks = detail["processMemory"], detail["tasks"]
+        require(detail["process"] == child and initial["ns"] <= detail["ns"] <= read[2] <= exit_status["end"]
+                and isinstance(detail["openTypes"], dict) and isinstance(detail["processIO"], str)
+                and all(len(re.findall(rf"^{key}: [0-9]+$", detail["processIO"], re.M)) == 1
+                        for key in ("read_bytes", "write_bytes"))
+                and all(isinstance(memory.get(k), str) and re.fullmatch(r"[0-9]+ kB", memory[k])
+                        for k in ("VmRSS", "VmHWM")) and tasks and
+                all(len(t) == 6 and all(isinstance(value, str) for value in t) for t in tasks)
+                and any(t[0] == str(child["pid"]) and t[1].strip() and not t[1].startswith("errno=")
+                    and re.fullmatch(r"[0-9]+ [0-9]+ [0-9]+\s*", t[4]) for t in tasks), "invalid process detail")
+        covered |= window["start"] <= detail["ns"] <= read[2] <= window["end"]
+    require(covered, "missing comparison detail")
     disk = group["storage"]["disk"]
-    inside = [read_devices(r) for r in samples if window["start"] <= r["ns"] <= window["end"]]
+    inside = [read_devices(r) for r in comparison_rows(samples, receipt["reads"], window)]
     require(inside[-1][disk]["wbytes"] > inside[0][disk]["wbytes"], "no observed writes on storage device")
     return report
 
@@ -252,7 +374,7 @@ def read_resource_archive(file, expected, host, binary):
     import json
     import tarfile
 
-    names = {"limits.json", "samples.jsonl", "window.json", "exit.json", "fs.json", "observer-return.json"}
+    names = {"limits.json", "samples.jsonl", "process-samples.jsonl", "window.json", "exit.json", "fs.json", "observer-return.json"}
     rows = {}
     with Path(file).open("rb") as source:
         require(hashlib.file_digest(source, "sha256").hexdigest() == expected, "changed resource evidence")
@@ -264,11 +386,11 @@ def read_resource_archive(file, expected, host, binary):
                     continue
                 require(name not in rows and member.isfile(), "non-unique resource record")
                 with archive.extractfile(member) as raw:
-                    rows[name] = [json.loads(line) for line in raw] if name == "samples.jsonl" else json.load(raw)
+                    rows[name] = [json.loads(line) for line in raw] if name.endswith(".jsonl") else json.load(raw)
     require(rows.keys() == names, "missing resource originals")
     fs, status = rows["fs.json"], rows["exit.json"]
     require(fs["binary"] == binary and status["active"] is True and status["forced"] is False
             and status["code"] == 0 and status["term"] <= status["sent"] <= status["end"],
             "wrong storage process or termination")
     return validate(rows["limits.json"], rows["samples.jsonl"], rows["window.json"], status, host,
-                    fs["mount"], rows["observer-return.json"])
+                    fs["mount"], rows["observer-return.json"], rows["process-samples.jsonl"])
