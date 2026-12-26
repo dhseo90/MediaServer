@@ -2840,6 +2840,63 @@ export async function preparePanelRecords(id,request,context){
   }
 }
 
+// HTML 본문은 stdin에서만 처리한다. 선택자 문자열이 있는 공통 스타일과 실제 속성을 구분한다.
+function ruleViewerExposure(html) {
+  const inspect=String.raw`
+import json, re, sys
+from html.parser import HTMLParser
+from urllib.parse import unquote
+
+class Viewer(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.style = False
+        self.first = None
+
+    def check(self, text, location, *, css=False):
+        value = unquote(text).lower()
+        if self.first:
+            return
+        if re.search(r'rtsp[s]?://|/whep[?/#]|[?&#]varule\s*=|mode\s*=\s*va-rule|/client/live#view=', value):
+            kind = 'output-url'
+        elif not css and re.search(r'data-ops-rule-copy-|opsrulecopykind|opsvarulerows|ops-rules-page', value):
+            kind = 'rule-control'
+        else:
+            return
+        self.record(kind, location)
+
+    def record(self, kind, location):
+        line, column = self.getpos()
+        if not self.first:
+            self.first = dict(kind=kind, location=location, line=line, column=column)
+
+    def handle_starttag(self, tag, attrs):
+        self.style = tag == 'style'
+        for key, value in attrs:
+            value = value or ''
+            if key.startswith('on') or key == 'srcdoc' or re.match(r'javascript:', ''.join(value.lower().split())):
+                self.record('executable', 'attribute')
+            self.check(key, 'attribute')
+            self.check(value, 'attribute')
+
+    def handle_endtag(self, tag):
+        if tag == 'style':
+            self.style = False
+
+    def handle_data(self, text):
+        self.check(text, 'style' if self.style else 'content', css=self.style)
+
+    def handle_comment(self, text):
+        self.check(text, 'comment')
+
+viewer = Viewer()
+viewer.feed(sys.stdin.buffer.read().decode('utf8'))
+viewer.close()
+print(json.dumps(viewer.first))
+`;
+  return JSON.parse(execFileSync("python3",["-IB","-c",inspect],{input:html,encoding:"utf8",stdio:["pipe","pipe","ignore"]}));
+}
+
 export function createV390UiCaseRuntime({
   rootDir,
   httpBase,
@@ -3821,8 +3878,11 @@ export function createV390UiCaseRuntime({
     const route = "/ops/rules";
     const response = await fetch(`${httpBase}${route}`,{redirect:"manual",
       headers:{Cookie:cookieHeaderFromStorageState(viewer.pollState)}});
+    const html=await response.text();
+    assert(html.trim(),"empty viewer response");
+    const exposure=ruleViewerExposure(html);
     return {role:principal.json.role,path:route,status:response.status,
-      outputControls:/data-ops-rule-copy-kind|opsVaRuleRows|data-testid="ops-rules-page"/.test(await response.text())};
+      outputControls:Boolean(exposure),...(exposure && {exposure})};
   }
 
   async function restoreCase(item, caseContext, browser = null) {

@@ -1,5 +1,6 @@
 // 파일 용도: 인증 준비 경계 자체검사. 제품 서버·네트워크는 실행하지 않는다.
 import test from 'node:test';
+import {validateVerificationDocumentation} from './documentation_contract_lib.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {spawnSync} from 'node:child_process';
@@ -26,7 +27,7 @@ function shellFunction(name){
   const text=fs.readFileSync(workflow,'utf8');
   const start=text.indexOf(`${name}() {`);
   assert(start>=0,'검사할 shell 함수 없음');
-  const end=text.indexOf('\n}',start);
+  const end=text.indexOf('\n}\n',name.startsWith('assert_')?text.indexOf('\nPY\n',start):start);
   assert(end>start,'검사할 shell 함수 끝 없음');
   return text.slice(start,end+2);
 }
@@ -161,7 +162,7 @@ test('AUTH-P09 inventory는 새 bootstrap 허용·구형 operator-env 강제 거
   const file=new URL('./verify_script_inventory.mjs',import.meta.url),text=fs.readFileSync(file,'utf8');
   const start=text.indexOf('check("auth verifier has no hardcoded test password defaults"'),end=text.indexOf('\n});',start)+4;
   assert(start>0&&end>start);const source=text.slice(start,end);const rootDir=path.resolve(directory,'../..');
-  const context={assert,fs,path,rootDir,check:(_name,fn)=>fn(),readText:p=>fs.readFileSync(p,'utf8')};
+  const context={assert,fs,path,rootDir,validateVerificationDocumentation,check:(_name,fn)=>fn(),readText:p=>fs.readFileSync(p,'utf8')};
   vm.runInNewContext(source,context);
   assert.throws(()=>vm.runInNewContext(source,{...context,readText:p=>p.endsWith('verify_auth_workflow.sh')?'require_auth_secret_env':fs.readFileSync(p,'utf8')}));
 });
@@ -203,5 +204,144 @@ test('AUTH-P06 setup true 지연·false 실제 config 검사·잘못된 상태 �
     const script=`${shellFunction('verify_ice_when_ready')}\nBASE=http://127.0.0.1:12345; AUTH_UDP_PORT=12345; AUTH_PREPARATION_DIR="$1"\ninfo(){ :; }; fail(){ exit 9; }; curl(){ if [[ "$*" == */auth/whoami ]]; then printf '%s' "$STATE"; else echo config-observed >&2; printf '%s' '{"hasStun":true,"hasTurn":false,"peerConnectionConfig":{"iceServers":[{"urls":"stun:127.0.0.1:12345"}]}}'; fi; }\nverify_ice_when_ready`;
     const r=spawnSync('/bin/bash',['-c',script,'fixture',directory],{env:{...clean,STATE:state},encoding:'utf8',timeout:5000});
     assert.equal(r.status,status);assert.equal(r.stderr.includes('config-observed'),config);
+  }
+});
+
+test('auth shell keeps denial headers and body for both principals through final readback',async t=>{
+  const {projectRoot,definitionsFile,digest,attachMeasurementReferences,compareChecks}=await import('./current_feature_registry.mjs');
+  const defs=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features;
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'auth-offline-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true}));
+  const url='http://127.0.0.1:18900/auth/whoami';
+  assert.equal(curlConfig(['-I',url]),'head\nurl = "'+url+'"\n');
+  assert.equal(curlConfig(['-sSi',url]),'silent\nshow-error\ninclude\nurl = "'+url+'"\n');
+  const who=(username='',role='',...scopes)=>JSON.stringify({username,role,scopes,authenticated:!!role,isAuthenticated:!!role});
+  const viewer=who('viewer-smoke','viewer','view:read:1','metadata:read:1','dashboard:read:1','event:read:1');
+  const operator=who('operator-smoke','operator','ops:read');
+  fs.writeFileSync(path.join(dir,'users'),JSON.stringify({users:[{username:'operator-smoke',tokenHash:'opaque'}]}));
+  const body='HTTP/1.1 401 Unauthorized\r\nCache-Control: no-store\r\n\r\n'+who();
+  const cross='HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\n\r\ncross-origin requests are not allowed';
+  for(const mode of ['session','token']){
+    const session=mode==='session',id=session?'AUTH-017':'AUTH-003',initial=session?viewer:operator;
+    const auth=session?'cookie = "offline"':'header = "Authorization: Bearer offline"';
+    const shell=`set -euo pipefail
+source "$1/recording_auth_preparation.sh"
+${shellFunction('assert_auth_redacted_material_absent')}
+${shellFunction('assert_identity_boundaries')}
+${shellFunction('assert_viewer_whoami_exact_runtime')}
+${shellFunction('assert_user_token_hash_authoritative_runtime')}
+BASE=http://127.0.0.1:18900
+USERS_FILE="$2/users"
+initial="$(curl -fsS ${session?'-b offline':'-H "Authorization: Bearer offline"'} "$BASE/auth/whoami")"
+assert_identity_boundaries ${mode} offline "$initial"
+${session?'assert_viewer_whoami_exact_runtime "$initial" "$3" "$4"':'assert_user_token_hash_authoritative_runtime offline "$initial" 401 401 200 200 403 "<main/>"'}`;
+    function collect(denial,origin,last){
+      const fake=path.join(dir,'curl');
+      fs.writeFileSync(fake,`#!${process.execPath}
+const fs=require('fs'),assert=require('assert/strict');
+assert.deepEqual(process.argv.slice(2),['-q','--config','-']);
+const input=fs.readFileSync(0,'utf8').trim().split('\\n');
+const log=__dirname+'/calls';
+const index=fs.existsSync(log)?fs.statSync(log).size:0;
+const credentials=${JSON.stringify(auth)};
+const normal=['fail','silent','show-error',credentials];
+const anonymous=['silent','show-error','include'];
+const lines=[normal,anonymous,[...anonymous,credentials,'header = "Origin: http://evil.example"'],normal][index];
+assert.deepEqual(input,[...lines,'url = "${url}"']);
+fs.appendFileSync(log,'x');
+process.stdout.write(${JSON.stringify([initial,denial,origin,last])}[index]);`,{mode:0o700});
+      fs.writeFileSync(path.join(dir,'calls'),'');
+      return spawnSync('/bin/bash',['-c',shell,'offline',directory,dir,who(),who('operator-readonly','operator','ops:read')],
+        {env:{PATH:dir+path.delimiter+process.env.PATH},encoding:'utf8'});
+    }
+    const result=collect(body,cross,initial);
+    assert.equal(result.status,0,result.stderr);
+    assert.equal(fs.statSync(path.join(dir,'calls')).size,4);
+    const def=defs.find(f=>f.id===id),file='feature-gates-58-auth-routes.log';
+    const gate={id:'auth-routes',command:['./server.sh','verify-auth-routes'].join(' '),status:'PASS',actualExitCode:0,exitCode:0,logPath:file};
+    const proof={area:'stabilization',raw:JSON.stringify({stages:[{id:'feature-gates',checks:[gate]}]})};
+    const verify=text=>{
+      const raw=Buffer.from(text),read=()=>raw,files=new Map([[file,digest(raw)]]);
+      const checks=Object.fromEntries(['normal','error','boundary'].map(k=>[k,{expected:def.expect[k]}]));
+      const issued=attachMeasurementReferences({featureId:id,area:'stabilization',checks},def,'stabilization',{sealed:{files,read}});
+      compareChecks(read,files,issued,proof,def);
+    };
+    verify(result.stdout);
+    assert.throws(()=>verify(result.stdout.replace('401, false','200, false')),/missing authentication effect/);
+    for(const bad of [[body.replace('401','200'),cross,initial],[body,cross.replace('Content-Type','Set-Cookie'),initial],
+      [body,cross,who()]])assert.notEqual(collect(...bad).status,0);
+  }
+});
+
+test('authentication failure preserves first exit and gates later stateful commands on owned return',async t=>{
+  const {spawn}=await import('node:child_process');
+  const {createHash}=await import('node:crypto');
+  const temp=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'auth-stage-')));
+  t.after(()=>fs.rmSync(temp,{recursive:true}));
+  const helper=fs.readFileSync(path.join(directory,'recording_auth_preparation.mjs'),'utf8');
+  const parent=fs.readFileSync(path.join(directory,'verify_v390_test_acceptance_bundle.mjs'),'utf8');
+  const stage=parent.slice(parent.indexOf('async function runCommandListStage('),parent.indexOf('function replaceStageWithValidationFailure('));
+  const verify=helper.slice(helper.indexOf('export async function verifyAuthReturn'),helper.indexOf('if(process.argv[1]')).replace('export ','');
+  const shell=`set -euo pipefail
+AUTH_PREPARATION_DIR="$1"
+MODE="$2"
+TMP_DIR="$(mktemp -d "$3/media-server-auth-$MODE.XXXXXX")"
+AUTH_ROOT_ID="$(node "$1/recording_auth_preparation.mjs" root-id "$TMP_DIR")"
+${shellFunction('cleanup')}
+${shellFunction('stop_server')}
+AUTH_UDP_PORT=19701
+BASE=http://127.0.0.1:19011
+AUTH_RTSP_PORT=19012
+node(){ command node "$@"; }
+# 오프라인 HTTP·RTSP 반환을 별도 셸 대역으로 판독한다.
+(exit 0) & SERVER_PID=$!
+AUTH_STARTED=" $SERVER_PID:19011:19012"
+AUTH_RETURNED=""
+(exit 0) & AUTH_UDP_PID=$!
+# EXIT trap과 아직 시작하지 않은 대역의 신호 처리 경합을 없앤다.
+wait "$SERVER_PID"
+wait "$AUTH_UDP_PID"
+trap cleanup EXIT
+echo "[cleanup] absent=true"
+exit "$4"`;
+  for(const fault of ['none','missing','bytes','foreign','retained','port','live','bad-exit','stop-failed']){
+    const stages=[],ports=[];
+    const seal=text=>createHash('sha256').update(text).digest('hex');
+    const ctx=vm.createContext({assert,fs,path,rootDir:temp,runDir:temp,spawn,process,seal,
+      portReturned:async(kind,port)=>{ports.push([kind,port]);if(fault==='port')throw Error('occupied');},
+      stages,commandText:s=>s.id,failedStage:'',failedCommand:'',makeStage:s=>s,tailLines:s=>s.split('\n')});
+    vm.runInContext(verify+'\n'+stage,ctx);
+    const run=ctx.runCommand;
+    ctx.runCommand=async(spec,...rest)=>{
+      const result=await run(spec,...rest);
+      if(spec.id!=='auth-routes')return result;
+      assert.equal(result.actualExitCode,7);
+      if(fault==='stop-failed'){assert.equal(result.returnWire,'');return result;}
+      const data=JSON.parse(result.returnWire),row=JSON.parse(data.raw);
+      assert.equal(row.owner,result.pid);
+      if(fault==='missing')delete result.returnWire;
+      if(fault==='bytes')result.returnWire=JSON.stringify({...data,raw:data.raw+' '});
+      if(['foreign','retained','live','bad-exit'].includes(fault)){
+        if(fault==='foreign')row.owner++;
+        if(fault==='retained')fs.mkdirSync(row.root);
+        if(fault==='live')row.udp=process.pid;
+        if(fault==='bad-exit')row.returned[0][3]=1;
+        const raw=JSON.stringify(row);
+        result.returnWire=JSON.stringify({raw,sha256:seal(raw)});
+      }
+      return result;
+    };
+    // 자식은 제품이나 네트워크를 열지 않는다. wait·소유 루트 삭제·전용 fd 전달은 실제 셸이다.
+    const commands=['auth-routes','auth-users','whep-local-signaling'].map((id,i)=>({id,file:'/bin/bash',
+      args:i===2?['-c','exit 0']:['-c',shell.replace('  if [[ -n "$BASE" ]]; then','  if false; then')
+        .replace('trap cleanup EXIT',fault==='stop-failed'?'stop_server(){ wait "$SERVER_PID" || true; return 1; }\ntrap cleanup EXIT':'trap cleanup EXIT'),
+        'offline',directory,id.slice(5),temp,i?'0':'7']}));
+    await ctx.runCommandListStage('feature-gates',commands);
+    assert.equal(ctx.failedCommand,'auth-routes');
+    assert.equal(stages[0].status,'FAIL');
+    const checks=stages[0].checks;
+    assert.equal(checks[0].actualExitCode,7);
+    assert.equal(checks.map(r=>r.status).join(','),fault==='none'?'FAIL,PASS,PASS':'FAIL,not-run,not-run');
+    if(fault==='none')assert.equal(ports.length,6);
   }
 });

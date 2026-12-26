@@ -308,7 +308,16 @@ test('independent 120-minute reservation, dispatch and final area readback agree
   const processes = [{pid:42,commandIdentity:'media_server',aliveBefore:true,aliveAfter:false,ownedPorts:[18000]}];
   const exit = {pid:42,pgid:42,exitCode:0,groupAbsent:true,errors:[],signals:['SIGTERM']};
   const original = JSON.stringify(exit);
+  const raw=text=>({text,sha256:hash(text)});
+  const pidFile=raw(String(exit.pid));
+  const stage={pid:exit.pid,bound:true,execRequested:true,productObserved:true,'pid.json':pidFile.sha256};
+  const phases={
+    start:raw(JSON.stringify({...stage,stage:'start',reason:'ready',elapsedSeconds:2})),
+    cleanup:raw(JSON.stringify({...stage,stage:'cleanup',reason:'stop',elapsedSeconds:3,
+      'exit.json':hash(original),groupReturned:true,exitCode:0,signal:null,signals:exit.signals})),
+  };
   const measurement = {schema:'media-server.v390-cleanup-measurement.v1',processes,
+    lifecycle:[{pid:exit.pid,pidFile,exitFile:raw(original),phases}],
     exits:[{...exit,original,sourceSha256:hash(original)}],
     ports:[{port:18000,listenerPidsBefore:[42],listenerPidsAfter:[],bindableAfter:true}],
     artifacts:[{path:'/tmp/media_server_predev-offline',contained:true,existedBefore:true,existsAfter:false,
@@ -358,8 +367,25 @@ test('independent 120-minute reservation, dispatch and final area readback agree
   const writeLedger=(rows,extra={})=>writeReceipt(privateRoot,claim.featureFile,{feature:claim.unit,
     executionApprovals:[claim.approval],acceptanceRuns:rows,ownedRun:null,...extra});
   const read = (r=receipt,p=producer,o=outcome) => readOfficialArea(fs.realpathSync(f.directory),r,o,p,start.runner,privateRoot);
-  assert.throws(()=>read(),/ENOENT/);
-  for (const rows of [[claim.reservation],[closed,closed],[{...closed,status:'failed'}],[{...closed,ended:null}],
+  fs.mkdirSync(path.dirname(path.join(privateRoot,claim.featureFile)),{recursive:true});
+  assert.throws(()=>read(),err=>err.code==='ENOENT' && err.path===path.join(privateRoot,claim.featureFile));
+  writeLedger([closed,closed]);
+  assert.throws(()=>read(),/missing or duplicate 120 minute completion/);
+  writeLedger([closed]);
+  for(const [change,error] of [
+    [m=>delete m.lifecycle,/missing controller lifecycle/],
+    [m=>m.lifecycle[0].pidFile.text+=' ',/changed controller input/],
+    [m=>m.lifecycle[0].exitFile.text+=' ',/unbound controller exit/],
+    [m=>m.lifecycle[0].phases.start.text+=' ',/changed controller input/],
+    [m=>m.lifecycle[0].phases.cleanup.text+=' ',/changed controller input/],
+    [m=>m.lifecycle[0].phases.start=raw(JSON.stringify({...JSON.parse(phases.start.text),pid:43})),/foreign controller stage/],
+    [m=>m.lifecycle[0].phases.cleanup=raw(JSON.stringify({...JSON.parse(phases.cleanup.text),groupReturned:false})),/abnormal cleanup/],
+  ]){
+    const bad=structuredClone(producer);
+    change(bad.cleanup.measurement);
+    assert.throws(()=>read(receipt,bad),error);
+  }
+  for (const rows of [[claim.reservation],[{...closed,status:'failed'}],[{...closed,ended:null}],
     [{...closed,cleanup:'unconfirmed'}],[{...closed,evidence:{...evidence,firstFailure:{stage:'failed'}}}],
     ...['identitySha256','summarySha256','sha256'].map(key=>[{...closed,evidence:{...evidence,[key]:hash('other')}}])]) {
     writeLedger(rows);

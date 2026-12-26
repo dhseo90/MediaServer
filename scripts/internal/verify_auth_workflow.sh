@@ -42,6 +42,8 @@ SERVER_PID=""
 AUTH_UDP_PID=""
 AUTH_UDP_PORT=""
 AUTH_RTSP_PORT=""
+AUTH_STARTED=""
+AUTH_RETURNED=""
 BASE=""
 
 die_config() {
@@ -53,32 +55,38 @@ pass_count=0
 
 cleanup() {
   local result=$?
-  local ownership_safe=1
+  local ownership_safe=1 udp_owner="${AUTH_UDP_PID:-}" udp_exit=0
+  local unconfirmed=$((result == 0 ? 1 : result))
   trap - EXIT
-  stop_server || { result=1; ownership_safe=0; }
+  stop_server || { ownership_safe=0; }
   if [[ -n "$AUTH_UDP_PID" ]]; then
     if kill -0 "$AUTH_UDP_PID" >/dev/null 2>&1; then
-      kill "$AUTH_UDP_PID" >/dev/null 2>&1 || { result=1; ownership_safe=0; }
+      kill "$AUTH_UDP_PID" >/dev/null 2>&1 || { ownership_safe=0; }
       for _ in $(seq 1 100); do
         kill -0 "$AUTH_UDP_PID" >/dev/null 2>&1 || break
         sleep 0.1
       done
     fi
     if kill -0 "$AUTH_UDP_PID" >/dev/null 2>&1; then
-      result=1; ownership_safe=0
+      ownership_safe=0
     else
-      wait "$AUTH_UDP_PID" >/dev/null 2>&1 || { result=1; ownership_safe=0; }
+      wait "$AUTH_UDP_PID" >/dev/null 2>&1 || { udp_exit=$?; ownership_safe=0; }
       AUTH_UDP_PID=""
     fi
   fi
   if [[ "$ownership_safe" != 1 || -n "${SERVER_PID}" || -n "$AUTH_UDP_PID" ]]; then
     echo '[fail] 종료/포트 미확인: 소유 root 보존' >&2
-    exit 1
+    exit "$unconfirmed"
   fi
   local size
-  size="$(du -sk "$TMP_DIR" | awk '{print $1}')"
-  if ! command env -i PATH="$PATH" node "${AUTH_PREPARATION_DIR}/recording_auth_preparation.mjs" cleanup "$TMP_DIR" "$AUTH_ROOT_ID"; then result=1; fi
-  if [[ -e "$TMP_DIR" || -L "$TMP_DIR" ]]; then result=1; else echo "[cleanup] path=$TMP_DIR kib=$size absent=true"; fi
+  size="$(du -sk "$TMP_DIR" | awk '{print $1}')" || exit "$unconfirmed"
+  if ! command env -i PATH="$PATH" node "${AUTH_PREPARATION_DIR}/recording_auth_preparation.mjs" cleanup "$TMP_DIR" "$AUTH_ROOT_ID"; then exit "$unconfirmed"; fi
+  if [[ "${MEDIA_SERVER_AUTH_RETURN_PIPE:-}" == 1 ]]; then
+    command env -i PATH="$PATH" node "${AUTH_PREPARATION_DIR}/recording_auth_preparation.mjs" return-proof \
+      "$MODE" "$TMP_DIR" "$AUTH_ROOT_ID" "$result" "$udp_owner" "$AUTH_UDP_PORT" "$udp_exit" \
+      "$AUTH_STARTED" "$AUTH_RETURNED" >&3 || exit "$unconfirmed"
+  fi
+  if [[ -e "$TMP_DIR" || -L "$TMP_DIR" ]]; then exit "$unconfirmed"; else echo "[cleanup] path=$TMP_DIR kib=$size absent=true"; fi
   unset TEST_PASSWORD PREVIOUS_PASSWORD SECOND_PREVIOUS_PASSWORD WRONG_PASSWORD_ONE WRONG_PASSWORD_TWO
   exit "$result"
 }
@@ -146,7 +154,7 @@ start_server() {
   info "starting auth ${MODE} server: auth=${auth_mode} http=${http_port} rtsp=${rtsp_port}"
   mkdir -p "$TMP_DIR/state" "$TMP_DIR/recordings" "$TMP_DIR/events" "$TMP_DIR/cache" "$TMP_DIR/tmp" "$TMP_DIR/media"
   cp "${ROOT_DIR}/video/sample_h264.mp4" "$TMP_DIR/media/sample_h264.mp4"
-  auth_start_ice || fail '소유 UDP 준비 실패'
+  auth_start_ice 3>&- || fail '소유 UDP 준비 실패'
   local -a media_sdk_args
   source "${ROOT_DIR}/scripts/internal/official_test_environment.sh"
   media_server_test_sdk_arguments
@@ -174,8 +182,9 @@ start_server() {
   MEDIA_SERVER_HTTP_LISTEN_ADDRESS=127.0.0.1 \
   MEDIA_SERVER_LISTEN_PORT="${rtsp_port}" \
   MEDIA_SERVER_HTTP_LISTEN_PORT="${http_port}" \
-    "${ROOT_DIR}/server.sh" foreground >"${LOG_FILE}" 2>&1 &
+    "${ROOT_DIR}/server.sh" foreground >"${LOG_FILE}" 2>&1 3>&- &
   SERVER_PID=$!
+  AUTH_STARTED="${AUTH_STARTED:-} $SERVER_PID:$http_port:$rtsp_port"
   for _ in $(seq 1 80); do
     if curl -sS "${BASE}/health" >/dev/null 2>&1; then
       verify_ice_when_ready
@@ -191,7 +200,7 @@ start_server() {
 }
 
 stop_server() {
-  local status=0
+  local status=0 owner="$SERVER_PID"
   if [[ -n "${SERVER_PID}" ]] && kill -0 "${SERVER_PID}" >/dev/null 2>&1; then
     kill "${SERVER_PID}" >/dev/null 2>&1 || true
     for _ in $(seq 1 100); do
@@ -207,6 +216,9 @@ stop_server() {
   if [[ -n "$BASE" ]]; then
     command env -i PATH="$PATH" node "${AUTH_PREPARATION_DIR}/recording_auth_preparation.mjs" port-closed "${BASE##*:}" || return 1
     command env -i PATH="$PATH" node "${AUTH_PREPARATION_DIR}/recording_auth_preparation.mjs" port-closed "$AUTH_RTSP_PORT" || return 1
+  fi
+  if [[ -n "$owner" ]]; then
+    AUTH_RETURNED="${AUTH_RETURNED:-} $owner:${BASE##*:}:$AUTH_RTSP_PORT:$status"
   fi
   [[ "$status" == 0 ]]
 }

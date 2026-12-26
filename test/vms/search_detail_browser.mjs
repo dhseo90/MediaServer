@@ -26,8 +26,8 @@ export function validateSearchCases(feature) {
 }
 
 // 후보의 SDK·컴파일 정의·아카이브로 같은 작성기를 연결한다. 서버 기동 전에만 빈 소유 경로를 사용한다.
-export function prepareRecordingInput(directory, sources, binary, mode) {
-  assert.equal(process.env.MEDIA_SERVER_RECORDING_ENABLED, '1');
+export function prepareRecordingInput(directory, sources, binary, mode, media) {
+  assert.equal((media ?? process.env).MEDIA_SERVER_RECORDING_ENABLED, '1');
   assert.equal(sources.filter(s => s.enabled && s.sourceId === '9001').length, 1);
   const archive = path.join(path.dirname(binary), 'libmedia_server_runtime.a');
   const source = path.join(root, 'test/vms/search_detail_seed.cpp');
@@ -38,6 +38,7 @@ export function prepareRecordingInput(directory, sources, binary, mode) {
   const env = {...process.env, CLANG_MODULE_CACHE_PATH:path.join(directory,'modules')};
   execFileSync('python3', ['-B', path.join(root,'scripts/internal/recording_archive_fixture.py'), source, archive, '-o', tool],
     {cwd:directory, env, stdio:['ignore','inherit','inherit']});
+  if(media)Object.assign(env,media);
   const [command, args] = sdkChildCommand(tool, [storage, String(anchor), ...(['events','pages','duration'].includes(mode) ? [mode] : [])], env);
   const result = JSON.parse(execFileSync(command, args, {cwd:root, env, encoding:'utf8', stdio:['ignore','pipe','inherit']}));
   assert.match(result.segment, /^[a-zA-Z0-9._:-]+$/);

@@ -34,8 +34,8 @@ function original(storage,id,track) {
   });
   return {id,track,namespace:m.analysisNamespace,manifest:hash(manifest),frames,key:hash(id+JSON.stringify(m.analysisNamespace)+JSON.stringify(track))};
 }
-export function prepareRecordingInput(directory,sources,binary) {
-  assert.equal(process.env.MEDIA_SERVER_RECORDING_ENABLED,'1');
+export function prepareRecordingInput(directory,sources,binary,media) {
+  assert.equal((media ?? process.env).MEDIA_SERVER_RECORDING_ENABLED,'1');
   assert.equal(sources.filter(s=>s.enabled && s.sourceId==='9001').length,1);
   const archive=path.join(path.dirname(binary),'libmedia_server_runtime.a');
   const source=path.join(root,'scripts/internal/va_review_smoke.cpp'),tool=path.join(directory,'review-seed');
@@ -45,6 +45,7 @@ export function prepareRecordingInput(directory,sources,binary) {
   execFileSync('python3',['-B',path.join(root,'scripts/internal/recording_archive_fixture.py'),source,archive,'-o',tool],
     {cwd:directory,env,stdio:['ignore','inherit','inherit']});
   fs.mkdirSync(storage,{mode:0o700});
+  if(media)Object.assign(env,media);
   const [command,args]=sdkChildCommand(tool,[storage,'--confirmed-ui-seed','unused'],env);
   execFileSync(command,args,{cwd:directory,env,stdio:['ignore','inherit','inherit']});
   const seed=read(path.join(storage,'confirmed-seed.json'));

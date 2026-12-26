@@ -647,7 +647,6 @@ export async function openDurationScreens(invocationId,localIcePort,primary,stun
     for(const c of feature.definition.uiCases)assert.equal(hash(path.join(root,c.oracle)),feature.files[c.oracle]);
     return feature;
   });
-  const previousSetting=process.env.MEDIA_SERVER_RECORDING_ENABLED;
   let input,reviewInput,eventInput,handle,browser;
   async function close(){
     const results=await Promise.allSettled([Promise.resolve().then(()=>browser?.close())]);
@@ -660,16 +659,17 @@ export async function openDurationScreens(invocationId,localIcePort,primary,stun
     return cleanup;
   }
   try{
-    process.env.MEDIA_SERVER_RECORDING_ENABLED='1';
-    try{
-      handle=await startSelfContainedUiEnvironment({rootDir:root,runId:invocationId,buildPath:binary,
+    handle=await startSelfContainedUiEnvironment({rootDir:root,runId:invocationId,buildPath:binary,durationRecording:true,
         localIcePort,maxPortAttempts:1,observeShutdown:true,localSceneIndex:true,localEvidence:true,localRecordReview:true,
-        prepareRecordingInput:(directory,sources)=>{
-          input=detail.prepareRecordingInput(directory,sources,binary,'duration');
-          eventInput=events.prepareRecordingInput(directory,sources,binary,{viewerStream:true,mismatch:true,input});
+        prepareRecordingInput:(directory,sources,media)=>{
+          const prepare=(phase,fn)=>{
+            try{return fn();}catch(error){error.screenChild=phase;throw error;}
+          };
+          input=prepare('search-seed',()=>detail.prepareRecordingInput(directory,sources,binary,'duration',media));
+          eventInput=prepare('events',()=>events.prepareRecordingInput(directory,sources,binary,{viewerStream:true,mismatch:true,input}));
           // A 패키지는 내부에 보존된 PNG·분석 관측이 원본이다. 채널의 녹화 카탈로그를 교체하지 않는다.
           const seed=fs.mkdtempSync(path.join(directory,'review-source-'));
-          reviewInput=review.prepareRecordingInput(seed,sources,binary);
+          reviewInput=prepare('review-seed',()=>review.prepareRecordingInput(seed,sources,binary,media));
           const target=path.join(directory,'recordings','evidence-packages');
           fs.mkdirSync(target,{recursive:true,mode:0o700});
           for(const p of [reviewInput.normal,reviewInput.missing]){
@@ -678,10 +678,6 @@ export async function openDurationScreens(invocationId,localIcePort,primary,stun
             assert.equal('ep-'+hash(dest),p.id);
           }
         }});
-    }finally{
-      if(previousSetting===undefined)delete process.env.MEDIA_SERVER_RECORDING_ENABLED;
-      else process.env.MEDIA_SERVER_RECORDING_ENABLED=previousSetting;
-    }
     const {runtime,attestation}=handle;
     eventAccount.password=JSON.parse(handle.exactCaseEnv.MEDIA_SERVER_V390_UI_ROLE_SECRETS).roles.operator;
     assert(attestation.actualRuntimeEvidence && !runtime.fixtureMode && runtime.runId===invocationId);
@@ -734,28 +730,41 @@ export async function openDurationScreens(invocationId,localIcePort,primary,stun
       const beforeSeeds=seedRows();
       const result={...identity,primaryPid,iteration,beforeSeeds,features:{}};
       for(const [index,[id,,check,type]] of suites.entries()){
-        const before=await adminSession();
-        const startNs=process.hrtime.bigint().toString();
-        const artifacts=path.join(dir,id);fs.mkdirSync(artifacts,{mode:0o700});
-        const args=type==='dashboard'?[artifacts]:[type==='media'?localIcePort:type==='review'?reviewInput:type==='events'?eventInput:input,artifacts];
-        const rows=await check(browser,scoped,features[index],restrictNetwork,...args);
-        // 장시간 감독이 회차별로 보존하는 화면 원본에 같은 선택의 만료·복구 기록도 남긴다.
-        if(id==='VMS-SEARCH-DETAIL')rows[0].error.expiryLog=fs.readFileSync(path.join(artifacts,'search-detail-expiry.jsonl'),'utf8');
-        if(id==='VMS-EVIDENCE')for(const item of [rows[0].normal.structured,rows[0].normal.scene])packages.push({id:item.id});
-        assert.deepEqual(rows.map(r=>r.id),features[index].definition.uiCases.map(r=>r.id));
-        const finishNs=process.hrtime.bigint().toString();
-        const after=await adminSession();
-        assert.deepEqual(after,before);
-        assert.equal(browser.contexts().length,0);
-        const bytes=JSON.stringify(rows);
-        fs.writeFileSync(path.join(dir,id+'.json'),bytes,{flag:'wx',mode:0o600});
-        result.features[id]={before,after,startNs,finishNs,rawSha256:digest(bytes)};
+        try{
+          const before=await adminSession();
+          const startNs=process.hrtime.bigint().toString();
+          const artifacts=path.join(dir,id);fs.mkdirSync(artifacts,{mode:0o700});
+          const args=type==='dashboard'?[artifacts]:[type==='media'?localIcePort:type==='review'?reviewInput:type==='events'?eventInput:input,artifacts];
+          const rows=await check(browser,scoped,features[index],restrictNetwork,...args);
+          // 장시간 감독이 회차별로 보존하는 화면 원본에 같은 선택의 만료·복구 기록도 남긴다.
+          if(id==='VMS-SEARCH-DETAIL')rows[0].error.expiryLog=fs.readFileSync(path.join(artifacts,'search-detail-expiry.jsonl'),'utf8');
+          if(id==='VMS-EVIDENCE')for(const item of [rows[0].normal.structured,rows[0].normal.scene])packages.push({id:item.id});
+          assert.deepEqual(rows.map(r=>r.id),features[index].definition.uiCases.map(r=>r.id));
+          const finishNs=process.hrtime.bigint().toString();
+          const after=await adminSession();
+          assert.deepEqual(after,before);
+          assert.equal(browser.contexts().length,0);
+          const bytes=JSON.stringify(rows);
+          fs.writeFileSync(path.join(dir,id+'.json'),bytes,{flag:'wx',mode:0o600});
+          result.features[id]={before,after,startNs,finishNs,rawSha256:digest(bytes)};
+        }catch(error){
+          error.screenFeature=id;
+          throw error;
+        }
       }
       result.afterSeeds=seedRows();
       return result;
     }};
   }catch(error){
-    try{await close();}catch(cleanup){throw new AggregateError([error,cleanup],'Duration screen setup and cleanup failed');}
+    // 성공적으로 넘겨받은 환경만 여기서 반환한다. 부분 획득 정리는 환경 생산자가 이미 수행했다.
+    if(handle){
+      error.screenPhase='screen-browser';
+      try{error.cleanup=await close();}
+      catch(cleanup){
+        error.cleanup={status:'FAIL'};
+        throw new AggregateError([error,cleanup],'Duration screen setup and cleanup failed');
+      }
+    }
     throw error;
   }
 }

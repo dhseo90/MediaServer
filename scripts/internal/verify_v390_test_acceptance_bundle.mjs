@@ -2,6 +2,7 @@
 // 파일 용도: v3.9.0 test acceptance를 dry-run 또는 실제 fail-collect bundle로 실행한다.
 
 import fs from "node:fs";
+import {verifyAuthReturn} from "./recording_auth_preparation.mjs";
 import {definitionsFile,stabilizationCommands,sharedSourceChecks} from "./current_feature_registry.mjs";
 import {activeInvocation, delegateOfficial, markRuntimeDispatch, evidenceRoot, invocationRoot} from "./official_run_binding.mjs";
 import {readValidationScope, resolveValidationScope, scopeDigest} from './validation_scope_lib.mjs';
@@ -998,6 +999,17 @@ async function runCommandListStage(stageId, commands, buildUnavailable = false, 
         if(result.actualExitCode===1 && !result.signal && !result.error && messages.length===1 &&
             messages[0]?.stage==="lab-package-rejected-before-acquisition" && messages[0].pid===result.pid)
           result.cleanup={acquired:false,stage:messages[0].stage,pid:result.pid};
+      }else if(!simulate && ["auth-bootstrap","auth-routes","auth-users"].includes(spec.id)){
+        result=await runCommand({...spec,authReturn:true},logPath);
+        const wire=result.returnWire;
+        delete result.returnWire;
+        try{
+          if(result.signal || result.error)throw Error("abnormal authentication exit");
+          result.cleanup=await verifyAuthReturn(wire,spec.id,result.pid,result.actualExitCode);
+        }catch{
+          result.exitCode ||= 1;
+          result.tail.push("authentication resource return unconfirmed");
+        }
       }else result = await (simulate || runCommand)(spec, logPath);
     } catch (error) {
       result = {exitCode: 1, actualExitCode: null, error: error.message, tail: [error.message]};
@@ -1106,11 +1118,18 @@ function runCommand(spec, logPath, onMessage) {
     const chunks = [];
     const stream = fs.createWriteStream(logPath, { flags: "w" });
     let settled = false;
+    const env=childProcessEnv(spec.env, spec.args.includes("--approved-scope-digest") || spec.args.includes("verify-v390-final-evidence-integrity"));
+    if(spec.authReturn)env.MEDIA_SERVER_AUTH_RETURN_PIPE="1";
+    else delete env.MEDIA_SERVER_AUTH_RETURN_PIPE;
     const child = spawn(spec.file, spec.args, {
-      cwd: rootDir,
-      env: childProcessEnv(spec.env, spec.args.includes("--approved-scope-digest") || spec.args.includes("verify-v390-final-evidence-integrity")),
-      stdio: onMessage ? ["ignore", "pipe", "pipe", "ipc"] : ["ignore", "pipe", "pipe"],
+      cwd: rootDir,env,
+      stdio: ["ignore","pipe","pipe",...(onMessage?["ipc"]:spec.authReturn?["pipe"]:[])],
     });
+    let returnWire="";
+    if(spec.authReturn && child.stdio?.[3]){
+      child.stdio[3].setEncoding("utf8").on("data",text=>{returnWire+=text;});
+      child.stdio[3].on("error",()=>{returnWire="invalid";});
+    }
     if (onMessage) child.on("message", onMessage);
     const collect = (chunk, output) => {
       const text = String(chunk);
@@ -1129,6 +1148,7 @@ function runCommand(spec, logPath, onMessage) {
       stream.end(() => resolve({
         exitCode: actualExitCode ?? 1, actualExitCode, signal, error: error?.message || null,
         ...(onMessage?{pid:child.pid}:{}),
+        ...(spec.authReturn?{pid:child.pid,returnWire}:{}),
         startedAt,
         endedAt: new Date(ended).toISOString(),
         durationMs: ended - started,

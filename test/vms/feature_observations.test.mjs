@@ -510,11 +510,69 @@ test('Rules output and referenced deletions require registered semantic controls
   }
 });
 
-test('Rules output requires each owned copied URL and the viewer denial',()=>{
-  const baseline={selector:'[data-ops-rule-copy-kind]',role:'operator',outputs:[
+function ruleOutputSample(){
+  return {selector:'[data-ops-rule-copy-kind]',role:'operator',outputs:[
     {kind:'rtsp',label:'RTSP'},{kind:'whep',label:'WHEP'},{kind:'client',label:'WebRTC'},
   ].map(row=>({...row,ruleId:'98014',viewId:'94014',visible:true,enabled:true,captured:1,urlMatched:true})),
   viewer:{role:'viewer',path:'/ops/rules',status:403,outputControls:false}};
+}
+
+test('RULE-014 viewer reads actual forbidden page structure without matching inert product CSS',async t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'viewer-rule-'));
+  t.after(()=>fs.rmSync(root,{recursive:true}));
+  const put=(name,value)=>{
+    const file=path.join(root,name);
+    fs.writeFileSync(file,JSON.stringify(value));return file;
+  };
+  const viewer=put('viewer',{cookies:[{name:'fixture',value:'viewer'}]});
+  const roleStateMapPath=put('roles',{schema:'media-server.v390-ui-role-state-map.v1',roles:{viewer}});
+  const httpBase='http://127.0.0.1:19090';
+  const runtime=createV390UiCaseRuntime({rootDir:root,httpBase,roleStateMapPath,roleSecretsJson:''});
+  const source=name=>fs.readFileSync(new URL('../../src/ingress/'+name+'.cpp',import.meta.url),'utf8');
+  const page=source('product_ui_auth_pages'),server=source('webrtc_http_server');
+  assert.match(server,/ForbiddenPageResponse\(const std::string& message\)\s*\{\s*return StatusPageResponse\(403,/);
+  assert.match(server,/return AuthStatusPageHtml\(title, message, action_href, action_label\)/);
+  assert.match(page,/AuthStatusPageHtml\([\s\S]*?AppendAuthShellStart\(out, title\)[\s\S]*?auth-return/);
+  const [tokens,opening,styles]=[...source('product_ui_css').matchAll(/R"CSS\(([\s\S]*?)\)CSS"/g)].map(m=>m[1]);
+  const css=opening+tokens+styles;
+  assert.match(css,/\[data-ops-rule-copy-kind\]/);
+  const shell=page.split('void AppendAuthShellStart')[1].split('void AppendAuthShellEnd')[0];
+  assert.match(shell,/ProductUiCss\(\).*ProductAuthUiScript\(\)/);
+  const html=shell.split('R"(')[1].split(')"')[0]+'접근 거부</title>'+css+
+    shell.split('R"AUTH(')[1].split(')AUTH"')[0]+'</div></header><main class="auth-card auth-responsive-card">'+
+    '<h1>접근 거부</h1><p>현재 계정으로 운영 화면을 열 수 없습니다.</p><a class="auth-return" href="/">내 화면으로 돌아가기</a>';
+  let status=403,extra='',role='viewer';
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    assert.equal(options.redirect,'manual');
+    assert.equal(new Headers(options.headers).get('cookie'),'fixture=viewer');
+    if(url===httpBase+'/auth/whoami')return Response.json({role,authenticated:true});
+    assert.equal(url,httpBase+'/ops/rules');
+    return new Response(html+extra+'</main></body></html>',{status});
+  });
+  const observe=()=>runtime.observeRuleViewerDenial(cases.get('RULE-014'),{});
+  const normal=await observe();
+  assert.deepEqual(normal,{role:'viewer',path:'/ops/rules',status:403,outputControls:false});
+  for(extra of ['<button hidden data-ops-rule-copy-kind="rtsp">copy</button>',
+    '<div id=opsVaRuleRows></div>',"<section data-testid='ops-rules-page'></section>",
+    '<span onclick="copy(secret)">action</span>','<a href="java&#x73;cript:copy()">x</a>',
+    '<script>document.querySelector("[data-ops-rule-copy-kind]")</script>',
+    '<input value="/whep?vaRule=secret">','rtsp://secret/?vaRule=98014',
+    '<style>span:before{content:"/client/live#view=secret&amp;mode=va-rule"}</style>',
+    '<a href="/client/live#view=94014&amp;mode=va-rule&amp;rule=secret">x</a>']){
+    const observed=await observe();
+    assert(observed.outputControls && observed.exposure.line>0 && observed.exposure.column>=0);
+    assert(!JSON.stringify(observed).includes('secret'));
+    assert.throws(()=>checkControlObservation('RULE-014',{...ruleOutputSample(),viewer:observed}));
+  }
+  extra='';status=200;
+  const awaited=await observe();
+  assert.throws(()=>checkControlObservation('RULE-014',{...ruleOutputSample(),viewer:awaited}));
+  role='operator';
+  await assert.rejects(observe(),/missing viewer role/);
+});
+
+test('Rules output requires each owned copied URL and the viewer denial',()=>{
+  const baseline=ruleOutputSample();
   assert.doesNotThrow(()=>checkControlObservation('RULE-014',baseline));
   for(const mutate of [row=>row.outputs.pop(),row=>row.outputs[0].urlMatched=false,
     row=>row.outputs[1].viewId='other',row=>row.outputs[2].enabled=false,

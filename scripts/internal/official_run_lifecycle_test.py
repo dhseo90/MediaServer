@@ -738,7 +738,26 @@ def focused_offline(root):
         observer.peak=[0,0]
         state[102]=2
         ps.return_value += '102 100 100 S\n'
+        check.assertIsNone(observer.measurement()['firstScannerExcess'])
         require(observer.sample(100) and observer.scanner_peak==3,'scanner limit missing')
+        first = observer.measurement()['firstScannerExcess']
+        check.assertEqual((first['confirmed'],first['unknown'],first['total']), (3,0,3))
+        check.assertEqual({(p['pid'],p['birth']) for p in first['processes']}, {(100,110),(101,111),(102,112)})
+        flags[101] = 4
+        observer.path = lambda pid,*args: unavailable() if pid == 101 else scanner(pid,*args)
+        with patch.object(api.sys,'platform','darwin'), patch.object(api.ctypes,'CDLL'):
+            racing = api.FocusedObservation(root)
+        racing.usage,racing.info,racing.path = usage,info,observer.path
+        check.assertTrue(racing.sample(100))
+        mixed = racing.measurement()['firstScannerExcess']
+        check.assertEqual((mixed['confirmed'],mixed['unknown'],mixed['total']), (2,1,3))
+        unknown, = [p for p in mixed['processes'] if not p['confirmed']]
+        check.assertEqual((unknown['pid'],unknown['path'],unknown['exit']['errno']), (101,None,api.errno.ESRCH))
+        racing.path = scanner
+        check.assertTrue(racing.sample(100))
+        check.assertEqual(racing.measurement()['firstScannerExcess']['unknown'],1)
+        flags[101] = 0
+        observer.path = scanner
         ps.return_value = '100 1 100 S\n101 100 100 R\n'
         state[102]=5
         def product(pid,name,size):

@@ -208,6 +208,7 @@ class FocusedObservation:
         self.errors = []
         self.peak = [0, 0]
         self.process_peak = self.scanner_peak = self.samples = 0
+        self.first_scanner_excess = None
 
     def live_info(self, pid):
         # proc_bsdshortinfo 첫 네 필드는 pid, ppid, pgid, status다.
@@ -266,7 +267,12 @@ class FocusedObservation:
         self.signals.append(dict(at=datetime.now(timezone.utc).isoformat(), pid=pid, birth=self.births.get(pid),
                                  pgid=pgid, signal=sig.name, target=target))
 
-    def scanner_cost(self, pid, birth, image):
+    def scanner_cost(self, pid, birth, image, charges):
+        def charge(reason, *, confirmed=False, path=None, observation=None):
+            charges.append(dict(pid=pid, birth=birth, image=image.hex(), path=os.fsdecode(path) if path else None,
+                                confirmed=confirmed, reason=reason, exit=observation))
+            return 1
+
         # 경로는 매 표본에서 다시 읽는다. EXEC 플래그는 같은 실행 이미지임을 보장하지 않는다.
         for _ in range(2):
             name = ctypes.create_string_buffer(4096)
@@ -278,21 +284,28 @@ class FocusedObservation:
                 if rc > 0 and name.value or rc == 0 and code == errno.ESRCH:
                     if rc > 0:
                         self.observe_image(pid, name.value, image)
-                    return int(name.value.endswith(b'/gst-plugin-scanner'))
+                    if self.departed.get(pid) == 'reused':
+                        raise RuntimeError(f'pid reused during proc_pidpath pid={pid} birth={birth}')
+                    if name.value.endswith(b'/gst-plugin-scanner'):
+                        return charge('departed-before-recheck', path=name.value, observation=self.departed.get(pid))
+                    return 0
                 break
             current, info, after = measured
             if current[8] != birth:
                 raise RuntimeError(f'pid reused during proc_pidpath pid={pid} birth={birth} observed={current[8]}')
             if rc > 0 and name.value and image == after:
                 self.observe_image(pid, name.value, after)
-                return int(name.value.endswith(b'/gst-plugin-scanner'))
+                if name.value.endswith(b'/gst-plugin-scanner'):
+                    return charge('verified-image', confirmed=True, path=name.value,
+                                  observation=dict(flags=info[8], exitTime=current[9]))
+                return 0
             if rc == 0 and code == errno.ESRCH:
                 # PROC_FLAG_INEXIT는 아직 살아 있는 세대다. 자원·소유권 및 scanner 한 자리를 계속 점유한다.
                 if info[8] & 4 or current[9]:
                     if pid in self.products and self.images[pid][1] != after:
                         raise RuntimeError(f'product image changed on exit pid={pid} birth={birth}')
                     self.exiting[pid] = dict(birth=birth, flags=info[8], exitTime=current[9], rc=rc, errno=code)
-                    return 1
+                    return charge('exiting-without-path', observation=self.exiting[pid])
             elif rc <= 0 or not name.value:
                 break
             # 같은 표본 안에서만 일시적인 경로 소실 또는 exec 경계를 한 번 더 대조한다.
@@ -364,6 +377,7 @@ class FocusedObservation:
         # 표를 읽은 직후 부모가 종료돼도 표에 있던 자손과 세션 그룹을 추적한다.
         todo = [*(p for p, g in groups.items() if g == leader), *self.remaining(leader, live_only=True), leader]
         seen = set()
+        charges = []
         rss = footprint = scanners = 0
         while todo:
             pid = todo.pop()
@@ -399,7 +413,15 @@ class FocusedObservation:
             footprint += sample[7]
             self.groups.add(info[2])
             self.io[pid] = (sample[16], sample[17])
-            scanners += self.scanner_cost(pid, birth, image)
+            scanners += self.scanner_cost(pid, birth, image, charges)
+            if scanners > 2 and self.first_scanner_excess is None:
+                confirmed = sum(row['confirmed'] for row in charges)
+                self.first_scanner_excess = dict(sample=self.samples + 1, at=datetime.now(timezone.utc).isoformat(),
+                    confirmed=confirmed, unknown=scanners - confirmed, total=scanners, processes=list(charges))
+        if self.first_scanner_excess and self.first_scanner_excess['sample'] == self.samples + 1:
+            confirmed = sum(row['confirmed'] for row in charges)
+            self.first_scanner_excess.update(confirmed=confirmed, unknown=scanners - confirmed,
+                                             total=scanners, processes=charges)
         self.samples += 1
         self.peak = [max(self.peak[0], rss), max(self.peak[1], footprint)]
         self.scanner_peak = max(scanners, self.scanner_peak)
@@ -412,7 +434,7 @@ class FocusedObservation:
                 'exiting': self.exiting, 'departed': self.departed, 'imageChanges': self.image_changes,
                 'sampledDiskBytes': [sum(row[i] for row in self.io.values()) for i in (0,1)],
                 'observedRSSAndFootprintPeak': self.peak, 'observedScannerPeak': self.scanner_peak,
-                'observedProcessPeak': self.process_peak}
+                'observedProcessPeak': self.process_peak, 'firstScannerExcess': self.first_scanner_excess}
 
 
 class Run:

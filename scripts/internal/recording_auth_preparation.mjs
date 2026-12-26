@@ -1,6 +1,7 @@
 // 파일 용도: 인증 검증 전용: 비밀은 stdin으로만 전달하며 자식 환경을 제한한다.
 import fs from 'node:fs';
-import {randomBytes} from 'node:crypto';
+import assert from 'node:assert/strict';
+import {createHash,randomBytes} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
@@ -33,7 +34,7 @@ function quoted(value){
   return '"'+value.replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/\r/g,'\\r').replace(/\n/g,'\\n').replace(/\t/g,'\\t').replace(/\v/g,'\\v')+'"';
 }
 export function curlConfig(args){
-  const short={f:'fail',s:'silent',S:'show-error',I:'head'};
+  const short={f:'fail',s:'silent',S:'show-error',i:'include',I:'head'};
   const valueOptions={'-o':'output','-D':'dump-header','-w':'write-out','-X':'request','-H':'header','-b':'cookie','-c':'cookie-jar','-d':'data',
     '--data':'data','--data-binary':'data-binary','--data-urlencode':'data-urlencode'};
   const lines=[];let urls=0;
@@ -42,7 +43,7 @@ export function curlConfig(args){
     if(Object.hasOwn(valueOptions,arg)){
       if(++i>=args.length)throw Error('missing-option-value');
       lines.push(valueOptions[arg]+' = '+quoted(args[i]));
-    }else if(/^-[fsSI]+$/.test(arg)){
+    }else if(/^-[fsSiI]+$/.test(arg)){
       for(const flag of arg.slice(1))lines.push(short[flag]);
     }else if(arg.startsWith('-'))throw Error('unsupported-curl-option');
     else {
@@ -79,6 +80,50 @@ export function runCurl(args){
   }
   process.stdout.write(result.stdout);return 0;
 }
+// 인증 셸만 쓰는 전용 파이프다. 일반 출력이나 이전 실행의 파일을 반환 근거로 쓰지 않는다.
+const seal=raw=>createHash('sha256').update(raw).digest('hex');
+async function portReturned(kind,port){
+  await new Promise((resolve,reject)=>{
+    const listener=kind==='udp'?dgram.createSocket('udp4'):net.createServer();
+    listener.once('error',reject);
+    listener.once('listening',()=>listener.close(error=>error?reject(error):resolve()));
+    if(kind==='udp')listener.bind(port,'127.0.0.1');
+    else listener.listen(port,'127.0.0.1');
+  });
+}
+
+export async function verifyAuthReturn(wire,id,pid,exitCode){
+  const {raw,sha256}=JSON.parse(wire);
+  assert.equal(seal(raw),sha256);
+  const row=JSON.parse(raw);
+  assert(row.owner===pid && id==='auth-'+row.mode && row.exitCode===exitCode && Number.isInteger(exitCode));
+  assert(path.isAbsolute(row.root) && path.dirname(row.root)===fs.realpathSync(path.dirname(row.root)) &&
+    new RegExp('^media-server-auth-'+row.mode+'[.][a-zA-Z0-9]{6}$').test(path.basename(row.root)) &&
+    /^\d+:\d+$/.test(row.identity) && !fs.lstatSync(row.root,{throwIfNoEntry:false}));
+  assert(row.acquired.length && row.acquired.length===row.returned.length);
+  const pids=new Set([pid]);
+  const absent=value=>{
+    assert(Number.isSafeInteger(value) && value>1 && !pids.has(value));
+    pids.add(value);
+    assert.throws(()=>process.kill(value,0),{code:'ESRCH'});
+  };
+  const ports=new Set();
+  for(const [index,item] of row.acquired.entries()){
+    assert.deepEqual(row.returned[index],[...item,0]);
+    assert.equal(item.length,3);
+    const [server,http,rtsp]=item;
+    absent(server);
+    assert(http!==rtsp);
+    ports.add(http);ports.add(rtsp);
+  }
+  const valid=port=>Number.isInteger(port) && port>0 && port<=65535;
+  absent(row.udp);
+  assert(valid(row.ice) && row.udpExit===0);
+  for(const port of ports){assert(valid(port));await portReturned('tcp',port);}
+  await portReturned('udp',row.ice);
+  return {raw,sha256};
+}
+
 if(process.argv[1]===fileURLToPath(import.meta.url)){
   try{
     const mode=process.argv[2];
@@ -90,6 +135,13 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
     }
     else if(mode==='curl')process.exitCode=runCurl(readArguments(fs.readFileSync(0)));
     else if(mode==='root-id'){const s=fs.lstatSync(process.argv[3],{bigint:true});if(!s.isDirectory()||s.isSymbolicLink())throw Error('root');process.stdout.write(`${s.dev}:${s.ino}`);}
+    else if(mode==='return-proof'){
+      const [mode,root,identity,code,udp,ice,udpExit,starts,stops]=process.argv.slice(3);
+      const rows=text=>text.trim().split(' ').map(row=>row.split(':').map(Number));
+      const raw=JSON.stringify({owner:process.ppid,mode,root,identity,exitCode:Number(code),
+        udp:Number(udp),ice:Number(ice),udpExit:Number(udpExit),acquired:rows(starts),returned:rows(stops)});
+      process.stdout.write(JSON.stringify({raw,sha256:seal(raw)}));
+    }
     else if(mode==='cleanup')cleanupOwnedRoot(process.argv[3],process.argv[4]);
     else if(mode==='port-closed'){
       const port=Number(process.argv[3]);if(!Number.isInteger(port)||port<1||port>65535)throw Error('port');

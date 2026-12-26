@@ -53,6 +53,7 @@ export async function startSelfContainedUiEnvironment({
   localRecordReview = false,
   localEventPost = false,
   prepareRecordingInput,
+  durationRecording = false,
 } = {}) {
   discardInheritedAcceptanceSecrets(process.env);
   assert(rootDir && path.isAbsolute(rootDir), "self-contained UI rootDir must be absolute");
@@ -107,20 +108,30 @@ export async function startSelfContainedUiEnvironment({
     assertLocalIceEnvironment(state.localIce, localIcePort);
   }
   state.secretValues = [...new Set(contractFixtureSecretValues)];
+  let preparation = "dependencies";
   try {
     prepareTemporaryState(state);
     if (fixtureMode) return await startFixtureEnvironment(state);
 
     const startRuntime = async () => {
       prepareRegistrySeed(state);
-      if (prepareRecordingInput) await prepareRecordingInput(fs.realpathSync(state.temporaryRoot), readJson(state.sourcesPath).sources);
+      // 실행별 소유 루트 안에서만 생성한다. 미디어 자식과 서버가 끝나면 cleanupAcquired가 함께 회수한다.
+      if (durationRecording) {
+        assert(prepareRecordingInput && ownsDirectory(state.acquisition) && state.observeShutdown);
+        const cache = fs.mkdtempSync(path.join(state.acquisition.real, "gst-cache-"));
+        state.durationMedia = {MEDIA_SERVER_GST_CACHE_DIR:cache, MEDIA_SERVER_RECORDING_ENABLED:"1"};
+      }
+      if (prepareRecordingInput) await prepareRecordingInput(fs.realpathSync(state.temporaryRoot),
+        readJson(state.sourcesPath).sources, state.durationMedia);
       if (localEventPost) {
         const {rules, vaRules} = readJson(state.analysisPath);
         assert([...rules, ...vaRules].every(rule =>
           rule.eventActions?.post?.enabled === undefined || rule.eventActions.post.enabled === false),
         "event POST fixture must start with no configured senders");
       }
+      preparation = "screen-server";
       state.server = await startOwnedServerWithBoundedRetry(state);
+      preparation = "dependencies";
       state.runtimeAcquired = true;
       return state.httpPort;
     };
@@ -132,7 +143,9 @@ export async function startSelfContainedUiEnvironment({
     state.playwright = dependency.playwright;
     state.browserExecutable = dependency.browserExecutable;
     if (!state.runtimeAcquired) await startRuntime();
+    preparation = "screen-auth";
     await bootstrapAuthAndStorageStates(state, performLocalSetup);
+    preparation = "attestation";
     await state.browser.close();
     state.browser = null;
     assertGeneratedSecretsAbsentFromDisk(state);
@@ -150,6 +163,14 @@ export async function startSelfContainedUiEnvironment({
     if (frames) wrapped.stack = [wrapped.toString(), ...frames.map(frame => "    at " + frame)].join("\n");
     wrapped.uiEnvironment = buildEnvironmentAttestation(state, "FAIL", reason);
     wrapped.cleanup = cleanup;
+    if (durationRecording) {
+      wrapped.screenPhase = error.screenChild ?? preparation;
+      if (error.screenChild) {
+        wrapped.screenChild = {phase:error.screenChild, exitCode:error.status ?? null, signal:error.signal ?? null};
+      } else if (preparation === "screen-server" && cleanup.serverExit) {
+        wrapped.screenChild = {phase:preparation, exitCode:cleanup.serverExit.exitCode, signal:cleanup.serverExit.signalCode};
+      }
+    }
     throw wrapped;
   }
 }
@@ -453,7 +474,7 @@ async function startOwnedServerWithBoundedRetry(state) {
         throw new Error(`self-contained UI retry child did not stop: pid=${record.child.pid}`);
       }
       // 마지막 실패의 PID·exit·신호를 정리 판독까지 유지한다.
-      if (attempt < state.maxPortAttempts || !state.preserveShutdown) state.server = null;
+      if (attempt < state.maxPortAttempts || (!state.preserveShutdown && !state.durationMedia)) state.server = null;
     }
   }
   throw new Error(`self-contained UI server failed after ${state.maxPortAttempts} bounded attempts: ${lastReason}`);
@@ -486,6 +507,7 @@ function spawnOwnedServer(state, attempt) {
       MEDIA_SERVER_HTTP_LISTEN_PORT: String(state.httpPort),
       MEDIA_SERVER_FORCE_RTSP_TCP: "1",
       ...state.localIce,
+      ...state.durationMedia,
       ...state.sceneIndex,
       ...(state.localRecordReview && {MEDIA_SERVER_VA_REVIEW_ENABLED: "1"}),
       ...(state.localEvidence && {MEDIA_SERVER_EVIDENCE_ENABLED: "1"}),

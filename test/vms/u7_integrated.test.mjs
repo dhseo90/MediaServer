@@ -173,3 +173,251 @@ test('저장기의 문자열과 중첩 참조, 타 사건·중복 키·미기록
     execFileSync(exe,[],{cwd:temp});
   }finally{fs.rmSync(temp,{recursive:true,force:true});}
 });
+
+test('duration media children, two complete screen cycles and returned invocation cache',async t=>{
+  const {createHash}=await import('node:crypto');
+  const {registerDirectory,ownsDirectory}=await import('../../scripts/internal/official_run_binding.mjs');
+  const {sdkChildCommand}=await import('../../scripts/internal/official_sdk_child.mjs');
+  const ui=await import('../../scripts/internal/v390_acceptance_ui_environment.mjs');
+  const digest=b=>createHash('sha256').update(b).digest('hex');
+  const root=process.cwd(),read=f=>JSON.parse(fs.readFileSync(f));
+  const work=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'screen-offline-')));
+  t.after(()=>fs.rmSync(work,{recursive:true}));
+  const script=file=>fs.readFileSync(path.join(root,file),'utf8');
+  const stage=script('scripts/internal/v390_acceptance_ui_environment.mjs');
+  const bundle=script('test/vms/bundle_browser.mjs');
+  const official=script('scripts/internal/official_run.py');
+  const filter=section(official,'        sdk = Path(__file__)','        if run.root != Path');
+  const env=JSON.parse(execFileSync('python3',['-IB','-c',`from pathlib import Path
+import os,json
+__file__="scripts/internal/official_run.py"
+if True:
+${filter}
+print(json.dumps({k:v for k,v in os.environ.items() if k in allowed}))`],
+    {env:{PATH:process.env.PATH,MEDIA_SERVER_NATIVE_MEMORY_PREFIX:work,MEDIA_SERVER_GST_CACHE_DIR:'foreign'}}));
+  assert.equal(env.MEDIA_SERVER_GST_CACHE_DIR,undefined);
+  fs.mkdirSync(path.join(work,'lib/pkgconfig'),{recursive:true});
+  const packages=execFileSync('python3',['-IB','-c','import runpy;print(*runpy.run_path("packaging/native-memory/pkgconfig_path.py")["PACKAGES"])'],{encoding:'utf8'});
+  for(const name of packages.trim().split(' '))fs.writeFileSync(path.join(work,'lib/pkgconfig',name+'.pc'),'offline');
+  const binary=path.join(work,'media_server');
+  for(const file of [binary,path.join(work,'libmedia_server_runtime.a')])fs.writeFileSync(file,'not executable');
+  const load=(code,name,scope)=>vm.compileFunction(code.replaceAll('export function','function')
+    .replaceAll('export async function','async function')+'\nreturn '+name,Object.keys(scope))(...Object.values(scope));
+  const defs=read('test/fixtures/current_feature_registry.json').features;
+  const hash=file=>digest(fs.readFileSync(file));
+  const registry=defs.filter(f=>f.uiCases?.length).map(definition=>({id:definition.id,definition,
+    files:Object.fromEntries(definition.uiCases.map(c=>[c.oracle,hash(c.oracle)]))}));
+  const expected=['VMS-INTEGRATIONS','VMS-CLIENT-DASHBOARD','VMS-EVIDENCE','VMS-REVIEW','VMS-EVENTS',
+    'VMS-CHANNELS','VMS-RULES','VMS-LIVE','VMS-OPS-DASHBOARD','VMS-TIMELINE','VMS-SEARCH','VMS-SEARCH-DETAIL',
+    'SRC-002','SRC-003','SRC-004','SRC-005'];
+  let cache,live,fault,now=100n;
+  const calls=[],dirs=[],fakeProcess={env,getuid:process.getuid,hrtime:{bigint:()=>++now}};
+  function media(name,child){
+    assert.equal(child.MEDIA_SERVER_RECORDING_ENABLED,'1');
+    assert.equal(child.MEDIA_SERVER_NATIVE_MEMORY_PREFIX,work);
+    assert.equal(child.MEDIA_SERVER_GST_CACHE_DIR,cache);
+    assert(fs.statSync(cache).isDirectory());
+    calls.push(name);
+    fs.writeFileSync(path.join(cache,'offline.cache'),'offline');
+    if(fault===name && name!=='screen-server')throw Object.assign(Error('child stopped'),{status:name==='review-seed'?null:64,
+      signal:name==='review-seed'?'SIGTERM':null});
+  }
+  function seed(command,args,options){
+    if(command==='python3'){
+      assert.equal(options.env.MEDIA_SERVER_GST_CACHE_DIR,undefined);
+      fs.writeFileSync(args.at(-1),'tool');return;
+    }
+    assert.equal(command,'/bin/bash');
+    assert.equal(args[1],'--private-media-child');
+    assert.match(script(args[0].slice(root.length+1)),/MEDIA_SERVER_GST_CACHE_DIR.*exit 64/);
+    const [,,tool,storage]=args;
+    media(path.basename(tool),options.env);
+    if(tool.endsWith('search-seed')){
+      assert.equal(args.at(-1),'duration');
+      fs.mkdirSync(storage);
+      const original=path.join(storage,'original');
+      fs.writeFileSync(original,'recording');
+      const dir=path.dirname(storage);
+      fs.writeFileSync(path.join(dir,'snapshots/desk-both.snapshot.jpg'),'image');
+      fs.mkdirSync(path.join(dir,'clips/desk-both.clip/encoded'),{recursive:true});
+      fs.writeFileSync(path.join(dir,'clips/desk-both.clip/encoded/event-clip.webm'),'clip');
+      return JSON.stringify({segment:'offline',original,sha256:hash(original)});
+    }
+    const packs=path.join(storage,'evidence-packages');fs.mkdirSync(packs);
+    function pack(trackId){
+      const frames=Array.from({length:8},(_,index)=>({ptsNs:index,segmentId:'s'}));
+      const observationSnapshots=frames.map((_,i)=>({state:trackId==='track-77'&&[0,7].includes(i)?'matched':'missing'}));
+      const manifest=Buffer.from(JSON.stringify({channelId:'9001',analysisNamespace:'synthetic-analysis-tap',
+        trackId,frames,observationSnapshots}));
+      const header=Buffer.alloc(16);header.write('MSEVP01\n');header.writeBigUInt64LE(BigInt(manifest.length),8);
+      const bytes=Buffer.concat([header,manifest]),id='ep-'+digest(bytes);
+      fs.writeFileSync(path.join(packs,id+'.evp'),bytes);return id;
+    }
+    fs.writeFileSync(path.join(storage,'confirmed-seed.json'),JSON.stringify({packageId:pack('track-77'),missingId:pack('track-999')}));
+  }
+  const modules={};
+  for(const [,name] of bundle.slice(bundle.indexOf('export async function openDurationScreens'),bundle.indexOf('async function runBrowser('))
+    .matchAll(/import\('(.+?\.mjs)'\)/g)){
+    const actual=await import(name);
+    modules[name]={...actual};
+    if(['./review_browser.mjs','./search_detail_browser.mjs'].includes(name)){
+      const text=script('test/vms/'+name.slice(2)),review=name.startsWith('./review');
+      modules[name].prepareRecordingInput=load(section(text,review?'function original(':'export function prepareRecordingInput(',
+        review?'async function click(':'export async function roleContext('),'prepareRecordingInput',
+        {root,read,hash:digest,fs,path,assert,sdkChildCommand,originals:new WeakMap(),process:fakeProcess,execFileSync:seed});
+    }
+    for(const key of Object.keys(actual).filter(k=>k.startsWith('check')))modules[name][key]=async(_browser,handle,f,_restrict,...args)=>{
+      const id=f.id;
+      assert.equal(id,expected[calls.filter(v=>expected.includes(v)).length%16]);
+      calls.push(id);
+      if(id===fault)throw Error('screen failed');
+      if(id==='VMS-EVENTS')assert.equal(args[0].conflicting.length,2);
+      if(id==='VMS-REVIEW')assert(args[0].missing.id!==args[0].normal.id);
+      if(id==='VMS-SEARCH-DETAIL')fs.writeFileSync(path.join(args.at(-1),'search-detail-expiry.jsonl'),'offline');
+      if(id==='VMS-LIVE')for(let n=0;n<4;n++)fs.appendFileSync(handle.runtime.eventStoragePath,
+        JSON.stringify({eventId:'vms-live-'+handle.runtime.runId+'-'+n})+'\n');
+      return f.definition.uiCases.map(c=>({id:c.id,normal:{structured:{id:'a'},scene:{id:'b'}},error:{}}));
+    };
+  }
+  const idle={sessions:0,resources:0,taps:0,peers:0,aliases:0};
+  Object.assign(modules['./live_browser.mjs'],{liveChromeArgs:()=>[],resources:()=>idle,releasedSubscriptions:()=>({})});
+  const browser={close(){},version:()=>'offline',contexts:()=>[],newContext:()=>({close(){},request:{get:()=>({
+    status:()=>200,json:()=>({authenticated:true,role:'admin',username:'owner'})})}})};
+  const spawn=(file,args,{env})=>{
+    assert.equal(file,'./server.sh');assert.deepEqual(args,['foreground']);
+    media('screen-server',env);live=true;
+    return {pid:82,exitCode:null,signalCode:null,once(){}};
+  };
+  const scope={fs,path,os,assert,registerDirectory,ownsDirectory,roles:['admin'],process:fakeProcess,
+    secretStrippedProcessEnv:()=>ui.secretStrippedProcessEnv(env),clientLiveLayoutPreferenceStoragePath:ui.clientLiveLayoutPreferenceStoragePath,
+    discardInheritedAcceptanceSecrets:ui.discardInheritedAcceptanceSecrets,assertLocalIceEnvironment:()=>{},readJson:read,
+    bootstrapPlaywrightDependency:()=>({attestation:{browserVersion:'offline'}}),
+    prepareRegistrySeed:state=>fs.writeFileSync(state.sourcesPath,JSON.stringify({sources:[{enabled:true,sourceId:'9001',
+      kind:'file',file:'example',canonicalSourceKey:'file:example'}]})),
+    startOwnedServerWithBoundedRetry:state=>{
+      Object.assign(state,{httpPort:12111,rtspPort:12112});
+      assert.equal(fs.readdirSync(path.join(state.temporaryRoot,'recordings/evidence-packages')).length,2);
+      const record=spawnOwnedServer(state,1);
+      if(fault==='screen-server'){
+        state.server=record;record.child.exitCode=9;live=false;throw Error('server exited');
+      }
+      return record;
+    },
+    bootstrapAuthAndStorageStates:state=>{
+      if(fault==='screen-auth')throw Error('account setup failed');
+      state.browser=browser;
+    },assertGeneratedSecretsAbsentFromDisk:()=>{},
+    writeRuntimeDescriptor:()=>{},buildEnvironmentAttestation:state=>({actualRuntimeEvidence:true,
+      dependency:state.dependency,portAllocation:{attempts:[{readiness:{commandIdentity:binary}}]}}),
+    buildHandle:(state,attestation)=>({attestation,releaseSecrets(){},
+      exactCaseEnv:{MEDIA_SERVER_V390_UI_ROLE_SECRETS:'{"roles":{"operator":"offline"}}'},
+      runtime:{runId:state.runId,eventStoragePath:state.eventPath,serverPid:82,httpPort:12111,rtspPort:12112,
+        auth:{usernames:{admin:'owner'},storageStatePaths:{admin:'state'}}},cleanup:()=>cleanupState(state,{requireRuntimeMeasurement:true})}),
+    cleanupSchema:'offline',redactMessage:v=>v,spawn,processIsAlive:()=>live,listListenerPids:()=>live?[82]:[],
+    readCommandIdentity:()=>binary,canListenPort:()=>!live,readShutdownTrace:()=>null,stopOwnedChild:record=>{
+      record.exited=true;live=false;record.child.exitCode??=0;return true;
+    },closeLog:()=>{}};
+  const spawnOwnedServer=load(section(stage,'function spawnOwnedServer(','export function secretStrippedProcessEnv('),'spawnOwnedServer',scope);
+  const cleanupState=load(section(stage,'async function cleanupState(','const shutdownStages')+
+    section(stage,'function isAllowedTemporaryRoot(','function generatePassword('),'cleanupState',scope);
+  const start=load(section(stage,'export async function startSelfContainedUiEnvironment(','export async function stopSelfContainedUiEnvironment(')
+    +section(stage,'function createState(','export function clientLiveLayoutPreferenceStoragePath('),'startSelfContainedUiEnvironment',
+    {...scope,cleanupState,fs:{...fs,mkdtempSync(prefix){const result=fs.mkdtempSync(prefix);
+      if(prefix.endsWith('gst-cache-')){cache=result;dirs.push(cache);}return result;}}});
+  const open=load(section(bundle,'export async function openDurationScreens(','async function runBrowser(').replaceAll('await import(','await moduleFor('),
+    'openDurationScreens',{...scope,root,hash,digest,currentRegistry:()=>registry,moduleFor:n=>modules[n],
+      resolveAcceptanceRoleSecrets:()=>({viewer:'offline'}),startSelfContainedUiEnvironment:start,
+      stopSelfContainedUiEnvironment:ui.stopSelfContainedUiEnvironment,verifyProductShutdown:c=>assert.equal(c.status,'PASS'),
+      resolvePlaywrightModule:()=>({playwright:{chromium:{launch:({env})=>{assert(!env.MEDIA_SERVER_GST_CACHE_DIR);return browser;}}}}),
+      ownedUiChromeArgs:()=>[],restrictNetwork:()=>{},fs:{...fs,realpathSync:file=>file===path.join(root,'build-gst-onnx/media_server')?binary:fs.realpathSync(file)}});
+  // 표본을 요청하는 실제 부모의 pipe 처리와 정리 판정까지 실행한다. 자식의 종료만 대역으로 전달한다.
+  const {EventEmitter}=await import('node:events');
+  const runner=script('scripts/internal/verify_v390_server_longrun.mjs');
+  const parent=section(runner,'async function runRealPhase(','function projectDelegatedPhaseLedger(')+
+    section(runner,'function runCommandPhase(','function writePhaseLog(')+
+    section(runner,'function tailLines(','function escapeCell(')+section(runner,'function makeFailure(','function printFirstFailure(');
+  async function failAtParent(error,delegated,phase){
+    const outputDir=fs.mkdtempSync(path.join(work,'pipe-'));
+    const pipe=new EventEmitter(),child=Object.assign(new EventEmitter(),{stdio:[,,,pipe],stdout:new EventEmitter(),stderr:new EventEmitter()});
+    const ctx=vm.createContext({path,createHash,process,assert,deepStrictEqual:assert.deepStrictEqual,rootDir:root,
+      fs:{...fs,realpathSync:()=>binary},ownedWork:{directory:outputDir},ownsDirectory:()=>true,outputDir,
+      spawn:()=>child,createInterface:()=>pipe,ports:{http:12111,rtsp:12112},
+      execFileSync:()=>binary,options:{},invocation:{id:'offline'},fixtureMode:false,
+      firstScreenFailure:null,delegatedExit:null,durationStunTrace:[],localIce:{port:18111,close(){}},
+      durationScreens:null,durationScreenCleanup:null,longrunChildEnv:()=>({}),cleanup:null,
+      phases:[],failedPhase:'',failedCase:'',predevSummaryPath:'',exitCode:0,failure:null,printFirstFailure(){},
+      readDelegatedFailure:()=>null,writePhaseLog:()=>'',measureAndApplyCleanup:()=>({status:'PASS',checks:[]}),
+      moduleFor:()=>({openDurationScreens:async()=>{
+        if(phase!=='cycle')throw error;
+        return {cycle(){throw error;},close:()=>({status:'PASS'})};
+      }})});
+    vm.runInContext('const listListenerPids=()=>[81];\n'+parent.replaceAll('await import(', 'await moduleFor('),ctx);
+    const run=ctx.runCommandPhase('soak-case-loop',['offline']);
+    pipe.write=line=>{assert.equal(line,'failed\n');child.emit('close',...delegated);};
+    pipe.emit('line','1 81');
+    await run;
+    assert.equal(ctx.failure.exitCode,delegated[0] || 1);
+    assert.equal(ctx.firstScreenFailure.phase,phase);
+    assert.equal(ctx.delegatedExit.exitCode,delegated[0]);
+    assert.equal(ctx.delegatedExit.signal,delegated[1]);
+    await ctx.runRealPhase('cleanup');
+    assert.equal(ctx.cleanup.status,error.cleanup?.status ?? 'PASS');
+    assert.equal(ctx.failedPhase,'soak-case-loop');
+    const logged=fs.readFileSync(path.join(outputDir,'soak-case-loop.log'),'utf8');
+    assert(logged.includes(JSON.stringify(ctx.firstScreenFailure)));
+    return ctx.firstScreenFailure;
+  }
+  for(fault of ['search-seed','review-seed','screen-server','screen-auth','VMS-CHANNELS','VMS-REVIEW',null]){
+    calls.length=0;live=false;
+    const invocation=String(dirs.length+1).repeat(32);
+    const ready=open(invocation,18111,{},[]);
+    if(fault && !fault.startsWith('VMS-')){
+      const error=await ready.then(()=>assert.fail('expected failed preparation'),error=>error);
+      assert.equal(error.cleanup?.status,'PASS',error.stack);
+      const failure=await failAtParent(error,[7,null],fault);
+      if(fault==='screen-auth'){
+        assert.equal(failure.child,null);
+        assert.equal(failure.serverExit.exitCode,0);
+        const partial=Object.assign(Error('partial'),{screenPhase:fault,cleanup:{status:'FAIL'}});
+        assert.equal((await failAtParent(partial,[null,'SIGTERM'],fault)).cleanup,'FAIL');
+      }else{
+        assert.equal(error.screenChild?.phase,fault,error.stack);
+        if(fault==='review-seed')assert.equal(error.screenChild.signal,'SIGTERM');
+        else assert.equal(error.screenChild.exitCode,fault==='search-seed'?64:9);
+        assert.equal(failure.child,error.screenChild);
+      }
+    }else{
+      const screens=await ready;
+      try{
+        const cycle=i=>{
+          const dir=path.join(work,invocation+'-'+i);fs.mkdirSync(dir);
+          return screens.cycle(i,81,dir);
+        };
+        if(fault){
+          const error=await cycle(1).then(()=>assert.fail('missing cycle failure'),error=>error);
+          assert.match(error.message,/screen failed/);
+          assert.equal((await failAtParent(error,[0,null],'cycle')).feature,fault);
+        }
+        else{
+          const first=await cycle(1);now+=7200_000_000_000n;
+          const last=await cycle(2);
+          assert.deepEqual(calls,['search-seed','review-seed','screen-server',...expected,...expected]);
+          assert.deepEqual(last.beforeSeeds,first.afterSeeds);assert.equal(last.afterSeeds.length,8);
+          execFileSync('python3',['-IB','-c',`import sys,json
+sys.path.insert(0,"scripts/internal")
+from duration_observations import screen_span
+a,b=json.load(sys.stdin)
+for minutes in (30,120):
+    assert not screen_span(a,a,minutes,1,81,a["invocation"])
+    assert screen_span(a,b,minutes,2,81,a["invocation"])
+    short=json.loads(json.dumps(b))
+    key=next(iter(b["features"]))
+    short["features"][key]["finishNs"]=short["features"][key]["startNs"]=str(int(a["features"][key]["startNs"])+minutes*60000000000-1)
+    assert not screen_span(a,short,minutes,2,81,a["invocation"])`],{input:JSON.stringify([first,last])});
+        }
+      }finally{await screens.close();}
+    }
+    assert(!live && cache && !fs.existsSync(cache) && !env.MEDIA_SERVER_GST_CACHE_DIR);
+  }
+  assert.equal(new Set(dirs).size,7);
+});

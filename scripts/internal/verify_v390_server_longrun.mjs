@@ -140,7 +140,7 @@ let failure = null;
 let predevSummaryPath = "";
 let storageEvidence = null;
 const durationStunTrace=[];
-let localIce, durationScreens, durationScreenCleanup;
+let localIce, durationScreens, durationScreenCleanup, firstScreenFailure, delegatedExit;
 let cleanup = {
   status: "pending",
   verificationSource: "predev-summary-filesystem-and-port-observation",
@@ -210,6 +210,8 @@ const summary = {
   wallSamples,
   durationEvidence,
   storageEvidence,
+  ...(firstScreenFailure && {firstScreenFailure}),
+  ...(delegatedExit && {delegatedExit}),
   ...(durationScreens && {durationScreens:{identity:durationScreens.identity,cleanup:durationScreenCleanup}}),
   iterationEvidence,
   delegatedSteps: Array.isArray(finalPredevSummary?.steps)
@@ -525,6 +527,11 @@ async function runRealPhase(phaseId) {
     } finally {
       try { if(durationScreens) durationScreenCleanup=await durationScreens.close(); }
       finally { if(localIce) await localIce.close(); }
+    }
+    // 화면 준비 중에도 소유 자원을 부분 획득할 수 있다. 미반환은 주 서버의 정리 성공으로 덮지 않는다.
+    if (!durationScreens && durationScreenCleanup && durationScreenCleanup.status !== "PASS") {
+      cleanup.status = "FAIL";
+      cleanup.checks.push({check:"duration-screen-partial-return",status:"FAIL"});
     }
     if (invocation && process.platform === "darwin" && phases.some(p => p.id === "build" && p.status === "PASS")) {
       execFileSync("python3", ["-IB", path.join(rootDir, "test/vms/official_build_owner.py"), "final"], {stdio:"pipe"});
@@ -1430,7 +1437,15 @@ function runCommandPhase(phaseId, commandParts, phaseSummaryPath = "") {
             fs.writeFileSync(path.join(dir,"cycle.json"),JSON.stringify(proof),{flag:"wx",mode:0o600});
             pipe.write("ok "+iteration+"\n");
           }catch(error){
-            const message="duration screen failure: "+error.message+"\n";
+            const cause=error.screenFeature ? error : error.errors?.[0] ?? error;
+            if(!durationScreens && cause.cleanup)durationScreenCleanup ??= cause.cleanup;
+            const location=String(cause.stack ?? "").match(/(?:scripts\/internal|test\/vms)\/[a-z0-9_]+\.mjs:\d+:\d+/)?.[0];
+            firstScreenFailure ??= {iteration:requested,phase:cause.screenPhase ?? (durationScreens?"cycle":"setup"),
+              feature:cause.screenFeature ?? null,location:location ?? null,child:cause.screenChild ?? null,
+              reasonSha256:createHash("sha256").update(String(cause.message ?? cause)).digest("hex"),
+              serverExit:cause.cleanup?.serverExit ?? null,cleanup:cause.cleanup?.status ?? null,
+              temporaryArtifactsRemoved:cause.cleanup?.temporaryArtifactsRemoved ?? null};
+            const message="duration screen failure: "+JSON.stringify(firstScreenFailure)+"\n";
             stderrChunks.push(message);logStream.write(message);
             pipe.write("failed\n");
           }
@@ -1456,11 +1471,12 @@ function runCommandPhase(phaseId, commandParts, phaseSummaryPath = "") {
       finishCommandPhase(phaseId, commandParts, logPath, stdoutChunks.join(""), stderrChunks.join(""), 1, phaseSummaryPath);
       logStream.end(resolve);
     });
-    child.on("close", async (code) => {
+    child.on("close", async (code,signal) => {
       await screenWork;
+      if(screenPipe)delegatedExit={exitCode:code,signal};
       if (settled) return;
       settled = true;
-      const phaseExitCode = Number.isInteger(code) ? code : 1;
+      const phaseExitCode = (screenPipe && firstScreenFailure && code === 0) ? 1 : (Number.isInteger(code) ? code : 1);
       finishCommandPhase(phaseId, commandParts, logPath, stdoutChunks.join(""), stderrChunks.join(""), phaseExitCode, phaseSummaryPath);
       logStream.end(resolve);
     });
