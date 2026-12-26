@@ -9480,6 +9480,20 @@
       }
     },
     {
+      "id": "VMS-ACCEPTANCE",
+      "review": "97d37f2f37c96195fe5a0408ac8cff7399c51dfd1966d8f277de197b5960934d",
+      "reviewer": "DEV-review-trust",
+      "implementationContext": "Main-U7-8547-repair",
+      "reviewContext": "repair_review-U7-8547-owner",
+      "delivery": "U7-R1-R5-protected-owner-cbfd0b89",
+      "target": {
+        "base": "a6b5d0ec01b94e88af729f57d8d343195ae328b5",
+        "tree": "cbfd0b8960afab8fa125591ead1f538dd245d12b",
+        "diffSha256": "a9124393f6ed1d22cceaec5ada8126f436305b159c10d4e1bf00593b11d712bb",
+        "candidate": "29778ba72bd0265cd70a03e725fb25295d40f0fe"
+      }
+    },
+    {
       "id": "LAB-050",
       "review": "561a5139a2e8843679cb37b288da380c6054c8f8cc57d68a4aef39aa5dc1e77a",
       "reviewer": "DEV-review-trust",
