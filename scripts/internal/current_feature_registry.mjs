@@ -5409,17 +5409,42 @@ function compareDeployments(candidate,linuxSource,mac,linux){
   request('/ops/api/recordings/status');request('/client/api/views');
   assert(lines.length===2&&/^\s*[1-9]\d+ decoded\.raw$/.test(lines[0])&&/^[a-f0-9]{64}  decoded\.raw$/.test(lines[1]),
     'missing deployed media readback');
-  return {image:image.image,source:inputs.source,sdk:inputs.sdk,binary};
+  return {image:image.image,source:inputs.source,sdk:inputs.sdk,binary,oci:compile.oci};
+}
+
+// 빌더·배포는 원래 후보에, 새 측정은 현행 후보에 귀속한다. 이미지를 다시 만들지
+// 않고 보존한 바이트를 적재할 때만 이 입력을 예약 전에 봉인한다.
+function retainedImage(privateRoot,pair,product,gate){
+  const {deployed,linuxReview,result}=pair;
+  const file='image.oci.tar',archive=path.resolve(privateRoot,linuxReview.directory,file);
+  assert.equal(linuxReview.evidence[file],deployed.oci,'unreviewed OCI archive');
+  assert.equal(fs.realpathSync(archive),archive,'redirected OCI archive');
+  const hash=createHash('sha256'),buffer=Buffer.allocUnsafe(1024*1024);
+  const fd=fs.openSync(archive,'r');
+  try{
+    assert(fs.fstatSync(fd).isFile());
+    for(let n;(n=fs.readSync(fd,buffer))>0;)hash.update(buffer.subarray(0,n));
+  }finally{fs.closeSync(fd);}
+  assert.equal(hash.digest('hex'),deployed.oci,'changed OCI archive');
+  const {commit:productHead,tree:productTree}=product;
+  return {productHead,productTree,gateHead:gate.commit,gateTree:gate.tree,
+    deployment:result.cleanLinux.review,...deployed};
+}
+
+function resourceRuns(feature,gate){
+  return feature.focusedU7.filter(r=>r.feature==='VMS-ACCEPTANCE'&&
+    r.source?.gateHead===gate&&r.output?.endsWith('/actual-copy'));
 }
 
 // 배포 여정과 별도인 ext4 집중 관측이다. 실행 당시의 원본과 독립 판정이 같은 OCI를 소유해야 한다.
-export function campaignResource(privateRoot,feature,candidate,deployed){
+export function campaignResource(privateRoot,feature,candidate,deployed,binding){
   const {commit,tree}=candidate,{image,binary,source,sdk}=deployed;
-  const matches=feature.focusedU7.filter(r=>r.feature==='VMS-ACCEPTANCE'&&r.source?.head===commit&&
-    r.source.tree===tree&&r.binarySha256===binary&&r.sdkBindingSha256===sdk&&r.output?.endsWith('/actual-copy'));
+  const gate=binding?.gateHead??commit;
+  const matches=resourceRuns(feature,gate);
   assert.equal(matches.length,1,'missing or ambiguous Linux resource measurement');
   const [run]=matches,root=path.resolve(privateRoot,'v460-vms/VMS-ACCEPTANCE');
-  assert(run.state==='observed'&&run.kind==='verification'&&run.source.gateHead===commit&&
+  assert(run.state==='observed'&&run.kind==='verification'&&run.source.head===commit&&run.source.tree===tree&&
+    run.binarySha256===binary&&run.sdkBindingSha256===sdk&&
     run.cleanup==='returned'&&run.exit===0&&run.result==='PASS'&&run.resourceHold===false&&
     feature.focusedU7.filter(r=>r.cumulative===run.cumulative||r.output===run.output).length===1&&
     safeFile(path.relative(root,run.output))&&path.resolve(run.output)===run.output,'unqualified resource run');
@@ -5430,12 +5455,30 @@ export function campaignResource(privateRoot,feature,candidate,deployed){
     return JSON.parse(raw);
   };
   const plan=record('plan'),owner=record('product-owner'),start=record('product-start'),exit=record('product-exit');
+  if(binding){
+    const input=file=>bytes(root,path.relative(root,path.join(run.output,'..',file)));
+    const sealed=input('gate-binding.json');
+    assert.equal(run.source.gateTree,binding.gateTree,'foreign resource gate');
+    assert.equal(plan.inputs['gate-binding.json'],digest(sealed),'unsealed resource gate');
+    assert.deepEqual(JSON.parse(sealed),binding,'different resource gate or deployed image');
+    const raw=input('sealed.json'),manifest=JSON.parse(raw);
+    assert.equal(run.probeSha256,digest(raw),'changed measurement seal');
+    for(const name of ['gate-binding.json','reserve.py','review/preflight.json']){
+      assert(manifest[name]===plan.inputs[name]&&manifest[name]===digest(input(name)),'changed measurement input '+name);
+    }
+    const pre=JSON.parse(input('review/preflight.json'));
+    assert.deepEqual(pre.binding,binding,'different approved measurement');
+    assert(pre.runtimeEligible===true&&message(pre.reviewer)&&message(pre.decision)&&pre.head===gate&&
+      pre.tree===binding.gateTree&&pre.deploymentReview===binding.deployment&&pre.nextFocused===run.cumulative&&
+      pre.currentFocused===run.cumulative-1&&pre.resourceOrdinal===run.number,'wrong measurement reservation');
+  }
   assert(run.planSha256===originals.plan&&plan.kind==='copy'&&plan.image===image&&plan.source===source&&
     plan.sdk===sdk&&plan.binary===binary&&plan.inputs['kit/linux_cgroup_observation.py']===
     digest(bytes(projectRoot,'test/vms/linux_cgroup_observation.py')),'wrong Linux resource inputs');
   const pins=Object.fromEntries([...bytes(projectRoot,'test/vms/linux_cgroup_consumer.patch').toString()
     .matchAll(/^# sha256 (\S+) ([a-f0-9]{64})$/gm)].map(([,file,pin])=>[file,pin]));
-  for(const file of ['actual.py','kit/observe.py','kit/storage.py','kit/smoke.py','kit/oracle4.py','kit/detail.py'])
+  for(const file of ['actual.py','kit/observe.py','kit/storage.py','kit/smoke.py','kit/oracle4.py','kit/detail.py',
+    ...(binding?['reserve.py']:[])])
     assert(hashPattern.test(pins[file]) && pins[file]===plan.inputs[file],'unbound Linux kit '+file);
   assert(owner.id===start.id&&owner.token===run.owner.token&&plan.token===owner.token&&
     start.at*1000>=Date.parse(run.startedAt)&&start.limit===180&&exit.seconds<=start.limit&&exit.code===0&&
@@ -5449,6 +5492,13 @@ export function campaignResource(privateRoot,feature,candidate,deployed){
     final.raw===run.archiveSha256&&exported.archive===run.archiveSha256&&hashPattern.test(exported.evidence),
     'unconfirmed Linux resource cleanup');
   const review=bytes(root,path.relative(root,returned.review)),r=JSON.parse(review);
+  if(binding){
+    assert.deepEqual(r.binding,binding,'unreviewed image reuse');
+    const release=record('image-return');
+    assert(release.token===owner.token&&message(release.token)&&release.gateHead===gate&&release.gateTree===binding.gateTree&&
+      r.imageReturnSha256===originals['image-return']&&release.image===image&&
+      release.archive===deployed.oci&&release.absent===true,'unconfirmed image return');
+  }
   assert(digest(review)===returned.reviewSha256&&message(r.reviewer)&&r.source===commit&&r.tree===tree&&
     r.cumulative===run.cumulative&&r.returned===true&&r.result==='PASS'&&r.resourceHold===false&&r.oomKilled===false&&
     r.export.evidence===exported.evidence&&r.export.archive===exported.archive,'different resource review');
@@ -5481,12 +5531,17 @@ export function campaignPlatforms(privateRoot,candidate,retained){
         file=>bytes(privateRoot,file)).evidence.sha256,link.deployments[area]);
     }
   }
-  const {result,feature,deployed}=deploymentPair(privateRoot,mac,linux);
-  result.resources=campaignResource(privateRoot,feature,linux,deployed);
+  const pair=deploymentPair(privateRoot,mac,linux);
+  const {result,feature,deployed}=pair;
+  // 현행 예약이 있으면 그 최초 결과를 판독한다. 그 실패를 이전 측정으로 덮지 않는다.
+  const reuse=linux.commit!==candidate.commit&&resourceRuns(feature,candidate.commit).length>0;
+  result.resources=campaignResource(privateRoot,feature,linux,deployed,
+    reuse?retainedImage(privateRoot,pair,linux,candidate):undefined);
   return result;
 }
 
 function deploymentPair(privateRoot,mac,linux,active120){
+  let linuxReview;
   const readFile=file=>bytes(privateRoot,file);
   const feature=JSON.parse(readFile('v460-vms/VMS-ACCEPTANCE/feature-run.json'));
   const result={};
@@ -5498,6 +5553,7 @@ function deploymentPair(privateRoot,mac,linux,active120){
     assert(digest(raw)===row.evidence.sha256&&review.run===row.run&&review.head===row.head&&review.tree===row.tree&&
       review.decision==='PASS'&&message(review.reviewer)&&review.cleanup==='PASS','missing deployment review '+area);
     const root=review.directory;
+    if(area==='cleanLinux')linuxReview=review;
     assert(safeFile(root)&&root.startsWith('v460-vms/VMS-ACCEPTANCE/'),'foreign deployment');
     const originals={};
     result[area]={run:row.run,review:row.evidence.sha256,scope:row.scopeSha256,originals};
@@ -5514,7 +5570,7 @@ function deploymentPair(privateRoot,mac,linux,active120){
     };
   });
   const deployed=compareDeployments(mac??linux,linux,...readers);
-  return {result,feature,deployed};
+  return {result,feature,deployed,linuxReview};
 }
 
 
@@ -6001,6 +6057,8 @@ export function retainedCampaign(root,candidate,uiRoot,claimIds,active120){
         assert.equal(previous.result[area].review,deployments[area]);
         accepted.deployments[area]=deployments[area];
       }
+      if(requested.has('cleanLinux')&&source.commit!==acceptance.commit)
+        accepted.linuxImage=retainedImage(privateRoot,previous,source,acceptance);
     }
     if(!needed.length && !requested.has('actual-ui'))return accepted;
     // 공식 자식이 새 증거 루트만 받는 경우 최초 원장의 승인·지도·계획으로 위치를 찾는다.

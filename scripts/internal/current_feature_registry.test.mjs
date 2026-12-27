@@ -4387,6 +4387,51 @@ test('Decision displays bind the owning incident, stored state, scores, derived 
   }
 });
 
+test('Linux resource reservation keeps the original deployment separate from the new gate',async t=>{
+  const {campaignResource}=await import('./current_feature_registry.mjs');
+  const root=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'gate-')));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const dir=path.join(root,'v460-vms/VMS-ACCEPTANCE/measurement'),output=path.join(dir,'actual-copy');
+  fs.mkdirSync(output,{recursive:true});
+  const put=(name,value)=>{const raw=JSON.stringify(value);fs.writeFileSync(path.join(dir,name+'.json'),raw);return digest(raw);};
+  const commit='a'.repeat(40),tree='b'.repeat(40),gateHead='c'.repeat(40),gateTree='d'.repeat(40);
+  const deployed={image:'sha256:'+digest('manifest'),binary:digest('elf'),sdk:digest('sdk'),oci:digest('tar'),source:digest('product')};
+  const binding={productHead:commit,productTree:tree,gateHead,gateTree,deployment:digest('review'),...deployed};
+  const run={feature:'VMS-ACCEPTANCE',source:{head:commit,tree,gateHead,gateTree},state:'observed',
+    kind:'verification',cumulative:2,output,binarySha256:deployed.binary,sdkBindingSha256:deployed.sdk,
+    result:'PASS',exit:0,cleanup:'returned',resourceHold:false};
+  const prior={...run,cumulative:1,source:{head:commit,tree,gateHead:commit},output:dir+'/previous/actual-copy',result:'FAIL'};
+  const read=(...runs)=>campaignResource(root,{focusedU7:[prior,...runs]},{commit,tree},deployed,binding);
+  for(const file of ['product-owner','product-start','product-exit'])put('actual-copy/'+file,{});
+  fs.mkdirSync(path.join(dir,'review'));
+  fs.writeFileSync(path.join(dir,'reserve.py'),'offline');
+  const seal=value=>{
+    const inputs={'gate-binding.json':put('gate-binding',value),'reserve.py':digest('offline'),
+      'review/preflight.json':put('review/preflight',{binding,reviewer:'fixture',decision:'offline',runtimeEligible:true,
+        head:gateHead,tree:gateTree,deployment:binding.deployment,deploymentReview:binding.deployment,
+        currentFocused:1,nextFocused:2,resourceOrdinal:1})};
+    run.number=1;
+    run.probeSha256=put('sealed',inputs);
+    run.planSha256=put('actual-copy/plan',{inputs});
+  };
+  seal(binding);
+  // 새 예약이 없거나 둘이면 이전 실패를 대체할 수 없다. 정상 결속만 다음 kit 입력 검사에 도달한다.
+  assert.throws(()=>read(),/missing or ambiguous/);
+  assert.throws(()=>read(run,run),/missing or ambiguous/);
+  assert.throws(()=>read({...run,result:'FAIL'}),/unqualified resource run/);
+  assert.throws(()=>read({...run,source:{...run.source,head:gateHead}}),/unqualified resource run/);
+  assert.throws(()=>read({...run,source:{...run.source,gateTree:tree}}),/foreign resource gate/);
+  assert.throws(()=>read(run),/wrong Linux resource inputs/);
+  assert.throws(()=>read({...run,probeSha256:digest('other')}),/changed measurement seal/);
+  assert.throws(()=>read({...run,cumulative:3}),/wrong measurement reservation/);
+  put('gate-binding',{...binding,oci:digest('substitute')});
+  assert.throws(()=>read(run),/unsealed resource gate/);
+  for(const name of Object.keys(binding)){
+    seal({...binding,[name]:'0'.repeat(binding[name].length)});
+    assert.throws(()=>read(run),/different resource gate or deployed image/);
+  }
+});
+
 // 종료된 등록 범위와 실제 수집 원본을 따로 바꿔도 다른 캠페인에 합쳐지지 않아야 한다.
 test('campaign binds a single reservation to the approved candidate, return and original hashes',async()=>{
   const {readMonotonicSample}=await import('./v390_longrun_evidence_measurement_lib.mjs');

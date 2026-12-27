@@ -1,3 +1,4 @@
+# sha256 reserve.py 316011b96b133760809892ca59044cb16c7090857972613c7d7057cb0a403d3d
 # sha256 actual.py cc6937ce840d3645c7c25e5dede94e94cd12f91bcedff74b832ce7520afd30b9
 # sha256 kit/detail.py b2629deb3125eed492f173a8c0ea7fb7e6c557465a9b9cccefbd84a8ce50a0dd
 # sha256 kit/observe.py 62382b5d98fe5f8f9c79809a76839f740a565992059da6d26fb6dd0e8a5e14d6
@@ -147,3 +148,104 @@
 @@ -105 +106 @@
 -   execute(d,token,'verify',[*standard,*mount(name),*tools,BASE,'-B','/kit/oracle4.py',a.kind,token],2400)
 +   execute(d,token,'verify',[*standard,*mount(name),*tools,'--env','PRODUCT_CONTAINER_ID='+json.loads((d/'product-owner.json').read_text())['id'],BASE,'-B','/kit/oracle4.py',a.kind,token],2400)
+--- a/reserve.py
++++ b/reserve.py
+@@ -21,0 +22 @@
++  # Authenticate the first deployment with the approved transition chain, not a file allowlist.
+@@ -22,0 +24,4 @@
++  check="""import {retainedCampaign} from './scripts/internal/current_feature_registry.mjs';
++const link=retainedCampaign(process.cwd(),process.argv[1],undefined,['cleanLinux']);
++process.stdout.write(JSON.stringify(link.linuxImage));"""
++  assert gate==json.loads(sp.check_output(['node','--input-type=module','-e',check,head]))
+@@ -24,5 +29 @@
+-  changed=set(git('diff','--name-only',candidate['head'],head).splitlines())
+-  assert changed==set(gate['files']) and gate['inventory']=='PASS' and gate['currentReviewed']==677
+-  allowed={'docs/development-backlog.md','test/vms/linux_cgroup_observation.py','test/vms/linux_cgroup_observation_test.py','test/vms/linux_cgroup_consumer.patch','scripts/internal/feature_semantic_evidence_lib.mjs','test/fixtures/current_feature_attestations.json','test/fixtures/current_feature_registry.json','docs/project-feature-test-inventory.md'}
+-  assert all(k in allowed or k.startswith('test/fixtures/feature-reviews/') for k in changed)
+-  for k,h in gate['files'].items():assert sha(P(k))==h
++  assert gate['oci']==sha(P(candidate['linux'])/'image.oci.tar')
+@@ -29,0 +31,20 @@
++ assert head==git('rev-parse','refs/remotes/origin/v4.6.0')
++ return dict(head=candidate['head'],tree=candidate['tree'],gateHead=head,gateTree=tree)
++def reservation_inputs(s,n,plan,source):
++ pre=read(root/'review/preflight.json')
++ previous=s['focusedU7'][-1]
++ assert pre['runtimeEligible'] is True and pre['reviewer'] and pre['decision']
++ assert pre['currentFocused']==n-1 and pre['nextFocused']==n
++ assert pre['previousResource']==previous['cumulative']
++ assert pre['resourceOrdinal']==previous['number']+1==len(s['focusedU7'])+2
++ assert max(previous['cumulative'],s['finalAcceptanceFocused'][-1]['cumulative'])==n-1
++ assert (pre['head'],pre['tree'])==(source['gateHead'],source['gateTree'])
++ sealed=read(root/'sealed.json')
++ for name in ('reserve.py','review/preflight.json','candidate.json'):
++  assert plan['inputs'][name]==sealed[name]==sha(root/name)
++ if source['head']!=source['gateHead']:
++  gate=read(root/'gate-binding.json')
++  assert plan['inputs']['gate-binding.json']==sealed['gate-binding.json']==sha(root/'gate-binding.json')
++  assert pre['deploymentReview']==gate['deployment'] and pre['binding']==gate
++  assert all(plan[k]==gate[k] for k in ('image','source','binary','sdk'))
++ assert not any(r['source'].get('gateHead')==source['gateHead'] and r['output'].endswith('/actual-copy') for r in s['focusedU7'])
+@@ -34,2 +55 @@
+- assert a.kind=='copy' and n==373 and s['focusedU7'][-1]['cumulative']==354
+- assert read(root/'review/preflight.json')['runtimeEligible'] is True
++ assert a.kind=='copy'
+@@ -37 +57 @@
+- check_candidate(candidate)
++ source=check_candidate(candidate)
+@@ -52,0 +73,2 @@
++ reservation_inputs(s,n,plan,source)
++ for k,h in read(root/'sealed.json').items():assert sha(root/k)==h,k
+@@ -55,4 +77,2 @@
+-
+- for k,h in read(root/'sealed.json').items():assert sha(root/k)==h,k
+- entry=dict(number=len(s['focusedU7'])+2,cumulative=n,feature='VMS-ACCEPTANCE',kind='verification',state='reserved-start',startedAt=now(),source=dict(base=s['base'],head=candidate['head'],tree=candidate['tree'],gateHead=git('rev-parse','HEAD')),output=str(d),planSha256=sha(d/'plan.json'),probeSha256=sha(root/'sealed.json'),observation='U7 Linux resource observation contract conditional ext4, one '+a.kind+' session, Docker quota 4, no retry',binarySha256=a.binary,sdkBindingSha256=read(d/'plan.json')['sdk'],owner=dict(token=token,pid=os.getpid(),path=str(d/'product-owner.json')))
+- assert entry['number']==s['focusedU7'][-1]['number']+1 and s['focusedU7'][-1]['cumulative']==354 and s['finalAcceptanceFocused'][-1]['cumulative']==n-1
++ entry=dict(number=len(s['focusedU7'])+2,cumulative=n,feature='VMS-ACCEPTANCE',kind='verification',state='reserved-start',startedAt=now(),source=dict(base=s['base'],**source),output=str(d),planSha256=sha(d/'plan.json'),probeSha256=sha(root/'sealed.json'),observation='U7 Linux resource observation contract conditional ext4, one '+a.kind+' session, Docker quota 4, no retry',binarySha256=a.binary,sdkBindingSha256=read(d/'plan.json')['sdk'],owner=dict(token=token,pid=os.getpid(),path=str(d/'product-owner.json')))
++ assert entry['number']==s['focusedU7'][-1]['number']+1
+@@ -61,0 +82,26 @@
++def reserved_image(entry):
++ d=root/'actual-copy'
++ assert entry['output']==str(d) and entry['owner']['token']==(root/'reserve.lock').read_text()
++ assert entry['planSha256']==sha(d/'plan.json') and entry['probeSha256']==sha(root/'sealed.json')
++ plan=read(d/'plan.json');sealed=read(root/'sealed.json')
++ assert plan['kind']=='copy' and plan['token']==entry['owner']['token']==read(d/'product-owner.json')['token']
++ for name in ('gate-binding.json','candidate.json','reserve.py','review/preflight.json'):
++  assert plan['inputs'][name]==sealed[name]==sha(root/name)
++ gate=read(root/'gate-binding.json')
++ source=entry['source']
++ assert [source['head'],source['tree'],source['gateHead'],source['gateTree']]==[gate[k] for k in ('productHead','productTree','gateHead','gateTree')]
++ assert all(plan[k]==gate[k] for k in ('image','source','binary','sdk'))
++ assert entry['binarySha256']==gate['binary'] and entry['sdkBindingSha256']==gate['sdk']
++ return gate
++def image_return():
++ # Called after releasing the exclusively loaded image, before independent review.
++ gate=reserved_image(read(feature)['ownedRun'])
++ assert gate['oci']==sha(P(read(root/'candidate.json')['linux'])/'image.oci.tar')
++ images=sp.check_output(['docker','image','ls','--all','--no-trunc','--quiet'],text=True).splitlines()
++ assert gate['image'] not in images
++ out=root/'actual-copy/image-return.json'
++ token=read(root/'actual-copy/product-owner.json')['token']
++ assert token==read(root/'actual-copy/plan.json')['token']==(root/'reserve.lock').read_text()
++ assert token==read(feature)['ownedRun']['owner']['token']
++ receipt=dict(token=token,gateHead=gate['gateHead'],gateTree=gate['gateTree'],image=gate['image'],archive=gate['oci'],absent=True)
++ with out.open('x') as f:json.dump(receipt,f)
+@@ -66,0 +113,19 @@
++ assert entry['planSha256']==sha(d/'plan.json') and entry['probeSha256']==sha(root/'sealed.json')
++ if entry['source']['head']!=entry['source']['gateHead'] or 'gate-binding.json' in read(d/'plan.json')['inputs']:
++  token=entry['owner']['token']
++  gate=reserved_image(entry)
++  assert P(r['review']).resolve()==P(r['review']) and P(r['review']).is_relative_to(root)
++  review=read(P(r['review']))
++  assert sha(P(r['review']))==r['reviewSha256'] and review['binding']==gate
++  assert review['reviewer'] and review['returned'] is True and review['resourceHold'] is False
++  assert review['result']==r['result'] and review['cumulative']==entry['cumulative']
++  source=entry['source']
++  assert [review['source'],review['tree']]==[gate['productHead'],gate['productTree']]==[source['head'],source['tree']]
++  assert [gate['gateHead'],gate['gateTree']]==[source['gateHead'],source['gateTree']]
++  assert review['imageReturnSha256']==sha(d/'image-return.json')
++  release=read(d/'image-return.json')
++  assert release['absent'] is True and release==dict(token=token,gateHead=gate['gateHead'],gateTree=gate['gateTree'],image=gate['image'],archive=gate['oci'],absent=True)
++  final=read(d/'final-return.json')
++  assert final['containersAbsent'] is True and final['volumeAbsent'] is True and final['token']==token
++  assert final['raw']==review['export']['archive']==read(d/'export.json')['archive']
++  assert review['export']['evidence']==read(d/'export.json')['evidence']

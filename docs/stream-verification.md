@@ -379,6 +379,14 @@ raw diff 지문과 동등성 사유, 단일 UI invocation, 집중 승인과 계�
 기존 UI는 한 번의 완전한 수집과 그 집중 보조에만 귀속한다. 전용 녹화와 검색은 실행 때의 빌드 봉인과
 전체 관측·독립 시각 검토를 유지한다. 다른 영역의 동등성이 입증돼도 같은 세션·사건·세대가 필요한 근거는 나누지 않는다.
 플랫폼 배포 성공은 별도 자원 관측을 대체하지 않는다. OCI를 다시 빌드하면 그 이미지로 배포와 자원을 모두 관측한다.
+반환했던 이미지를 다시 적재할 때는 원래 Linux 배포 독립 검토와 빌드에 결속된 `image.oci.tar` 전체 지문을 대조한다.
+예약 전 `retainedCampaign`의 `cleanLinux` 판독에서 얻은 `linuxImage`를 새 측정 디렉터리의 `gate-binding.json`에 기록해
+기존 kit의 봉인 및 계획 입력에 포함한다. 제품 원본의 head·tree와 새 측정을 승인한 gateHead·gateTree를 각각 보존한다.
+기존 태그·이미지와 충돌하면 적재하지 않는다. 적재 후 이미지 ID·ELF·SDK·제품 소스와 실제 실행을 대조한다.
+기존 사전 검토에 승인 대상 head·tree, binding, 배포 검토 지문과 직전·신규 회차를 기록하고 예약 생산자까지 봉인한다.
+측정 후 소유한 이미지를 제거하고 kit의 `reserve.image_return()`으로 부재를 확인한다.
+`image-return.json`에 image·archive·absent와 해당 측정의 token·gateHead·gateTree를 남긴다.
+독립 검토는 binding 전체와 imageReturnSha256을 결속한다. 현행 측정이 있으면 그 최초 결과만 사용한다.
 각 장시간 영역에는 해당 분량의 연속 실행 한 건과 고유 승인·예약·종료·반환이 필요하다.
 
 #### 영역별 관측의 담당과 결속
