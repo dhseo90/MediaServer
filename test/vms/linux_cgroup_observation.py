@@ -21,8 +21,8 @@ def require(condition, reason):
 
 
 def stop_owned(child, clock=time.monotonic_ns):
-    # poll(2) on the child descriptor does not add Popen.wait(timeout)'s
-    # exponential polling delay. Still charge the entire wait through reap.
+    # 자식의 pidfd를 poll(2)로 감시해 Popen.wait(timeout)의
+    # 지수 증가 대기 지연을 피한다. 자식 회수까지 걸린 시간은 모두 포함한다.
     import select
     import subprocess
     active = child.poll() is None
@@ -35,7 +35,7 @@ def stop_owned(child, clock=time.monotonic_ns):
                 polling = select.poll()
                 polling.register(descriptor, select.POLLIN)
             except (AttributeError, OSError):
-                polling = None  # return the child but never certify this observation
+                polling = None  # 자식은 회수하되 이 관측은 적격으로 인정하지 않는다.
         term = clock()
         if active:
             child.terminate()

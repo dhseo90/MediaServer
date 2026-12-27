@@ -682,8 +682,8 @@ import sys
 
 api = json.loads(sys.argv[1])
 api_surface = json.dumps(api, sort_keys=True)
-# Only the fixed front-end rejection pattern in an inline script is a policy literal.
-# The response, markup, attributes, other scripts and actual assignments stay under the original deny list.
+# 인라인 스크립트에서 고정된 프런트엔드 거부 패턴만 정책 문자열로 구분한다.
+# 응답, 마크업, 속성, 다른 스크립트와 실제 값 할당에는 기존 금지 목록을 적용한다.
 import re
 def checked_markup(file):
     source = pathlib.Path(file).read_text()
