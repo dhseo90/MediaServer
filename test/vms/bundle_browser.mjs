@@ -7,7 +7,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {currentRegistry, digest, expectationsForArea, operatorActions, operatorPlan} from '../../scripts/internal/current_feature_registry.mjs';
+import {currentRegistry, withFocusedReturn, digest, expectationsForArea, operatorActions, operatorPlan} from '../../scripts/internal/current_feature_registry.mjs';
 import {readValidationScope, resolveValidationScope} from '../../scripts/internal/validation_scope_lib.mjs';
 import {registerDirectory, ownsDirectory} from '../../scripts/internal/official_run_binding.mjs';
 import {bindChromeCleanup} from '../../scripts/internal/official_test_browser.mjs';
@@ -1143,10 +1143,15 @@ export async function recordingSelection(demand, source, order) {
   return {recording:digest(JSON.stringify(RECORDING_UI_ACTIONS)), 'v420-search':digest(JSON.stringify(plannedActions))};
 }
 
-async function focusedPlan(scopeFile, planFile, evidenceBinary, selected) {
+async function focusedPlan(scopeFile, planFile, evidenceBinary, selected, replay) {
   const plan = read(planFile);
   const source = candidate(plan.commit);
-  const scope = resolveValidationScope(root, readValidationScope(scopeFile));
+  const input = readValidationScope(scopeFile);
+  // 감독자가 자식과 자원을 회수한 뒤에만 이전 원본을 다시 읽는다. 예약 전과 공식 판독에는 전달하지 않는다.
+  assert(input.approval120==null,'mixed focused and official ownership');
+  const resolve = focusedReturn => resolveValidationScope(root,input,{focusedReturn});
+  const scope = replay === undefined ? resolve() :
+    withFocusedReturn(root,planFile,plan,selected,source,scopeFile,input,JSON.parse(replay),resolve);
   assert.equal(source.tree, plan.tree);
   assert.equal(scope.source.headCommit, source.commit);
   assert.equal(scope.source.tree, source.tree);
@@ -1337,7 +1342,7 @@ if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process
       (phase,result)=>console.error(JSON.stringify({phase,result})));
     console.log(JSON.stringify({iteration,httpPort,rtspPort,sample}));
   } else if (args[0] === '--focused-plan') {
-    assert([4,5].includes(args.length), 'supply approved scope, plan, product binary and optional reserved mode');
+    assert([4,5,6].includes(args.length), 'supply approved scope, plan, product binary and optional reserved mode and return pins');
     console.log(JSON.stringify(await focusedPlan(...args.slice(1))));
   } else if (args[0] === '--build-candidate') {
     assert(args.length === 4 || args.length === 5, 'supply published commit, new build directory, previous CMakeCache.txt and optional jobs');

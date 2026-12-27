@@ -452,8 +452,8 @@ def metadata_offline(root, fault):
     ledger, feature = group/'VMS-BUNDLE/correction-record.json',unit/'feature-run.json'
     execution = api.runpy.run_path(str(HERE/'development_unit.py'))
     totals = dict.fromkeys(execution['EXECUTION_AREAS'],0)
-    initial = {str(ledger):put(ledger,dict(finalAcceptanceFocused=[],executions=dict(totals,L2=1))),
-               str(feature):put(feature,dict(finalAcceptanceFocused=[],officialExecutions=0))}
+    initial = {str(ledger):put(ledger,dict(processOwnership=[],finalAcceptanceFocused=[],executions=dict(totals,L2=1))),
+               str(feature):put(feature,dict(feature='VMS-ACCEPTANCE',finalAcceptanceFocused=[],officialExecutions=0))}
     chrome = dict(path=str(browser),sha256=hashlib.sha256(browser.read_bytes()).hexdigest())
     tools = {name:put(private/name,data) for name,data in [
         ('scope.json',{}),('official-env.json',dict(environment={},browser=chrome)),
@@ -477,7 +477,7 @@ def metadata_offline(root, fault):
     monitor.host_limit.return_value = False
     monitor.process.return_value = None
     monitor.remaining.return_value = []
-    monitor.measurement.return_value = {}
+    monitor.measurement.return_value = dict(observerErrors=[])
     def session(command, *, env, stdout, **kwargs):
         require(command==['node','scripts/internal/verify_v390_review4_lab_core_api.mjs','--webrtc-va-metadata-only']
                 and env['MEDIA_SERVER_BIN_PATH']==str(binary) and env['MEDIA_SERVER_API_OBSERVATIONS']=='1'
@@ -498,6 +498,8 @@ def metadata_offline(root, fault):
         isolation = dict(originalSha256=files[names[-1]],probe=dict(reportSha256=files['webrtc-metadata.json']))
         sample = dict(pid=101,httpBase=http,command=args[0],observed=dict(isolation=isolation))
         result = dict(serverReturned=True,directoryReturned=True,plan=digest,files=files,child=child,sample=sample)
+        if fault=='journal':
+            put(private/'pending-reservation.json',{})
         if fault=='mixed':
             owner['plan']='0'*64
             files['webrtc-metadata.json']=put(out/'webrtc-metadata.json',report)
@@ -511,15 +513,58 @@ def metadata_offline(root, fault):
             stdout.write(json.dumps(row,separators=(',',':')).encode()+b'\n')
         child_process=Mock(pid=100)
         child_process.exited.return_value = fault!='timeout'
-        child_process.finish.return_value = dict(groupAbsent=True,errors=[],residualAtFinish=[],signals=[],
-                                                exitCode=child['exitCode'])
+        def finish(*args, **kwargs):
+            if fault=='owner':
+                put(private/(mode+'-owner.json'),{'pid':999})
+            return dict(pid=100,groupAbsent=True,errors=[],residualAtFinish=0,signals=[],exitCode=child['exitCode'])
+        child_process.finish.side_effect = finish
         return child_process
     execution['published_head']=Mock()
+    # 실제 사후 문맥에는 두 원장이 모두 필요하다. 다른 부모, 승인, 파일 및 반환 불일치는 재판독할 수 없다.
+    real_output = subprocess.check_output
+    def read_plan(command, **kwargs):
+        if len(command)==8:
+            script = """
+import {withFocusedReturn} from './scripts/internal/current_feature_registry.mjs';
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+const [root,scope,file,mode,raw]=process.argv.slice(1),pins=JSON.parse(raw);
+const plan=JSON.parse(fs.readFileSync(file)),input=JSON.parse(fs.readFileSync(scope));
+const check=(p,src={commit:plan.commit,tree:plan.tree})=>
+  withFocusedReturn(root,file,plan,mode,src,scope,input,p,()=>true);
+assert(check(pins));
+const alias=file.replace(/plan[.]json$/,'aux-plan.json');
+fs.copyFileSync(file,alias,fs.constants.COPYFILE_EXCL);
+assert.throws(()=>withFocusedReturn(root,alias,plan,mode,{commit:plan.commit,tree:plan.tree},scope,input,pins,()=>true),
+  /foreign focused path/);
+assert.throws(()=>check({...pins,planFile:scope}),/foreign focused path/);
+assert(withFocusedReturn(root,alias,plan,mode,{commit:plan.commit,tree:plan.tree},scope,input,
+  {...pins,planFile:alias},()=>true));
+const spaced=alias.replace('aux-plan','집중 계획');
+fs.copyFileSync(file,spaced,fs.constants.COPYFILE_EXCL);
+assert(withFocusedReturn(root,spaced,plan,mode,{commit:plan.commit,tree:plan.tree},scope,input,
+  {...pins,planFile:spaced},()=>true));
+const {createHash}=await import('node:crypto');
+const base=root+'/.media_server.test/v460-vms/VMS-BUNDLE/correction-record.json';
+const ledger=fs.readFileSync(base);
+try{
+  const changed=JSON.stringify({...JSON.parse(ledger),processOwnership:[{pid:100}]});
+  fs.writeFileSync(base,changed);
+  const ledgers=[createHash('sha256').update(changed).digest('hex'),pins.ledgers[1]];
+  assert.throws(()=>check({...pins,ledgers}),/foreign focused reservation/);
+}finally{fs.writeFileSync(base,ledger)}
+for(const key of ['owner','host','pending','approval','plan'])assert.throws(()=>check({...pins,[key]:'0'.repeat(64)}));
+for(const key of ['ledgers','before'])assert.throws(()=>check({...pins,[key]:pins[key].slice().reverse()}));
+assert.throws(()=>check(pins,{commit:plan.commit,tree:'1'.repeat(40)}));
+"""
+            real_output(['node','--input-type=module','-e',script,str(root),*command[3:5],*command[6:]],
+                        cwd=HERE.parents[1],timeout=30)
+        return json.dumps(measured)
     def run(check=False):
         return api.focused_run(root,planfile,digest,mode,check)
     with patch.object(api,'__file__',str(root/'scripts/internal/official_run.py')), \
          patch.object(api.runpy,'run_path',return_value=execution), patch.object(api.socket,'socket'), \
-         patch.object(api.subprocess,'check_output',return_value=json.dumps(measured)), \
+         patch.object(api.subprocess,'check_output',side_effect=read_plan), \
          patch.object(api.subprocess,'call',return_value=0),patch.object(api,'FocusedObservation',return_value=monitor), \
          patch.object(api,'OwnedSession',side_effect=session) as launch,patch.object(api.signal,'signal'), \
          patch.object(api.time,'monotonic',side_effect=[0,181,182,183,184,185] if fault=='timeout' else [0,1,2,3,4]):
@@ -536,12 +581,13 @@ def metadata_offline(root, fault):
             code=run()
             require(fault in ('ok','failure','timeout') and code==int(fault!='ok'),'wrong metadata result')
         except ValueError as error:
-            require(fault in ('missing','mixed','return') and 'metadata' in str(error),error)
+            require(fault in ('missing','mixed','return') and 'metadata' in str(error)
+                    or fault in ('journal','owner') and 'focused return owner' in str(error),error)
         base=json.loads(ledger.read_bytes())
         done=json.loads(feature.read_bytes())
         row=base['finalAcceptanceFocused'][-1]
         require(base['executions']['L2']==2 and row['kind']=='diagnostic' and done['officialExecutions']==0,'wrong cost')
-        if fault in ('missing','mixed','return'):
+        if fault in ('missing','mixed','return','journal','owner'):
             require(row['cleanup']=='unconfirmed' and done['ownedRun']==row and done['resourceHold'],'ownership lost')
         else:
             require(done['finalAcceptanceFocused']==[row] and row['cleanup']=='returned' and not done['ownedRun']
@@ -603,7 +649,7 @@ def focused_offline(root):
     grant = dict(candidate=source['commit'], tree=source['tree'], focused=[244,246], noRetry=True,
                  media=['ops-source-registry-api'], browser=['events'], conditional={}, official=[31,31])
     feature = dict(officialExecutions=31, ownedRun=None, resourceHold=False, finalAcceptanceFocused=[])
-    baseline = dict(executions={'L2':244}, processOwnership=0, finalAcceptanceFocused=[])
+    baseline = dict(executions={'L2':244}, processOwnership=[], finalAcceptanceFocused=[])
 
     def approve(selected, authority, feature_record, baseline_record, mode):
         return api.focused_scope(selected,authority,feature_record,baseline_record,mode,plan_digest,approval_digest)
@@ -616,6 +662,14 @@ def focused_offline(root):
         raise AssertionError('invalid or duplicate focused reservation accepted')
 
     require(approve(plan,grant,feature,baseline,'ops-source-registry-api') == (source,245),'approved focused reservation')
+    try:
+        api.focused_scope(plan,grant,feature,baseline,'ops-source-registry-api',plan_digest,approval_digest,
+                          dict(approval120=dict(minutes=120)))
+    except ValueError as error:
+        require('mixed focused' in str(error),error)
+    else:
+        raise AssertionError('reserved a focused run with a 120-minute approval')
+    rejects(plan,grant,feature,dict(baseline,processOwnership=None),'ops-source-registry-api')
     for invalid in (dict(grant,tree='f'*40),dict(grant,focused=[244,244]),dict(grant,official=[31,32]),
                     dict(grant,noRetry=False),dict(grant,browser=['events','events']),
                     dict(grant,limits={'browserSeconds':3600})):
@@ -1058,7 +1112,7 @@ def offline():
         collection_offline(root)
         area_offline(root)
         focused_offline(root)
-        for fault in ('ok','input','mixed','missing','return','failure','timeout'):
+        for fault in ('ok','input','mixed','missing','return','failure','timeout','owner','journal'):
             metadata_offline(root/fault,fault)
         with patch.dict(os.environ, {'PATH':'/bin','GH_TOKEN':'fixture','DYLD_INSERT_LIBRARIES':'fixture',
                                      'MEDIA_SERVER_AUTH_USERS_FILE':'foreign'},clear=True):

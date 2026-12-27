@@ -487,7 +487,7 @@ scope={'evidence':[dict(runId='first',campaign='p',claimIds=['v420-search','clea
        'inherit':['first/v420-search','first/cleanMacOS']}
 def invoke(g,sc):
     return decide(plan,g,dict(officialExecutions=3,finalAcceptanceFocused=[]),
-                  dict(executions={'L2':7},finalAcceptanceFocused=[]),'live','plan','grant',sc)
+                  dict(executions={'L2':7},processOwnership=[],finalAcceptanceFocused=[]),'live','plan','grant',sc)
 assert invoke(grant,scope)==(origin,8)
 for g,sc in [(dict(grant,inheritedFocused=[]),scope),(dict(grant,searchReference={}),scope),
              (dict(grant,inheritedFocused=['unknown']),scope),(grant,dict(scope,inherit=[])),

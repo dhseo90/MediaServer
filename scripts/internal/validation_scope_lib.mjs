@@ -63,7 +63,7 @@ function receipt(directory, reference) {
 }
 
 // 각 판정의 원래 run·후보 입력을 대조한다. 최초 실패와 미실행은 승계 대상에서 제외한다.
-export function assessEvidence(root, run, candidate, directory = process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT, features = [], active120) {
+export function assessEvidence(root, run, candidate, directory = process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT, features = [], active120, focusedReturn) {
   const result = {runId:run?.runId, candidate, claims:[], disposition:'undetermined'};
   try {
     if(Object.hasOwn(run,'campaign')){
@@ -73,7 +73,7 @@ export function assessEvidence(root, run, candidate, directory = process.env.MED
       commit(root,candidate);
       return withRegistrySnapshot(root,()=>{
         const read=ids=>{
-          const binding=retainedCampaign(root,candidate,process.env.MEDIA_SERVER_VALIDATION_UI_EVIDENCE_ROOT,ids,active120);
+          const binding=retainedCampaign(root,candidate,process.env.MEDIA_SERVER_VALIDATION_UI_EVIDENCE_ROOT,ids,active120,focusedReturn);
           need(run.runId===binding.invocation && run.campaign===binding.reviewSha256,'different campaign decision');
           const pins={'actual-ui':binding.reviewSha256,...binding.deployments,...binding.focused};
           if(binding.resource)pins['linux-resource']=binding.resource.review;
@@ -168,7 +168,8 @@ function verifyRelease(root, record, candidate, official) {
   need(actual === candidate + '\t' + record.ref, 'remote release head differs');
 }
 
-export function resolveValidationScope(root, input, {official = false, active120} = {}) {
+export function resolveValidationScope(root, input, {official = false, active120, focusedReturn} = {}) {
+  need(!focusedReturn || (!official && !active120 && !input?.approval120), 'mixed focused and official ownership');
   need(input?.schema === 'media-server.validation-scope.v1', 'validation scope schema missing');
   const candidate = commit(root, input.candidate);
   const workFiles = filesBetween(root, input.base, candidate);
@@ -226,7 +227,7 @@ export function resolveValidationScope(root, input, {official = false, active120
   }
   need(changedFiles.every(p => covered.has(p)), 'unmapped changed path');
   need(Array.isArray(input.evidence) && uniqueStrings(input.evidence.map(e => e.runId)), 'evidence selection missing');
-  const evidence = input.evidence.map(run => assessEvidence(root, run, candidate, process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT, features, active120));
+  const evidence = input.evidence.map(run => assessEvidence(root, run, candidate, process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT, features, active120, focusedReturn));
   need(!evidence.some(e => e.disposition === 'undetermined'), 'unresolved evidence identity');
   // 이 목록은 이번 인수에 실제 승계할 주장이다. 무효 주장을 필수 검증 성공으로 사용할 수 없다.
   need(uniqueStrings(input.inherit) && input.inherit.every(key =>

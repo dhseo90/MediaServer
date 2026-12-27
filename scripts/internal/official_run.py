@@ -1044,6 +1044,9 @@ METADATA_DIAGNOSTIC = 'webrtc-va-metadata'
 
 
 def focused_scope(plan, grant, feature, baseline, mode, plan_digest, approval_digest, scope=None):
+    # 공식 120분 전용 승인을 포함한 범위는 집중 예약 전에 차단한다.
+    if (scope or {}).get('approval120') is not None:
+        raise ValueError('mixed focused and official ownership')
     modes = grant['media'] + grant['browser'] + list(grant['conditional'])
     inherited = grant.get('inheritedFocused', [])
     # scope 자체는 예약 직전 focusedPlan의 resolveValidationScope가 최초 원본으로 검증한다.
@@ -1079,7 +1082,7 @@ def focused_scope(plan, grant, feature, baseline, mode, plan_digest, approval_di
         raise ValueError('focused ledgers differ')
     counts = [row['cumulative'] for row in history]
     if (any(type(number) is not int or not 0 < number <= consumed for number in counts)
-            or counts != sorted(set(counts)) or any(row['cleanup'] != 'returned' for row in history)):
+            or counts != sorted(set(counts)) or any(row['cleanup'] != 'returned' or row.get('resourceHold') for row in history)):
         raise ValueError('focused history has an unreturned or invalid reservation')
     current = [row for row in history if row['cumulative'] > initial]
     previous = [row for row in history if row['cumulative'] <= initial and row['source'] == source]
@@ -1096,7 +1099,7 @@ def focused_scope(plan, grant, feature, baseline, mode, plan_digest, approval_di
             or not initial <= consumed < cap or cap - initial != len(modes)
             or plan['official'] != 0 or grant['official'] != [start_official] * 2 or official < approved_official
             or feature.get('ownedRun') or feature.get('resourceHold') or feature.get('hold')
-            or baseline.get('processOwnership') or baseline.get('resourceHold')
+            or baseline.get('processOwnership') != [] or baseline.get('resourceHold')
             or [row['cumulative'] for row in current] != list(range(initial + 1, consumed + 1))
             or [row['mode'] for row in current] != modes[:len(current)]
             or any(row['source'] != source or row['plan'] != plan_digest or row['approval'] != approval_digest
@@ -1808,6 +1811,8 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
                 if hashlib.file_digest(raw, 'sha256').hexdigest() != expected:
                     raise ValueError('focused input fingerprint differs: '+name)
     diagnostic = mode == METADATA_DIAGNOSTIC
+    if diagnostic and plan_path != private/'plan.json':
+        raise ValueError('metadata child requires the approved plan.json')
     binary = root/'build-gst-onnx/media_server' if diagnostic else private/'native/media_server'
     dedicated = mode in RECORDING_COMMANDS
     output = (area/'v3.9.0'/'ui-diagnostic-sweep'/('u7-'+plan['commit'][:12]+'-'+mode)
@@ -1859,10 +1864,12 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
                 with owned_file(base/name,base).open('rb') as raw:
                     if hashlib.file_digest(raw,'sha256').hexdigest() != expected:
                         raise ValueError('focused storage input differs: '+name)
-    def observe_plan():
-        measured = json.loads(subprocess.check_output(
-            ['node','test/vms/bundle_browser.mjs','--focused-plan',str(private/'scope.json'),str(plan_path),str(binary),mode],
-            cwd=root,env=env,text=True,timeout=120))
+    def observe_plan(replay=None):
+        command = ['node','test/vms/bundle_browser.mjs','--focused-plan',str(private/'scope.json'),
+                   str(plan_path),str(binary),mode]
+        if replay is not None:
+            command.append(json.dumps(replay))
+        measured = json.loads(subprocess.check_output(command, cwd=root,env=env,text=True,timeout=120))
         if diagnostic:
             measured['browser'] = str(browser.resolve(strict=True))
         if dedicated:
@@ -1971,7 +1978,7 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
         stamp = lambda: datetime.now(timezone.utc).isoformat()
         row = dict(cumulative=number, kind='diagnostic' if diagnostic or mode in grant['conditional'] else 'verification',
                    approval=approval_digest, collection='isolated-media-observation' if mode in grant['media'] else 'same-candidate-auxiliary', mode=mode,
-                   state='reserved-start', startedAt=stamp(), feature='VMS-ACCEPTANCE', source=source,
+                   state='reserved-start', startedAt=stamp(), feature='VMS-ACCEPTANCE', source=source, supervisor=os.getpid(),
                    officialAtReservation=feature['officialExecutions'],
                    buildSource=measured['buildSource'], platform=measured['platform'],
                    binarySha256=measured['binary'], sdk=measured['sdk'], plan=digest, output=str(output), owner=str(owner_file), **sealed)
@@ -1979,6 +1986,7 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
             json.dump(dict(row=row,before=before),journal)
             journal.flush()
             os.fsync(journal.fileno())
+        pending_pin = read(owned_file(hold, private))[1]
         baseline['executions']['L2'] = number
         baseline['finalAcceptanceFocused'].append(row)
         feature['ownedRun'] = row
@@ -2038,8 +2046,10 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
                 child = OwnedSession(command, observation=observation, cwd=root, env=env, stdout=raw, stderr=subprocess.STDOUT)
                 stage = 'owner'
                 try:
-                    json_write(owner_file, dict(pid=child.pid, tmp=str(temporary), command=command, candidate=source['commit'],
+                    json_write(owner_file, dict(pid=child.pid, supervisor=os.getpid(), tmp=str(temporary),
+                                                command=command, candidate=source['commit'],
                                                 limitSeconds=limit, **(dict(outputIdentity=[owner.st_dev,owner.st_ino]) if dedicated else {})))
+                    owner_pin = read(owned_file(owner_file, private))[1]
                     leader = observation.process(child.pid)
                     if leader is not None:
                         observation.births[child.pid] = leader[8]
@@ -2100,6 +2110,7 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
                                  exit=status, reason=reason, requestedSignals=caught, cleanup=end,
                                  writersDrained=end['groupAbsent'] and status is not None and residual == [],
                                  elapsedSeconds=time.monotonic()-started))
+            host_pin = read(owned_file(host, private))[1]
             preserved = []
             for index, raw in enumerate(retained.values()):
                 with raw:
@@ -2124,8 +2135,19 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
                 details = focused_return(mode,output,log,status,grant,plan,source,measured['binary'],
                                          recording=(measured,temporary,observation,pins))
                 check_archive(measured)
-                if check_environment(measured,feature) != sealed or observe_plan() != measured:
+                # 자원 반환을 실증한 뒤에도 두 잠금과 예약을 유지한다. 원장 선해제나 새 예약 없는 사후 대조다.
+                def check_owner():
+                    if ([read(path)[1] for path in (baseline_path,feature_path)] != reserved
+                            or read(owned_file(hold, private)) != (dict(row=row,before=before),pending_pin)
+                            or pins[owner_file.name] != owner_pin or pins[host.name] != host_pin):
+                        raise ValueError('focused return owner or pending reservation changed')
+                check_owner()
+                replay = dict(ledgers=reserved, pending=pending_pin, owner=owner_pin, host=host_pin,
+                              planFile=str(plan_path), plan=digest, approval=approval_digest, before=before)
+                if check_environment(measured,feature) != sealed or observe_plan(replay) != measured:
                     raise ValueError('focused build or inputs changed during execution')
+                check_inputs()
+                check_owner()
             row.update(details, finishedAt=stamp(), state='observed', exit=status, result=reason,
                        elapsed=time.monotonic()-started,
                        cleanup='returned', map=hashlib.sha256(listing.read_bytes()).hexdigest())

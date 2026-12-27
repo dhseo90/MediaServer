@@ -5508,9 +5508,91 @@ export function compareProductExits({processes,exits,lifecycle}) {
 // 통합 인수의 승인 범위는 후보의 현행 표에서 산출한다. 일반 변경분 검사의 범위와 분리한다.
 // 기존 execution-finish의 종료 행에서 승인 범위와 원문 지문을 다시 찾는다.
 // 실제 UI는 COLLECTED 상태 그대로 참조한다. 독립 판정은 기능 영수증과 424개 조작을 모두 읽은 뒤에만 가능하다.
-// 새 120분 감독기가 승인 원본을 재검증하는 동안에만 이미 반환된 다른 실행을 읽는다.
+// 감독기가 두 잠금을 보유한 동기 사후 판독 동안에만 유효하다. 직렬화한 문맥은 재사용하지 못한다.
+const focusedReturns=new WeakMap();
+export function withFocusedReturn(root,planFile,plan,mode,source,scopeFile,input,pins,resolve){
+  const area=path.join(root,'.media_server.test'), dir=path.dirname(planFile);
+  const group='v460-vms/VMS-ACCEPTANCE/', relative=path.relative(area,dir);
+  assert(relative.startsWith(group) && fs.realpathSync(dir)===dir && /^[a-z0-9-]+$/.test(mode) &&
+    scopeFile===path.join(dir,'scope.json') && planFile===pins.planFile &&
+    path.resolve(planFile)===planFile,'foreign focused path');
+  // 비공개 입력에는 한글·공백도 허용한다. 사전 owned_file과 같은 실경로·소유자·단일 링크를 확인한다.
+  const readPin=(base,name,pin)=>{
+    const file=path.resolve(base,name);
+    assert(file.startsWith(base+path.sep) && fs.realpathSync(file)===file,'foreign focused input');
+    const info=fs.lstatSync(file);
+    assert(info.isFile() && info.nlink===1 && info.uid===process.getuid() && !(info.mode & 0o022),'unowned focused input');
+    const raw=fs.readFileSync(file);
+    assert.equal(digest(raw),pin,'focused return input changed '+name);
+    return raw;
+  };
+  const local=(name,pin)=>JSON.parse(readPin(dir,name,pin));
+  const validate=()=>{
+    const [basePin,featurePin]=pins.ledgers;
+    const feature=JSON.parse(readPin(area,group+'feature-run.json',featurePin));
+    const base=JSON.parse(readPin(area,'v460-vms/VMS-BUNDLE/correction-record.json',basePin));
+    const pending=local('pending-reservation.json',pins.pending);
+    const owner=local(mode+'-owner.json',pins.owner), host=local(mode+'-host.json',pins.host);
+    // 사전 검사에서 소유권과 바이트를 확인한 실제 계획 경로를 사용한다. 일반 집중 계획의 이름은 다를 수 있다.
+    assert.deepEqual(plan,local(path.basename(planFile),pins.plan));
+    assert.deepEqual(input,local('scope.json',plan.tools['scope.json']));
+    const approvalFile=path.resolve(root,plan.approvalFile);
+    const grant=local(path.relative(dir,approvalFile),pins.approval);
+    const row=feature.ownedRun;
+    assert(row && row.state==='reserved-start' && row.feature===feature.feature && !feature.resourceHold &&
+      !feature.hold && !base.resourceHold && Array.isArray(base.processOwnership) &&
+      base.processOwnership.length===0 && row.mode===mode &&
+      row.owner===path.join(dir,mode+'-owner.json') && row.officialAtReservation===feature.officialExecutions &&
+      row.cumulative===base.executions.L2 && row.cumulative===plan.priorL2+plan.order.indexOf(mode)+1 &&
+      plan.order.includes(mode) && row.cumulative<=plan.maxL2 && row.plan===pins.plan &&
+      row.approval===pins.approval && plan.approvalSha256===pins.approval &&
+      source.commit===plan.commit && source.tree===plan.tree &&
+      grant.candidate===source.commit && grant.tree===source.tree,'foreign focused reservation');
+    assert.deepEqual(row.source,source);
+    assert.deepEqual(pending.before,pins.before);
+    if(row.cumulative===plan.priorL2+1){
+      assert.deepEqual(pins.before,[grant.initial[path.join(area,'v460-vms/VMS-BUNDLE/correction-record.json')],
+        grant.initial[path.join(area,group,'feature-run.json')]]);
+    }
+    for(const [file,pin] of Object.entries(plan.tools))readPin(dir,file,pin);
+    assert.deepEqual(pending.row,row);
+    assert.deepEqual(base.finalAcceptanceFocused,[...feature.finalAcceptanceFocused,row]);
+    assert(feature.finalAcceptanceFocused.every(x=>x.cumulative<row.cumulative && x.cleanup==='returned' && !x.resourceHold),
+      'unreturned previous reservation');
+    assert(row.supervisor===process.ppid && owner.supervisor===row.supervisor && owner.candidate===source.commit && host.candidate===source.commit &&
+      owner.pid===host.ownerPid && owner.pid===host.cleanup.pid && host.writersDrained===true &&
+      host.cleanup.groupAbsent===true && host.cleanup.residualAtFinish===0 && host.exit===host.cleanup.exitCode &&
+      Number.isInteger(host.exit) && !host.cleanup.errors.length && !host.cleanup.signals.length &&
+      !host.observerErrors.length && !host.residual.length,'foreign or unreturned focused owner');
+    assert.deepEqual(host.command,owner.command);
+    if(mode==='webrtc-va-metadata'){
+      assert.deepEqual(plan.order,[mode]);
+      assert.deepEqual(grant.media,[mode]);
+      assert.deepEqual(grant.diagnostic,row.diagnostic);
+      assert(row.kind==='diagnostic' && grant.kind===row.kind && row.output===path.join(dir,mode) &&
+        row.binarySha256===row.diagnostic.binary && row.sdk===row.diagnostic.sdk && row.platform===row.diagnostic.platform);
+      assert.deepEqual(row.buildSource,row.diagnostic.buildSource);
+    }
+    return feature;
+  };
+  const key={};
+  focusedReturns.set(key,{feature:validate(),source,root,mode});
+  try{
+    const result=resolve(key);
+    assert(!result?.then,'focused scope must finish during return');
+    validate();
+    return result;
+  }finally{focusedReturns.delete(key);}
+}
+
+// 공식 120분의 위임 승인과 집중 실행의 사후 원본 대조는 서로 대체할 수 없다.
 // 현재 예약의 성공이나 반환을 대신하지 않으며 최종 판독에는 이 문맥이 없다.
 function verifyReplayOwner(feature,active,source,readFile){
+  const focused=focusedReturns.get(active);
+  if(focused){
+    assert.deepEqual(feature,focused.feature,'different focused replay owner');
+    return;
+  }
   const {approval,reservation,invocationId}=active;
   assert(active.unit===feature.feature && active.featureFile==='v460-vms/VMS-ACCEPTANCE/feature-run.json' &&
     /^[0-9a-f]{32}$/.test(invocationId) && feature.ownedRun===reservation.run && !feature.hold && !feature.resourceHold &&
@@ -6413,7 +6495,7 @@ function supportedReceipt(receipt,other){
 
 // 예약 계획과 최종 판정이 같은 전용 실행의 지도와 반환을 소비한다.
 // 과거 실측을 새 예약으로 쓰거나 신규 실행의 사전 승인으로 사용할 수 없다.
-export function retainedCampaign(root,candidate,uiRoot,claimIds,active120){
+export function retainedCampaign(root,candidate,uiRoot,claimIds,active120,focusedReturn){
   root=fs.realpathSync(root);
   return withRegistrySnapshot(root,()=>{
     const snapshot=snapshotFor(root);
@@ -6426,6 +6508,13 @@ export function retainedCampaign(root,candidate,uiRoot,claimIds,active120){
     const file=name=>bytes(privateRoot,name);
     const feature=JSON.parse(file('v460-vms/VMS-ACCEPTANCE/feature-run.json'));
     const requested=new Set(claimIds??['actual-ui',...Object.keys(focused)]);
+    if(focusedReturn){
+      const active=focusedReturns.get(focusedReturn);
+      assert(!active120 && active?.root===root && !requested.has(active.mode),'foreign focused return');
+      assert.deepEqual(active.source,acceptance);
+      assert.deepEqual(active.feature,feature,'focused owner changed');
+    }
+    const replay=focusedReturn??active120;
     const accepted={source,publication,reviewSha256,invocation,acceptance,plan,approval,deployments:{},focused:{}};
     const needed=Object.keys(focused).filter(mode=>requested.has(mode));
     const platforms=['cleanMacOS','cleanLinux'].filter(area=>requested.has(area));
@@ -6433,7 +6522,7 @@ export function retainedCampaign(root,candidate,uiRoot,claimIds,active120){
       assert(link.resource && !resourceRuns(feature,acceptance.commit).length &&
         !feature.acceptanceRuns.some(r=>r.area==='cleanLinux' && r.head===acceptance.commit),
         'resource reservation supersedes origin');
-      const pair=deploymentPair(privateRoot,null,source,active120);
+      const pair=deploymentPair(privateRoot,null,source,replay);
       assert.equal(pair.result.cleanLinux.review,deployments.cleanLinux);
       accepted.resource=retainedResource(privateRoot,pair,link,acceptance);
       const original=feature.focusedU7.find(run=>run.cumulative===accepted.resource.cumulative);
@@ -6446,7 +6535,7 @@ export function retainedCampaign(root,candidate,uiRoot,claimIds,active120){
       Number(requested.has('linux-resource')) && requested.size,
       'unknown evidence claim');
     if(platforms.length){
-      const previous=deploymentPair(privateRoot,requested.has('cleanMacOS')?source:null,requested.has('cleanLinux')?source:null,active120);
+      const previous=deploymentPair(privateRoot,requested.has('cleanMacOS')?source:null,requested.has('cleanLinux')?source:null,replay);
       for(const area of platforms){
         assert.equal(previous.result[area].review,deployments[area]);
         accepted.deployments[area]=deployments[area];
@@ -6494,7 +6583,7 @@ export function retainedCampaign(root,candidate,uiRoot,claimIds,active120){
         }
       }
       assert(receipt,'missing original official collection');
-      campaignRun(feature,'actualUI',source,receipt,file,readRunnerSummary(bytes(ui,receipt.summary.file)),active120);
+      campaignRun(feature,'actualUI',source,receipt,file,readRunnerSummary(bytes(ui,receipt.summary.file)),replay);
       Object.assign(accepted,{binary:receipt.binary,sdk:receipt.sdk,platform:receipt.platform});
     }
     if(!needed.length)return accepted;
