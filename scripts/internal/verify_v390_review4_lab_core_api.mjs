@@ -24,7 +24,12 @@ with exact HTTP readback and cleanup. The command owns a throwaway local server 
 not perform external WHEP/TURN, UI, or long-run checks.
 `);
 }
-assertKnownOptions(rawArgs, ["h", "help", "http-base", "file"]);
+assertKnownOptions(rawArgs, ["h", "help", "http-base", "file", "webrtc-va-metadata-only"]);
+const metadataOnly=rawArgs.includes("--webrtc-va-metadata-only");
+const diagnostic={plan:process.env.MEDIA_SERVER_METADATA_DIAGNOSTIC};
+if(metadataOnly && (rawArgs.length!==1 || !/^[a-f0-9]{64}$/.test(diagnostic.plan??"") ||
+   !process.env.MEDIA_SERVER_METADATA_ORIGINAL || process.env.MEDIA_SERVER_API_OBSERVATIONS!=="1"))
+  throw Error("missing owned metadata diagnostic");
 
 let httpBase = process.env.MEDIA_SERVER_VERIFY_LAB_CORE_HTTP_BASE || "";
 let externalServerRequested = Boolean(process.env.MEDIA_SERVER_VERIFY_LAB_CORE_HTTP_BASE);
@@ -63,12 +68,14 @@ let ready = false;
 let completed = false;
 let output = Promise.resolve([]);
 let eventInput;
-const outsideReport = fs.mkdtempSync(path.join(os.tmpdir(), "unlisted-report-"));
+const outsideReport = metadataOnly?"":fs.mkdtempSync(path.join(os.tmpdir(), "unlisted-report-"));
 const unlisted = path.join(outsideReport, "unlisted.json");
 let managedWorkDir = "";
 const managedLogs = [];
 
-try {
+if(metadataOnly){
+  await diagnoseMetadata();
+}else try {
   const reportBytes = Buffer.from(JSON.stringify({schema:"media-server.review4-lab-report.v1", marker:reportMarker}));
   fs.writeFileSync(reportPath, reportBytes, {mode:0o600,flag:"wx"});
   reportCreated = true;
@@ -610,13 +617,87 @@ async function observeOwnedPlayback(handoff) {
   assert(JSON.stringify(before)===JSON.stringify(after),"tracking fixture retained");
 }
 
-async function observeMediaTransports() {
-  const root="/lab/analysis/taps";
-  const idle=async()=>{
-    const state=(await request("GET",root,undefined,200)).json;
-    assert(state.activeTaps===0 && state.taps.length===0,"unreturned transport tap");
-  };
-  await idle();
+// 동일한 격리 서버에서 WebRTC 자식 하나만 실행한다. 종료와 원본 보존은 관측 실패에도 수행한다.
+async function diagnoseMetadata(){
+  const target=process.env.MEDIA_SERVER_METADATA_ORIGINAL,dir=path.dirname(target);
+  const hash=bytes=>crypto.createHash("sha256").update(bytes).digest("hex");
+  const read=name=>fs.readFileSync(path.join(dir,name));
+  assert(fileToken==="sample_h264.mp4" && path.basename(target)==="managed-metadata-originals.json","wrong diagnostic input");
+  const privateRoot=path.dirname(dir);
+  const plan=path.join(privateRoot,"plan.json");
+  const {row}=JSON.parse(fs.readFileSync(path.join(privateRoot,"pending-reservation.json")));
+  assert(hash(fs.readFileSync(plan))===diagnostic.plan && row.plan===diagnostic.plan && row.kind==="diagnostic" &&
+    row.mode==="webrtc-va-metadata" && row.state==="reserved-start" && row.output===dir &&
+    path.basename(dir)===row.mode && row.binarySha256===hash(fs.readFileSync(process.env.MEDIA_SERVER_BIN_PATH)),
+    "missing matching metadata reservation");
+  let first;
+  try{
+    await ensureServerReady();
+    await observeMediaTransports();
+  }catch(error){
+    first=error;
+    diagnostic.firstError=error.message;
+    console.error("metadata first failure",error);
+  }
+  try{
+    await finishOwnedApi(managedServer,ownedPorts,3000,output);
+    diagnostic.serverReturned=true;
+  }finally{
+    // 출력 스트림이 닫힌 뒤 증거만 복사한다. 미반환 시 작업 경로와 예약을 보존한다.
+    diagnostic.files={};
+    for(const name of ["stdout.log","stderr.log","chrome.log","webrtc-metadata.json"]){
+      const file=path.join(managedWorkDir,name);
+      if(!managedWorkDir || !fs.lstatSync(file,{throwIfNoEntry:false})?.isFile())continue;
+      fs.copyFileSync(file,path.join(dir,name),fs.constants.COPYFILE_EXCL);
+      diagnostic.files[name]=hash(read(name));
+    }
+    if(fs.existsSync(target))diagnostic.files[path.basename(target)]=hash(read(path.basename(target)));
+    if(diagnostic.serverReturned && managedWorkDir){
+      const report=diagnostic.files["webrtc-metadata.json"] && JSON.parse(read("webrtc-metadata.json"));
+      const owner=report?.browserOwner;
+      if(owner && !report.cleanupError && owner.plan===diagnostic.plan &&
+          path.dirname(owner.userDataDir)===managedWorkDir && !fs.existsSync(owner.userDataDir)){
+        fs.rmSync(managedWorkDir,{recursive:true});
+        diagnostic.directoryReturned=true;
+      }
+    }
+    console.log(JSON.stringify({metadataReturn:diagnostic}));
+  }
+  if(first)throw first;
+  assert(diagnostic.directoryReturned,"metadata work directory not returned");
+  const {checkMediaCondition,verifyReceiverOriginal}=await import("./current_feature_registry.mjs");
+  const sample=diagnostic.sample,rtc=sample.observed,probe=rtc.isolation.probe;
+  const log=read("stderr.log").toString("utf8");
+  verifyReceiverOriginal(rtc,new Map(Object.entries(diagnostic.files)),read);
+  for(const owner of [rtc,probe]){
+    const tracks=videoStarts(log).filter(t=>t.session===owner.ownerSha256);
+    assert(tracks.length===1 && JSON.stringify(tracks[0])===JSON.stringify(owner.productVideo),"different video owner");
+  }
+  const report=JSON.parse(read("webrtc-metadata.json")),peer=report.receiverObservation;
+  // 거부 이후의 추가 수신은 구분해 보관한다. 등록된 진척 조건은 같은 연결에서 영상이 전진하는 것이다.
+  const received=peer.received??[];
+  const sizes={};
+  for(const sample of received){
+    assert(sample.session===peer.session && Number.isSafeInteger(sample.bytes) && sample.bytes>0 &&
+      sample.bytes<=peer.limit && Number.isFinite(sample.atMs),"foreign diagnostic message");
+    sizes[sample.bytes]=(sizes[sample.bytes]??0)+1;
+  }
+  assert(received.some(m=>m.sequence===probe.receivedMessage?.sequence && m.bytes===probe.receivedMessage.bytes &&
+    m.atMs===probe.receivedMessage.atMs) && JSON.stringify(sizes)===JSON.stringify(peer.sizes),"unbound received message");
+  assert(hash(peer.session)===probe.ownerSha256 && peer.limit===probe.limit && report.receiverLimit===peer.limit &&
+    peer.sizes[probe.receivedMessage.bytes]>0 && peer.maximum===Math.max(...Object.keys(peer.sizes).map(Number)) &&
+    peer.maximum<=peer.limit && JSON.stringify(metadataWriteErrors(log).filter(e=>e.session===probe.ownerSha256))===
+    JSON.stringify(probe.writeErrors),"different diagnostic receiver or final trace");
+  const conditions=[];
+  for(const id of ["MEDIA-018","MEDIA-020"])for(const kind of ["normal","error","boundary"]){
+    try{ conditions.push({id,kind,evidence:checkMediaCondition(id,kind,[sample])}); }
+    catch(error){ conditions.push({id,kind,error:error.message}); }
+  }
+  console.log(JSON.stringify({metadataConditions:conditions}));
+  assert(conditions.every(row=>row.evidence?.length),"incomplete diagnostic observations");
+}
+
+async function observeStaticRedaction(){
   // 정적 redaction의 원본 쌍과 픽셀 비교를 그대로 사용한다. 다른 서버나 공용 결과 경로는 금지한다.
   const directory=path.join(managedWorkDir,"redaction");
   const report=path.join(managedWorkDir,"redaction.json");
@@ -651,10 +732,20 @@ async function observeMediaTransports() {
     Array.isArray(readback.result.detections),"LAB-014 image content differs");
   console.log(JSON.stringify({command:"verify-redaction",exit:0,signal:null,asset,images,comparison,
     role:"development-off",detections:readback.result.detections.length}));
+}
+
+async function observeMediaTransports() {
+  const root="/lab/analysis/taps";
+  const idle=async()=>{
+    const state=(await request("GET",root,undefined,200)).json;
+    assert(state.activeTaps===0 && state.taps.length===0,"unreturned transport tap");
+  };
+  await idle();
+  if(!metadataOnly) await observeStaticRedaction();
   const {observeHandoff}=await import("../../test/vms/events_browser.mjs");
   const server=managedServer, pid=server.pid;
   const ws="verify-ws-metadata",rtc="verify-webrtc-va-metadata";
-  for(const command of [ws,rtc]){
+  for(const command of metadataOnly?[rtc]:[ws,rtc]){
     const launched=process.hrtime.bigint();
     const args=[command,"--http-base",httpBase,"--file",fileToken];
     const summary=path.join(managedWorkDir,"webrtc-metadata.json");
@@ -665,8 +756,14 @@ async function observeMediaTransports() {
       args.push("--debug-port",String(port),"--summary-file",summary,"--log-file",path.join(managedWorkDir,"chrome.log"));
     }
     try {
-      const {stdout,stderr}=await promisify(execFile)("./server.sh",args,{env:{...process.env,
+      const running=promisify(execFile)("./server.sh",args,{env:{...process.env,
+        ...(metadataOnly?{MEDIA_SERVER_GST_CACHE_DIR:path.join(managedWorkDir,"gst")} : {}),
         MEDIA_SERVER_SKIP_LOCAL_ENV:"1",TMPDIR:managedWorkDir,MEDIA_SERVER_OBSERVE_WS_ASSETS:command===ws?"1":"0"}});
+      if(metadataOnly){
+        diagnostic.child={pid:running.child.pid,args};
+        running.child.once("exit",(exitCode,signal)=>Object.assign(diagnostic.child,{exitCode,signal}));
+      }
+      const {stdout,stderr}=await running;
       let observed;
       if(command===ws){
         const rows=stdout.split(/\r?\n/).filter(line=>line.startsWith('{"webSocket":'));
@@ -727,9 +824,11 @@ async function observeMediaTransports() {
       const handoff=await observeHandoff(command,pid,httpBase,digest(fileToken),release,
         ()=>managedServer===server && server.pid===pid && server.exitCode===null && server.signalCode===null,
         (phase,result)=>console.error(JSON.stringify({phase,pid,result})));
-      console.log(JSON.stringify({command,exit:0,signal:null,httpBase,role:"development-off",pid,handoff,
+      const sample={command,exit:0,signal:null,httpBase,role:"development-off",pid,handoff,
         inputSha256:digest(fileToken),stdoutSha256:digest(stdout),stderrSha256:digest(stderr),
-        observed:command===ws?observed:Object.fromEntries(fields.map(key=>[key,observed[key]]))}));
+        observed:command===ws?observed:Object.fromEntries(fields.map(key=>[key,observed[key]]))};
+      if(metadataOnly)diagnostic.sample=sample;
+      console.log(JSON.stringify(sample));
       await idle();
       if(command===rtc)return handoff;
     }catch(error){
@@ -846,6 +945,7 @@ async function ensureServerReady() {
       MEDIA_SERVER_BUILD_DIR:process.env.MEDIA_SERVER_BUILD_DIR || path.join(process.cwd(), "build-gst-onnx"),
       MEDIA_SERVER_AUTH_MODE:"off",
       ...(eventInput?{MEDIA_SERVER_WEBRTC_TRACE:"1"}:{}),
+      ...(metadataOnly?{MEDIA_SERVER_GST_CACHE_DIR:path.join(managedWorkDir,"gst")} : {}),
       MEDIA_SERVER_LISTEN_ADDRESS:"127.0.0.1",
       MEDIA_SERVER_HTTP_LISTEN_ADDRESS:"127.0.0.1",
       MEDIA_SERVER_LISTEN_PORT:String(rtspPort),

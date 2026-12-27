@@ -3556,7 +3556,7 @@ const mediaOperations=new Map([
   ['SAFE-003','SSE'],['LAB-015','source-SSE'],['LAB-020','SSE'],
 ]);
 // 임시 디렉터리 정리 뒤에도 봉인된 수신 요약과 실제 SDK 오류 행을 직접 재판독한다.
-function verifyReceiverOriginal(rtc,files,read){
+export function verifyReceiverOriginal(rtc,files,read){
   const name='managed-metadata-originals.json',probe=rtc.isolation.probe;
   assert(probe.productVideo?.session===probe.ownerSha256 && hashPattern.test(probe.productVideo.track) &&
     hashPattern.test(probe.productVideo.line),'missing product receiver track');

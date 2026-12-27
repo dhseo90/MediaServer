@@ -1154,6 +1154,27 @@ async function focusedPlan(scopeFile, planFile, evidenceBinary, selected) {
   const registry = currentRegistry(root);
   const modes = new Set(plan.order);
   assert.equal(modes.size, plan.order.length, 'duplicated focused selection');
+  if (modes.has('webrtc-va-metadata')) {
+    // 진단은 공식 UI 선택이나 전용 녹화와 묶지 않는다. 빌드의 원출처도 바꾸지 않는다.
+    assert.deepEqual(plan.order,['webrtc-va-metadata']);
+    assert.equal(selected,plan.order[0]);
+    assert.deepEqual(plan.roleActionPlans,{});
+    const product=path.join(root,'build-gst-onnx/media_server');
+    assert.equal(evidenceBinary,product);
+    assert.equal(fs.realpathSync(product),product);
+    const {commit,tree}=read(path.join(path.dirname(product),'official-build-inputs.json')).source;
+    assert.match(commit,/^[0-9a-f]{40}$/);
+    const git=(...args)=>execFileSync('git',['--no-replace-objects',...args],{cwd:root,encoding:'utf8'}).trim();
+    assert.equal(git('rev-parse',commit+'^{tree}'),tree);
+    git('merge-base','--is-ancestor',commit,source.commit);
+    // 중간 변경 뒤 원복한 경우도 검사한다. 공식 빌드의 설정과 실제 링크 입력은 감독기가 별도로 대조한다.
+    assert.equal(git('rev-list','--full-history','-1',commit+'..'+source.commit,'--','.',
+      ':!docs',':!scripts/internal',':!test/fixtures',':!test/vms'),'');
+    assert.equal(git('rev-list','--full-history','-1',commit+'..'+source.commit,'--',
+      'test/vms/official_build_profile.py','test/vms/official_build_owner.py','scripts/internal/official_sdk_child.keys'),'');
+    return {source,buildSource:{commit,tree},ref:scope.source.release.ref,...nativeBuild(product),product,
+      platform:[os.platform(),os.release(),os.arch()].join(' ')};
+  }
   let manifests;
   if (modes.has('recording') || modes.has('v420-search')) {
     const file = path.join(path.dirname(planFile),'campaign-demand.json');

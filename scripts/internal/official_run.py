@@ -1040,6 +1040,9 @@ RECORDING_COMMANDS = {
 }
 
 
+METADATA_DIAGNOSTIC = 'webrtc-va-metadata'
+
+
 def focused_scope(plan, grant, feature, baseline, mode, plan_digest, approval_digest, scope=None):
     modes = grant['media'] + grant['browser'] + list(grant['conditional'])
     inherited = grant.get('inheritedFocused', [])
@@ -1056,6 +1059,12 @@ def focused_scope(plan, grant, feature, baseline, mode, plan_digest, approval_di
         raise ValueError('inherited evidence cannot also be reserved or cited')
     if 'searchReference' in grant and 'v420-search' in modes:
         raise ValueError('search cannot be both reserved and cited')
+    if METADATA_DIAGNOSTIC in modes and (
+            modes != [METADATA_DIAGNOSTIC] or grant['media'] != modes or grant.get('kind') != 'diagnostic'
+            or grant.get('diagnostic') is None or 'reuse.json' in plan['tools']
+            or 'searchReference' in grant or 'stabilizationInvocation' in grant
+            or feature['officialExecutions'] != grant['official'][0]):
+        raise ValueError('metadata requires one independent diagnostic')
     limits = grant.get('limits', {})
     stabilization = grant.get('stabilizationInvocation')
     if stabilization is not None and (not isinstance(stabilization, str) or not re.fullmatch(r'[a-f0-9]{32}', stabilization)):
@@ -1079,7 +1088,7 @@ def focused_scope(plan, grant, feature, baseline, mode, plan_digest, approval_di
     # 처음에는 승인 당시 두 원장을 확인한다. 이어서 동일 승인 구간을 확인할 때는 최초 예약의 공식 누계를 사용한다.
     start_official = current[0].get('officialAtReservation', official) if current else official
     if (source != {'commit':grant['candidate'], 'tree':grant['tree']} or grant['noRetry'] is not True
-            or not set(grant['media']).issubset({'ops-source-registry-api','storage-contracts-with-440'})
+            or not set(grant['media']).issubset({'ops-source-registry-api','storage-contracts-with-440',METADATA_DIAGNOSTIC})
             or not set(grant['conditional']).issubset({'response-impact'})
             or plan['order'] != modes or len(modes) != len(set(modes)) or mode not in modes
             or limits.get('browserSeconds', 180) != 180
@@ -1173,13 +1182,27 @@ def recording_build(root, execution, feature, measured, tools, selected, invocat
     return dict(productPath=measured['product'], buildInvocation=row['invocation'], sealSha256=pin)
 
 
-def compare_focused_inputs(root, build, prefix, official_file):
+def compare_focused_inputs(root, build, prefix, official_file, diagnostic=False):
     # 공식 snapshot의 ns 정수를 Python에서 직접 읽고 격리 위치와 소유 inode만 대조 위치에서 얻는다.
     profile = runpy.run_path(str(root/'test/vms/official_build_profile.py'))
     approved = json.loads(official_file.read_bytes())
     directory = owned_dir(build).stat()
     expected = dict(approved, buildDirectory=str(build), buildIdentity=[directory.st_dev, directory.st_ino])
-    if profile['input_snapshot'](root, build, prefix, expected) != expected:
+    actual = profile['input_snapshot'](root, build, prefix, expected)
+    if diagnostic:
+        # 원래 프로필은 불변이다. 두 후보의 관계는 계획에서 검증하고 현재 경로·소유권과 빌드 산출물을 재측정한다.
+        if (approved != expected or approved != profile['read_receipt'](build,'inputs')
+                or actual['source']['trackedDiffSha256'] != hashlib.sha256(b'').hexdigest()):
+            raise ValueError('diagnostic build provenance differs')
+        expected['source'] = dict(approved['source'], **{key:actual['source'][key] for key in ('commit','tree')})
+        graph, objects = profile['configured_snapshot'](root, build, approved)
+        configured = profile['read_receipt'](build,'configured')
+        products = {path.name:profile['measure'](path) for path in profile['product_paths'](root, build, objects)}
+        if (configured != dict(graph, schema=profile['SCHEMA'], inputsSha256=profile['sha256'](official_file))
+                or profile['read_receipt'](build,'built') != dict(schema=profile['SCHEMA'], products=products,
+                    configuredSha256=profile['sha256'](profile['receipt_path'](build,'configured')))):
+            raise ValueError('diagnostic configured graph or product differs')
+    if actual != expected:
         raise ValueError('focused SDK, model or fixture identity differs')
 
 
@@ -1524,10 +1547,66 @@ def recording_search_reference(root, history, reference, measured, inputs, envir
     return dict(source=source, resolver=selected, **reference, **result)
 
 
+def metadata_return(output, log, status, measured, temporary, observation, pins):
+    """세 포트와 세 프로세스, 브라우저 프로필 및 소유 서버 원문을 최초 예약에 묶는다."""
+    def one(key):
+        row, = [json.loads(line) for line in log.read_text().splitlines() if line.startswith('{"'+key+'":')]
+        return row
+    owner, server = one('ownedDirectory'), one('serverExit')['serverExit']
+    ports = one('releasedLoopbackPorts')['releasedLoopbackPorts']
+    proof = one('metadataReturn')['metadataReturn']
+    state = Path(owner['ownedDirectory'])
+    report = json.loads((output/'webrtc-metadata.json').read_bytes())
+    child, browser = proof['child'], report['browserOwner']
+    profile = Path(browser['userDataDir'])
+    http, rtsp, debug = ports
+    base = 'http://127.0.0.1:'+str(http)
+    plan = hashlib.sha256((output.parent/'plan.json').read_bytes()).hexdigest()
+    if (proof['plan'] != plan or browser['plan'] != plan or state.parent != temporary
+            or not state.name.startswith('media-server-review4-lab-core-') or profile.parent != state
+            or not profile.name.startswith('media-server-chrome-') or report.get('cleanupError')
+            or proof['directoryReturned'] is not True or proof['serverReturned'] is not True
+            or len(set(ports)) != 3 or any(type(port) is not int or not 0 < port < 65536 for port in ports)
+            or child['args'] != ['verify-webrtc-va-metadata','--http-base',base,'--file','sample_h264.mp4',
+                '--debug-port',str(debug),'--summary-file',str(state/'webrtc-metadata.json'),'--log-file',str(state/'chrome.log')]
+            or report['debugPort'] != debug or report['httpBase'] != base or report['file'] != 'sample_h264.mp4'):
+        raise ValueError('focused metadata owner, ports or summary differ')
+    pids = [owner['pid'], child['pid'], browser['pid']]
+    if (len(set(pids)) != 3 or any(type(pid) is not int or pid <= 1 or pid not in observation.births
+            or observation.process(pid) is not None for pid in pids)
+            or observation.products != {owner['pid']:measured['product']}
+            or observation.images[browser['pid']][0] != measured['browser']
+            or server['pid'] != owner['pid'] or server['requested'] is not True or server['forced'] is not False
+            or not 0 <= server['elapsedMs'] < 3000 or server['exitCode'] != 0 or server['signal'] is not None
+            or (browser['exitCode'],browser['signal']) not in ((0,None),(None,'SIGTERM'))
+            or (child['exitCode'] is None) == (child['signal'] is None)):
+        raise ValueError('focused metadata process return unconfirmed')
+    files = {Path(k).name:v for k,v in pins.items() if Path(k).parent == Path(output.name)}
+    required = {'stdout.log','stderr.log','chrome.log','webrtc-metadata.json'}
+    if (not required.issubset(files) or files != proof['files']
+            or set(files) - required - {'managed-metadata-originals.json'}):
+        raise ValueError('focused metadata originals differ')
+    details = dict(server=server, child=child, browser=browser, files=files)
+    if not status:
+        sample = proof['sample']
+        conditions = one('metadataConditions')['metadataConditions']
+        if (child['exitCode'] != 0 or report['ok'] is not True or sample['pid'] != server['pid']
+                or sample['httpBase'] != base or sample['command'] != 'verify-webrtc-va-metadata'
+                or sample['observed']['isolation']['originalSha256'] != files['managed-metadata-originals.json']
+                or sample['observed']['isolation']['probe']['reportSha256'] != files['webrtc-metadata.json']
+                or [(v['id'],v['kind']) for v in conditions] != [(i,k) for i in ('MEDIA-018','MEDIA-020')
+                    for k in ('normal','error','boundary')] or any(not v.get('evidence') or 'error' in v for v in conditions)):
+            raise ValueError('focused metadata diagnostic proof incomplete')
+        details['conditions'] = len(conditions)
+    return [state,profile], ports, details
+
+
 def focused_return(mode, output, log, status, grant, plan, source, binary_digest, *, recording=None):
     """기존 하위 판독과 부모의 임시 경로·포트 반환을 함께 대조한다."""
     paths, ports, metadata = [], [], {}
-    if mode == 'ops-source-registry-api':
+    if mode == METADATA_DIAGNOSTIC:
+        paths, ports, metadata = metadata_return(output,log,status,*recording)
+    elif mode == 'ops-source-registry-api':
         rows = [json.loads(line) for line in log.read_bytes().splitlines()
                 if line.startswith((b'{"ownedDirectory":', b'{"serverExit":', b'{"releasedLoopbackPorts":'))]
         owner, ended, returned = rows
@@ -1728,7 +1807,8 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
             with path.open('rb') as raw:
                 if hashlib.file_digest(raw, 'sha256').hexdigest() != expected:
                     raise ValueError('focused input fingerprint differs: '+name)
-    binary = private/'native/media_server'
+    diagnostic = mode == METADATA_DIAGNOSTIC
+    binary = root/'build-gst-onnx/media_server' if diagnostic else private/'native/media_server'
     dedicated = mode in RECORDING_COMMANDS
     output = (area/'v3.9.0'/'ui-diagnostic-sweep'/('u7-'+plan['commit'][:12]+'-'+mode)
               if mode in grant['conditional'] else private/mode)
@@ -1741,6 +1821,8 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
                 'MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT','MEDIA_SERVER_VALIDATION_UI_EVIDENCE_ROOT','MEDIA_SERVER_PLAYWRIGHT_MODULE_PATH',
                 'CODEX_PRIMARY_RUNTIME_PLAYWRIGHT_PATH','CHROME_PATH'}
     env = {key:value for key,value in os.environ.items() if key in env_keys}
+    if diagnostic and 'MEDIA_SERVER_VALIDATION_STABILIZATION_EVIDENCE_ROOT' in os.environ:
+        env['MEDIA_SERVER_VALIDATION_STABILIZATION_EVIDENCE_ROOT'] = os.environ['MEDIA_SERVER_VALIDATION_STABILIZATION_EVIDENCE_ROOT']
     environment = read(private/'official-env.json')[0]
     cfg = environment['environment']
     for key in ('DEVELOPER_DIR','SDKROOT','MACOSX_DEPLOYMENT_TARGET','MEDIA_SERVER_TEST_SDK_VERSION'):
@@ -1749,7 +1831,7 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
     if 'reuse.json' in plan['tools']:
         env.update(MEDIA_SERVER_FOCUSED_SDK_RECEIPT=str(private/'reuse.json'),
                    MEDIA_SERVER_FOCUSED_SDK_SHA256=plan['tools']['reuse.json'])
-    if mode in grant['browser'] or mode in grant['conditional']:
+    if diagnostic or mode in grant['browser'] or mode in grant['conditional']:
         chrome = environment['browser']
         browser = Path(chrome['path'])
         if not browser.is_absolute() or not os.access(browser,os.X_OK):
@@ -1781,6 +1863,8 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
         measured = json.loads(subprocess.check_output(
             ['node','test/vms/bundle_browser.mjs','--focused-plan',str(private/'scope.json'),str(plan_path),str(binary),mode],
             cwd=root,env=env,text=True,timeout=120))
+        if diagnostic:
+            measured['browser'] = str(browser.resolve(strict=True))
         if dedicated:
             measured['runner'] = hashlib.sha256((root/RECORDING_COMMANDS[mode][0]).read_bytes()).hexdigest()
         return measured
@@ -1795,7 +1879,8 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
         approved = read(approved_file)[0]
         selected = dict(env, MEDIA_SERVER_NATIVE_MEMORY_PREFIX=measured['prefix'],
                         MEDIA_SERVER_ONNXRUNTIME_ROOT=measured['prefix'])
-        if any(approved['source'][key] != value for key,value in measured['source'].items()):
+        origin = measured['buildSource'] if diagnostic else measured['source']
+        if any(approved['source'][key] != value for key,value in origin.items()):
             raise ValueError('focused build inputs belong to another candidate')
         if dedicated:
             # 녹화는 원래 Full Profile만 실행한다. 기존 consume이 canonical 경로에서 동일한 입력을 검사한다.
@@ -1804,12 +1889,24 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
         code = (
             'import runpy,sys; from pathlib import Path; '
             'check=runpy.run_path("scripts/internal/official_run.py")["compare_focused_inputs"]; '
-            'check(*map(Path,sys.argv[1:]))'
+            'check(*map(Path,sys.argv[1:5]),diagnostic=sys.argv[5]=="webrtc-va-metadata")'
         )
         if subprocess.call(
-                [sys.executable,'-IB','-c',code,str(root),str(binary.parent),measured['prefix'],str(approved_file)],
+                [sys.executable,'-IB','-c',code,str(root),str(binary.parent),measured['prefix'],str(approved_file),mode],
                 cwd=root, env=selected, timeout=120):
             raise ValueError('focused SDK, model or fixture identity differs')
+        if diagnostic:
+            paths = dict(video=root/'video/sample_h264.mp4',
+                         plugin=Path(measured['prefix'])/'lib/gstreamer-1.0/libgstwebrtc.dylib',
+                         profile=binary.parent/'official-build-profile.json')
+            identity = {k:measured[k] for k in ('binary','buildSource','bindingSha256','sdk','platform','cmakeCacheSha256')}
+            identity['browser'] = chrome['sha256']
+            for key, target in paths.items():
+                with target.open('rb') as raw:
+                    identity[key] = hashlib.file_digest(raw,'sha256').hexdigest()
+            if identity != grant['diagnostic'] or Path(measured['product']) != binary:
+                raise ValueError('approved metadata diagnostic inputs differ')
+            return {'diagnostic':identity}
         if grant.get('stabilizationInvocation'):
             product = root/'build-gst-onnx/media_server'
             if Path(str(product)+'.native-sdk').read_bytes() != Path(str(binary)+'.native-sdk').read_bytes():
@@ -1872,7 +1969,7 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
         if any(os.path.lexists(path) for path in (log, owner_file, host, listing, initial, captured, reservation, output)):
             raise ValueError('focused execution evidence already exists')
         stamp = lambda: datetime.now(timezone.utc).isoformat()
-        row = dict(cumulative=number, kind='diagnostic' if mode in grant['conditional'] else 'verification',
+        row = dict(cumulative=number, kind='diagnostic' if diagnostic or mode in grant['conditional'] else 'verification',
                    approval=approval_digest, collection='isolated-media-observation' if mode in grant['media'] else 'same-candidate-auxiliary', mode=mode,
                    state='reserved-start', startedAt=stamp(), feature='VMS-ACCEPTANCE', source=source,
                    officialAtReservation=feature['officialExecutions'],
@@ -1913,6 +2010,12 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
                         or stat.S_IMODE(owner.st_mode) != 0o700 or any(staged.iterdir())):
                     raise ValueError('recording requires an empty private temporary directory on the evidence volume')
                 command = ['node',*RECORDING_COMMANDS[mode],str(staged)]
+            elif diagnostic:
+                output.mkdir(mode=0o700)
+                env.update(MEDIA_SERVER_BIN_PATH=str(binary), MEDIA_SERVER_BUILD_DIR=str(binary.parent),
+                           MEDIA_SERVER_API_OBSERVATIONS='1', MEDIA_SERVER_METADATA_DIAGNOSTIC=digest,
+                           MEDIA_SERVER_METADATA_ORIGINAL=str(output/'managed-metadata-originals.json'))
+                command = ['node','scripts/internal/verify_v390_review4_lab_core_api.mjs','--webrtc-va-metadata-only']
             elif mode == 'ops-source-registry-api':
                 output.mkdir(mode=0o700)
                 env.update(MEDIA_SERVER_BIN_PATH=str(binary), MEDIA_SERVER_BUILD_DIR=str(binary.parent),
@@ -1943,6 +2046,8 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
                     while True:
                         stage = 'child-exited'
                         if child.exited():
+                            if diagnostic and time.monotonic()-started >= limit:
+                                reason = 'time-limit'
                             break
                         stage = 'focused-logs'
                         focused_logs(temporary, child.pid, retained)

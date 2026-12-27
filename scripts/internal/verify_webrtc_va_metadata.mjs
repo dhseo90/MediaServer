@@ -246,6 +246,7 @@ const summary = {
   ],
 };
 
+const diagnosticPlan=process.env.MEDIA_SERVER_METADATA_DIAGNOSTIC;
 let browser = null;
 try {
   if (!chromePath) {
@@ -262,6 +263,10 @@ try {
   const before=process.hrtime.bigint();
   const browserStart=await browser.evaluate("performance.now()",timeoutMs);
   const result = await browser.evaluate(buildBrowserVerificationExpression(), timeoutMs + holdMs + 5000);
+  if(diagnosticPlan && result?.diagnosticFailure){
+    summary.partial=result;
+    throw Error(result.diagnosticFailure);
+  }
   result.releaseNs=String(before+BigInt(Math.floor((result.releaseMs-browserStart)*1e6)));
   if(result.isolation?.probe){
     const probe=result.isolation.probe;
@@ -296,6 +301,7 @@ try {
       before:validateIce(run.before),after:validateIce(run.after),malformed:run.malformed.status,
       deleted:run.deleted.status,repeated:run.repeated.status};
   }
+  if(diagnosticPlan) Object.assign(summary,result);
   validateResult(result);
   Object.assign(summary, result, { ok: true, pass: 8, fail: 0 });
   logPass("WebRTC video track 수신 확인");
@@ -368,11 +374,12 @@ function buildBrowserVerificationExpression() {
       const metadataShape = ${metadataShape.toString()};
       const receiverBytes = ${receiverBytes.toString()};
       const receiverAnswer = ${receiverAnswer.toString()};
+      const diagnostic = ${Boolean(process.env.MEDIA_SERVER_METADATA_DIAGNOSTIC)};
       const startedAt = Date.now();
       const timeoutMs = ${JSON.stringify(timeoutMs)};
       // 두 연결은 원래 기한 하나를 공유한다. 첫 연결의 자산·정상 관측은 두 번째 연결의 성공 근거가 아니다.
       const run = async limit => {
-      let firstMetadataStream,lastShape;
+      let firstMetadataStream,lastShape,stage="session";
       const state = {
         sessionId: '',
         videoTrack: false,
@@ -508,11 +515,20 @@ function buildBrowserVerificationExpression() {
             try {
               const rawMessage = String(messageEvent.data || '');
               state.messageBytesMax = Math.max(state.messageBytesMax, new TextEncoder().encode(rawMessage).length);
+              if (diagnostic) {
+                const size=new TextEncoder().encode(rawMessage).length;
+                state.receivedSizes??={};
+                state.receivedSizes[size]=(state.receivedSizes[size]||0)+1;
+              }
               const payload = JSON.parse(rawMessage);
               const observedShape=lastShape=metadataShape(payload);
               if(!limit && payload.syncStatus!=='missing')state.receiverLimit=receiverBytes(payload);
               state.lastReceived={session:state.sessionId,bytes:new TextEncoder().encode(rawMessage).length,sequence:payload.metadataSequence,
                 schema:payload.schema,toleranceMs:payload.syncToleranceMs,atMs:performance.now()};
+              if(diagnostic){
+                state.received??=[];
+                state.received.push({...state.lastReceived});
+              }
               // 최초 전송과 같은 스트림에 속한 수신 표본만 마지막 진척으로 기록한다.
               if (!state.metadataShape) {
                 state.metadataShape=observedShape;
@@ -630,6 +646,7 @@ function buildBrowserVerificationExpression() {
         }
         const session = await fetchJson('/webrtc/session?' + params.toString(), { method: 'POST' }, { attempts: 6 });
         state.sessionId = session.sessionId || '';
+        stage="signaling";
         assertOk(state.sessionId && session.offer, 'CreateOffer WebRTC session response missing sessionId/offer');
         assertOk(/H264/i.test(String(session.offer || '')), 'MEDIA-015 WebRTC offer missing H264 codec capability');
         await pc.setRemoteDescription({ type: 'offer', sdp: session.offer });
@@ -673,6 +690,7 @@ function buildBrowserVerificationExpression() {
           });
           state.invalidIce = {status:invalid.status, error:(await invalid.json()).error};
         }
+        stage="metadata";
         iceTimer = setInterval(() => { pollIce().catch(() => {}); }, 500);
 
         while (stillWaiting()) {
@@ -729,20 +747,24 @@ function buildBrowserVerificationExpression() {
               oversized:channel.oversizedDropCount,buffered:channel.bufferedDropCount,
               frames:video?.framesDecoded,connection:pc.connectionState};
           };
+          stage=limit?"receiver-sampling":"reference-sampling";
           const receivedMessage=state.lastReceived;
           const before = await point();
           if(limit){
             // 닫기 전에 같은 열린 채널의 실제 오류와 그 뒤의 영상 진척을 차례로 읽는다.
             const writes=p=>p.dropped-p.interval-p.oversized-p.buffered;
             let failure,progress,after;
+            if(diagnostic)state.receiverBefore=before;
             while(stillWaiting()){
               await wait(250);
               if(!stillWaiting())break;
               const sample=await point();
               if(!sample.open || sample.connection!=='connected')break;
+              if(diagnostic)state.lastOpen=sample;
               if(!failure && writes(sample)>writes(before))failure=sample;
               else if(failure && sample.frames>failure.frames){progress=sample;break;}
             }
+            stage="receiver-close";
             metadataChannel.close();
             while(stillWaiting()){
               after=await point();
@@ -774,6 +796,11 @@ function buildBrowserVerificationExpression() {
           state.isolation={before,after,assetWindow};
         }
         return state;
+      } catch(error) {
+        if(!diagnostic)throw error;
+        state.failureStage=stage;
+        state.diagnosticFailure=String(error?.message||error);
+        return state;
       } finally {
         state.releaseMs=performance.now();
         if (iceTimer) clearInterval(iceTimer);
@@ -801,14 +828,24 @@ function buildBrowserVerificationExpression() {
       }
       };
       const primary=await run(0);
+      // CDP 예외는 이미 관측한 세션 상태를 버리므로 진단은 회수 결과까지 호스트로 전달한 뒤 실패시킨다.
+      const reject=(reason,stage,peer)=>{
+        if(!diagnostic)throw Error(reason);
+        return {primary,peer,diagnosticFailure:reason,failureStage:(peer?"receiver/":"reference/")+stage};
+      };
+      if(primary.diagnosticFailure)return reject(primary.diagnosticFailure,primary.failureStage);
       if(${JSON.stringify(process.env.MEDIA_SERVER_API_OBSERVATIONS==="1" &&
         (process.env.MEDIA_SERVER_DURATION_TRANSPORT!=="1" || process.env.MEDIA_SERVER_DURATION_MINUTES==="30"))}){
         if(!primary.receiverLimit || primary.deleteStatus!==200 || primary.retiredStatus!==404)
-          throw Error('missing reference frame or retirement');
+          return reject('missing reference frame or retirement',primary.deleteStatus!==200?'delete':primary.retiredStatus!==404?'retired':'reference-limit');
         const peer=await run(primary.receiverLimit);
+        if(peer.diagnosticFailure)return reject(peer.diagnosticFailure,peer.failureStage,peer);
+        if(diagnostic)primary.receiverObservation={session:peer.sessionId,limit:primary.receiverLimit,
+          received:peer.received,sizes:peer.receivedSizes,maximum:peer.messageBytesMax,lastOpen:peer.lastOpen};
         if(peer.deleteStatus!==200 || peer.retiredStatus!==404 || peer.sessionId===primary.sessionId ||
             peer.parseErrors.length || !peer.metadataStreamStable || peer.dataChannelLabel!=='va-metadata')
-          throw Error('invalid receiver channel or retirement');
+          return reject('invalid receiver channel or retirement',
+            !peer.metadataMessageCount?'no-message':peer.deleteStatus!==200?'delete':peer.retiredStatus!==404?'retired':'channel',peer);
         const referenceReleaseMs=primary.releaseMs;
         primary.releaseMs=peer.releaseMs;
         primary.isolation.probe={...peer.probe,session:peer.sessionId,answerSha256:peer.answerSha256,
@@ -916,6 +953,7 @@ async function launchBrowser(port) {
     ],
     { env: browserEnvironment(), stdio: ["ignore", "pipe", "pipe"] },
   );
+  if(diagnosticPlan) summary.browserOwner={plan:diagnosticPlan,pid:chrome.pid,userDataDir};
   chrome.once("error", error => process.stderr.write(`Chrome start error: ${error.message}\n`));
   chrome.stdout.on("data", (chunk) => logStream.write(chunk));
   chrome.stderr.on("data", (chunk) => logStream.write(chunk));
@@ -939,6 +977,7 @@ async function launchBrowser(port) {
       } catch (_) {}
     }
     await stopOwnedChrome(chrome);
+    if(diagnosticPlan) Object.assign(summary.browserOwner,{exitCode:chrome.exitCode,signal:chrome.signalCode});
     logStream.end();
     fs.rmSync(userDataDir, { recursive: true, force: true });
   });

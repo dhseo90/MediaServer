@@ -430,6 +430,131 @@ def area_offline(root):
         raise AssertionError('foreign observation accepted')
 
 
+def metadata_offline(root, fault):
+    """실제 두 임시 원장의 예약·감독·반환과 실패 보존을 외부 프로세스 대역으로 대조한다."""
+    from unittest.mock import Mock, patch
+    mode = api.METADATA_DIAGNOSTIC
+    group = root/'.media_server.test/v460-vms'
+    unit = group/'VMS-ACCEPTANCE'
+    private = unit/'metadata'
+    build = root/'build-gst-onnx'
+    for directory in (private,group/'VMS-BUNDLE',build,root/'video',root/'lib/gstreamer-1.0'):
+        directory.mkdir(mode=0o700,parents=True)
+    binary = build/'media_server'
+    browser = Path(sys.executable).resolve()
+    def put(path, data):
+        path.write_bytes(json.dumps(data).encode())
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    side = build/'media_server.native-sdk'
+    side.write_text(str(root)+'\n')
+    origin = dict(commit='c'*40,tree='d'*40)
+    source = dict(commit='a'*40,tree='b'*40)
+    ledger, feature = group/'VMS-BUNDLE/correction-record.json',unit/'feature-run.json'
+    execution = api.runpy.run_path(str(HERE/'development_unit.py'))
+    totals = dict.fromkeys(execution['EXECUTION_AREAS'],0)
+    initial = {str(ledger):put(ledger,dict(finalAcceptanceFocused=[],executions=dict(totals,L2=1))),
+               str(feature):put(feature,dict(finalAcceptanceFocused=[],officialExecutions=0))}
+    chrome = dict(path=str(browser),sha256=hashlib.sha256(browser.read_bytes()).hexdigest())
+    tools = {name:put(private/name,data) for name,data in [
+        ('scope.json',{}),('official-env.json',dict(environment={},browser=chrome)),
+        ('official-build-inputs.json',dict(source=origin))]}
+    identity = dict(buildSource=origin,binary=put(binary,{}),sdk='e'*64,platform='test',cmakeCacheSha256='f'*64,
+                    bindingSha256=hashlib.sha256(side.read_bytes()).hexdigest())
+    measured = dict(identity,product=str(binary),prefix=str(root),source=source,ref='refs/heads/test')
+    grant = dict(kind='diagnostic',media=[mode],browser=[],conditional={},focused=[1,2],official=[0,0],
+                 noRetry=True,initial=initial,candidate=source['commit'],tree=source['tree'],
+                 diagnostic=dict(identity,video=put(root/'video/sample_h264.mp4',{}),browser=chrome['sha256'],
+                    plugin=put(root/'lib/gstreamer-1.0/libgstwebrtc.dylib',{}),
+                    profile=put(build/'official-build-profile.json',{})))
+    request = private/'approval.json'
+    plan = dict(source,order=[mode],tools=tools,priorL2=1,maxL2=2,official=0,
+                approvalFile=str(request),approvalSha256=put(request,grant))
+    planfile = private/'plan.json'
+    digest = put(planfile,plan)
+    if fault=='input':
+        put(root/'video/sample_h264.mp4',42)
+    monitor = Mock(births={101:1,102:2,103:3},products={101:str(binary)},images={103:(str(browser),b'fixture')},errors=[])
+    monitor.host_limit.return_value = False
+    monitor.process.return_value = None
+    monitor.remaining.return_value = []
+    monitor.measurement.return_value = {}
+    def session(command, *, env, stdout, **kwargs):
+        require(command==['node','scripts/internal/verify_v390_review4_lab_core_api.mjs','--webrtc-va-metadata-only']
+                and env['MEDIA_SERVER_BIN_PATH']==str(binary) and env['MEDIA_SERVER_API_OBSERVATIONS']=='1'
+                and env['MEDIA_SERVER_METADATA_DIAGNOSTIC']==digest, 'metadata child dispatch')
+        require(json.loads(feature.read_text())['ownedRun']==json.loads(ledger.read_text())['finalAcceptanceFocused'][-1],
+                'launch before both reservations')
+        state = Path(env['TMPDIR'])/'media-server-review4-lab-core-test'
+        out = private/mode
+        http = 'http://127.0.0.1:51001'
+        owner = dict(plan=digest,pid=103,userDataDir=str(state/'media-server-chrome-test'),exitCode=0,signal=None)
+        report = dict(ok=True,browserOwner=owner,file='sample_h264.mp4',httpBase=http,debugPort=51003)
+        names = ['stdout.log','stderr.log','chrome.log','managed-metadata-originals.json']
+        files = {name:put(out/name,{}) for name in names}
+        files['webrtc-metadata.json'] = put(out/'webrtc-metadata.json',report)
+        args = ['verify-webrtc-va-metadata','--http-base',http,'--file',report['file'],'--debug-port','51003',
+                '--summary-file',str(state/'webrtc-metadata.json'),'--log-file',str(state/'chrome.log')]
+        child = dict(pid=102,args=args,exitCode=int(fault=='failure'),signal=None)
+        isolation = dict(originalSha256=files[names[-1]],probe=dict(reportSha256=files['webrtc-metadata.json']))
+        sample = dict(pid=101,httpBase=http,command=args[0],observed=dict(isolation=isolation))
+        result = dict(serverReturned=True,directoryReturned=True,plan=digest,files=files,child=child,sample=sample)
+        if fault=='mixed':
+            owner['plan']='0'*64
+            files['webrtc-metadata.json']=put(out/'webrtc-metadata.json',report)
+            isolation['probe']['reportSha256']=files['webrtc-metadata.json']
+        if fault=='missing':
+            (out/'stderr.log').unlink()
+        conditions = [dict(id=i,kind=k,evidence=[1]) for i in ('MEDIA-018','MEDIA-020') for k in ('normal','error','boundary')]
+        for row in [dict(ownedDirectory=str(state),pid=101),dict(serverExit=dict(pid=101,requested=True,
+                    forced=fault=='return',elapsedMs=30,signal=None,exitCode=0)),dict(releasedLoopbackPorts=[51001,51002,51003]),
+                    dict(metadataReturn=result),dict(metadataConditions=conditions)]:
+            stdout.write(json.dumps(row,separators=(',',':')).encode()+b'\n')
+        child_process=Mock(pid=100)
+        child_process.exited.return_value = fault!='timeout'
+        child_process.finish.return_value = dict(groupAbsent=True,errors=[],residualAtFinish=[],signals=[],
+                                                exitCode=child['exitCode'])
+        return child_process
+    execution['published_head']=Mock()
+    def run(check=False):
+        return api.focused_run(root,planfile,digest,mode,check)
+    with patch.object(api,'__file__',str(root/'scripts/internal/official_run.py')), \
+         patch.object(api.runpy,'run_path',return_value=execution), patch.object(api.socket,'socket'), \
+         patch.object(api.subprocess,'check_output',return_value=json.dumps(measured)), \
+         patch.object(api.subprocess,'call',return_value=0),patch.object(api,'FocusedObservation',return_value=monitor), \
+         patch.object(api,'OwnedSession',side_effect=session) as launch,patch.object(api.signal,'signal'), \
+         patch.object(api.time,'monotonic',side_effect=[0,181,182,183,184,185] if fault=='timeout' else [0,1,2,3,4]):
+        try:
+            run(True)
+            require(fault!='input','wrong input accepted')
+        except ValueError as error:
+            require(fault=='input' and 'diagnostic inputs' in str(error),error)
+        require(all(hashlib.sha256(Path(k).read_bytes()).hexdigest()==v for k,v in initial.items())
+                and not launch.called,'check consumed reservation')
+        if fault=='input':
+            return
+        try:
+            code=run()
+            require(fault in ('ok','failure','timeout') and code==int(fault!='ok'),'wrong metadata result')
+        except ValueError as error:
+            require(fault in ('missing','mixed','return') and 'metadata' in str(error),error)
+        base=json.loads(ledger.read_bytes())
+        done=json.loads(feature.read_bytes())
+        row=base['finalAcceptanceFocused'][-1]
+        require(base['executions']['L2']==2 and row['kind']=='diagnostic' and done['officialExecutions']==0,'wrong cost')
+        if fault in ('missing','mixed','return'):
+            require(row['cleanup']=='unconfirmed' and done['ownedRun']==row and done['resourceHold'],'ownership lost')
+        else:
+            require(done['finalAcceptanceFocused']==[row] and row['cleanup']=='returned' and not done['ownedRun']
+                    and row['result']=={'ok':'success','failure':'child-exit','timeout':'time-limit'}[fault],'wrong return')
+            if fault=='ok':
+                require(row['conditions']==6 and not row.get('commandResultOnly'),'unbound metadata result')
+        try:
+            run()
+            raise AssertionError('duplicate reservation')
+        except ValueError:
+            require(launch.call_count==1,'duplicate launch')
+
+
 def focused_offline(root):
     from unittest.mock import patch
     unit = root/'.media_server.test'/'v460-vms'/'VMS-ACCEPTANCE'
@@ -933,6 +1058,8 @@ def offline():
         collection_offline(root)
         area_offline(root)
         focused_offline(root)
+        for fault in ('ok','input','mixed','missing','return','failure','timeout'):
+            metadata_offline(root/fault,fault)
         with patch.dict(os.environ, {'PATH':'/bin','GH_TOKEN':'fixture','DYLD_INSERT_LIBRARIES':'fixture',
                                      'MEDIA_SERVER_AUTH_USERS_FILE':'foreign'},clear=True):
             child = native.environment(root)
