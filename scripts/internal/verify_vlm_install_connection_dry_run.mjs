@@ -93,7 +93,9 @@ check("dry-run outputs match expected selectable and disabled options", () => {
     console.log(JSON.stringify({dryRun:item.id,privacy:output.privacy.mode,cloudOptIn:output.privacy.cloudOptInState,
       status:output.decision.status,selectable:output.decision.selectableOptionIds.length,
       blocked:output.decision.blockedReason,disabled:output.options.map(option=>option.disabledReasons),
-      invariants:output.contractInvariants}));
+      warnings:output.warnings,setup:output.options.map(option=>option.requiresRuntimeSetup),
+      privateFields:[output.privacy.sourceLocatorOrCredentialIncluded,output.privacy.promptOrResponseIncluded,
+        output.privacy.providerCredentialEchoed],invariants:output.contractInvariants}));
   }
   return { fixtureCases: fixture.cases.length };
 });

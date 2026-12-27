@@ -174,7 +174,8 @@ def clip_evidence(directory, trigger, count, decoded):
     # 저장 시각이 다른 사건도 각자의 원본·선택 근거와 상대 시각으로 판독한다.
     event = directory.name.removesuffix(".clip")
     files = ["manifest.json", "frame-bundle-manifest.json", "evidence-manifest.json", "encoded/encoded-manifest.json"]
-    record, bundle, evidence, encoded = [read_json((directory / f).read_bytes()) for f in files]
+    raw_manifests = {f: (directory / f).read_bytes() for f in files}
+    record, bundle, evidence, encoded = [read_json(raw_manifests[f]) for f in files]
     clip = record["encodedClip"]
     links = encoded["evidenceLinks"]
     artifacts = evidence["artifacts"]
@@ -196,6 +197,18 @@ def clip_evidence(directory, trigger, count, decoded):
     require(evidence["nonVmsBoundary"]["vmsNvrArchiveApi"] is False
             and encoded["nonVmsBoundary"]["vmsArchiveApi"] is False
             and encoded["nonVmsBoundary"]["boundedShortSegment"] is True, "clip scope changed")
+    # 저장 여부 플래그와 실물 필드를 따로 검사한다. 중첩된 원문도 허용하지 않는다.
+    pending = [record, bundle, evidence, encoded]
+    fields = 0
+    while pending:
+        value = pending.pop()
+        if isinstance(value, dict):
+            fields += len(value)
+            require(not any(re.fullmatch(r"(raw[_-]?)?(prompt|providerRequestBody|providerResponse|rawResponse)",
+                                         key, re.I) for key in value), "raw prompt or provider material")
+            pending.extend(value.values())
+        elif isinstance(value, list):
+            pending.extend(value)
     for policy in (evidence["privacy"], encoded["privacy"]):
         require(policy["rawPromptStored"] is False and all(value is False for value in policy.values()),
                 "clip privacy differs")
@@ -237,11 +250,37 @@ def clip_evidence(directory, trigger, count, decoded):
             and all(link["frameRef"] == frame["frameRef"] and link["relativeToEventMs"] == offset
                     for link, frame, offset in zip(clock["frames"], bundle["frames"], offsets)),
             "decoded PTS and FrameRef differ")
-    return {"mappedPtsMs": mapped_pts, "eventClipPtsMs": clock["eventClipPtsMs"], "manifestDigests": {f: file_digest(directory / f) for f in files}, "triggerMs": trigger,
+    return {"mappedPtsMs": mapped_pts, "eventClipPtsMs": clock["eventClipPtsMs"],
+            "manifestDigests": {f: file_digest(directory / f) for f in files}, "triggerMs": trigger,
+            "privacyScan": {"event": event, "fields": fields, "rawFields": 0,
+                            "files": {f: digest(raw_manifests[f]) for f in files}},
             "relativeMs": offsets, "phases": phases, "selectedIndex": offsets.index(0),
             "selectionReason": choice["selectionReason"], "cleanup": encoded["cleanup"],
             "privacy": [evidence["privacy"], encoded["privacy"]], "scope": [evidence["nonVmsBoundary"],
             encoded["nonVmsBoundary"]], "media": decoded[key], "mediaSha256": key[0]}
+
+
+def reference_privacy(refs):
+    # 경로는 이후 원본 디렉터리와 직접 대조한다. 자유 필드나 바이트 본문을 참조로 보고하지 않는다.
+    flags = ("rawMediaEmbedded", "sourceUrlExposed", "credentialMaterialExposed")
+    kinds = {"eventFrame": "snapshot", "temporalContext": "clip-manifest",
+             "evidenceManifest": "evidence-manifest", "bboxCrop": "bbox-crop"}
+    require(set(refs) == {"schema", "inputMode", *flags, *kinds}
+            and refs["inputMode"] == "event-short-evidence-ref-only"
+            and all(refs[k] is False for k in flags), "private event material")
+    for key, kind in kinds.items():
+        item = refs[key]
+        extra = {"bboxCrop": {"bbox"}, "evidenceManifest": {"schema"},
+                 "temporalContext": {"previousFrameRef", "eventFrameRef", "nextFrameRef", "frameBundleManifest"}}
+        require(set(item) == {"kind", "available", "path"} | extra.get(key, set())
+                and item["kind"] == kind and type(item["available"]) is bool, "unknown reference content")
+    require(refs["evidenceManifest"]["schema"] == "media-server.event-evidence-contract.v1"
+            and all(refs["temporalContext"][k + "Ref"] == "vlmInputRefs." + k
+                    for k in ("previousFrame", "eventFrame", "nextFrame")), "wrong frame reference")
+    box = refs["bboxCrop"]["bbox"]
+    require(set(box) == {"x", "y", "width", "height"} and all(type(v) in (int, float) for v in box.values()),
+            "invalid reference bounds")
+    return {k: refs[k] for k in flags}
 
 
 def evidence_refs(refs, expected):
@@ -291,7 +330,15 @@ def queue_sidecars(root, rows, count=42):
                 and record["clipPath"] == str(root / "clips" / (event + ".clip") / "manifest.json"),
                 "event sidecar differs")
         directory = root / "clips" / (event + ".clip")
-        row["references"] = evidence_refs(record["metadata"]["vlmEvidenceRefs"], {
+        refs = record["metadata"]["vlmEvidenceRefs"]
+        if count == 440:
+            row["referencePrivacy"] = reference_privacy(refs)
+            crop = refs["bboxCrop"]
+            require(not crop["available"] and crop["path"] == "" and
+                    refs["temporalContext"]["frameBundleManifest"] == str(directory / "frame-bundle-manifest.json"),
+                    "unowned reference")
+            row["referenceSha256"] = digest(json.dumps(refs, sort_keys=True).encode())
+        row["references"] = evidence_refs(refs, {
             "eventFrame": image, "temporalContext": directory / "manifest.json",
             "evidenceManifest": directory / "evidence-manifest.json"})
         row["snapshot"] = {"ptsMs": snapshot["framePtsMs"], "bytes": snapshot["byteSize"],
@@ -727,6 +774,11 @@ def cycle_transports(row, request, rtsp_port):
                     "metadataStalled postedIce invalidIce isolation whep offerH264Pts answerH264Pts videoPayloadType missingAnswer emptyAnswer").split()
             observed = {k: report[k] for k in keys}
             observed["ownerSha256"] = digest(report["sessionId"].encode())
+            for phase in ("before", "failure", "closed", "after"):
+                point = observed["isolation"].get(phase)
+                if point:
+                    require(point.pop("session") == report["sessionId"], "foreign metadata failure")
+                    point["ownerSha256"] = observed["ownerSha256"]
         row.setdefault("transports", []).append(dict(command=cmd, exit=0, signal=None, role="development-off",
             httpBase=base, inputSha256=digest(file.encode()), stdoutSha256=digest(raw), observed=observed))
 

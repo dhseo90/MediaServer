@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
+import {AsyncLocalStorage} from 'node:async_hooks';
 import {fileURLToPath} from 'node:url';
 import {seedEventRecordFixture} from '../../scripts/internal/v390_ui_case_runtime.mjs';
 import {assertLocalIceConfig} from '../../scripts/internal/verify_local_ice_guard.mjs';
@@ -18,6 +19,22 @@ const tile = '[data-tile="0"]';
 const frameSelector = '[data-vms-live-frame]';
 const observedDeletes = new WeakMap();
 const ownedFiles = ['sample_h264.mp4', 'va_four_scene_sample.mp4'];
+
+// 화면 서버의 소유 디렉터리와 같은 파일을 읽는다. 일반 집중과 다른 서버의 경로는 바꾸지 않는다.
+export const durationFiles = new AsyncLocalStorage();
+export function mediaPath(file) {
+  assert.equal(path.basename(file),file);
+  return path.join(durationFiles.getStore() ?? path.join(root,'video'),file);
+}
+
+export function recordConflict(dir,stage,body,target){
+  const reason=body?.error;
+  const allowed=['duplicate source','sourceId already exists','viewId already exists'];
+  const row={stage,status:409,reason:allowed.includes(reason)?reason:'other',
+    responseSha256:digest(JSON.stringify(body??null)),targetSha256:digest(JSON.stringify(target)),
+    duplicateSha256:body?.duplicateSourceId?digest(String(body.duplicateSourceId)):null};
+  fs.appendFileSync(path.join(dir,'registration-conflicts.jsonl'),JSON.stringify(row)+'\n',{mode:0o600});
+}
 
 export function validateLiveCases(feature) {
   assert.deepEqual(cases, feature.definition.uiCases);
@@ -93,7 +110,7 @@ function fixtures(runtime, role) {
     const event = seedEventRecordFixture(runtime.eventStoragePath, {sourceId:source.sourceId,
       streamId:source.canonicalSourceKey, eventId:'vms-live-' + runtime.runId + '-' + role + '-' + index,
       scenarioName:'Live camera ' + (index + 1)});
-    const bytes = fs.readFileSync(path.join(root, 'video', file));
+    const bytes = fs.readFileSync(mediaPath(file));
     return {view:view.viewId, name:view.displayName, event, file, bytes:bytes.length,
       sha256:createHash('sha256').update(bytes).digest('hex')};
   });
@@ -395,7 +412,7 @@ async function playingSource(admin, base, camera) {
     if (status.sourceLifecycle.clientSessionAliases !== 1 || status.sourceLifecycle.httpEgressSessions !== 1 ||
         taps.length !== 1 || taps[0].sourceKind !== 'file' || !taps[0].streamKey.startsWith('file::')) return false;
     const active = path.resolve(root,taps[0].streamKey.slice('file::'.length));
-    if (active !== fs.realpathSync(path.join(root,'video',camera.file))) return false;
+    if (active !== fs.realpathSync(mediaPath(camera.file))) return false;
     return {file:camera.file,sha256:camera.sha256,activeTaps:taps.length,references:taps[0].refCount};
   }, 'active media source differs from selected camera');
 }

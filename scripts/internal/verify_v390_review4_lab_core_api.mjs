@@ -685,9 +685,19 @@ async function observeMediaTransports() {
       if(command===rtc){
         const log=fs.readFileSync(path.join(managedWorkDir,"stderr.log"),"utf8");
         observed.ownerSha256=digest(observed.sessionId);
+        for(const key of ["before","failure","closed","after"]){
+          const point=observed.isolation?.[key];
+          if(!point)continue;
+          assert(point.session===observed.sessionId,"foreign metadata failure");
+          point.ownerSha256=digest(point.session);
+          delete point.session;
+        }
         const starts=videoStarts(log).filter(x=>x.session===observed.ownerSha256);
         assert(observed.sessionId && starts.length===1,"unbound product video track");
         observed.productVideo=starts[0];
+        const prefix="[webrtc-metadata] send failed session="+observed.sessionId+" error=";
+        observed.isolation.writeErrors=log.split(/\r?\n/).filter(line=>line.startsWith(prefix))
+          .map(line=>({session:observed.ownerSha256,line:digest(line)}));
       }
       const fields=["metadataShape","metadataStreamStable","metadataFrameFirst","metadataFrameLast","ownerSha256","trackKinds","productVideo","tracksCount","eventsCount",
         "metadataSequenceFirst","metadataSequenceLast","offerVideo","offerH264","answerVideo","answerAccepted","acceptedIce","decodedFrames","videoCodec",

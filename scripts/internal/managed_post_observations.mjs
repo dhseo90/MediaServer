@@ -139,6 +139,17 @@ export function verifyManagedPostObservation(proof,originalBytes) {
   assert.equal(original.version,1);
   assert(/^http:\/\/127\.0\.0\.1:[1-9]\d*\/managed-event-post$/.test(original.receiverUrl),'invalid original receiver');
   assert.deepEqual(Object.keys(original.phases),phases.map(([name])=>name));
+  if(proof.registryAssets || original.registryAssets){
+    assert.deepEqual(proof.registryAssets,original.registryAssets,'unsealed registry window');
+    const {before,after,start,end,requests}=proof.registryAssets;
+    assert.deepEqual(before,after,'registry changed during assets');
+    assert(sha(before.file) && Number.isSafeInteger(requests) && requests>=12 && requests%2===0 && Number.isSafeInteger(start) && Number.isSafeInteger(end) &&
+      start<=end && start>=Math.max(...proof.phases.failed.wire.map(w=>w.sentMs)) &&
+      end<=proof.phases.recovered.dispatch.startedMs,'foreign asset interval');
+    assert.deepEqual(before.responses.map(r=>r.route),['/lab/analysis/profiles','/lab/analysis/rules',
+      '/lab/analysis/va-rules','/ops/api/vlm/profiles']);
+    assert(before.responses.every(row=>row.status===200 && sha(row.sha256)));
+  }
   const referenceKeys=[...new Set(sampleReferences(proof).map(row=>row.sha256))].sort();
   same(Object.keys(original.samples).sort(),referenceKeys,'original sample set');
   const verifySample=(sample,project,extra={})=>{
@@ -311,7 +322,7 @@ const inputRule = url=>({id:ruleId,enabled:true,priority:100,match:{sourceKind:'
   eventActions:{highlight:{enabled:true,mode:'blink',target:'matched-object',durationMs:100,color:'#ff0000'},
     post:{enabled:true,method:'POST',url,payloadFormat:'media-server.va.event.v1'}}});
 
-export async function observeManagedPost({base,headers,eventFile,stateDir,report,originalFile}) {
+export async function observeManagedPost({base,headers,eventFile,stateDir,report,originalFile,between}) {
   assert.match(base,/^http:\/\/127\.0\.0\.1:\d+$/);
   assert.equal(path.dirname(fs.realpathSync(eventFile)),fs.realpathSync(stateDir));
   assert(typeof originalFile==='string' && path.isAbsolute(originalFile),'absolute managed POST original path required');
@@ -459,6 +470,12 @@ export async function observeManagedPost({base,headers,eventFile,stateDir,report
       if (name==='failed') {
         assert(row.after.errorHttp===500 && row.after.failedCount-row.before.failedCount===row.wire.length,
           'first receiver HTTP 500 was not counted');
+        // 기존 대기 구간을 사용하고 회복 전송이 시작되기 전에 동일한 소유자의 실물 원본을 봉인한다.
+        if(between){
+          stage='registry asset comparison';
+          proof.registryAssets=await between();
+          originals.registryAssets=proof.registryAssets;
+        }
         await delay(Math.max(0,Math.max(...row.wire.map(item=>item.payload.timestampMs))+2120-Date.now()));
       }
     }

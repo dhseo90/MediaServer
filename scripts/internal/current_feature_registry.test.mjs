@@ -1585,7 +1585,10 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
         metadataFieldTypes:{schema:'string',tracks:'array',events:'array',syncStatus:'string',metadataSequence:'number',
           sentAtMs:'number',videoFramePtsMs:'number',analysisPtsMs:'number',syncDeltaMs:'number',
           syncToleranceMs:'number',coordinateSpace:'string'},
-        isolation:{before:{open:true,sent:4,frames:12,failed:0},after:{open:false,connection:'connected',frames:22,failed:1}}}};
+        isolation:{writeErrors:[{session:digest('session'),line:digest('send failed')}],
+          before:{ownerSha256:digest('session'),open:true,sent:4,frames:12,failed:0,skipped:14,dropped:0,interval:0,oversized:0,buffered:0,connection:'connected'},
+          failure:{ownerSha256:digest('session'),open:false,sent:4,frames:14,failed:1,skipped:15,dropped:1,interval:0,oversized:0,buffered:0,connection:'connected'},
+          after:{ownerSha256:digest('session'),open:false,sent:4,connection:'connected',frames:22,failed:1,skipped:16,dropped:1,interval:0,oversized:0,buffered:0}}}};
     media.pid=512;
     media.handoff=mediaHandoff(media);
     const timing='videoFramePtsMs analysisPtsMs syncDeltaMs syncStatus syncToleranceMs metadataSequence sentAtMs frameWidth frameHeight coordinateSpace';
@@ -1618,10 +1621,15 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
         assert.throws(()=>checkMediaCondition('CLIENT-004',kind,[changed]),/missing SDP, ICE/);
       }
     }
+    media.observed.ownerSha256=track.session;
     for(const id of ['MEDIA-018','MEDIA-020']){
       const read=row=>verify(id,'v390-review4-lab-core-api',row);
       read(media);
-      for(const patch of [{open:true},{failed:0},{frames:12},{connection:'disconnected'},{failed:'1'}]){
+      for(const change of [s=>{s.failure.dropped=0;},s=>{s.failure.buffered=1;},s=>{s.writeErrors=[];}]){
+        const copy=structuredClone(media);change(copy.observed.isolation);
+        assert.throws(()=>read(copy));
+      }
+      for(const patch of [{open:true},{failed:0,skipped:40},{ownerSha256:digest('foreign')},{frames:14},{frames:12},{connection:'disconnected'},{failed:'1'}]){
         const copy=structuredClone(media);Object.assign(copy.observed.isolation.after,patch);
         assert.throws(()=>read(copy),/missing separate metadata failure/);
       }
@@ -1661,7 +1669,10 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
         syncToleranceMs:'number',coordinateSpace:'string'},ownerSha256:digest('rtc2'),
       offerH264Pts:[96],answerH264Pts:[96],videoPayloadType:96,
       missingAnswer:{status:404,error:'unknown session'},emptyAnswer:{status:400,error:'failed to parse remote SDP answer'},
-      isolation:{before:{open:true,sent:4,frames:12,failed:0},after:{open:false,connection:'connected',frames:22,failed:1}}};
+      isolation:{writeErrors:[{session:digest('rtc2'),line:digest('send failed')}],
+          before:{ownerSha256:digest('rtc2'),open:true,sent:4,frames:12,failed:0,skipped:14,dropped:0,interval:0,oversized:0,buffered:0,connection:'connected'},
+          failure:{ownerSha256:digest('rtc2'),open:false,sent:4,frames:14,failed:1,skipped:15,dropped:1,interval:0,oversized:0,buffered:0,connection:'connected'},
+          after:{ownerSha256:digest('rtc2'),open:false,sent:4,connection:'connected',frames:22,failed:1,skipped:16,dropped:1,interval:0,oversized:0,buffered:0}}};
     cycle.transports.push(child('verify-webrtc-va-metadata',accepted));
     for(const id of ['MEDIA-016','MEDIA-018','MEDIA-019','MEDIA-020','SAFE-009']){
       const seen=new Set();view(id,seen);assert.throws(()=>view(id,seen),/repeated transport owner/);
@@ -4472,6 +4483,8 @@ test('campaign binds a single reservation to the approved candidate, return and 
   const replay=(owner,feature=ledger)=>campaignRun(feature,'actualUI',{commit,tree},receipt,
     file=>file==='scope.json'?raw:Buffer.from('bound'),producer,owner);
   assert.deepEqual(replay(active),original);
+  for(const status of ['reserved','failed'])assert.throws(()=>replay(active,{...ledger,
+    acceptanceRuns:[...ledger.acceptanceRuns,{...original,number:2,status,invocation:'later',run:'later'}]}),/superseded/);
   assert.throws(()=>replay(),/still owned/);
   assert.throws(()=>replay(active,{...ledger,ownedRun:'other'}));
   assert.throws(()=>replay(active,{...ledger,acceptanceRuns:[...ledger.acceptanceRuns,active.reservation]}));
@@ -4739,4 +4752,61 @@ test('duration evidence binds the event clip to its selected hit, package and ne
   rows[0].normal.structured.assets=2;
   rows[0].normal.structured.clip.sha256=item.source;
   assert.throws(read,/derived duration/);
+});
+
+test('안정화 저장·발행·전송은 같은 대상과 구간에서 원본으로 대조한다',async()=>{
+  const {verifyEventPrivacy,verifyMaintenanceWindow,verifyMetadataWindow,protectedReadback}=
+    await import('./current_feature_registry.mjs');
+  const unsafe=(verify,input,change)=>{
+    const changed=structuredClone(input);
+    change(changed);
+    assert.throws(()=>verify(changed));
+  };
+  const rows=[0,1].map(i=>({event:'queued-'+i,referenceSha256:digest(String(i)),
+    referencePrivacy:{rawMediaEmbedded:false,sourceUrlExposed:false,credentialMaterialExposed:false},
+    evidence:{privacy:[{rawPromptStored:false,rawResponseStored:false,providerRequestBodyStored:false},
+      {rawPromptStored:false,rawProviderResponseStored:false,providerCredentialStored:false}]}}));
+  for(const row of rows){
+    const files=Object.fromEntries(['manifest.json','frame-bundle-manifest.json','evidence-manifest.json','encoded/encoded-manifest.json']
+      .map(f=>[f,digest(row.event+f)]));
+    row.evidence.privacyScan={event:row.event,fields:21,rawFields:0,files};
+    row.evidence.manifestDigests=structuredClone(files);
+  }
+  for(const id of ['EVT-027','SAFE-084']){
+    const read=data=>verifyEventPrivacy(id,data);
+    read(rows);
+    if(id==='EVT-027'){
+      unsafe(read,rows,r=>{r[1].referenceSha256=r[0].referenceSha256;});
+      for(const key of Object.keys(rows[0].referencePrivacy))unsafe(read,rows,r=>{r[1].referencePrivacy[key]=true;});
+    }else{
+      unsafe(read,rows,r=>{r[0].evidence.privacy[0].rawPromptStored=true;});
+      unsafe(read,rows,r=>{r[0].evidence.rawPrompt='x';});
+      unsafe(read,rows,r=>{delete r[0].evidence.privacyScan;});
+      unsafe(read,rows,r=>{r[0].evidence.privacyScan.files=r[1].evidence.manifestDigests;});
+    }
+  }
+  const sample={exportCount:1,publishCount:0,auditCount:2,auditSha256:digest('summary'),
+    storage:{enqueuedCount:4},post:{enqueuedCount:2}};
+  const view={role:'viewer',route:'/client/api/views/1/dashboard',status:200,exposed:false,
+    data:{selected:{events:{maintenanceDigest:{viewerSafe:true}}}}};
+  const measured=[{roleWindow:'before',sample},{roleWindow:'response',sample:view},
+    {roleWindow:'after',sample:structuredClone(sample)}];
+  verifyMaintenanceWindow(measured);
+  for(const field of ['exportCount','publishCount']){
+    unsafe(verifyMaintenanceWindow,measured,r=>{r[2].sample[field]++;});
+    unsafe(verifyMaintenanceWindow,measured,r=>{delete r[0].sample[field];});
+  }
+  const shape=['schema','tracks'],point=n=>({frameId:n,sequence:n,shape});
+  const asset={url:'/ops/assets/vms/entry.js',sha256:digest('entry')};
+  const rtc={metadataFrameFirst:3,metadataSequenceFirst:3,metadataFrameLast:8,metadataSequenceLast:8,
+    metadataShape:shape,isolation:{assetWindow:{...asset,first:point(3),received:point(5),last:point(6)}}};
+  const read=r=>verifyMetadataWindow(r,asset);
+  read(rtc);
+  unsafe(read,rtc,r=>{r.isolation.assetWindow.last=point(5);});
+  unsafe(read,rtc,r=>{r.isolation.assetWindow.last.shape=['unexpected'];});
+  unsafe(read,rtc,r=>{r.isolation.assetWindow.sha256=digest('other');});
+  const denial=[{route:'/ops/api/events/reviews',role:'viewer',status:403,method:'GET',sha256:digest('403')},
+    {viewerDenied:'/ops/api/events/reviews',error:'operator role and ops:read scope required',fields:['error']}];
+  protectedReadback('SAFE-095','error',denial);
+  assert.throws(()=>protectedReadback('SAFE-039','error',denial));
 });

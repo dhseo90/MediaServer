@@ -256,7 +256,7 @@ async function runSourceRegistryContract() {
     console.log(JSON.stringify({reviewAction:{...reviewAction,earlier,later}}));
     const {observeManagedPost} = await import("./managed_post_observations.mjs");
     await observeManagedPost({base:httpBase,headers:opsHeaders(),eventFile,stateDir,
-      originalFile:managedPostOriginal,
+      originalFile:managedPostOriginal,between:registryAssetWindow,
       report:row=>console.log(JSON.stringify(row))});
     await observeBulkRecovery();
   }
@@ -453,6 +453,28 @@ function verifyReadiness(models) {
   console.log(JSON.stringify({readinessCandidates:count,sourceCount:n,evidence}));
 }
 
+// 전송 실패와 회복 사이에 실제로 저장된 분석 규칙이 있다. 같은 서버에서 권한별 자산을 읽는다.
+async function registryAssetWindow() {
+  const pin=data=>createHash("sha256").update(data).digest("hex");
+  const snapshot=async()=>{
+    const bytes=fs.readFileSync(analysisFile);
+    const result={file:pin(bytes),responses:[]};
+    if(!bytes.length || !fs.lstatSync(analysisFile).isFile())throw new Error("missing committed registry");
+    for(const route of ["/lab/analysis/profiles","/lab/analysis/rules","/lab/analysis/va-rules","/ops/api/vlm/profiles"]){
+      const response=await fetch(httpBase+route,{headers:opsHeaders(),redirect:"error",signal:AbortSignal.timeout(timeoutMs)});
+      const raw=Buffer.from(await response.arrayBuffer());
+      if(response.status!==200 || !JSON.parse(raw))throw new Error("missing registry response");
+      result.responses.push({route,status:response.status,sha256:pin(raw)});
+    }
+    return result;
+  };
+  const before=await snapshot(),start=Date.now();
+  const requests=await observeBundleAssets(httpBase,rootDir,{headers:opsHeaders(),role:"admin"});
+  const after=await snapshot();
+  requireSame(after,before,"persisted analysis registry");
+  return {before,start,requests,end:Date.now(),after};
+}
+
 async function effectSample() {
   const files = {};
   for (const file of [sourceFile,viewFile,eventFile,analysisFile]) {
@@ -467,7 +489,13 @@ async function effectSample() {
     if (!Number.isSafeInteger(row[name]) || row[name] < 0) throw new Error("invalid effect counter " + name);
     return [name,row[name]];
   }));
-  const sample = {files,auditCount:audit.total,auditSha256:createHash("sha256").update(JSON.stringify(audit.entries)).digest("hex"),
+  // 감사 엔트리 전체를 검사한다. 미기록 동작을 이 수치만으로 입증하지 않는다.
+  if(audit.entries.some(row=>typeof row.action!=="string" || !row.action))throw new Error("unidentified audit action");
+  const exports=audit.entries.filter(row=>row.action==="export-bundle");
+  if(exports.some(row=>row.area!=="events" || typeof row.after?.releaseSafe!=="boolean"))
+    throw new Error("unidentified export scope");
+  const sample = {files,exportCount:exports.length,publishCount:exports.filter(row=>row.after.releaseSafe).length,
+    auditCount:audit.total,auditSha256:createHash("sha256").update(JSON.stringify(audit.entries)).digest("hex"),
     sessions:counts(runtime.sessionManager,["activeSessions","resourceActiveSessions","activeAnalysisTaps"]),
     activity:counts(runtime.debugCounters,["analysisTapCreatedCount","sharedStreamSubscriberAddedCount","rtspEgressSessionCreatedCount"]),
     post:counts(post,["queueSize","enqueuedCount","sentCount","failedCount","droppedCount"]),

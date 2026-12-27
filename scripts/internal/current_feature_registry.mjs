@@ -930,6 +930,7 @@ export function stabilizationProducers(definition){
     ids.add('release-metadata');
   }
   if(definition.id==='VMS-INTEGRATIONS')ids.add('v390-event-storage-application-boundary');
+  if(definition.id==='SAFE-029')ids.add('v390-review4-lab-core-api');
   for(const gate of supportingApi.get(definition.id)??[])ids.add(gate);
   for(const command of definition.stabilizationCommands??[])ids.add((insideGate.get(command)??command).slice(7));
   const source='ops-source-registry-api',lab='v390-review4-lab-core-api',storage='storage-application-contracts';
@@ -1064,6 +1065,8 @@ function authObservation(id,kind,gate,source,readBytes){
     return {landing:a,assigned:d,refused:refused.values};
   }
   const parts={
+    field_bridge:[{endpoint:a,credential:b},{materialLeaks:e},{sourceWrite:c,viewWrite:d}],
+    timeline:[{viewerExposure:a},{forbidden:b},{viewerExposure:a,forbidden:b}],
     user_projection:[{target:fact.target,role:a},{keys:d,values:e},{hash:b,history:c}],
     bootstrap:[{before:a,after:e,principal:f,scopes:g},{emptyStore:b,hashless:c,passwordless:d},
       {authorized:h,denied:i,logout:j}],
@@ -1956,7 +1959,10 @@ function verifyScreenBaseline(id,check,measured,assigned,rows,gates){
     assert(gate.length===1 && gate[0].command===command,'wrong baseline command: '+id);
     const indices=check.sources.flatMap((s,i)=>assigned.has(s) &&
       path.basename(gate[0].logPath)===path.basename(s.file) && s.file.endsWith('-'+gateId+'.log')?[i]:[]);
-    assert(indices.length && indices.length===check.sources.length,'wrong baseline gate: '+id);
+    if(id==='VMS-INTEGRATIONS'){
+      const storage=check.sources.filter(s=>assigned.has(s) && s.file.endsWith('-vlm-profile-storage.log'));
+      assert(indices.length===1 && storage.length===1 && check.sources.length===2,'retry and profile storage required');
+    }else assert(indices.length && indices.length===check.sources.length,'wrong baseline gate: '+id);
     return indices.flatMap(i=>measured[i].split(/\r?\n/));
   };
   if(id==='VMS-INTEGRATIONS'){
@@ -2171,7 +2177,7 @@ function compareActionProjection(body,list){
       const write=['sources:write','rules:write','client:notice:send','media:write'];
       for(const rows of [entries,denied])rows.forEach((r,i)=>{
         const allowed=rows===entries;
-        assert(r.allowed===allowed && r.requiredRole===digest(allowed && i!==2?'ops':'admin') &&
+        assert(r.allowed===allowed && r.requiredRole===digest((allowed?['ops','ops','admin','ops']:['admin','admin','ops','admin'])[i]) &&
           r.status===(allowed?'allowed-preview-only':'denied'),'wrong action grant');
         const scopes=allowed?['ops:actions:request',...(i===2?['rules:read']:[])]:[write[i]];
         assert.deepEqual(r.requiredScopes,['ops:read',...scopes].map(s=>digest(s)));
@@ -2407,6 +2413,7 @@ function labQueryMeasurements(id,load){
 // 기록된 원본에서 화면별 실제 측정 구간을 찾아 발급과 최종 판독에 사용한다.
 const metadataOwners=new Set(['SAFE-002','SAFE-003','SAFE-004']);
 function hasOperatorMeasurement(id){
+  if(['SAFE-039','SAFE-095','EVT-027','SAFE-084','SAFE-217','LAB-050','VMS-INTEGRATIONS'].includes(id))return true;
   if(id==='LAB-072'||metadataOwners.has(id))return true;
   return vlmWindows.has(id) || assertionOwners.has(id) || operationGroups.has(id) || ['LAB-007','LAB-008'].includes(id) ||
     id==='SRC-029' || clientSummaries.has(id) || operatorScreens.has(id) || id==='CLIENT-004' || id==='LAB-059' || id==='LAB-073' || labQueries.has(id) || identityCases.has(id) || registryRules.has(id);
@@ -3045,6 +3052,53 @@ function operatorMeasurements(def,{files,read}){
     };
     return {lines,add,records,file,sha256,assertions};
   };
+  if(def.id==='VMS-INTEGRATIONS'){
+    for(const name of ['v390-event-storage-application-boundary','vlm-profile-storage']){
+      const g=load(name);g.add('normal',0,g.lines.length-1);
+    }
+    return result;
+  }
+  if(['SAFE-039','SAFE-095'].includes(def.id)){
+    const bridge=def.id==='SAFE-039',auth=load('auth-routes'),api=load(sourceGate);
+    const line=auth.records().findIndex(row=>row.authCheck===(bridge?'field_bridge':'timeline'));
+    const route=bridge?'/ops/api/source-registry/field-bridge-condition-gates':'/ops/api/events/reviews';
+    const rows=api.records(),first=rows.findIndex(row=>row.route===route && row.role==='admin' && row.status===200);
+    const denied=rows.findIndex((row,i)=>i>first && row.route===route && row.role==='viewer' && row.status===403);
+    const start=rows.findLastIndex((row,i)=>i<first && row.effects);
+    const end=rows.findIndex((row,i)=>i>first && row.effects);
+    for(const kind of kinds)auth.add(kind,line);
+    api.add('normal',first);api.add('error',denied,denied+1);
+    api.add('boundary',start);api.add('boundary',first);api.add('boundary',end);
+    return result;
+  }
+  if(['EVT-027','SAFE-084'].includes(def.id)){
+    const gate=load(storageGate),start=gate.lines.findIndex(l=>l.startsWith('storage-series '));
+    const end=gate.lines.findLastIndex(l=>l.startsWith('storage-event '));
+    verifyEventStorage(gate.lines);
+    gate.add('normal',start,end);gate.add('error',start+1,end);gate.add('boundary',start,end);
+    return result;
+  }
+  if(def.id==='SAFE-217'){
+    const gate=load(durableGate);
+    gate.assertions();gate.add('normal',0,gate.lines.length-1);
+    const failure=gate.lines.findIndex(line=>line.includes('parent') && line.startsWith('[pass]'));
+    gate.add('error',failure,gate.lines.length-1);
+    const api=load(sourceGate),rows=api.records();
+    const post=rows.findIndex(row=>row.managedPost);
+    const first=rows.findLastIndex((r,i)=>i<post && r.bundleAsset && r.method==='GET' && r.bundleAsset.startsWith('/ops/') && r.bundleAsset.endsWith('.js'));
+    assert(first>0,'missing asset window');
+    const last=rows.findLastIndex((r,i)=>i<post && r.bundleAsset);
+    api.add('boundary',first-1,last);api.add('boundary',post);
+    return result;
+  }
+  if(def.id==='LAB-050'){
+    const gate=load('vlm-install-connection-dry-run'),rows=gate.records();
+    const start=rows.findIndex(r=>r.dryRun==='unsupported-local-only');
+    gate.add('normal',0,gate.lines.length-1);gate.add('error',start,rows.findIndex(r=>r.dryRun==='standard-missing-runtime-tools'));
+    gate.add('boundary',rows.findIndex(r=>r.dryRun==='unsupported-cloud-allowed-without-opt-in'),
+      rows.findIndex(r=>r.dryRun==='unsupported-cloud-allowed-with-opt-in'));
+    return result;
+  }
   if(def.id==='LAB-072'){
     const gate=load('v260-runtime-dashboard-trends');
     gate.add('normal',0,gate.lines.length-1);
@@ -3231,7 +3285,12 @@ function operatorMeasurements(def,{files,read}){
     }
     if(!def.uiCases.length){
       select('error','/client/api/views/1/events/search',403);
-      select('boundary','/client/api/views/1/dashboard');
+      if(def.id==='OPS-098'){
+        const at=phase=>lines.findIndex(l=>l.startsWith('{"roleWindow":"'+phase+'"'));
+        add('boundary',at('before'));
+        select('boundary','/client/api/views/1/dashboard');
+        add('boundary',at('after'));
+      }else select('boundary','/client/api/views/1/dashboard');
     }
   }
   return result;
@@ -3519,11 +3578,15 @@ export function checkMediaCondition(id,kind,rows){
       boundary:{ok:v.answerAccepted,decoded:v.decodedFrames,retired:v.retiredStatus}}[kind]];
   }
   if(['MEDIA-018','MEDIA-020'].includes(id)){
-    const v=samples[0].observed,{before:a,after:b}=v.isolation??{};
+    const v=samples[0].observed,{before:a,failure:f,after:b}=v.isolation??{};
+    // 제품의 전체 drop에서 주기·크기·버퍼 거부를 빼면 실제 send_string_full 실패만 남는다.
+    const writes=p=>p.dropped-p.interval-p.oversized-p.buffered;
     assert(a?.open===true && b?.open===false && b.connection==='connected' &&
-      [a.sent,a.frames,b.frames,a.failed,b.failed].every(n=>Number.isSafeInteger(n) && n>=0) &&
-      a.sent>0 && b.frames>a.frames &&
-      b.failed>a.failed,'missing separate metadata failure and media progression');
+      hashPattern.test(v.ownerSha256) && [a,f,b].every((p,i,list)=>p?.ownerSha256===v.ownerSha256 &&
+        p.connection==='connected' && ['sent','frames','failed','skipped','dropped','interval','oversized','buffered'].every(key=>Number.isSafeInteger(p[key]) &&
+          p[key]>=0 && (!i || p[key]>=list[i-1][key])) && writes(p)>=0 && writes(p)<=p.failed &&
+          (!i || writes(p)>=writes(list[i-1]) && writes(p)-writes(list[i-1])<=p.failed-list[i-1].failed)) &&
+      writes(f)>writes(a) && a.sent>0 && b.frames>f.frames && f.failed>a.failed && b.failed>=f.failed,'missing separate metadata failure and media progression');
     if(kind==='normal')return [{framesBefore:a.frames,framesAfter:b.frames,connection:b.connection}];
     if(kind==='error')return [{openBefore:a.open,openAfter:b.open,failedBefore:a.failed,failedAfter:b.failed}];
     return [{sentBefore:a.sent,accepted:v.acceptedIce,posted:v.postedIce,deleted:v.deleteStatus,retired:v.retiredStatus}];
@@ -4059,6 +4122,16 @@ function assertionMeasurements(def,load){
     api.add('error',denied-1,denied);
   }
   if(assetOwners.has(id))assetMeasurements(load);
+  if(id==='SAFE-029'){
+    const api=load(sourceGate),lab=load(labGate),rows=lab.records();
+    api.add('boundary',api.records().findIndex(r=>r.managedPost));
+    const active=rows.findIndex(r=>r.activeTapAssets);
+    const tap=rows[active]?.activeTapAssets.before.tapId;
+    const samples=rows.flatMap((r,i)=>r.method==='SSE' && r.route==='/lab/analysis/taps/'+tap+'/metadata/stream' && i<active?[i]:[]);
+    assert(samples.length>=2,'missing SSE asset window');
+    for(const i of [...samples.slice(-2),active,...['verify-ws-metadata','verify-webrtc-va-metadata'].map(c=>rows.findIndex(r=>r.command===c))])
+      lab.add('boundary',i);
+  }
   if(additionalAssertions.has(id))assertionContext(id,load);
 }
 
@@ -4597,6 +4670,120 @@ function supervisorFacts(id,kind,summary,observations,check,gates,assigned,measu
   return kind==='error'?[stopped.first,stopped.exit,stopped.phases]:[stopped.fixture,stopped.rejected];
 }
 
+// HTTP 역할과 본문, 동일 저장소 읽기 전후를 인증 서버 단언과 별도로 판독한다.
+export function protectedReadback(id,kind,rows){
+  const bridge=id==='SAFE-039';
+  const route=bridge?'/ops/api/source-registry/field-bridge-condition-gates':'/ops/api/events/reviews';
+  const calls=rows.filter(r=>r.route===route),[call]=calls;
+  assert(calls.length===1 && call.method==='GET' && hashPattern.test(call.sha256),'missing protected response');
+  if(kind==='error'){
+    assert(call.status===403 && call.role==='viewer' && rows.some(r=>r.viewerDenied===route &&
+      r.error==='operator role and ops:read scope required' && isDeepStrictEqual(r.fields,['error'])),'viewer denial missing');
+    return call.sha256;
+  }
+  const body=call.observed,value=bridge?body.boundaries:body.replayTimeline;
+  assert(call.status===200 && call.role==='admin' && value.opsOnly && value.viewerClientExposureAdded===false);
+  const fields='eventPostPayloadChanged webrtcDataChannelSchemaChanged sseMetadataSchemaChanged wsMetadataSchemaChanged rtspOrWebrtcMediaPathChanged';
+  assert(fields.split(' ').every(k=>value[k]===false),'transport contract changed');
+  if(bridge){
+    const policy=body.redactionPolicy;
+    assert(value.readOnly && value.conditionalFieldSmokeOnly && policy.redacted &&
+      ['sourceRegistryWritePerformed','publishedViewWritePerformed','sourceOnlyPassAccepted','fieldSmokeExecuted',
+       'localVerifierPassSubstitutesFieldSmoke','endpointProbePerformed','credentialProbePerformed','externalWhepTurnContacted']
+      .every(k=>value[k]===false) && ['endpointUrlIncluded','credentialMaterialIncluded','rawLocatorIncluded',
+       'rawTurnCredentialsIncluded','rawJsonIncluded','clientViewerMaterialIncluded'].every(k=>policy[k]===false),
+      'unprotected field bridge');
+  }else{
+    assert(value.schema==='media-server.ops.v310-replay-timeline-ui.v1' && value.frameRefPtsMappingRequired &&
+      value.encodedClipTimelineRequired && value.sourceUrlExposed===false && value.rawJsonExposed===false &&
+      value.debugMaterialExposed===false && !/"(?:rawJson|debugCounters|providerMaterial|providerCall|sourceUrl)"\s*:/.test(JSON.stringify(value)),
+      'timeline disclosure');
+  }
+  if(kind==='normal')return value;
+  const [a,b]=rows.filter(r=>r.effects);
+  assert(rows.length===3 && a===rows[0] && b===rows[2] && BigInt(a.monotonicNs)<BigInt(b.monotonicNs));
+  for(const name of ['sources.json','views.json'])assert(hashPattern.test(a.effects.files[name]) &&
+    a.effects.files[name]===b.effects.files[name],'registry changed during read');
+  return [a.effects.files,b.effects.files];
+}
+
+export function verifyMaintenanceWindow(rows){
+  const [before,view,after]=rows;
+  assert.deepEqual(rows.map(r=>r.roleWindow),['before','response','after']);
+  const sample=view.sample;
+  assert(sample.route==='/client/api/views/1/dashboard' && sample.role==='viewer' &&
+    sample.status===200 && sample.data.selected.events.maintenanceDigest.viewerSafe && !sample.exposed);
+  for(const field of ['exportCount','publishCount','auditCount']){
+    const n=before.sample[field];
+    assert(Number.isSafeInteger(n) && n>=0 && n<=before.sample.auditCount && n===after.sample[field],
+      'missing or changed maintenance count '+field);
+  }
+  assert(before.sample.publishCount<=before.sample.exportCount && hashPattern.test(before.sample.auditSha256) &&
+    before.sample.auditSha256===after.sample.auditSha256,'different export history');
+  for(const name of ['storage','post']){
+    assert(Number.isSafeInteger(before.sample[name]?.enqueuedCount) && before.sample[name].enqueuedCount>=0);
+    assert.deepEqual(before.sample[name],after.sample[name],'event publication changed');
+  }
+}
+
+export function verifyEventPrivacy(id,records){
+  const pins=new Set();
+  for(const [i,row] of records.entries()){
+    assert.equal(row.event,'queued-'+i);
+    if(id==='EVT-027'){
+      assert.deepEqual(row.referencePrivacy,{rawMediaEmbedded:false,sourceUrlExposed:false,credentialMaterialExposed:false});
+      assert(hashPattern.test(row.referenceSha256) && !pins.has(row.referenceSha256),'missing or mixed event references');
+      pins.add(row.referenceSha256);
+    }else{
+      const {privacyScan:scan,manifestDigests}=row.evidence;
+      assert(scan?.event===row.event && Number.isSafeInteger(scan.fields) && scan.fields>0 &&
+        scan.rawFields===0 && isDeepStrictEqual(scan.files,manifestDigests) &&
+        ['manifest.json','frame-bundle-manifest.json','evidence-manifest.json','encoded/encoded-manifest.json']
+          .every(name=>hashPattern.test(scan.files[name])),'missing original manifest field scan');
+      const [manifest,encoded]=row.evidence.privacy;
+      assert(manifest.rawPromptStored===false && manifest.rawResponseStored===false &&
+        manifest.providerRequestBodyStored===false && encoded.rawPromptStored===false &&
+        encoded.rawProviderResponseStored===false && encoded.providerCredentialStored===false &&
+        !/"(?:rawPrompt|rawResponse|providerRequestBody)"\s*:/i.test(JSON.stringify(row)),'raw prompt retention');
+    }
+  }
+}
+
+export function verifyMetadataWindow(rtc,asset){
+  const window=rtc.isolation?.assetWindow;
+  assert(window && window.url===asset.url && window.sha256===asset.sha256,'different received entry');
+  const {first,received,last}=window;
+  assert(first.frameId>=rtc.metadataFrameFirst && received.frameId>=first.frameId &&
+    last.frameId>received.frameId && last.frameId<=rtc.metadataFrameLast &&
+    first.sequence>=rtc.metadataSequenceFirst && received.sequence>=first.sequence &&
+    last.sequence>received.sequence && last.sequence<=rtc.metadataSequenceLast,'missing asset interval progression');
+  for(const point of [first,received,last])assert.deepEqual(point.shape,rtc.metadataShape,'changed channel after assets');
+}
+
+function verifyInstallReasons(kind,text){
+  const records=text.split(/\r?\n/).filter(l=>l.startsWith('{"dryRun":')).map(l=>JSON.parse(l));
+  const get=id=>{
+    const found=records.filter(r=>r.dryRun===id);
+    assert.equal(found.length,1,'missing install choice '+id);
+    const [row]=found;
+    for(const key of ['installPerformed','connectionPerformed','profileStored','runtimeVlmCallPerformed',
+      'cloudProviderApiCalled','credentialsStored','sidecarStored'])assert.equal(row.invariants[key],false);
+    return row;
+  };
+  if(kind==='boundary'){
+    const [a,b]=['without','with'].map(x=>get('unsupported-cloud-allowed-'+x+'-opt-in'));
+    assert(a.privacy==='cloud-allowed' && b.privacy===a.privacy && a.cloudOptIn==='not-acknowledged' &&
+      b.cloudOptIn==='acknowledged' && a.selectable===0 && a.blocked==='cloud-explicit-opt-in-required' && b.selectable===1);
+    return;
+  }
+  const unsupported=get('unsupported-local-only'),missing=get('standard-missing-runtime-tools');
+  assert(unsupported.selectable===0 && unsupported.blocked==='recommendation-engine-returned-no-supported-option');
+  // 설치 후보의 setup 경고는 실행 자격을 잃은 후보의 disabled reason이 아니다.
+  assert(missing.warnings?.includes('local-runtime-missing') && missing.setup?.some(Boolean) &&
+    missing.disabled.some(reasons=>reasons.includes('local-runtime-missing')),'missing-runtime has no disabled reason');
+  for(const row of records)assert.deepEqual(row.privateFields,[false,false,false]);
+}
+
 export function compareChecks(readBytes, runFiles, observations, supervision, definition) {
   const duration=['30min','120min'].includes(supervision?.area);
   const delegated=definition && (duration || supervision?.area==='stabilization')?
@@ -4862,6 +5049,52 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
       if([...assigned].some(s=>/-(ops-source-registry-api|v390-review4-lab-core-api)\.log$/.test(s.file)))
         assert(product.length,'missing response or state observation: '+kind);
       let used=facts.length?facts:product;
+      const id=definition.id;
+      if(id==='SAFE-039'||id==='SAFE-095'){
+        assert(authMeasured && assigned.size===check.sources.length,'missing independent auth measurement');
+        used=[...facts,protectedReadback(id,kind,product)];
+      }
+      if(id==='SAFE-084'||id==='EVT-027'){
+        assert(assigned.size===1 && check.sources[0].file.endsWith('-'+storageGate+'.log'));
+        const records=measured[0].split(/\r?\n/).filter(l=>l.startsWith('storage-event ')).map(l=>JSON.parse(l.slice(14)));
+        assert.equal(records.length,440);
+        if(kind==='error')verifyEventPrivacy(id,records);
+        used=[records.map(r=>kind==='normal'?r.event:kind==='error'?r.evidence.privacy:r.manifestSha256)];
+      }
+      if(id==='SAFE-217' && kind==='boundary'){
+        const proof=product.filter(r=>r.managedPost);
+        assert.equal(proof.length,1);
+        managedDelivery(proof[0].managedPost,runFiles,readBytes);
+        const window=proof[0].managedPost.registryAssets;
+        assert(window && product.filter(r=>r.bundleAsset).length===window.requests,'missing persisted registry comparison');
+        const assets=product.filter(r=>r.route?.includes('/assets/'));
+        const expected=deploymentAssets(file=>bytes(projectRoot,file)).flatMap(s=>s.assets.flatMap(a=>
+          ['GET','HEAD'].map(method=>[method,a.url,method==='GET'?a.sha256:digest(Buffer.alloc(0))])));
+        assert(assets.length===window.requests && assets.every(r=>r.role==='admin' && r.status===200),'wrong asset owner');
+        assert.deepEqual(assets.map(a=>[a.method,a.route,a.sha256]),expected,'unowned or duplicate asset');
+        used=[window];
+      }
+      if(id==='SAFE-029' && kind==='boundary'){
+        const post=product.filter(r=>r.managedPost);
+        assert.equal(post.length,1);
+        managedDelivery(post[0].managedPost,runFiles,readBytes);
+        assert(post[0].managedPost.registryAssets,'missing POST asset interval');
+        for(const channel of ['SAFE-002','SAFE-003','SAFE-004']){
+          checkMediaCondition(channel,'boundary',product);
+        }
+        for(const child of product.filter(r=>r.command))loadOperator('../../test/vms/events_browser.mjs')
+          .verifyHandoff(child.handoff,child.command,child.pid,child.httpBase,child.inputSha256);
+        const rtc=product.find(r=>r.command==='verify-webrtc-va-metadata').observed;
+        const asset=deploymentAssets(file=>bytes(projectRoot,file))[0].assets[0];
+        verifyMetadataWindow(rtc,asset);
+      }
+      if(id==='MEDIA-018' || id==='MEDIA-020'){
+        const rtc=product.find(r=>r.command==='verify-webrtc-va-metadata')?.observed;
+        assert(rtc?.isolation?.writeErrors?.some(e=>e.session===rtc.ownerSha256 && hashPattern.test(e.line)),
+          'missing actual session send failure trace');
+      }
+      if(id==='OPS-098' && kind==='boundary')verifyMaintenanceWindow(product);
+      if(id==='LAB-050')verifyInstallReasons(kind,measured[0]);
       if(['SRC-013','SRC-015'].includes(definition.id)){
         used=product.filter(r=>r.bulkStage || r.bulkOperation || r.command==='verify-ops-channel-bulk' ||
           (r.method==='POST' && ['/ops/api/source-health/bulk','/ops/api/channels/bulk'].includes(r.route)));
@@ -5206,6 +5439,11 @@ export function campaignRun(feature,area,candidate,receipt,readFile,producer,act
   assert(row.area===area&&row.head===commit&&row.tree===tree&&row.status==='collected'&&row.cleanup==='returned'&&
     !row.resourceHold&&!row.firstFailure&&message(row.plan)&&message(row.run)&&message(row.approval)&&
     feature.acceptanceRuns.filter(v=>v.run===row.run||v.area===area&&v.number===row.number).length===1,'incomplete campaign reservation');
+  if(['actualUI','cleanMacOS','cleanLinux','stabilization'].includes(area)){
+    const history=feature.acceptanceRuns.filter(r=>r.area===area);
+    assert(history.at(-1)===row && history.every(r=>r===row || Number.isSafeInteger(r.number) &&
+      r.number<row.number),'superseded campaign reservation');
+  }
   const approvals=feature.executionApprovals.filter(v=>v.area===area&&v.decision===row.approval);
   assert.equal(approvals.length,1);
   const [a]=approvals;
@@ -5443,6 +5681,11 @@ export function campaignResource(privateRoot,feature,candidate,deployed,binding)
   const matches=resourceRuns(feature,gate);
   assert.equal(matches.length,1,'missing or ambiguous Linux resource measurement');
   const [run]=matches,root=path.resolve(privateRoot,'v460-vms/VMS-ACCEPTANCE');
+  // 새 관측이 실패했거나 반환 중인 경우에도 이전 성공으로 돌아가지 않는다.
+  const history=feature.focusedU7.filter(r=>r.feature==='VMS-ACCEPTANCE' && r.kind==='verification' &&
+    (r.source?.gateHead || r.output?.endsWith('/actual-copy')));
+  assert(history.at(-1)===run && history.every(r=>Number.isSafeInteger(r.cumulative) &&
+    (r===run || r.cumulative<run.cumulative)),'superseded resource run');
   assert(run.state==='observed'&&run.kind==='verification'&&run.source.head===commit&&run.source.tree===tree&&
     run.binarySha256===binary&&run.sdkBindingSha256===sdk&&
     run.cleanup==='returned'&&run.exit===0&&run.result==='PASS'&&run.resourceHold===false&&
@@ -5516,9 +5759,9 @@ export function campaignResource(privateRoot,feature,candidate,deployed,binding)
 
 // 배포별 기존 검토 원문과 원본 디렉터리를 기능 관측에 결속한다. 전체 승인 원장은 복사하지 않는다.
 export function campaignPlatforms(privateRoot,candidate,retained){
-  let mac=candidate,linux=candidate;
+  let mac=candidate,linux=candidate,link;
   if(retained){
-    const link=campaignOrigin(projectRoot,candidate);
+    link=campaignOrigin(projectRoot,candidate);
     assert.deepEqual(link.source,retained.source);
     assert.equal(link.invocation,retained.invocation);
     // 배포 재사용은 성공한 원래 여정에만 적용한다. 새 이미지의 자원 관측은 그 이미지를 배포한 실행에서 읽는다.
@@ -5535,9 +5778,48 @@ export function campaignPlatforms(privateRoot,candidate,retained){
   const {result,feature,deployed}=pair;
   // 현행 예약이 있으면 그 최초 결과를 판독한다. 그 실패를 이전 측정으로 덮지 않는다.
   const reuse=linux.commit!==candidate.commit&&resourceRuns(feature,candidate.commit).length>0;
-  result.resources=campaignResource(privateRoot,feature,linux,deployed,
+  if(!reuse && link?.resource && linux.commit===link.source.commit){
+    result.resources=retainedResource(privateRoot,pair,link,candidate);
+  }else result.resources=campaignResource(privateRoot,feature,linux,deployed,
     reuse?retainedImage(privateRoot,pair,linux,candidate):undefined);
   return result;
+}
+
+// 원래 안정화의 독립 영수증에서 Linux 관측을 꺼낸다. UI 제품, 실측 gate와 인수 후보를 구분한다.
+function retainedResource(privateRoot,pair,link,candidate){
+  const {publication,reviewSha256,receipt,equivalence,toolDiffSha256}=link.resource;
+  const root=projectRoot,snapshot=snapshotFor(root),id='VMS-ACCEPTANCE';
+  const owner=at=>priorInputReviews(root,snapshot,at,snapshot.defs(at).filter(d=>d.id===id)).get(id);
+  const target=owner(candidate.commit).reviewTarget;
+  assert(message(equivalence) && /^[a-f0-9]{40}$/.test(publication) && hashPattern.test(reviewSha256) &&
+    hashPattern.test(receipt),'missing independent resource equivalence');
+  snapshot.ancestor(publication,target.base);
+  const prior=owner(publication),gate={commit:prior.reviewTarget.candidate,tree:prior.reviewTarget.tree};
+  const rawPath='test/fixtures/feature-reviews/'+reviewSha256+'.json';
+  assert(prior.reviewed && !prior.executionTarget && !prior.inherited?.stabilization && prior.review===reviewSha256 &&
+    prior.evidence.stabilization===receipt && !snapshot.tree(snapshot.parentOf(publication)).has(rawPath),
+    'original resource approval required');
+  assert.equal(digest(snapshot.git('diff','--raw','--no-abbrev','--no-renames','--no-ext-diff',
+    '--ignore-submodules=none','-z',publication,target.candidate,'--')),toolDiffSha256,'unreviewed resource range');
+  const delta=reviewedRunDelta(root,gate.commit,snapshot.head,registered(root,snapshot));
+  for(const file of ['test/vms/linux_cgroup_consumer.patch','test/vms/linux_cgroup_observation.py'])
+    assert(!delta.has(file),'changed Linux measurement input: '+file);
+  const directory=fs.realpathSync(process.env.MEDIA_SERVER_VALIDATION_STABILIZATION_EVIDENCE_ROOT ??
+    process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT);
+  const raw=bytes(directory,id+'/stabilization.json');
+  assert.equal(digest(raw),receipt,'wrong original resource receipt');
+  const row=JSON.parse(raw);
+  assert(row.id===id && row.area==='stabilization' && row.commit===gate.commit && row.tree===gate.tree &&
+    row.result==='PASS' && row.cleanup==='PASS' && !row.firstFailure && row.mode==='actual-product' && row.fixture===false);
+  const data=bytes(directory,row.observations.file);
+  assert.equal(digest(data),row.observations.sha256);
+  const original=JSON.parse(data);
+  assert(original.invocationId===row.invocationId && original.featureId===id && original.area===row.area);
+  const binding=retainedImage(privateRoot,pair,link.source,gate);
+  const resource=campaignResource(privateRoot,pair.feature,link.source,pair.deployed,binding);
+  assert.deepEqual(resource,original.deployments.resources,'different original resource measurement');
+  assert.equal(original.deployments.cleanLinux.review,binding.deployment);
+  return resource;
 }
 
 function deploymentPair(privateRoot,mac,linux,active120){
@@ -6049,7 +6331,21 @@ export function retainedCampaign(root,candidate,uiRoot,claimIds,active120){
     const accepted={source,publication,reviewSha256,invocation,acceptance,plan,approval,deployments:{},focused:{}};
     const needed=Object.keys(focused).filter(mode=>requested.has(mode));
     const platforms=['cleanMacOS','cleanLinux'].filter(area=>requested.has(area));
-    assert(requested.size===needed.length+platforms.length+Number(requested.has('actual-ui')) && requested.size,
+    if(requested.has('linux-resource')){
+      assert(link.resource && !resourceRuns(feature,acceptance.commit).length &&
+        !feature.acceptanceRuns.some(r=>r.area==='cleanLinux' && r.head===acceptance.commit),
+        'resource reservation supersedes origin');
+      const pair=deploymentPair(privateRoot,null,source,active120);
+      assert.equal(pair.result.cleanLinux.review,deployments.cleanLinux);
+      accepted.resource=retainedResource(privateRoot,pair,link,acceptance);
+      const original=feature.focusedU7.find(run=>run.cumulative===accepted.resource.cumulative);
+      const {gateHead,gateTree}=original.source;
+      const {publication,reviewSha256,receipt}=link.resource;
+      accepted.resourceOrigin={gateHead,gateTree,publication,reviewSha256,receipt,
+        cumulative:original.cumulative,number:original.number,planSha256:original.planSha256,probeSha256:original.probeSha256};
+    }
+    assert(requested.size===needed.length+platforms.length+Number(requested.has('actual-ui'))+
+      Number(requested.has('linux-resource')) && requested.size,
       'unknown evidence claim');
     if(platforms.length){
       const previous=deploymentPair(privateRoot,requested.has('cleanMacOS')?source:null,requested.has('cleanLinux')?source:null,active120);
@@ -6104,6 +6400,14 @@ export function retainedCampaign(root,candidate,uiRoot,claimIds,active120){
       Object.assign(accepted,{binary:receipt.binary,sdk:receipt.sdk,platform:receipt.platform});
     }
     if(!needed.length)return accepted;
+    for(const mode of needed){
+      const history=feature.finalAcceptanceFocused.filter(r=>r.mode===mode),last=history.at(-1);
+      assert(last?.map===focused[mode].map && last.source.commit===source.commit &&
+        last.plan===plan && last.approval===approval && last.state==='observed' && last.result==='success' &&
+        last.cleanup==='returned' && Number.isSafeInteger(last.cumulative) &&
+        history.every(r=>r===last || Number.isSafeInteger(r.cumulative) && r.cumulative<last.cumulative),
+        'superseded focused reservation '+mode);
+    }
     const modes=JSON.parse(execFileSync('python3',['-IB','-c',
       'import json,runpy,sys; print(json.dumps(runpy.run_path(sys.argv[1])["replay_focused"](*json.load(sys.stdin))))',
       path.join(root,'scripts/internal/official_run.py')],
@@ -7832,7 +8136,7 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
   let liveAdmissions=null,collectionProducer;
   const uiRoot=process.env.MEDIA_SERVER_VALIDATION_UI_EVIDENCE_ROOT??evidenceRoot;
   const acceptance=collection?.acceptance??collection;
-  let retained;
+  let retained,latestStabilization;
   if (requireCampaign) {
     assert(collection && !uiOnly,'missing closed UI campaign');
     if(acceptance.commit!==collection.commit){
@@ -7854,7 +8158,8 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
         const requiredInput=executionRequirement(f,area);
         if(def.normalByArea?.[area] && requiredInput.durationProducer===null)
           assert.fail('missing repeated feature operation');
-        const areaRoot=area==='actual-ui'?uiRoot:evidenceRoot;
+        const areaRoot=area==='actual-ui'?uiRoot:area==='stabilization' && f.inherited?.stabilization?
+          process.env.MEDIA_SERVER_VALIDATION_STABILIZATION_EVIDENCE_ROOT??evidenceRoot:evidenceRoot;
         assert(areaRoot && f.evidence[area],'not-run');
         const evidenceBase=fs.realpathSync(areaRoot);
         const raw=bytes(evidenceBase,requiredInput.file);
@@ -8040,7 +8345,22 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
         }
         if (requireCampaign || area==='120min' || (area==='stabilization' && (reviewedTools || def.stabilizationCommands))) {
           if(requireCampaign && acceptance.commit!==collection.commit){
-            const source=area==='actual-ui'?collection:acceptance;
+            let source=area==='actual-ui'?collection:acceptance;
+            if(area==='stabilization' && r.commit!==acceptance.commit){
+              const link=f.inherited?.stabilization;
+              assert(link && reviewedTools && !f.executionTarget && link.reviewSha256 &&
+                f.reviewTarget.candidate && target.candidate===r.commit,'missing original stabilization equivalence');
+              snapshot.ancestor(f.reviewTarget.candidate,acceptance.commit);
+              // 원실행 하나만 인용한다. 새 예약을 시작하면 개별 구 판정으로 빈 자리를 채울 수 없다.
+              if(!latestStabilization){
+                const feature=read(path.join(root,'.media_server.test'),'v460-vms/VMS-ACCEPTANCE/feature-run.json');
+                const row=campaignRun(feature,area,r,r,file=>bytes(path.join(root,'.media_server.test'),file),producer);
+                latestStabilization=row;
+              }
+              assert(latestStabilization.invocation===r.invocationId && latestStabilization.head===r.commit &&
+                latestStabilization.tree===r.tree,'mixed stabilization origins');
+              source=r;
+            }
             assert(retained && r.commit===source.commit && r.tree===source.tree,'campaign candidate differs');
             if(area!=='actual-ui')assert(r.binary===retained.binary && r.sdk===retained.sdk && r.platform===retained.platform,
               'different build or environment across candidates');
@@ -8060,7 +8380,7 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
           }else if(requireCampaign)assert.equal(r.tree,collection.tree,'campaign tree differs');
           if (area!=='actual-ui') {
             const binding=[r.invocationId,r.identity,r.outcome,r.summary,r.binary,r.sdk,r.platform,r.configuration,r.approval];
-            const runKey=area==='stabilization'?area+'/'+r.commit:area;
+            const runKey=area==='stabilization' && !requireCampaign?area+'/'+r.commit:area;
             if (!officialAreas.has(runKey)) {
               const runner=area==='120min' ? digest(snapshot.git('show',r.commit+':scripts/internal/verify_v390_server_longrun.mjs')) : undefined;
               const primary=area==='120min' ? snapshot.git('worktree','list','--porcelain','-z').toString()
@@ -8203,8 +8523,9 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
           if(f.id==='VMS-ACCEPTANCE'||f.id==='SAFE-212'){
             const base=path.join(projectRoot,'.media_server.test');
             const feature=read(base,'v460-vms/VMS-ACCEPTANCE/feature-run.json');
-            const row=campaignRun(feature,area,acceptance,r,file=>bytes(base,file),producer);
-            assert(r.commit===acceptance.commit&&row.evidence.processGroup===outcome.cleanup.pgid&&
+            const origin=area==='stabilization' && latestStabilization?.invocation===r.invocationId?r:acceptance;
+            const row=campaignRun(feature,area,origin,r,file=>bytes(base,file),producer);
+            assert(r.commit===origin.commit&&row.evidence.processGroup===outcome.cleanup.pgid&&
               outcome.cleanup.pgid===outcome.cleanup.pid&&Number.isSafeInteger(outcome.cleanup.pid)&&outcome.cleanup.pid>1&&
               outcome.cleanup.exitCode===0&&outcome.id===producer.invocationId,'different campaign owner');
             if(f.id==='VMS-ACCEPTANCE'&&area==='stabilization'){

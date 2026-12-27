@@ -647,7 +647,7 @@ export async function openDurationScreens(invocationId,localIcePort,primary,stun
     for(const c of feature.definition.uiCases)assert.equal(hash(path.join(root,c.oracle)),feature.files[c.oracle]);
     return feature;
   });
-  let input,reviewInput,eventInput,handle,browser;
+  let input,reviewInput,eventInput,handle,browser,folder;
   async function close(){
     const results=await Promise.allSettled([Promise.resolve().then(()=>browser?.close())]);
     let cleanup;
@@ -670,6 +670,7 @@ export async function openDurationScreens(invocationId,localIcePort,primary,stun
           // A 패키지는 내부에 보존된 PNG·분석 관측이 원본이다. 채널의 녹화 카탈로그를 교체하지 않는다.
           const seed=fs.mkdtempSync(path.join(directory,'review-source-'));
           reviewInput=prepare('review-seed',()=>review.prepareRecordingInput(seed,sources,binary,media));
+          folder=channels.prepareDurationFiles(directory,media);
           const target=path.join(directory,'recordings','evidence-packages');
           fs.mkdirSync(target,{recursive:true,mode:0o700});
           for(const p of [reviewInput.normal,reviewInput.missing]){
@@ -726,7 +727,7 @@ export async function openDurationScreens(invocationId,localIcePort,primary,stun
     };
     return {identity,close,async cycle(iteration,primaryPid,dir){
       assert.equal(iteration,++last);
-      const scoped={...handle,runtime:{...runtime,runId:invocationId+'-'+iteration,durationIteration:iteration,durationTileViewer:tileViewer,durationEventAccount:eventAccount,durationReviews:reviewHistory,durationPackages:packages,durationIntegrations:integrationHistory,durationPrimary:primary,durationStunTrace:stunTrace}};
+      const scoped={...handle,runtime:{...runtime,runId:invocationId+'-'+iteration,durationIteration:iteration,cycleFiles:channels.cycleFiles(folder,iteration),durationTileViewer:tileViewer,durationEventAccount:eventAccount,durationReviews:reviewHistory,durationPackages:packages,durationIntegrations:integrationHistory,durationPrimary:primary,durationStunTrace:stunTrace}};
       const beforeSeeds=seedRows();
       const result={...identity,primaryPid,iteration,beforeSeeds,features:{}};
       for(const [index,[id,,check,type]] of suites.entries()){
@@ -735,7 +736,7 @@ export async function openDurationScreens(invocationId,localIcePort,primary,stun
           const startNs=process.hrtime.bigint().toString();
           const artifacts=path.join(dir,id);fs.mkdirSync(artifacts,{mode:0o700});
           const args=type==='dashboard'?[artifacts]:[type==='media'?localIcePort:type==='review'?reviewInput:type==='events'?eventInput:input,artifacts];
-          const rows=await check(browser,scoped,features[index],restrictNetwork,...args);
+          const rows=await live.durationFiles.run(folder,()=>check(browser,scoped,features[index],restrictNetwork,...args));
           // 장시간 감독이 회차별로 보존하는 화면 원본에 같은 선택의 만료·복구 기록도 남긴다.
           if(id==='VMS-SEARCH-DETAIL')rows[0].error.expiryLog=fs.readFileSync(path.join(artifacts,'search-detail-expiry.jsonl'),'utf8');
           if(id==='VMS-EVIDENCE')for(const item of [rows[0].normal.structured,rows[0].normal.scene])packages.push({id:item.id});

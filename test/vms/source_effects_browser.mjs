@@ -7,7 +7,7 @@ import http from 'node:http';
 import path from 'node:path';
 import {resolveAcceptanceRoleSecrets} from '../../scripts/internal/v390_acceptance_ui_environment.mjs';
 import {assertLocalIceConfig} from '../../scripts/internal/verify_local_ice_guard.mjs';
-import {eventually, observeLocalMedia, released, releasedSubscriptions, resources, roleContext, selectedPair} from './live_browser.mjs';
+import {recordConflict,mediaPath,eventually, observeLocalMedia, released, releasedSubscriptions, resources, roleContext, selectedPair} from './live_browser.mjs';
 
 export const sourceEffectGroups = Object.freeze({
   '--source-read': Object.freeze(['UI-076','UI-078','UI-079','UI-108','UI-109','UI-112','SAFE-129']),
@@ -98,6 +98,7 @@ export function api(request,base,dir,role) {
         try {body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));record.format='json';}
         catch { /* 원본을 보존한 뒤 아래에서 상태와 형식을 별도로 판정한다. */ }
       }
+      if(record.status===409 && data)recordConflict(dir,'source-'+method+'-'+digest(route).slice(0,16),body,data);
       if(typeof body?.error==='string')record.errorSha256=digest(body.error);
     } catch(error) {
       record.readFailure=error.name;
@@ -1858,7 +1859,7 @@ export function selectedSourceTap(state,file) {
   objectFields(tap,{sourceKind:'file',route:'webrtc',selectedRuleId:allowed,profileSelectionSource:'query'});
   objectFields(tap.trackingPolicy,{ruleId:allowed,source:'rule',specified:true,tracker:'lite',effectiveTracker:'lite',reid:'off'});
   assert(tap.streamKey.startsWith('file::') &&
-    path.resolve(tap.streamKey.slice(6))===fs.realpathSync(rootFile('video/'+file)),'wrong analysis file');
+    path.resolve(tap.streamKey.slice(6))===fs.realpathSync(mediaPath(file)),'wrong analysis file');
   return tap;
 }
 
@@ -2118,14 +2119,13 @@ async function verifyAllowedRules(page,base,operator,admin,ownedRules,id,file,di
 }
 
 // 6개 후속 조작의 진입 전까지 이번 생성 응답으로 증명한 자원만 반환한다.
-export async function checkRuleChannel(page,base,operator,admin,dir,fullSession=false,ruleInput='882220') {
+export async function checkRuleChannel(page,base,operator,admin,dir,fullSession=false,ruleInput='882220',file='sample_h264_video_only.mp4') {
   assert.match(ruleInput,/^[1-9]\d*$/);
   const item={},ownedRules=[],cleanup=[];
   let observation,first;
   try {
-    const file='sample_h264_video_only.mp4';
     const ruleInputs=[
-      ['video/'+file,digest(fs.readFileSync(rootFile('video/'+file)))],
+      ['video/'+file,digest(fs.readFileSync(mediaPath(file)))],
       ['models/yolo11n.onnx',digest(fs.readFileSync(rootFile('models/yolo11n.onnx')))],
       ['models/coco.names',digest(fs.readFileSync(rootFile('models/coco.names')))]];
     journal(dir,{phase:'rule-inputs',inputs:Object.fromEntries(ruleInputs)});
@@ -2144,7 +2144,7 @@ export async function checkRuleChannel(page,base,operator,admin,dir,fullSession=
     try {
       const pair=await readPair(admin,item.id,item.viewId);
       if(kind==='view')objectFields(pair.view,{viewId:key,sourceId:item.id});
-      else objectFields(pair.source,{sourceId:key,kind:'file',file:'sample_h264_video_only.mp4'});
+      else objectFields(pair.source,{sourceId:key,kind:'file',file});
       const {body}=await admin('DELETE',collection+'/'+key);
       objectFields(body,{ok:true,status:'disabled'});
       assert.equal((await readPair(admin,item.id,item.viewId))[kind]?.enabled,false);

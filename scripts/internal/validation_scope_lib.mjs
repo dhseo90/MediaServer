@@ -76,12 +76,15 @@ export function assessEvidence(root, run, candidate, directory = process.env.MED
           const binding=retainedCampaign(root,candidate,process.env.MEDIA_SERVER_VALIDATION_UI_EVIDENCE_ROOT,ids,active120);
           need(run.runId===binding.invocation && run.campaign===binding.reviewSha256,'different campaign decision');
           const pins={'actual-ui':binding.reviewSha256,...binding.deployments,...binding.focused};
+          if(binding.resource)pins['linux-resource']=binding.resource.review;
           const claims=ids.map(id=>{
             need(Object.hasOwn(pins,id) && digest.test(pins[id]),'unreviewed campaign claim');
-            return {id,originalResult:id==='actual-ui'?'COLLECTED':'PASS',pin:pins[id],retained:true,signal:null};
+            return {id,originalResult:id==='actual-ui'?'COLLECTED':'PASS',pin:pins[id],retained:true,signal:null,
+              ...(id==='linux-resource'?{measurement:binding.resourceOrigin}:{})};
           });
           return {...result,sourceCommit:binding.source.commit,sourceTree:binding.source.tree,
-            publication:binding.publication,receipts:[binding.reviewSha256,binding.approval,binding.plan],
+            publication:binding.publication,receipts:[binding.reviewSha256,binding.approval,binding.plan,
+              ...(binding.resource?[binding.resource.review,binding.resource.archive]:[])],
             claims,disposition:'retained'};
         };
         // 정상인 묶음은 한 번만 판독한다. 미확정 주장은 개별로 분리하고 inherit에서는 제외한다.

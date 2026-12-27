@@ -342,7 +342,7 @@ function buildBrowserVerificationExpression() {
   return `
     (async () => {
       const metadataShape = ${metadataShape.toString()};
-      let firstMetadataStream;
+      let firstMetadataStream,lastShape;
       const startedAt = Date.now();
       const timeoutMs = ${JSON.stringify(timeoutMs)};
       const state = {
@@ -481,7 +481,7 @@ function buildBrowserVerificationExpression() {
               const rawMessage = String(messageEvent.data || '');
               state.messageBytesMax = Math.max(state.messageBytesMax, new TextEncoder().encode(rawMessage).length);
               const payload = JSON.parse(rawMessage);
-              const observedShape=metadataShape(payload);
+              const observedShape=lastShape=metadataShape(payload);
               // 최초 전송과 같은 스트림에 속한 수신 표본만 마지막 진척으로 기록한다.
               if (!state.metadataShape) {
                 state.metadataShape=observedShape;
@@ -669,24 +669,52 @@ function buildBrowserVerificationExpression() {
         state.connectionState = pc.connectionState || state.connectionState;
         state.dataChannelState = metadataChannel ? (metadataChannel.readyState || state.dataChannelState) : state.dataChannelState;
         if (ownedProbe && metadataChannel && state.metadataMessageCount > 0) {
+          // 동일 DataChannel의 진척 표본 사이에서 후보의 실제 엔트리를 읽는다. 기존 기한을 공유한다.
+          const entry = ${JSON.stringify(process.env.MEDIA_SERVER_API_OBSERVATIONS === "1" ? (() => {
+            const base="frontend/dist/ops/", [item]=Object.values(JSON.parse(fs.readFileSync(base+".vite/manifest.json")));
+            return {url:"/ops/assets/vms/"+path.basename(item.file),
+              sha256:crypto.createHash("sha256").update(fs.readFileSync(base+item.file)).digest("hex")};
+          })() : null)};
+          const frame=()=>({frameId:state.metadataFrameLast,sequence:state.metadataSequence,shape:lastShape});
           const point = async () => {
             const runtime = await fetchJson('/lab/runtime/status', {}, {attempts:1});
             const channel = runtime.webrtcHttp.metadataDataChannel.sessions.find(item => item.sessionId === state.sessionId);
             assertOk(channel && channel.label === 'va-metadata', 'wrong metadata channel');
             const stats = await pc.getStats();
             const video = [...stats.values()].find(r=>r.type==='inbound-rtp' && r.kind==='video');
-            return {open:channel.open,sent:channel.sentCount,failed:channel.sendFailureCount,
-              skipped:channel.skippedCount,frames:video?.framesDecoded,connection:pc.connectionState};
+            return {session:channel.sessionId,open:channel.open,sent:channel.sentCount,failed:channel.sendFailureCount,
+              skipped:channel.skippedCount,dropped:channel.droppedCount,interval:channel.intervalSkippedCount,
+              oversized:channel.oversizedDropCount,buffered:channel.bufferedDropCount,
+              frames:video?.framesDecoded,connection:pc.connectionState};
           };
           const before = await point();
+          const first=frame();
+          const response=await fetch(endpoint(entry.url),{cache:"no-store",redirect:"error",
+            signal:AbortSignal.timeout(Math.max(1,timeoutMs-(Date.now()-startedAt)))});
+          const hash=await crypto.subtle.digest("SHA-256",await response.arrayBuffer());
+          const sha256=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,"0")).join("");
+          assertOk(response.status===200 && sha256===entry.sha256,"different DataChannel asset");
+          const received=frame();
+          while(stillWaiting() && state.metadataSequence<=received.sequence)await wait(${JSON.stringify(intervalMs)});
+          const assetWindow={first,url:entry.url,sha256,received,last:frame()};
+          // 송신 중의 오류부터 관측한다. 채널 종료 뒤 생략된 메시지는 쓰기 실패에 포함되지 않는다.
+          const writes=p=>p.dropped-p.interval-p.oversized-p.buffered;
+          const active=await point();
           metadataChannel.close();
-          let after;
+          let after,closed,failure=writes(active)>writes(before)?active:undefined;
           while (stillWaiting()) {
             after = await point();
-            if (!after.open && after.frames > before.frames) break;
+            if(writes(after)>writes(before) && !failure)failure=after;
+            if(!after.open){
+              if(failure && after.frames>failure.frames)break;
+              // 닫힌 뒤 새 생략과 영상 진척만 확인한 경우 다른 전송 근거는 반환하되 쓰기 실패는 미관측이다.
+              if(!failure && closed && after.frames>closed.frames && after.skipped>closed.skipped)break;
+              closed??=after;
+            }
             await wait(250);
           }
-          state.isolation = {before,after};
+          state.isolation = {before,failure,after,assetWindow,
+            ...(failure?{}:{closed,unobserved:'metadata-write-failure'})};
         }
         return state;
       } finally {

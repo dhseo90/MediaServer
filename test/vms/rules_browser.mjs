@@ -6,7 +6,7 @@ import {assertRuleResponseSafe} from '../../scripts/internal/v390_ui_exact_oracl
 export {verifyRuleReview};
 import path from 'node:path';
 import {
-  eventually, observeLocalMedia, observeStart, released, roleContext, selectedPair
+  recordConflict, eventually, observeLocalMedia, observeStart, released, roleContext, selectedPair
 } from './live_browser.mjs';
 import {
   durationChannelState, retireDurationChannels, assertOperatorFixtureProof, clickRowAction, createOperatorFixture, disableOperatorFixture, operatorAudit,
@@ -16,7 +16,7 @@ import {
 const cases = JSON.parse(fs.readFileSync(new URL('./rules_cases.json', import.meta.url)));
 const sourceId = '9611';
 const viewId = '9612';
-const file = 'sample_h264_video_only.mp4';
+const defaultFile = 'sample_h264_video_only.mp4';
 const views = '/ops/api/views';
 const catalog = '/ops/api/rules/catalog';
 const overlay = '#opsVaRuleGeometryPreview';
@@ -40,14 +40,35 @@ async function currentView(request, base, selected = viewId) {
   return found[0];
 }
 
-async function seed(request, base, sourceId = "9611", viewId = "9612") {
+export async function seed(request, base, sourceId = "9611", viewId = "9612",file=defaultFile,dir) {
   const source = {sourceId,displayName:'Rules camera',kind:'file',file,enabled:true};
   const view = {sourceId,viewId,displayName:'Rules preview',enabled:true,allowedOverlayModes:['raw','va-overlay'],
     showDashboard:true,showEvents:false,showMetadataSummary:false,maxTiles:2,clientGroups:['North Wing']};
-  for (const [endpoint,data] of [['/ops/api/sources',source],[views,view]]) {
-    assert.equal((await request.post(base + endpoint,{data,maxRedirects:0})).status(),201);
+  let owned=false;
+  try{
+    for (const [endpoint,data] of [['/ops/api/sources',source],[views,view]]) {
+      const response=await request.post(base+endpoint,{data,maxRedirects:0});
+      if(response.status()===409 && dir)recordConflict(dir,'rules-'+endpoint.split('/').at(-1),await response.json().catch(()=>null),data);
+      assert.equal(response.status(),201);
+      if(dir && endpoint!==views){
+        const rows=(await durationChannelState(request,base)).sources.filter(r=>r.sourceId===sourceId);
+        assert(rows.length===1 && rows[0].enabled && rows[0].file===file && rows[0].canonicalSourceKey==='file:'+file);
+        owned=true;
+      }
+    }
+    return view;
+  }catch(error){
+    // 입력 확정 후 뷰 등록이 실패한 경우에만 소유가 입증된 입력을 반환한다.
+    if(owned)try{
+      const state=await durationChannelState(request,base);
+      assert(state.sources.some(r=>r.sourceId===sourceId && r.file===file && r.enabled));
+      assert(!state.views.some(r=>r.sourceId===sourceId));
+      const response=await request.delete(base+'/ops/api/sources/'+sourceId,{maxRedirects:0});
+      assert.equal(response.status(),200);
+      assert((await durationChannelState(request,base)).sources.some(r=>r.sourceId===sourceId && r.file===file && !r.enabled));
+    }catch(cleanup){throw new AggregateError([error,cleanup],'Rules seed and return failed',{cause:error});}
+    throw error;
   }
-  return view;
 }
 
 async function status(page,state) {
@@ -295,7 +316,7 @@ function assertRule(rule,ids) {
   assert.equal(rule.id,ids.rule);
   assert.equal(rule.name,'Door line');
   assert.equal(rule.source.kind,'file');
-  assert.equal(rule.source.file,file);
+  assert.equal(rule.source.file,ids.file??defaultFile);
   assert.equal(rule.analysis.profileId,ids.profile);
   assert.equal(rule.templateStart.ruleId,ids.template);
   assert.equal(rule.binding.urlMode,'vaRule=' + ids.rule);
@@ -427,7 +448,8 @@ export async function checkRules(browser,{runtime},feature,isolateContext,localI
     const initialCatalog=baseline && await read(context.request,base+catalog);
     const max=baseline && Math.max(...baseline.sources.map(r=>Number(r.sourceId)).filter(Number.isSafeInteger),
       ...baseline.views.map(r=>Number(r.viewId)).filter(Number.isSafeInteger));
-    const view=await seed(context.request,base,baseline?String(max+1):undefined,baseline?String(max+2):undefined);
+    const view=await seed(context.request,base,baseline?String(max+1):undefined,baseline?String(max+2):undefined,
+      runtime.cycleFiles?.rules,baseline?dir:undefined);
     const {sourceId,viewId}=view;
     const flow = await observeLocalMedia(context,runtime,localIcePort,blocked);
     const page = await context.newPage();
@@ -449,6 +471,7 @@ export async function checkRules(browser,{runtime},feature,isolateContext,localI
     await page.locator('#opsVaRuleProfileSelect').selectOption(profile);
     await page.locator('#opsVaRuleNameInput').fill('Door line');
     const ids = {profile,template,rule:await page.locator('#opsVaRuleIdInput').inputValue()};
+    if(baseline)ids.file=runtime.cycleFiles.rules;
     const video = await preview(page,runtime,dir,viewId);
     const recovery = await recover(page,base,save,ids,view,dir);
     const reentry = await reopen(page,base,ids,dir,sourceId);
@@ -473,7 +496,7 @@ export async function checkRules(browser,{runtime},feature,isolateContext,localI
       const role=await roleContext(browser,runtime,'operator',isolateContext);
       try{
         const rules=await source.checkRuleChannel(await role.context.newPage(),base,
-          source.api(role.context.request,base,dir,'operator'),source.api(context.request,base,dir,'admin'),dir,true,String(max+3));
+          source.api(role.context.request,base,dir,'operator'),source.api(context.request,base,dir,'admin'),dir,true,String(max+3),runtime.cycleFiles.binding);
         restoration.existing=rules.boundary.ruleRemoval;
         assert.deepEqual(role.blocked,[]);
       }finally{await role.context.close();}

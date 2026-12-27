@@ -27792,7 +27792,11 @@
         "scripts/internal/verify_vlm_local_runtime_smoke.mjs",
         "scripts/internal/verify_vlm_cloud_provider_field_smoke_gate.mjs",
         "scripts/internal/verify_vlm_privacy_transfer_guard.mjs",
-        "scripts/internal/recording_auth_preparation.mjs"
+        "scripts/internal/recording_auth_preparation.mjs",
+        "scripts/internal/managed_post_observations.mjs",
+        "scripts/internal/verify_webrtc_va_metadata.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -27836,7 +27840,11 @@
         "docs/stream-verification.md",
         "scripts/internal/current_feature_registry.mjs",
         "scripts/internal/verify_script_inventory.mjs",
-        "scripts/internal/recording_auth_preparation.mjs"
+        "scripts/internal/recording_auth_preparation.mjs",
+        "scripts/internal/managed_post_observations.mjs",
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/verify_v390_review4_lab_core_api.mjs",
+        "scripts/internal/verify_webrtc_va_metadata.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -28491,7 +28499,8 @@
         "scripts/internal/verify_v410_recording_ui_contract.mjs"
       ],
       "runners": [
-        "scripts/internal/verify_v390_analysis_registry_durable_write.mjs"
+        "scripts/internal/verify_v390_analysis_registry_durable_write.mjs",
+        "scripts/internal/managed_post_observations.mjs"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
@@ -28500,7 +28509,8 @@
         "scripts/internal/verify_v390_analysis_registry_durable_write.mjs",
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "action": "V390 Analysis Registry failed-write no-publish boundary",
       "expect": {
@@ -28527,7 +28537,9 @@
         "scripts/internal/verify_v410_recording_ui_contract.mjs",
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/verify_ops_source_registry_api.mjs"
+        "scripts/internal/verify_ops_source_registry_api.mjs",
+        "scripts/internal/current_feature_registry.mjs",
+        "scripts/internal/managed_post_observations.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -46602,13 +46614,15 @@
         "server.sh"
       ],
       "runners": [
-        "scripts/internal/verify_vlm_event_evidence_extraction.mjs"
+        "scripts/internal/verify_vlm_event_evidence_extraction.mjs",
+        "scripts/internal/duration_observations.py"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json"
       ],
       "oracles": [
-        "scripts/internal/verify_vlm_event_evidence_extraction.mjs"
+        "scripts/internal/verify_vlm_event_evidence_extraction.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "action": "VLM event evidence refs extraction",
       "expect": {
@@ -46629,7 +46643,9 @@
         "contract"
       ],
       "changedPaths": [
-        "src/analysis/event_storage.cpp"
+        "src/analysis/event_storage.cpp",
+        "scripts/internal/current_feature_registry.mjs",
+        "scripts/internal/duration_observations.py"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -46927,7 +46943,8 @@
         "scripts/internal/verify_analysis_state_review4_wrapper.mjs",
         "scripts/internal/event_clip_reuse_smoke.cpp",
         "scripts/internal/verify_analysis_state_smoke.sh",
-        "scripts/internal/analysis_state_smoke.cpp"
+        "scripts/internal/analysis_state_smoke.cpp",
+        "scripts/internal/duration_observations.py"
       ],
       "fixtures": [
         "test/fixtures/project_feature_implementation_evidence.json",
@@ -46936,7 +46953,8 @@
       ],
       "oracles": [
         "scripts/internal/verify_analysis_state_review4_wrapper.mjs",
-        "scripts/internal/event_clip_reuse_smoke.cpp"
+        "scripts/internal/event_clip_reuse_smoke.cpp",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "action": "V300-S02 frame bundle boundary",
       "expect": {
@@ -46963,7 +46981,9 @@
         "scripts/internal/verify_analysis_state_smoke.sh",
         "src/analysis/gst_raw_frame_layout.h",
         "src/analysis/snapshot_encoder.cpp",
-        "scripts/internal/jpeg_layout_observation.h"
+        "scripts/internal/jpeg_layout_observation.h",
+        "scripts/internal/current_feature_registry.mjs",
+        "scripts/internal/duration_observations.py"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -64188,7 +64208,8 @@
         "test/fixtures/vlm_recommendation/cases.json"
       ],
       "oracles": [
-        "scripts/internal/verify_vlm_install_connection_dry_run.mjs"
+        "scripts/internal/verify_vlm_install_connection_dry_run.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "action": "VLM install dry-run disabled-option matrix",
       "expect": {
@@ -64208,7 +64229,8 @@
         "contract"
       ],
       "changedPaths": [
-        "scripts/internal/verify_vlm_install_connection_dry_run.mjs"
+        "scripts/internal/verify_vlm_install_connection_dry_run.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -64549,7 +64571,8 @@
       "oracles": [
         "scripts/internal/verify_auth_workflow.sh",
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "action": "External TURN/WHEP credential and endpoint redaction boundary",
       "expect": {
@@ -64572,7 +64595,8 @@
         "scripts/internal/verify_auth_workflow.sh",
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/recording_auth_preparation.mjs"
+        "scripts/internal/recording_auth_preparation.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -64598,7 +64622,8 @@
       "oracles": [
         "scripts/internal/verify_auth_workflow.sh",
         "scripts/internal/verify_ops_source_registry_api.mjs",
-        "scripts/internal/managed_api_observations.mjs"
+        "scripts/internal/managed_api_observations.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "action": "V310-S03 replay timeline UI boundary",
       "expect": {
@@ -64621,7 +64646,8 @@
         "scripts/internal/verify_auth_workflow.sh",
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/recording_auth_preparation.mjs"
+        "scripts/internal/recording_auth_preparation.mjs",
+        "scripts/internal/current_feature_registry.mjs"
       ],
       "uiCases": [],
       "version": "v4.6.0",

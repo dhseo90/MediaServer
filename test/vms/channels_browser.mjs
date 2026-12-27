@@ -3,10 +3,36 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
-import {checkChannelPreview, eventually, roleContext} from './live_browser.mjs';
+import {recordConflict,mediaPath,checkChannelPreview, eventually, roleContext} from './live_browser.mjs';
 
 const cases = JSON.parse(fs.readFileSync(new URL('./channels_cases.json', import.meta.url)));
-const file = 'sample_h264_video_only.mp4';
+const channelFile = 'sample_h264_video_only.mp4';
+
+// 비활성 소스도 파일 키를 점유한다. 서버를 시작할 때 기준 영상을 복제하고 매 회차 다른 키로 등록한다.
+export function prepareDurationFiles(directory,media){
+  const folder=fs.mkdtempSync(path.join(directory,'screen-media-'));
+  for(const file of ['sample.mp4','sample_h264.mp4','va_four_scene_sample.mp4',channelFile]){
+    const original=new URL('../../video/'+file,import.meta.url),dest=path.join(folder,file);
+    fs.copyFileSync(original,dest,fs.constants.COPYFILE_EXCL);
+    assert.equal(digest(fs.readFileSync(dest)),digest(fs.readFileSync(original)));
+  }
+  media.MEDIA_SERVER_FILE_ROOT=folder;
+  media.MEDIA_SERVER_DEFAULT_FILE=path.join(folder,'sample_h264.mp4');
+  return folder;
+}
+
+export function cycleFiles(folder,iteration){
+  assert(Number.isSafeInteger(iteration) && iteration>0);
+  const original=path.join(folder,channelFile);
+  return Object.fromEntries(['channels','rules','binding'].map(owner=>{
+    const file='duration-'+iteration+'-'+owner+'.mp4';
+    const dest=path.join(folder,file);
+    fs.copyFileSync(original,dest,fs.constants.COPYFILE_EXCL);
+    assert.equal(digest(fs.readFileSync(dest)),digest(fs.readFileSync(new URL('../../video/'+channelFile,import.meta.url))));
+    return [owner,file];
+  }));
+}
+
 const name = 'Channel registration';
 const sources = '/ops/api/sources';
 const views = '/ops/api/views';
@@ -103,7 +129,7 @@ async function editorLanguage(page,english) {
 }
 
 // 첫 공개 연결만 서버에 도달하기 전에 차단한다. 제품의 목록 재조회와 독립 API 조회를 따로 센다.
-async function register(page, request, base, test, dir) {
+export async function register(page, request, base, test, dir, file=channelFile) {
   await page.goto(base + test.route);
   await appearance(page, 390, 'en', 'dark');
   await page.locator('#add-channel').click();
@@ -124,7 +150,10 @@ async function register(page, request, base, test, dir) {
   const writes = [];
   const reads = new Set();
   let interrupted = false;
-  page.on('response', response => {
+  page.on('response', async response => {
+    if (response.status()===409 && [sources,views].includes(new URL(response.url()).pathname)){
+      recordConflict(dir,'channels',await response.json().catch(()=>null),{id,file});
+    }
     const path = new URL(response.url()).pathname;
     if (interrupted && response.request().method() === 'GET' && response.status() === 200 &&
         [sources, views].includes(path)) reads.add(path);
@@ -249,7 +278,7 @@ async function distinctView(page, observer, base, previous) {
   return {id,viewId,writes,enabled:[after.source.enabled,after.view.enabled],maxTiles:after.view.maxTiles};
 }
 
-async function conflictingEdit(page, observer, base, id, writes) {
+async function conflictingEdit(page, observer, base, id, writes, file) {
   await page.goto(base + '/ops/sources#channel=' + id);
   await page.locator('#channel-edit-selected').click();
   await page.waitForFunction(file => document.querySelector('#channel-file-select')?.value === file, file);
@@ -272,7 +301,7 @@ async function conflictingEdit(page, observer, base, id, writes) {
   return {unknown, conflict, writes:writes.length - count, maxTiles:policy.maxTiles, showEvents:policy.showEvents};
 }
 
-async function revoked(page, observer, base, id, writes) {
+async function revoked(page, observer, base, id, writes, file) {
   // 충돌한 초안을 폐기하고 저장된 정책을 새 편집의 기준으로 삼는다.
   await page.reload();
   await page.locator('#channel-edit-selected').click();
@@ -341,13 +370,14 @@ export async function checkChannels(browser, {runtime}, feature, isolateContext,
       page.on('pageerror', error => errors.push(error.name));
       const observer = operator.context.request;
       const baseline=runtime.durationIteration && await durationChannelState(observer,base);
-      const registration = await register(page, observer, base, test, dir);
+      const file = baseline ? runtime.cycleFiles.channels : channelFile;
+      const registration = await register(page, observer, base, test, dir, file);
       const {id, writes, partial, confirmed, revision, mobile, retry} = registration;
       const attempts = [...writes];
       await appearance(page, 1600, 'ko', 'light');
       await page.goto(base + test.route + '#channel=' + id);
       await page.reload();
-      const bytes = fs.readFileSync(new URL('../../video/' + file, import.meta.url));
+      const bytes = fs.readFileSync(mediaPath(file));
       const camera = {view:id, file, bytes:bytes.length, sha256:createHash('sha256').update(bytes).digest('hex')};
       const widths = [];
       for (const width of [320,760,1040,1041,1180,1600]) {
@@ -367,11 +397,11 @@ export async function checkChannels(browser, {runtime}, feature, isolateContext,
       }
       const preview = await checkChannelPreview(page, runtime, localIcePort, admin.blocked, camera, page.locator('[data-channel-watch]'));
       const rules = await analysis(page, base, id);
-      const conflict = await conflictingEdit(page, observer, base, id, writes);
+      const conflict = await conflictingEdit(page, observer, base, id, writes, file);
       const other = await admin.context.newPage();
       const distinct = await distinctView(other,observer,base,id);
       await other.close();
-      const denied = await revoked(page, observer, base, id, writes);
+      const denied = await revoked(page, observer, base, id, writes, file);
       assert.deepEqual(errors, []);
       assert.deepEqual(admin.blocked, []);
       assert.deepEqual(operator.blocked, []);

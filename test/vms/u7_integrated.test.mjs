@@ -421,3 +421,102 @@ for minutes in (30,120):
   }
   assert.equal(new Set(dirs).size,7);
 });
+
+test('duration 등록·복사·재조회와 비활성 원본을 두 회차와 부분 실패에서 보존한다',async t=>{
+  const {prepareDurationFiles,cycleFiles,register,durationChannelState,retireDurationChannels}=await import('./channels_browser.mjs');
+  const {durationFiles}=await import('./live_browser.mjs');
+  const {seed}=await import('./rules_browser.mjs');
+  const {checkRuleChannel,api}=await import('./source_effects_browser.mjs');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'screen-state-')),env={},base='http://127.0.0.1:12345';
+  t.after(()=>fs.rmSync(dir,{recursive:true}));
+  const folder=prepareDurationFiles(dir,env);
+  const db={sources:[],views:[]},docs=new Map();
+  function reply(status,data){
+    const body=JSON.stringify(data);
+    return {status:()=>status,json:async()=>JSON.parse(body),body:async()=>Buffer.from(body),dispose(){}};
+  }
+  function http(url,{method,data}){
+    const route=url.slice(base.length);
+    if(route==='/ops/api/rules/catalog')return reply(200,{rules:[],profiles:[],vaRules:[]});
+    if(route.startsWith('/lab/analysis/')){
+      if(method==='POST'){
+        const key={'va-rules':'vaRule',rules:'rule',profiles:'profile'}[route.split('/').at(-1)];
+        const doc=key==='vaRule'?{match:{sourceKind:'*',route:'*',vaRule:data.id},...data}:data;
+        const out={ok:true,status:'created',[key]:doc};
+        docs.set(route+'/'+data.id,out);return reply(201,out);
+      }
+      if(method==='DELETE')return reply(200,{ok:docs.delete(route),deleted:route.split('/').at(-1)});
+      return docs.has(route)?reply(200,docs.get(route)):reply(404,{ok:false});
+    }
+    const [,,,group,id]=route.split('/'),rows=db[group],key=group==='sources'?'sourceId':'viewId';
+    if(method==='GET')return reply(200,{[group]:rows});
+    if(method==='DELETE'){rows.find(r=>r[key]===id).enabled=false;return reply(200,{ok:true,status:'disabled'});}
+    assert.equal(method,'POST');
+    const same=group==='sources' && rows.find(row=>row.file===data.file);
+    if(same)return reply(409,{error:'duplicate source',duplicateSourceId:same.sourceId});
+    assert(!rows.some(row=>row[key]===data[key]));
+    rows.push({...data,...(group==='sources'?{canonicalSourceKey:'file:'+data.file}:{})});
+    return reply(201,{ok:true});
+  }
+  const request={fetch:http,get:url=>http(url,{method:'GET'}),post:(url,opt)=>http(url,{...opt,method:'POST'}),
+    delete:url=>http(url,{method:'DELETE'})};
+  const prior=await durationChannelState(request,base);
+  const old=await seed(request,base);
+  await retireDurationChannels(request,base,prior,[old]);
+  await assert.rejects(seed(request,base,'9801','9802',undefined,dir),/409/);
+  const conflict=JSON.parse(fs.readFileSync(path.join(dir,'registration-conflicts.jsonl')));
+  assert.equal(conflict.reason,'duplicate source');assert.match(conflict.duplicateSha256,/^[a-f0-9]{64}$/);
+  assert(!JSON.stringify(conflict).includes('"9611"'));
+  // 페이지만 대체한다. 실제 등록 함수가 쓰기 순서, 재시도, 독립 GET과 편집 값 보존을 대조한다.
+  function page(id){
+    let response,route,english=true,name,file,verified=false;
+    const notify=async(group,method,data)=>{
+      const url=base+'/ops/api/'+group;
+      if(method==='POST')await route({request:()=>({method:()=>method,url:()=>url}),abort(){},continue(){
+        assert.equal(http(url,{method,data}).status(),201);
+      }});
+      else await response({url:()=>url,request:()=>({method:()=>method}),status:()=>200});
+    };
+    const fields=()=>({viewId:id,sourceId:id,enabled:true,displayName:name,allowedOverlayModes:['va-overlay']});
+    const locator=selector=>({locator,click(){},focus(){},waitFor(){},scrollIntoViewIfNeeded(){},
+      selectOption(x){if(selector.includes('language'))english=x==='en';else file=x;},
+      getAttribute:()=>english?'Separate with commas or spaces':'쉼표 또는 공백으로 구분',
+      innerText:()=>selector.includes('intro')?(english?'External WHEP takes a URL':'외부 WHEP'):(english?'New channel':'새 채널'),
+      inputValue:()=>selector.includes('displayName')?name:id,fill:v=>{name=v;},count:()=>0,
+      allTextContents:()=>['Verified',verified?'Verified':'Unverified'],
+      async press(){assert(fs.existsSync(path.join(folder,file)));await notify('sources','POST',{...fields(),file,recording:{revision:1}});
+        await notify('views','POST',fields());await notify('views','GET');await notify('sources','GET');},
+      async evaluate(fn){
+        if(fn.toString().includes('button.click')){
+          await notify('views','POST',fields());verified=true;
+          await notify('views','GET');await notify('sources','GET');return;
+        }
+        return {overflow:0,left:0,right:20,height:30,width:390,label:'Save'};
+      }});
+    return {locator,goto(){},setViewportSize(){},waitForFunction(){},on:(_,cb)=>{response=cb;},route:(_,cb)=>{route=cb;},screenshot(){}};
+  }
+  const admin=api(request,base,dir,'admin');
+  for(const i of [1,2])await durationFiles.run(folder,async()=>{
+    const files=cycleFiles(folder,i),id=String(9900+i*10);
+    assert.throws(()=>cycleFiles(folder,i),/EEXIST/);
+    let before=await durationChannelState(request,base);
+    const result=await register(page(id),request,base,{route:'/ops/sources',control:'#save'},dir,files.channels);
+    assert.equal(result.confirmed,'confirmed');
+    await retireDurationChannels(request,base,before,[{sourceId:id,viewId:id}]);
+    before=await durationChannelState(request,base);
+    const view=await seed(request,base,String(+id+1),String(+id+2),files.rules,dir);
+    await retireDurationChannels(request,base,before,[view]);
+    // 실제 모델과 미디어를 여는 경계에서 실패시킨 뒤 등록된 규칙과 입력의 반환까지 검사한다.
+    await assert.rejects(checkRuleChannel({goto(){throw Error('preview boundary');}},base,admin,admin,dir,true,
+      String(+id+3),files.binding),/preview boundary/);
+    assert.equal(docs.size,0);
+    assert.equal(db.sources.length,1+3*i);
+    for(const rows of Object.values(db))assert(rows.every(row=>row.enabled===false));
+    assert.equal(new Set(db.sources.map(r=>r.file)).size,db.sources.length);
+  });
+  const refused={...request,post:(url,options)=>url.endsWith('/views')?
+    reply(409,{error:'viewId already exists'}):request.post(url,options)};
+  await assert.rejects(seed(refused,base,'9971','9972','duration-partial.mp4',dir),/409/);
+  assert.equal(db.sources.at(-1).enabled,false);
+  assert.equal(db.views.some(v=>v.viewId==='9972'),false);
+});
