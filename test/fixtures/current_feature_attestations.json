@@ -9480,6 +9480,20 @@
       }
     },
     {
+      "id": "VMS-ACCEPTANCE",
+      "review": "396c6f39e8eca7316bdddeca297ab01067c2e837a99bf848f608567f29c299c0",
+      "reviewer": "DEV-review-trust",
+      "implementationContext": "Main-U7-night-protection",
+      "reviewContext": "DEV-review-trust-last-bd9b6709",
+      "delivery": "U7-focused-return-last-bd9b670999c7",
+      "target": {
+        "base": "385e29a10844120fa750fd54d9a48e435d1fdb92",
+        "tree": "bd9b670999c7d435e913b794121dacc420cd09fa",
+        "diffSha256": "b2866992cf6ff3bb4d2d0106b31d36dce9d31fe6640013584fbe425e91d0ac97",
+        "candidate": "f4acbe95633186e9f556fc6fd5a8016479e1193a"
+      }
+    },
+    {
       "id": "LAB-050",
       "review": "4039e62e61f56c5221702536fc6ae112263ceb9171c83f65a9c2c1fb152310d2",
       "reviewer": "DEV-review-trust",
