@@ -31,12 +31,20 @@ import {
 import { validatePublicReleaseManifest } from "./public_release_evidence_lib.mjs";
 
 const rawArgs = process.argv.slice(2);
+// 통합 인수에서는 보존된 policy 요약의 PASS 플래그를 신뢰하지 않고 공용 최종 판독을 실행한다.
+if (rawArgs.includes("--review-ui")) {
+  assert(rawArgs.includes("--require-current-areas") && rawArgs.includes("--require-eligible") &&
+    rawArgs.includes("--acceptance-candidate") && !rawArgs.includes("--allow-fixture"),"full acceptance binding required");
+  await import("./verify_ui_fulltest_evidence_policy_v4.mjs");
+  process.exit(process.exitCode ?? 0);
+}
 if (hasHelpFlag(rawArgs)) {
   printUsageAndExit(`v3.9.0 final evidence integrity verification
 
 Usage:
   ./server.sh verify-v390-final-evidence-integrity --summary <acceptance-summary.json>
   ./server.sh verify-v390-final-evidence-integrity --public-manifest <manifest.json>
+  ./server.sh verify-v390-final-evidence-integrity --review-ui <id> --acceptance-candidate <sha> --require-eligible --require-current-areas --output-dir <fresh-dir>
 
 Options:
   --summary <path>    v3.9 acceptance summary.

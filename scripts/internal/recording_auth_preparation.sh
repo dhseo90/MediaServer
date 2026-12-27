@@ -32,16 +32,18 @@ python3() {
   fi
   shift
   command env -i PATH="$PATH" python3 -I -c 'import os,sys
-args=os.fdopen(3,"rb").read().split(b"\0")
+import hashlib,traceback
+args=os.fdopen(9,"rb").read().split(b"\0")
 if not args or args[-1]!=b"": raise SystemExit(2)
 sys.argv=["-"]+[x.decode("utf-8") for x in args[:-1]]
 code=sys.stdin.read()
 try: exec(compile(code,"<auth-oracle>","exec"),{"__name__":"__main__"})
 except BaseException as e:
  if isinstance(e,SystemExit) and (e.code is None or e.code==0): raise
- print("[fail] 인증 Python oracle: "+type(e).__name__,file=sys.stderr)
+ frames=[frame.lineno for frame in traceback.extract_tb(e.__traceback__) if frame.filename=="<auth-oracle>"]
+ print("[fail] 인증 Python oracle: "+type(e).__name__+" program="+hashlib.sha256(code.encode()).hexdigest()+" line="+str(frames[-1] if frames else 0),file=sys.stderr)
  raise SystemExit(1)
-' 3< <(printf '%s\0' "$@")
+' 9< <(printf '%s\0' "$@")
 }
 
 auth_generate_passwords() {

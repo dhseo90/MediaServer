@@ -138,7 +138,7 @@ class ResourceContract(unittest.TestCase):
         import tempfile
 
         binary = "2" * 64
-        self.exit.update(active=True, forced=False, sent=self.exit["term"], code=0)
+        self.exit.update(active=True, forced=False, notified=self.exit["end"], sent=self.exit["term"], code=0)
         rows = {"process-samples.jsonl": self.details, "limits.json": self.limits, "window.json": self.window, "exit.json": self.exit,
                 "observer-return.json": self.receipt, "fs.json": {"binary": binary,
                 "mount": "12 1 254:1 /vol /var/lib/mediaserver rw - ext4 /dev/vda1 rw"}}
@@ -170,6 +170,21 @@ class ResourceContract(unittest.TestCase):
                 for seal in (valid, changed):
                     with self.assertRaises(ValueError):
                         read(file, seal, HOST, binary)
+
+    def test_process_exit_deadline(self):
+        child = Mock(pid=42, returncode=0)
+        child.poll.return_value = None
+        import select
+        with patch.object(resource.os, "pidfd_open", create=True, return_value=9), \
+                patch.object(resource.os, "close") as close, patch.object(select, "poll") as poll:
+            poll.return_value.poll.return_value = [(9, select.POLLIN)]
+            status = resource.stop_owned(child, iter([1, 2, 5*S-1, 5*S]).__next__)
+            child.wait.assert_called_once_with()
+            close.assert_called_once_with(9)
+            self.assertTrue(resource.valid_exit(status))
+            for change in [dict(end=5*S+1), dict(notified=None), dict(sent=5*S),
+                           dict(active=False), dict(forced=True), dict(code=1)]:
+                self.assertFalse(resource.valid_exit({**status, **change}))
 
     def test_kernel_peak_above_configured_limit(self):
         limit = int(self.limits["memory.max"])

@@ -245,8 +245,14 @@ C02-restart는 현재 조건 오류 안내·이전 목록/재생 제거와 같�
 통합 조건은 별도로 남는다. 기존 실패 원본은 변경하지 않는다.
 
 공식 영역을 모두 판독할 때는 같은 명령에 `--require-current-areas`를 붙이고 새 출력 위치를 지정한다.
-종료 코드 0과 `review.currentAreas.passed`를 함께 확인한다. 같은 후보에서 수행한 안정화·30분·필요한
-120분 중 하나라도 빠지면 전체 판정은 실패한다. UI 단독 결과는 구분해 보존한다.
+종료 코드 0과 `review.currentAreas.passed`를 함께 확인한다. 최초 UI 수집 후보와 인수 대상이 다르면
+`--acceptance-candidate`에 실제 인수 SHA를 명시한다. `MEDIA_SERVER_VALIDATION_UI_EVIDENCE_ROOT`는 최초 UI와 집중 원본을,
+`MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT`는 해당 인수의 안정화·장시간 원본을 가리킨다. 최종 무결성 판독도
+`verify-v390-final-evidence-integrity`에 같은 네 옵션과 새 출력 위치를 주어 같은 판독 경로를 쓴다.
+전체 인수에는 독립적으로 승인된 단일 UI 수집과 안정화·30분·필요한 120분이 모두 필요하다.
+`review.checkpointEligible`은 인수 대상 이후 실행 입력의 변화 없이 독립 검토 원문·승인 연결과 Backlog만 게시한 경우에도
+성립한다. `review.checkpoint`에 실제 원격 게시 SHA·Tree를 고정하고 실측 인수 SHA·Tree는 원래 값으로 보존한다.
+독립 판정, 반환과 원격 SHA·Tree가 확인돼야 CI를 요청할 수 있다. UI 단독 결과는 구분해 보존한다.
 [영역별 원본 대조](stream-verification.md#현행-기능-등록과-독립-판정)를 적용하며 플랫폼 인수,
 통합 CI, 발행 판단은 각 정책에서 확인한다.
 

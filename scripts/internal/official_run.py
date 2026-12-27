@@ -1037,8 +1037,20 @@ RECORDING_COMMANDS = {
 }
 
 
-def focused_scope(plan, grant, feature, baseline, mode, plan_digest, approval_digest):
+def focused_scope(plan, grant, feature, baseline, mode, plan_digest, approval_digest, scope=None):
     modes = grant['media'] + grant['browser'] + list(grant['conditional'])
+    inherited = grant.get('inheritedFocused', [])
+    # scope 자체는 예약 직전 focusedPlan의 resolveValidationScope가 최초 원본으로 검증한다.
+    selected = set((scope or {}).get('inherit', []))
+    expected = [key for run in (scope or {}).get('evidence', []) if 'campaign' in run
+                for key in run['claimIds'] if key not in ('actual-ui', 'cleanMacOS', 'cleanLinux')
+                and run['runId'] + '/' + key in selected]
+    if not isinstance(inherited, list) or sorted(inherited) != sorted(expected):
+        raise ValueError('inherited focused selection differs from approved scope')
+    if (not isinstance(inherited, list) or len(inherited) != len(set(inherited))
+            or set(inherited).intersection(modes) or set(inherited).intersection(plan['order'])
+            or 'v420-search' in inherited and 'searchReference' in grant):
+        raise ValueError('inherited evidence cannot also be reserved or cited')
     if 'searchReference' in grant and 'v420-search' in modes:
         raise ValueError('search cannot be both reserved and cited')
     limits = grant.get('limits', {})
@@ -1273,6 +1285,140 @@ def recording_return(mode, output, log, status, source, measured, temporary, obs
                 or restart['previousStop'] != dict(pid=pids[index],exited=True,forced=False,exitCode=0,signalCode=None)):
             raise ValueError('search restart differs from observed generations')
     return [state], ports, dict(details, productPids=pids)
+
+
+def replay_focused(private, source, grant_pin, plan_pin, bindings, visual, selected=None):
+    """예약시 최초 파일, 최종 반환 원장과 당시의 고정 원본을 재대조한다. 예약/실행 없음."""
+    from types import SimpleNamespace
+    private = Path(private)
+    if private.resolve(strict=True) != private:
+        raise ValueError('foreign focused root')
+
+    def original(name, pin):
+        file = private/name
+        if (not name or Path(name).is_absolute() or '..' in Path(name).parts
+                or file.resolve(strict=True) != file or not file.is_file()):
+            raise ValueError('foreign focused artifact')
+        data = file.read_bytes()
+        if hashlib.sha256(data).hexdigest() != pin:
+            raise ValueError('changed focused artifact: ' + name)
+        return data
+
+    grant = json.loads(original('approval.json', grant_pin))
+    plan = json.loads(original('aux-plan.json', plan_pin))
+    modes = plan['order']
+    if (not modes or len(set(modes)) != len(modes) or set(bindings) != set(modes)
+            or modes != grant['browser'] or grant['candidate'] != source['commit']
+            or grant['tree'] != source['tree'] or plan['approvalSha256'] != grant_pin
+            or any(plan[k] != v for k, v in source.items()) or plan['priorL2'] != grant['focused'][0]
+            or plan['maxL2'] != grant['focused'][1] or plan['maxL2'] < plan['priorL2'] + len(modes)):
+        raise ValueError('different original focused approval or plan')
+    wanted = set(modes if selected is None else selected)
+    if not wanted or not wanted.issubset(modes):
+        raise ValueError('missing focused mode')
+    tools = plan['tools']
+    for name, pin in tools.items():
+        original(name, pin)
+    environment = json.loads(original('official-env.json', tools['official-env.json']))
+    chrome = environment['browser']
+    cfg = environment['environment']
+    resolve = ('import {resolvePlaywrightModule,resolveNativeBrowserExecutable} from "./scripts/internal/v390_ui_native_adapter.mjs";'
+               'const {moduleVersion,modulePath}=resolvePlaywrightModule();'
+               'console.log(JSON.stringify({moduleVersion,modulePath,browser:resolveNativeBrowserExecutable()}));')
+    current = json.loads(subprocess.check_output(['node','--input-type=module','-e',resolve],
+                        cwd=Path(__file__).resolve().parents[2]))
+    if (current['browser'] != chrome['path'] or current['moduleVersion'] == 'unknown'
+            or any(os.environ.get(key, cfg[key]) != cfg[key] for key in cfg)
+            or not all(Path(cfg[key]).is_dir() for key in ('SDKROOT','DEVELOPER_DIR','MEDIA_SERVER_NATIVE_MEMORY_PREFIX'))):
+        raise ValueError('different focused environment')
+    with Path(current['browser']).open('rb') as raw:
+        if hashlib.file_digest(raw, 'sha256').hexdigest() != chrome['sha256']:
+            raise ValueError('different focused browser')
+    package = hashlib.sha256((Path(current['modulePath'])/'package.json').read_bytes()).hexdigest()
+    platform = sys.platform + ' ' + os.uname().release + ' ' + os.uname().machine
+    build = json.loads(original('official-build-inputs.json', tools['official-build-inputs.json']))
+    if any(build['source'][k] != v for k, v in source.items()):
+        raise ValueError('different original build')
+    for group in ('sdk', 'models', 'fixtures'):
+        if not build[group]:
+            raise ValueError('empty official inputs')
+        for entry in build[group].values():
+            file = Path(entry['path'])
+            if file.stat().st_size != entry['size'] or hashlib.sha256(file.read_bytes()).hexdigest() != entry['sha256']:
+                raise ValueError('different official input: '+group)
+    ledger = json.loads((private.parent/'feature-run.json').read_bytes())
+    history = ledger['finalAcceptanceFocused']
+    visual_bytes = original(visual['file'], visual['sha256']) if wanted.intersection(RECORDING_COMMANDS) else b''
+    seen = set()
+    for index, mode in enumerate(modes, plan['priorL2']+1):
+        if mode not in wanted:
+            continue
+        ref = bindings[mode]
+        row, = (item for item in history if item['cumulative'] == index)
+        initial = json.loads(original(mode+'-reservation.json', ref['reservation']))['row']
+        if (initial['state'] != 'reserved-start' or row['state'] != 'observed'
+                or any(row[k] != v for k, v in initial.items() if k != 'state')
+                or row['mode'] != mode or row['source'] != source or row['buildSource'] != source
+                or row['output'] != str(private/mode) or row['owner'] != str(private/(mode+'-owner.json'))
+                or row['plan'] != plan_pin or row['approval'] != grant_pin or row['kind'] != 'verification'
+                or row['cleanup'] != 'returned' or row['exit'] != 0 or row['result'] != 'success'
+                or row.get('firstFailure') or row.get('resourceHold') or row['map'] != ref['map']
+                or datetime.fromisoformat(row['startedAt']) >= datetime.fromisoformat(row['finishedAt'])):
+            raise ValueError('different focused reservation or failed return: '+mode)
+        pins = json.loads(original(mode+'-map.json', row['map']))
+        for file, pin in pins.items():
+            original(file, pin)
+        def artifact(suffix):
+            name = mode + suffix
+            return json.loads(original(name, pins[name]))
+        host, owner = artifact('-host.json'), artifact('-owner.json')
+        cleanup = host['cleanup']
+        if (owner['candidate'] != source['commit'] or host['candidate'] != source['commit']
+                or host['command'] != owner['command'] or host['exit'] != 0 or host['reason'] != 'success'
+                or any(host[k] for k in ('sent','requestedSignals','residual','observerErrors'))
+                or not host['writersDrained'] or cleanup['pid'] != owner['pid'] or cleanup['pgid'] != owner['pid']
+                or not cleanup['groupAbsent'] or cleanup['exitCode'] or cleanup['errors']
+                or cleanup['signals'] or cleanup['residualAtFinish']):
+            raise ValueError('different original focused supervisor')
+        measured = json.loads(original(mode+'-check.json', ref['check']))
+        if (measured['binary'] != row['binarySha256'] or measured['platform'] != platform or
+                any(measured[key] != row[key] for key in ('source','buildSource','mode','cumulative','sdk','platform'))):
+            raise ValueError('different focused run check')
+        if mode in RECORDING_COMMANDS:
+            if artifact('/provenance.json')['moduleVersion'] != current['moduleVersion']:
+                raise ValueError('different dedicated Playwright')
+            seal = json.loads(original('official-product-seal.json', row['sealSha256']))
+            if (row['map'].encode() not in visual_bytes or measured['sealSha256'] != row['sealSha256']
+                    or row['sealSha256'] != tools['official-product-seal.json']
+                    or row['buildInvocation'] != grant['stabilizationInvocation']
+                    or row['buildInvocation'] != measured['buildInvocation'] or row['buildInvocation'] != seal['invocation']
+                    or measured['binary'] != row['binarySha256'] or measured['sdk'] != row['sdk']
+                    or measured['source'] != source or measured['mode'] != mode
+                    or any(info[0] != tools[file] for file, info in seal['receipts'].items())):
+                raise ValueError('unbound dedicated visual review or build')
+            observation = SimpleNamespace(**{k:{int(pid):v for pid,v in host[k].items()} for k in ('births','products')})
+            log = private/(mode+'-launcher.log')
+            original(log.name, pins[log.name])
+            marker, = [json.loads(line[len(b'[cleanup] PASS '):]) for line in log.read_bytes().splitlines()
+                       if line.startswith(b'[cleanup] PASS ')]
+            _, ports, details = recording_return(mode, private/mode, log, 0, source, measured,
+                                                 Path(marker['root']).parent, observation, pins)
+            if row['ports'] != ports or any(row[k] != v for k,v in details.items()):
+                raise ValueError('different dedicated result or return')
+        else:
+            invocation = row['invocation']
+            config = artifact('/VMS-BUNDLE/'+invocation+'/configuration.json')
+            if (config['playwrightVersion'] != current['moduleVersion'] or config['playwrightPackageSha256'] != package
+                    or config['browserExecutableSha256'] != chrome['sha256']):
+                raise ValueError('different focused browser inputs')
+            identity = artifact('/VMS-BUNDLE/'+invocation+'/identity.json')
+            outcome, = host['ownerOutcomes']
+            if (identity['id'] != invocation or invocation in seen or identity['pid'] != outcome['pid']
+                    or any(identity[k] != v for k,v in source.items()) or not outcome['groupAbsent']
+                    or outcome['exitCode'] or outcome['errors'] or outcome['signals'] or outcome['residualAtFinish']):
+                raise ValueError('different browser invocation or owner')
+            seen.add(invocation)
+    return [mode for mode in modes if mode in wanted]
 
 
 def recording_search_reference(root, history, reference, measured, inputs, environment, actions, env):
@@ -1589,7 +1735,7 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
     feature_path = owned_file(unit/'feature-run.json', group)
     baseline_path = owned_file(group/'VMS-BUNDLE'/'correction-record.json', group)
     env_keys = {'PATH','HOME','USER','LOGNAME','LANG','LC_ALL','LC_CTYPE','TMPDIR',
-                'MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT','MEDIA_SERVER_PLAYWRIGHT_MODULE_PATH',
+                'MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT','MEDIA_SERVER_VALIDATION_UI_EVIDENCE_ROOT','MEDIA_SERVER_PLAYWRIGHT_MODULE_PATH',
                 'CODEX_PRIMARY_RUNTIME_PLAYWRIGHT_PATH','CHROME_PATH'}
     env = {key:value for key,value in os.environ.items() if key in env_keys}
     environment = read(private/'official-env.json')[0]
@@ -1671,7 +1817,10 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
     def read_ledgers():
         feature, feature_hash = read(feature_path)
         baseline, baseline_hash = read(baseline_path)
-        source, number = focused_scope(plan, grant, feature, baseline, mode, digest, approval_digest)
+        scope, scope_hash = read(owned_file(private/'scope.json', private))
+        if scope_hash != plan['tools']['scope.json']:
+            raise ValueError('focused inheritance scope changed')
+        source, number = focused_scope(plan, grant, feature, baseline, mode, digest, approval_digest, scope)
         execution['execution_counts'](feature,baseline)
         if number == plan['priorL2'] + 1 and grant['initial'] != {
                 str(baseline_path):baseline_hash, str(feature_path):feature_hash}:

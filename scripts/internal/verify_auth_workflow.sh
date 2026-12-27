@@ -55,6 +55,7 @@ pass_count=0
 
 cleanup() {
   local result=$?
+  if [[ "$result" != 0 ]]; then printf "[fail] auth mode=%s exit=%d line=%s\n" "$MODE" "$result" "${BASH_LINENO[0]:-0}" >&2; fi
   local ownership_safe=1 udp_owner="${AUTH_UDP_PID:-}" udp_exit=0
   local unconfirmed=$((result == 0 ? 1 : result))
   trap - EXIT
@@ -681,7 +682,21 @@ import sys
 
 api = json.loads(sys.argv[1])
 api_surface = json.dumps(api, sort_keys=True)
-ui_surface = pathlib.Path(sys.argv[2]).read_text() + pathlib.Path(sys.argv[3]).read_text()
+# Only the fixed front-end rejection pattern in an inline script is a policy literal.
+# The response, markup, attributes, other scripts and actual assignments stay under the original deny list.
+import re
+def checked_markup(file):
+    source = pathlib.Path(file).read_text()
+    guard = r"""!['://', '/Users/', '/home/', 'Bearer ', 'api_key=', 'apiKey=', 'password='].some(marker => text.includes(marker))"""
+    def inspect(match):
+        body = match[1]
+        expected = r"""const validQuestion = () => { const text = question.value; return text.trim().length > 0 && new TextEncoder().encode(text).length <= 512 && !/[\u0000-\u001f\u007f]/.test(text) && !['://', '/Users/', '/home/', 'Bearer ', 'api_key=', 'apiKey=', 'password='].some(marker => text.includes(marker)); };"""
+        lines = [line for line in body.splitlines() if line.strip() == expected]
+        if len(lines) == 1 and body.count(guard) == 1:
+            return match[0][:match.start(1)-match.start()] + body.replace(guard,"",1) + match[0][match.end(1)-match.start():]
+        return match[0]
+    return re.sub(r"<script(?:\s[^>]*)?>(.*?)</script\s*>",inspect,source,flags=re.S|re.I)
+ui_surface = checked_markup(sys.argv[2]) + checked_markup(sys.argv[3])
 for token in ("passwordHash", "passwordHistory", "tokenHash", "sessionId", "providerCredential", "apiKey"):
     assert (token not in api_surface), f"auth material must remain absent from whoami API surface: {token}"
 for token in ("passwordHash", "passwordHistory", "tokenHash", "providerCredential", "apiKey"):

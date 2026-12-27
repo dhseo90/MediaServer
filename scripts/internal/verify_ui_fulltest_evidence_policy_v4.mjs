@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 파일 용도: Policy v4 UI fulltest 대체 evidence 자격과 현재 v3.9 부분 evidence 경계를 분리 판정한다.
 
-import {currentRegistry,currentReadiness,reviewedRunDelta} from './current_feature_registry.mjs';
+import {currentRegistry,currentReadiness,reviewedRunDelta,retainedCampaign} from './current_feature_registry.mjs';
 import assert from 'node:assert/strict';
 import {activeInvocation,invocationRoot} from './official_run_binding.mjs';
 import {collectedQualification,canonicalParentStableJson,validateCanonicalParentAcceptanceSummary,
@@ -36,7 +36,8 @@ Options:
   --coverage-policy <path>  Current coverage policy used for partial-evidence counts.
   --output-dir <path>       Optional directory for evaluation.json and report.md.
   --require-eligible        Exit non-zero unless the supplied summary qualifies as full UI PASS.
-  --require-current-areas   With --review-ui, require all registered areas on the collection candidate.
+  --require-current-areas   With --review-ui, require all registered areas on the acceptance candidate.
+  --acceptance-candidate <sha>  Select the inspected release candidate independently of the original UI run.
   --review-ui <id>          Recheck a closed official UI collection against published independent decisions.
                             Requires a fresh --output-dir. Leaves the collection unchanged.
   -h, --help                Show help.
@@ -46,10 +47,11 @@ as ineligible. Policy validation PASS is separate from UI fulltest PASS.
 `);
 }
 
-assertKnownOptions(rawArgs, ["policy", "summary", "coverage-policy", "output-dir", "require-eligible", "collect-ui", "review-ui", "require-current-areas", "h", "help"]);
+assertKnownOptions(rawArgs, ["policy", "summary", "coverage-policy", "output-dir", "require-eligible", "collect-ui", "review-ui", "acceptance-candidate", "require-current-areas", "h", "help"]);
 
 const options = parseArgs(rawArgs);
 const allAreas = rawArgs.includes("--require-current-areas");
+assert(!options.acceptance || options.review,"acceptance candidate requires a closed collection");
 assert(!allAreas || (options.review && options.requireEligible),
   "--require-current-areas requires --review-ui and --require-eligible");
 const policyPath = resolveRoot(options.policy);
@@ -243,13 +245,20 @@ if (closed) {
   const final = evaluateV390FullSuiteEligibility({executionPassed:true,executionMode:"actual-ui-only",
     policyEvaluation:result,canonicalCaseIds:input.canonicalCaseIds,collection:closed.binding});
   const {children,...provenance}=closed.binding;
-  result.review = {...provenance,final};
+  result.review = {...provenance,final,checkpointEligible:false};
   // UI 판정과 나머지 영역의 결손을 구분한다. 이 결과로 발행을 승인하지 않는다.
   if (allAreas) {
     const features = currentRegistry(rootDir);
     const reasons = currentReadiness(rootDir,features,{collection:closed.binding,requireCampaign:true});
     const passed = final.uiFulltestPass && final.finalEvidenceEligible && !reasons.length;
-    result.review.currentAreas = {passed,features:features.length,reasons};
+    const areas=features.reduce((n,f)=>n+f.definition.areas.length,0);
+    result.review.currentAreas = {passed,features:features.length,areas,conditions:areas*3,reasons};
+    // 실행 뒤에 게시된 원문과 포인터는 실행 입력이 아니다. 확인한 원격 HEAD를 CI 대상으로 고정한다.
+    const {acceptance,reviewed,reviewTree}=closed.binding;
+    if(passed && reviewedRunDelta(rootDir,acceptance.commit,reviewed,features).size===0){
+      result.review.checkpoint={commit:reviewed,tree:reviewTree};
+      result.review.checkpointEligible=true;
+    }
     if (!passed) process.exitCode = 1;
   }
   if (!final.uiFulltestPass || !final.finalEvidenceEligible) {
@@ -291,6 +300,10 @@ function parseArgs(args) {
     const token = args[index];
     if (token === "--require-eligible") parsed.requireEligible = true;
     else if (token === "--review-ui") parsed.review = args[++index];
+    else if (token === "--acceptance-candidate") {
+      assert(parsed.acceptance===undefined && /^[a-f0-9]{40}$/.test(args[index+1]),"invalid acceptance candidate");
+      parsed.acceptance=args[++index];
+    }
     else if (token === "--policy") parsed.policy = args[++index] || "";
     else if (token === "--summary") parsed.summary = args[++index] || "";
     else if (token === "--coverage-policy") parsed.coveragePolicy = args[++index] || "";
@@ -443,7 +456,16 @@ function readClosedCollection(id) {
   git("merge-base","--is-ancestor",commit,reviewed);
   assert.equal(git("ls-remote","--exit-code","origin",ref),reviewed+"\t"+ref,"review not published");
   // 공식 자식의 실행 SHA를 보존한 채 독립 판정에 연결된 도구 변경만 허용한다.
-  reviewedRunDelta(rootDir,commit,reviewed,currentRegistry(rootDir));
+  const candidate=options.acceptance??commit;
+  git("merge-base","--is-ancestor",commit,candidate);
+  git("merge-base","--is-ancestor",candidate,reviewed);
+  const acceptance={commit:candidate,tree:git("rev-parse",candidate+"^{tree}")};
+  reviewedRunDelta(rootDir,commit,reviewed);
+  if(candidate!==commit && !allAreas){
+    const origin=retainedCampaign(rootDir,candidate,process.env.MEDIA_SERVER_VALIDATION_UI_EVIDENCE_ROOT??
+      process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT,['actual-ui']);
+    assert(origin.source.commit===commit && origin.invocation===id,'foreign UI acceptance candidate');
+  }
   const canonicalCaseIds=readJson(resolveRoot("test/fixtures/ui_fulltest_case_manifest_policy_v4.json")).cases.map(c=>c.testId);
   const parentValidation=validateCanonicalParentAcceptanceSummary({summary:parentSummary,canonicalCaseIds,
     artifactRoot:path.dirname(parentSummaryPath),summaryPath:parentSummaryPath,expectedVerificationCommitSha:commit,
@@ -462,13 +484,13 @@ function readClosedCollection(id) {
     assert(file.startsWith(artifactRoot+path.sep));
     const trace=load(file);
     assert.equal(sha256File(file),traceRef.sha256);
-    return [c.caseId,{...measuredPrimaryAction(c,item,trace),
+    return [c.caseId,{...measuredPrimaryAction(c,item,trace),caseId:child.case.caseId,
       sha256:row.summarySha256,traceSha256:traceRef.sha256}];
   }));
   assert.equal(children.size,424);
   assert.equal(run.collectionSdk,load(path.join(dir,"sdk.json")).digest);
   assert(run.uiEnvironment.runtimeDescriptor && run.uiBuildBinding.bindingKind==="built-media-server-binary");
-  return {policySummaryPath,binding:{id,commit,tree:git("rev-parse",commit+"^{tree}"),reviewed,children,
+  return {policySummaryPath,binding:{id,commit,acceptance,tree:git("rev-parse",commit+"^{tree}"),reviewed,children,
     binary:run.uiBuildBinding.buildSha256,sdk:run.collectionSdk,platform:run.collectionPlatform,
     configuration:sha256Text(canonicalParentStableJson(run.uiEnvironment.runtimeDescriptor)),
     reviewTree:git("rev-parse",reviewed+"^{tree}"),identity:sha256File(identity),outcome:sha256File(outcome),summary:sha256File(producer)},

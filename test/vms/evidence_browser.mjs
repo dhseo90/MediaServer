@@ -22,7 +22,44 @@ async function respond(page,pathname,control,status=200) {
   return r;
 }
 
-async function select(page,input,visual) {
+// duration의 첫 구조화 hit만 별도 파생 영상을 소유한다. 시각 검색 frame은 이벤트가 아니다.
+export function selectedClip(hit,input,duration){
+  assert.equal(hit.segmentId,input.segment);
+  assert.equal(hit.playable,true);
+  const media=api+'media/';
+  if(!duration){
+    assert.equal(hit.selectionReason,'original');
+    assert.equal(hit.playbackUrl,media+input.segment);
+    return null;
+  }
+  assert.equal(hit.selectionReason,'event-priority');
+  assert.equal(hit.preferredEventId,'search-derived');
+  assert(hit.playbackUrl.startsWith(media));
+  const id=hit.playbackUrl.slice(media.length);
+  assert(/^[a-zA-Z0-9._:-]+$/.test(id) && id!==input.segment && id!=='.' && id!=='..');
+  return {id,event:hit.preferredEventId};
+}
+
+export function checkPackageAssets(manifest,clip){
+  const refs=manifest.references.filter(r=>r.kind==='clip');
+  assert.equal(manifest.assets.length,clip?2:1);
+  assert.equal(manifest.assets[0].contentType,'image/png');
+  assert.equal(refs.length,1);
+  if(!clip){
+    assert.equal(refs[0].state,'not-applicable');
+    return;
+  }
+  const asset=manifest.assets[1],ref=refs[0];
+  assert.equal(asset.name,'asset-1');
+  assert.equal(asset.contentType,'video/mp4');
+  assert(Number.isSafeInteger(asset.sizeBytes)&&asset.sizeBytes>0&&/^[a-f0-9]{64}$/.test(asset.sha256));
+  assert(manifest.eventIds.includes(clip.event)&&manifest.references.some(r=>r.kind==='event'&&r.id===clip.event&&r.state==='referenced'));
+  assert(ref.assetIndex===1&&ref.state==='preserved'&&ref.reason==='event-priority'&&ref.id===clip.id&&
+    ref.sha256===asset.sha256&&ref.derivationId?.length>0);
+  return {...clip,job:ref.derivationId,sha256:asset.sha256,size:asset.sizeBytes};
+}
+
+async function select(page,input,visual,duration=false) {
   const p=visual?'#opsVisual':'#opsSearch',kind=visual?'visual-search':'search';
   if (visual) {
     const until=Date.now()+30000;
@@ -57,7 +94,8 @@ async function select(page,input,visual) {
   const query=visual?new URLSearchParams({channelId:'9001'}):new URL(response.url()).searchParams;
   if (!visual) query.set('snapshotId',data.snapshotId);
   query.set('hitId',hit.id);
-  return {hit:hit.id,pts,kind:visual?'visual':'structured',query,path:api+kind+'/evidence',
+  const clip=visual?null:selectedClip(hit,input,duration);
+  return {hit:hit.id,pts,clip,kind:visual?'visual':'structured',query,path:api+kind+'/evidence',
     control:p+'Rows [data-evidence-create="v1"]'};
 }
 
@@ -97,7 +135,7 @@ async function rejectCreation(page,selection,prior) {
   return {path:server.pathname,hit:selection.hit,originalOnly:'1',status:original.status,responseSha256:original.sha256,packages:prior.length};
 }
 
-async function create(page,selection,uncertain,prior) {
+async function create(page,selection,uncertain,prior,dir) {
   // 서버가 실제로 확정한 첫 응답만 불확실 상태로 바꾼다. 다시 생성하지 않고 목록에서 찾아야 한다.
   let committed,interceptionError;
   if (uncertain) await page.route(url=>url.pathname===selection.path,async handler=>{
@@ -115,11 +153,12 @@ async function create(page,selection,uncertain,prior) {
   assert.deepEqual(response.request().postDataJSON(),{});
   assert.deepEqual([...new URL(response.url()).searchParams].sort(),[...selection.query].sort());
   const summary=uncertain?committed:await response.json();
+  fs.writeFileSync(path.join(dir,'evidence-create-'+selection.kind+'.json'),JSON.stringify(summary),{flag:'wx',mode:0o600});
   assert.match(summary.id,/^ep-[a-f0-9]{64}$/);
   assert.equal(summary.channelId,'9001');
   assert.equal(summary.status,'complete');
   assert.equal(summary.frames,1);
-  assert.equal(summary.assets,1);
+  assert.equal(summary.assets,selection.clip?2:1);
   if (uncertain) {
     const notice=page.locator('#opsEvidenceCreateStatus').filter({hasText:summary.id});
     await notice.waitFor();
@@ -170,7 +209,8 @@ async function inspect(page,input,selection,summary) {
   assert.equal(m.createdAtMs,summary.createdAtMs);
   assert.equal(m.status,summary.status);
   assert.equal(m.frames.length,1);
-  assert.equal(m.assets.length,1);
+  const clip=checkPackageAssets(m,selection.clip);
+  assert.equal(m.assets.length,summary.assets);
   const frame=m.frames[0],asset=m.assets[0];
   assert.equal(frame.segmentId,input.segment);
   assert.equal(frame.mediaSha256,input.sha256);
@@ -207,7 +247,19 @@ async function inspect(page,input,selection,summary) {
   assert.equal(bytes.length,asset.sizeBytes);
   assert.equal(hash(bytes),frame.pngSha256);
   assert.equal(asset.sha256,frame.pngSha256);
-  return {id,hit:m.hitId,kind:m.queryKind,pts:frame.ptsNs,source:input.sha256,png:asset.sha256,decoded,file};
+  if(clip){
+    for(const urlPath of [api+'media/'+clip.id,url+'/assets/1']){
+      const response=await page.request.get(new URL(urlPath,page.url()).href,{maxRedirects:0});
+      assert.equal(response.status(),200);
+      assert.equal(response.headers()['content-type'].split(';')[0],'video/mp4');
+      const data=await response.body();
+      assert.equal(data.length,clip.size);
+      assert.equal(hash(data),clip.sha256);
+    }
+    assert.notEqual(clip.sha256,input.sha256);
+  }
+  return {id,hit:m.hitId,kind:m.queryKind,pts:frame.ptsNs,source:input.sha256,png:asset.sha256,decoded,file,
+    ...(clip?{clip}:{}),assets:summary.assets};
 }
 
 async function capture(page,dir,id) {
@@ -276,14 +328,14 @@ export async function checkEvidence(browser,handle,feature,isolate,input,dir) {
     });
     assert.equal((await page.goto(base+'/ops/search')).status(),200);
     const prior=runtime.durationPackages ?? [];
-    const a=await select(page,input,false);
+    const a=await select(page,input,false,Number.isSafeInteger(runtime.durationIteration));
     const rejected=await rejectCreation(page,a,prior);
-    const first=await create(page,a,true,prior);
+    const first=await create(page,a,true,prior,dir);
     await list(page,[...prior,first]);
     const structured=await inspect(page,input,a,first);
     assert((await page.locator('#opsEvidenceCreateStatus').innerText()).includes(first.id));
     fs.writeFileSync(path.join(dir,'evidence-step-0.json'),JSON.stringify(structured),{flag:'wx'});
-    const b=await select(page,input,true),second=await create(page,b,false,[...prior,first]);
+    const b=await select(page,input,true),second=await create(page,b,false,[...prior,first],dir);
     assert.notEqual(first.id,second.id);
     assert.deepEqual(writes,[a.path,a.path,b.path]);
     assert.equal((await page.goto(base+'/ops/events')).status(),200);

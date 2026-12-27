@@ -1,5 +1,5 @@
 // 파일 용도: 승인된 변경 구간·공식 후보·이전 실측의 입력을 대조한다. 제품과 검증 명령은 실행하지 않는다.
-import {compareLongrunApproval,verifyCampaignDuration,definitionsFile,requireCurrentScopeMappings,splitInventory} from './current_feature_registry.mjs';
+import {withRegistrySnapshot,retainedCampaign,compareLongrunApproval,verifyCampaignDuration,definitionsFile,requireCurrentScopeMappings,splitInventory} from './current_feature_registry.mjs';
 import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -63,22 +63,68 @@ function receipt(directory, reference) {
 }
 
 // 각 판정의 원래 run·후보 입력을 대조한다. 최초 실패와 미실행은 승계 대상에서 제외한다.
-export function assessEvidence(root, run, candidate, directory = process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT, features = []) {
+export function assessEvidence(root, run, candidate, directory = process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT, features = [], active120) {
   const result = {runId:run?.runId, candidate, claims:[], disposition:'undetermined'};
   try {
+    if(Object.hasOwn(run,'campaign')){
+      // 사전 예약에서 이미 소유한 원본만 뺀다. 최종 UI 적격은 실제 Policy v4가 다시 판독한다.
+      need(onlyFields(run,['runId','campaign','claimIds']) && uniqueStrings(run.claimIds) && run.claimIds.length,
+        'invalid campaign request');
+      commit(root,candidate);
+      return withRegistrySnapshot(root,()=>{
+        const read=ids=>{
+          const binding=retainedCampaign(root,candidate,process.env.MEDIA_SERVER_VALIDATION_UI_EVIDENCE_ROOT,ids,active120);
+          need(run.runId===binding.invocation && run.campaign===binding.reviewSha256,'different campaign decision');
+          const pins={'actual-ui':binding.reviewSha256,...binding.deployments,...binding.focused};
+          const claims=ids.map(id=>{
+            need(Object.hasOwn(pins,id) && digest.test(pins[id]),'unreviewed campaign claim');
+            return {id,originalResult:id==='actual-ui'?'COLLECTED':'PASS',pin:pins[id],retained:true,signal:null};
+          });
+          return {...result,sourceCommit:binding.source.commit,sourceTree:binding.source.tree,
+            publication:binding.publication,receipts:[binding.reviewSha256,binding.approval,binding.plan],
+            claims,disposition:'retained'};
+        };
+        // 정상인 묶음은 한 번만 판독한다. 미확정 주장은 개별로 분리하고 inherit에서는 제외한다.
+        try{return read(run.claimIds);}catch(error){
+          if(run.claimIds.length===1)throw error;
+          const verifiedIds=[];
+          const claims=run.claimIds.map(id=>{
+            try{
+              const verified=read([id]);
+              verifiedIds.push(id);
+              return verified.claims[0];
+            }catch{return {id,originalResult:'UNKNOWN',retained:false,signal:null};}
+          });
+          // 단독 근거가 모두 있어도 중복 invocation 등 결합 모순은 남아 있다.
+          if(!verifiedIds.length || verifiedIds.length===run.claimIds.length)throw error;
+          const subset=read(verifiedIds);
+          return {...subset,claims,disposition:'partially-invalidated'};
+        }
+      });
+    }
+    need(onlyFields(run,['runId','claimIds','measured','current']),'ambiguous source');
     const measured = receipt(directory, run.measured);
     const current = receipt(directory, run.current);
     need(typeof run.runId === 'string' && measured.runId === run.runId && current.runId === run.runId && current.commit === candidate &&
       uniqueStrings(run.claimIds) && run.claimIds.length, 'invalid run binding');
     result.sourceCommit = measured.commit;
     result.receipts = [run.measured.sha256, run.current.sha256];
+    need(onlyFields(measured,['runId','commit','claims']) && onlyFields(current,['runId','commit','claims']),
+      'chained evidence reference');
     const changed = new Set(filesBetween(root, measured.commit, candidate));
+    const range=measured.commit+'..'+candidate;
+    need(!git(root,'rev-list','--merges',range).trim(),'nonlinear evidence history');
+    // 양 끝의 diff에 사라지는 원복도 최초 실행 이후의 입력 변화다.
+    for(const file of git(root,'log','--format=','--no-renames','--name-only','-z',range,'--').split('\0'))
+      if(file)changed.add(file);
     for (const id of run.claimIds) {
       const claim = measured.claims.find(c => c.id === id);
       const next = current.claims.find(c => c.id === id);
       need(claim && next && paths(claim.inputs) && claim.inputs.length && paths(next.inputs) && next.inputs.length &&
         completeIdentity(claim.identity) && completeIdentity(next.identity) && ['PASS','FAIL','NOT_RUN','PARTIAL','EXCLUDED','UNKNOWN'].includes(claim.result),
         'incomplete evidence identity or consumers');
+      need([claim,next].every(row=>onlyFields(row,['id','inputs','identity','result','signal'])),
+        'indirect source claim');
       const inputs = new Set([...claim.inputs, ...next.inputs]);
       const changedInputs = [...inputs].filter(file => changed.has(file) || !claim.inputs.includes(file) || !next.inputs.includes(file));
       for (const file of inputs) {
@@ -89,7 +135,7 @@ export function assessEvidence(root, run, candidate, directory = process.env.MED
         (feature.id === id || feature.consumers.some(file => inputs.has(file)))).map(feature => feature.id);
       const signal = ['leak','drift'].includes(claim.signal) && ['PASS','FAIL'].includes(claim.result) ? claim.signal : null;
       result.claims.push({id, originalResult:claim.result, changedInputs, changedIdentity, affectedFeatures, signal,
-        retained:claim.result === 'PASS' && !changedInputs.length && !changedIdentity.length && !affectedFeatures.length});
+        retained:claim.result === 'PASS' && next.result === 'PASS' && !changedInputs.length && !changedIdentity.length && !affectedFeatures.length});
     }
     const kept = result.claims.filter(c => c.retained).length;
     result.disposition = kept === 0 ? 'invalidated' : kept === result.claims.length ? 'retained' : 'partially-invalidated';
@@ -119,7 +165,7 @@ function verifyRelease(root, record, candidate, official) {
   need(actual === candidate + '\t' + record.ref, 'remote release head differs');
 }
 
-export function resolveValidationScope(root, input, {official = false} = {}) {
+export function resolveValidationScope(root, input, {official = false, active120} = {}) {
   need(input?.schema === 'media-server.validation-scope.v1', 'validation scope schema missing');
   const candidate = commit(root, input.candidate);
   const workFiles = filesBetween(root, input.base, candidate);
@@ -177,7 +223,7 @@ export function resolveValidationScope(root, input, {official = false} = {}) {
   }
   need(changedFiles.every(p => covered.has(p)), 'unmapped changed path');
   need(Array.isArray(input.evidence) && uniqueStrings(input.evidence.map(e => e.runId)), 'evidence selection missing');
-  const evidence = input.evidence.map(run => assessEvidence(root, run, candidate, process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT, features));
+  const evidence = input.evidence.map(run => assessEvidence(root, run, candidate, process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT, features, active120));
   need(!evidence.some(e => e.disposition === 'undetermined'), 'unresolved evidence identity');
   // 이 목록은 이번 인수에 실제 승계할 주장이다. 무효 주장을 필수 검증 성공으로 사용할 수 없다.
   need(uniqueStrings(input.inherit) && input.inherit.every(key =>
@@ -201,10 +247,10 @@ export function resolveValidationScope(root, input, {official = false} = {}) {
 export function scopeDigest(input) {
   return createHash('sha256').update(JSON.stringify(input)).digest('hex');
 }
-export function delegatedAuthority(root, file, expectedDigest) {
+export function delegatedAuthority(root, file, expectedDigest, active120) {
   const input = readValidationScope(file);
   need(digest.test(expectedDigest) && scopeDigest(input) === expectedDigest, 'delegated scope digest differs');
-  const scope = resolveValidationScope(root, input, {official:true});
+  const scope = resolveValidationScope(root, input, {official:true,active120});
   need(scope.approval120, 'delegated 120-minute approval missing');
   need(evaluateLongrun120Decision({scope, runRequested:true}).executionDecision === 'run', 'scope has no 120-minute trigger');
   return {status:'approved', source:'bound-release-scope', candidate:scope.source.headCommit, scopeDigest:expectedDigest};
@@ -214,10 +260,11 @@ export function delegatedAuthority(root, file, expectedDigest) {
 export function approvedReservation(root, owner, candidate) {
   const identity = JSON.parse(fs.readFileSync(path.join(owner.directory,'identity.json')));
   need(identity.id === owner.id && identity.output === owner.root, '120-minute owner differs');
-  const approved = compareLongrunApproval(identity,fs.readFileSync(path.join(owner.root,'approval-120.json')),
+  const claim = fs.readFileSync(path.join(owner.root,'approval-120.json'));
+  const approved = compareLongrunApproval(identity,claim,
     fs.readFileSync(path.join(owner.root,'scope-120.json')),candidate);
   const file = process.env.MEDIA_SERVER_VALIDATION_SCOPE;
-  delegatedAuthority(root,file,approved.scopeDigest);
+  delegatedAuthority(root,file,approved.scopeDigest,JSON.parse(claim));
   need(git(root,'symbolic-ref','HEAD').trim() === readValidationScope(file).release.ref,
     '120-minute checkout branch changed');
   need(createHash('sha256').update(fs.readFileSync(file)).digest('hex') === approved.scopeSha256,

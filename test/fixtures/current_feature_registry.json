@@ -507,7 +507,8 @@
         "scripts/internal/verify_auth_workflow.sh",
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/official_test_environment.sh",
-        "scripts/internal/recording_auth_preparation.mjs"
+        "scripts/internal/recording_auth_preparation.mjs",
+        "scripts/internal/recording_auth_preparation.sh"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -2086,7 +2087,8 @@
         "src/ingress/webrtc_http_server.cpp",
         "scripts/internal/official_test_environment.sh",
         "scripts/internal/recording_auth_preparation.mjs",
-        "scripts/internal/recording_auth_preparation.test.mjs"
+        "scripts/internal/recording_auth_preparation.test.mjs",
+        "scripts/internal/recording_auth_preparation.sh"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -2590,7 +2592,8 @@
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/official_test_environment.sh",
         "scripts/internal/recording_auth_preparation.mjs",
-        "scripts/internal/recording_auth_preparation.test.mjs"
+        "scripts/internal/recording_auth_preparation.test.mjs",
+        "scripts/internal/recording_auth_preparation.sh"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -4522,7 +4525,8 @@
         "scripts/internal/managed_api_observations.mjs",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "scripts/internal/official_test_environment.sh",
-        "scripts/internal/recording_auth_preparation.mjs"
+        "scripts/internal/recording_auth_preparation.mjs",
+        "scripts/internal/recording_auth_preparation.sh"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -6361,7 +6365,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/official_test_environment.sh",
         "scripts/internal/verify_auth_workflow.sh",
-        "scripts/internal/recording_auth_preparation.mjs"
+        "scripts/internal/recording_auth_preparation.mjs",
+        "scripts/internal/recording_auth_preparation.sh"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -20582,7 +20587,8 @@
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/official_test_environment.sh",
         "scripts/internal/verify_auth_workflow.sh",
-        "scripts/internal/recording_auth_preparation.mjs"
+        "scripts/internal/recording_auth_preparation.mjs",
+        "scripts/internal/recording_auth_preparation.sh"
       ],
       "uiCases": [],
       "version": "v4.6.0",

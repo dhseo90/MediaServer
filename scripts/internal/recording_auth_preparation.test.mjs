@@ -304,7 +304,8 @@ wait "$AUTH_UDP_PID"
 trap cleanup EXIT
 echo "[cleanup] absent=true"
 exit "$4"`;
-  for(const fault of ['none','missing','bytes','foreign','retained','port','live','bad-exit','stop-failed']){
+  for(const fault of ['none','assertion','missing','bytes','foreign','retained','port','live','bad-exit','stop-failed']){
+    const firstExit=fault==='assertion'?1:7;
     const stages=[],ports=[];
     const seal=text=>createHash('sha256').update(text).digest('hex');
     const ctx=vm.createContext({assert,fs,path,rootDir:temp,runDir:temp,spawn,process,seal,
@@ -315,7 +316,7 @@ exit "$4"`;
     ctx.runCommand=async(spec,...rest)=>{
       const result=await run(spec,...rest);
       if(spec.id!=='auth-routes')return result;
-      assert.equal(result.actualExitCode,7);
+      assert.equal(result.actualExitCode,firstExit);
       if(fault==='stop-failed'){assert.equal(result.returnWire,'');return result;}
       const data=JSON.parse(result.returnWire),row=JSON.parse(data.raw);
       assert.equal(row.owner,result.pid);
@@ -334,14 +335,34 @@ exit "$4"`;
     // 자식은 제품이나 네트워크를 열지 않는다. wait·소유 루트 삭제·전용 fd 전달은 실제 셸이다.
     const commands=['auth-routes','auth-users','whep-local-signaling'].map((id,i)=>({id,file:'/bin/bash',
       args:i===2?['-c','exit 0']:['-c',shell.replace('  if [[ -n "$BASE" ]]; then','  if false; then')
+        .replace('exit "$4"',fault==='assertion'&&!i?'source "$1/recording_auth_preparation.sh"\npython3 - DUMMY <<\'PY\'\nassert False\nPY':'exit "$4"')
         .replace('trap cleanup EXIT',fault==='stop-failed'?'stop_server(){ wait "$SERVER_PID" || true; return 1; }\ntrap cleanup EXIT':'trap cleanup EXIT'),
         'offline',directory,id.slice(5),temp,i?'0':'7']}));
     await ctx.runCommandListStage('feature-gates',commands);
     assert.equal(ctx.failedCommand,'auth-routes');
     assert.equal(stages[0].status,'FAIL');
     const checks=stages[0].checks;
-    assert.equal(checks[0].actualExitCode,7);
-    assert.equal(checks.map(r=>r.status).join(','),fault==='none'?'FAIL,PASS,PASS':'FAIL,not-run,not-run');
+    assert.equal(checks[0].actualExitCode,firstExit);
+    assert.equal(checks.map(r=>r.status).join(','),firstExit===1||fault==='none'?'FAIL,PASS,PASS':'FAIL,not-run,not-run');
     if(fault==='none')assert.equal(ports.length,6);
   }
 });
+
+test('auth HTML only admits the exact product input guard in script content',()=>owned(root=>{
+  const source=fs.readFileSync(new URL('../../src/ingress/product_ui_page_scripts.cpp',import.meta.url),'utf8');
+  const guard=source.split('\n').find(line=>line.includes('const validQuestion = ()'));
+  assert(guard?.includes('apiKey='));
+  const script='<script>\n'+guard+'\n</script>';
+  const shell='set -eu\nsource "$1/recording_auth_preparation.sh"\n'+
+    'write_payload_file(){ printf "%s" "$2" > "$TMP_DIR/$1"; printf "%s" "$TMP_DIR/$1"; }\n'+
+    shellFunction('assert_auth_artifact_ui_api_absent')+'\nassert_auth_artifact_ui_api_absent "$2" "$3" "$4"';
+  for(const [api,ops,client,pass] of [['{}',script,script,true],['{}','<html/>','',true],
+    ['{"apiKey":"DUMMY"}',script,'',false],['{}',script+'<b hidden>apiKey</b>','',false],
+    ['{}',guard,'',false],['{}',script.replace('length <= 512','length <= 513'),'',false],
+    ['{}',script,'<script>apiKey="DUMMY"</script>',false]]){
+    const result=spawnSync('/bin/bash',['-c',shell,'test',directory,api,ops,client],{encoding:'utf8',env:{...clean,TMP_DIR:root}});
+    assert.equal(result.status,pass?0:1,result.stderr);
+    if(!pass)assert.match(result.stderr,/AssertionError program=[a-f0-9]{64} line=[1-9]/);
+    assert(!result.stderr.includes('DUMMY'));
+  }
+}));

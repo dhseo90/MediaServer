@@ -652,7 +652,7 @@ function productReview(root, snapshot, def, scope, receipt, files) {
     return {decision:item.decision,evidence:item.evidence,target:prior.reviewTarget,sharedInputs:prior.sharedInputs,
       executionTarget:receipt.target,executionInputs:bindings,inherited:{}};
   }
-  return {decision:item.decision,evidence:item.evidence,target:receipt.target,sharedInputs:item.sharedInputs,inherited};
+  return {decision:item.decision,evidence:item.evidence,target:receipt.target,sharedInputs:item.sharedInputs,inherited,campaign:compact?item.campaign:undefined};
 }
 // 버전 이력에서 이미 승인한 행은 세 파일을 같이 삭제하거나 다른 범위로 덮어써도 사라지지 않는다.
 // 모든 과거 행과 비교하되, 판정 없이 한 커밋에 잘못 적은 설명을 정확히
@@ -827,7 +827,7 @@ function readRegistry(root,snapshot) {
     }
     const review=productReview(root,snapshot,def,scope,decisions.get(scope.id),files);
     const coverageComplete=groups.every(group=>def[group].every(file=>snapshot.source(file)!==null));
-    out.push({id:scope.id,coverageComplete,scope,definition:def,files,reviewed:review.decision==='approved',reviewDecision:review.decision,reviewTarget:review.target,evidence:review.evidence,sharedInputs:review.sharedInputs,inherited:review.inherited,executionTarget:review.executionTarget,executionInputs:review.executionInputs});
+    out.push({id:scope.id,coverageComplete,scope,definition:def,files,reviewed:review.decision==='approved',reviewDecision:review.decision,reviewTarget:review.target,evidence:review.evidence,sharedInputs:review.sharedInputs,campaign:review.campaign,inherited:review.inherited,executionTarget:review.executionTarget,executionInputs:review.executionInputs});
   }
   for (const feature of out) {
     for (const other of out) {
@@ -1330,6 +1330,13 @@ export function compareDurationScreenCases(id,rows,s,owners){
       assert(message(item.id) && !owners.has(item.id) && item.kind===['structured','visual'][i] &&
         item.source===s.recordingSha256 && hashPattern.test(item.png) && item.decoded.width>0 && item.decoded.height>0,
         'reused or foreign evidence package');
+      assert.equal(item.assets,i===0?2:1,'wrong duration evidence asset count');
+      if(i===0){
+        const clip=item.clip;
+        assert(clip?.event==='search-derived' && message(clip.job) && message(clip.id) &&
+          Number.isSafeInteger(clip.size) && clip.size>0 && hashPattern.test(clip.sha256) &&
+          clip.sha256!==item.source && clip.sha256!==item.png,'missing derived duration clip');
+      }else assert(!item.clip,'unexpected visual clip');
       owners.add(item.id);
     }
   }else if(key==='VMS-OPS-DASHBOARD'){
@@ -5171,15 +5178,33 @@ export function compareProductExits({processes,exits,lifecycle}) {
 // 통합 인수의 승인 범위는 후보의 현행 표에서 산출한다. 일반 변경분 검사의 범위와 분리한다.
 // 기존 execution-finish의 종료 행에서 승인 범위와 원문 지문을 다시 찾는다.
 // 실제 UI는 COLLECTED 상태 그대로 참조한다. 독립 판정은 기능 영수증과 424개 조작을 모두 읽은 뒤에만 가능하다.
-export function campaignRun(feature,area,candidate,receipt,readFile,producer){
+// 새 120분 감독기가 승인 원본을 재검증하는 동안에만 이미 반환된 다른 실행을 읽는다.
+// 현재 예약의 성공이나 반환을 대신하지 않으며 최종 판독에는 이 문맥이 없다.
+function verifyReplayOwner(feature,active,source,readFile){
+  const {approval,reservation,invocationId}=active;
+  assert(active.unit===feature.feature && active.featureFile==='v460-vms/VMS-ACCEPTANCE/feature-run.json' &&
+    /^[0-9a-f]{32}$/.test(invocationId) && feature.ownedRun===reservation.run && !feature.hold && !feature.resourceHold &&
+    reservation.area==='120min' && reservation.status==='reserved' && !reservation.ended && reservation.head!==source.commit &&
+    approval.area===reservation.area && approval.decision===reservation.approval &&
+    approval.scopeSha256===reservation.scopeSha256 && approval.head===reservation.head && approval.tree===reservation.tree &&
+    approval.ref===reservation.ref && digest(readFile(approval.scopeFile))===approval.scopeSha256,'foreign active reservation');
+  assert.deepEqual(feature.executionApprovals.filter(a=>a.area==='120min'&&a.decision===approval.decision),[approval]);
+  assert.deepEqual(feature.acceptanceRuns.filter(row=>row.run===reservation.run || row.invocation===invocationId ||
+    row.area==='120min' && row.number===reservation.number),[reservation]);
+}
+export function campaignRun(feature,area,candidate,receipt,readFile,producer,active120){
   assert.equal(feature.feature,'VMS-ACCEPTANCE');
   const {commit,tree}=candidate;
   const rows=feature.acceptanceRuns.filter(v=>receipt?v.invocation===receipt.invocationId:
     v.area===area&&v.head===commit&&v.tree===tree&&v.status==='collected');
   assert.equal(rows.length,1,'missing or mixed campaign run '+area);
   const [row]=rows;
+  if(feature.ownedRun){
+    assert(active120 && ['actualUI','cleanMacOS','cleanLinux'].includes(area),'execution still owned');
+    verifyReplayOwner(feature,active120,candidate,readFile);
+  }
   assert(row.area===area&&row.head===commit&&row.tree===tree&&row.status==='collected'&&row.cleanup==='returned'&&
-    !row.resourceHold&&!row.firstFailure&&!feature.ownedRun&&message(row.plan)&&message(row.run)&&message(row.approval)&&
+    !row.resourceHold&&!row.firstFailure&&message(row.plan)&&message(row.run)&&message(row.approval)&&
     feature.acceptanceRuns.filter(v=>v.run===row.run||v.area===area&&v.number===row.number).length===1,'incomplete campaign reservation');
   const approvals=feature.executionApprovals.filter(v=>v.area===area&&v.decision===row.approval);
   assert.equal(approvals.length,1);
@@ -5216,26 +5241,7 @@ export function campaignRun(feature,area,candidate,receipt,readFile,producer){
 // roleAssets와 같은 순서로 후보 Tree의 배포 파일을 읽는다. 양 플랫폼이 같은 잘못된 파일을 제공해도 배제한다.
 export function compareDeploymentAssets(checks,read){
   const [screens,denied,boundary]=['normal','error','boundary'].map(k=>JSON.parse(checks[k].observed));
-  const plans=['ops','client'].map(surface=>{
-    const base='frontend/dist/'+surface+'/',prefix='/'+surface+'/assets/vms/';
-    const manifest=JSON.parse(read(base+'.vite/manifest.json'));
-    const [entry]=Object.values(manifest);
-    assert(Object.keys(manifest).length===1&&entry.isEntry===true&&entry.src==='src/'+surface+'.tsx'&&
-      Array.isArray(entry.css)&&entry.css.length,'missing Vite entry');
-    const asset=(name,file,mime)=>{
-      const bytes=read(file);
-      assert(bytes.length,'empty deployment file');
-      return {url:prefix+path.posix.basename(name),sha256:digest(bytes),bytes:bytes.length,mime};
-    };
-    const assets=[entry.file,...entry.css].map((name,i)=>{
-      assert.match(name,i?/^assets\/[\w-]+-[\w-]+\.css$/:/^assets\/[\w-]+-[\w-]+\.js$/);
-      return asset(name,base+name,i?'text/css':'text/javascript');
-    });
-    const notice='THIRD_PARTY_NOTICES.txt';
-    assets.push(asset(notice,'frontend/'+notice,'text/plain'));
-    assert.equal(new Set(assets.map(a=>a.url)).size,assets.length,'duplicate deployment file');
-    return {prefix,assets};
-  });
+  const plans=deploymentAssets(read);
   for(const rows of [screens,denied,boundary])assert.deepEqual(rows.map(s=>s.id),['VMS-BUNDLE-OPS','VMS-BUNDLE-CLIENT']);
   return plans.flatMap(({prefix,assets},i)=>{
     const s=screens[i],role=i?'viewer':'operator',route=i?'/client/live':'/ops/home';
@@ -5264,8 +5270,35 @@ export function compareDeploymentAssets(checks,read){
   });
 }
 
+function deploymentAssets(read){
+  return ['ops','client'].map(surface=>{
+    const base='frontend/dist/'+surface+'/',prefix='/'+surface+'/assets/vms/';
+    const manifest=JSON.parse(read(base+'.vite/manifest.json'));
+    const [entry]=Object.values(manifest);
+    assert(Object.keys(manifest).length===1&&entry.isEntry===true&&entry.src==='src/'+surface+'.tsx'&&
+      Array.isArray(entry.css)&&entry.css.length,'missing Vite entry');
+    const asset=(name,file,mime)=>{
+      const bytes=read(file);
+      assert(bytes.length,'empty deployment file');
+      return {url:prefix+path.posix.basename(name),sha256:digest(bytes),bytes:bytes.length,mime};
+    };
+    const assets=[entry.file,...entry.css].map((name,i)=>{
+      assert.match(name,i?/^assets\/[\w-]+-[\w-]+\.css$/:/^assets\/[\w-]+-[\w-]+\.js$/);
+      return asset(name,base+name,i?'text/css':'text/javascript');
+    });
+    const notice='THIRD_PARTY_NOTICES.txt';
+    assets.push(asset(notice,'frontend/'+notice,'text/plain'));
+    assert.equal(new Set(assets.map(a=>a.url)).size,assets.length,'duplicate deployment file');
+    return {prefix,assets};
+  });
+}
+
 // 양쪽 기존 배포 명령의 원본을 읽는다. Mac이 제공한 역할별 자산은 같아야 하며 실행 파일은 플랫폼별로 대조한다.
 export function comparePlatformDeployment(candidate,mac,linux){
+  assert(mac && linux,'both deployment readers required');
+  return compareDeployments(candidate,candidate,mac,linux);
+}
+function compareDeployments(candidate,linuxSource,mac,linux){
   const {commit,tree}=candidate;
   // 시작·종료 원본과 단계별 주체를 대조한다. 빌더 반환은 빌드 뒤이며 이미지 검사와 독립이다.
   const windows=new Map(),subjects=new Map();
@@ -5274,49 +5307,60 @@ export function comparePlatformDeployment(candidate,mac,linux){
     if(!subjects.has(read))subjects.set(read,begin.subject);
     assert.deepEqual(begin.subject,subjects.get(read),'different deployment tools or owner');
     assert.deepEqual(d.subject,begin.subject,'different stage owner '+name);
-    assert(d.subject.sha===commit&&d.subject.tree===tree&&d.exit===0&&
+    const origin=read===mac?candidate:linuxSource;
+    assert(d.subject.sha===origin.commit&&d.subject.tree===origin.tree&&d.exit===0&&
       Number.isFinite(begin.time)&&Number.isFinite(d.time)&&begin.time<d.time&&
       (!prior||windows.get(prior).end<=begin.time),'foreign deployment stage '+name);
     windows.set(name,{start:begin.time,end:d.time});
     return d.observed;
   };
-  const build=stage(mac,'mac-build'),host=stage(mac,'mac-live','mac-build'),native=JSON.parse(mac('build/candidate-build.json'));
-  assert.deepEqual(native.source,{commit,tree});
-  assert.equal(native.schema,'media-server.vms-bundle-candidate-build.v1');
-  assert.deepEqual(native.stages.map(s=>s.name),['configure','build']);
-  for(const s of native.stages)assert(s.exit===0&&digest(mac('build/'+s.name+'.log'))===s.logSha256);
-  assert(native.native.binary===build.binary&&native.native.sdk===build.sdk&&hashPattern.test(build.sdk)&&
-    digest(mac('build/CMakeCache.txt'))===native.native.cmakeCacheSha256&&
-    digest(mac('build/media_server.native-sdk'))===native.native.bindingSha256,'wrong native build inputs');
-  const r=JSON.parse(mac('live/VMS-BUNDLE/actual-ui.json'));
-  const original=ref=>{
-    assert(ref.file.startsWith('VMS-BUNDLE/'+r.invocationId+'/'));
-    const raw=mac('live/'+ref.file);
-    assert.equal(digest(raw),ref.sha256,'foreign deployed application observation');
-    return JSON.parse(raw);
-  };
-  const summary=original(r.summary),obs=original(r.observations),owner=original(r.outcome),identity=original(r.identity);
-  const config=original(r.configurationArtifact);
-  assert.deepEqual(original(r.candidateBuild),native);
-  assert.deepEqual(summary.sourceProvenance,{commitSha:commit,tree});
-  assert(config.candidateBuildSha256===r.candidateBuild.sha256&&config.cmakeCacheSha256===native.native.cmakeCacheSha256&&
-    config.bindingSha256===native.native.bindingSha256&&config.auth==='auto'&&r.configuration===r.configurationArtifact.sha256&&
-    host.command.includes(commit)&&host.requestedSignals.length===0&&identity.suite==='feature-ui'&&
-    identity.pgid===owner.pgid,'different native configuration');
-  assert(r.id==='VMS-BUNDLE'&&r.commit===commit&&r.tree===tree&&r.binary===build.binary&&r.sdk===build.sdk&&
-    /^darwin \S+ arm64$/.test(r.platform)&&r.mode==='actual-product'&&r.result==='PASS'&&r.fixture===false&&
-    r.actualBrowserExecution===true&&r.cleanup==='PASS'&&r.firstFailure===null&&
-    identity.id===r.invocationId&&identity.commit===commit&&identity.tree===tree&&identity.pid===owner.pid&&
-    host.exit===0&&host.candidate===commit&&host.reason==='success'&&owner.pid===owner.pgid&&owner.groupAbsent===true&&
-    owner.exitCode===0&&owner.residualAtFinish===0&&!owner.signals.length&&!owner.errors.length&&
-    summary.cleanup.status==='PASS'&&summary.cleanup.portsClean&&summary.cleanup.serversStopped&&
-    summary.actualBrowserExecution===true&&summary.observationsSha256===r.observations.sha256&&summary.ownerOutcomeSha256===r.outcome.sha256&&
-    [obs,summary].every(p=>p.featureId===r.id&&p.invocationId===r.invocationId&&p.fixture===false&&p.result==='PASS')&&
-    ['normal','error','boundary'].every(k=>obs.checks[k].result==='PASS'&&message(obs.checks[k].observed)),'unqualified macOS deployment');
-  assert.deepEqual(host.ownerOutcomes,[owner]);
   const git=repositoryReader(fs.realpathSync(projectRoot));
-  assert(/^[0-9a-f]{40}$/.test(commit)&&git('rev-parse',commit+'^{tree}').toString().trim()===tree,'foreign asset tree');
-  const assets=compareDeploymentAssets(obs.checks,file=>git('cat-file','blob',commit+':'+file));
+  const readAsset=(source,file)=>git('cat-file','blob',source.commit+':'+file);
+  let assets;
+  if(mac){
+    const build=stage(mac,'mac-build'),host=stage(mac,'mac-live','mac-build'),native=JSON.parse(mac('build/candidate-build.json'));
+    assert.deepEqual(native.source,{commit,tree});
+    assert.equal(native.schema,'media-server.vms-bundle-candidate-build.v1');
+    assert.deepEqual(native.stages.map(s=>s.name),['configure','build']);
+    for(const s of native.stages)assert(s.exit===0&&digest(mac('build/'+s.name+'.log'))===s.logSha256);
+    assert(native.native.binary===build.binary&&native.native.sdk===build.sdk&&hashPattern.test(build.sdk)&&
+      digest(mac('build/CMakeCache.txt'))===native.native.cmakeCacheSha256&&
+      digest(mac('build/media_server.native-sdk'))===native.native.bindingSha256,'wrong native build inputs');
+    const r=JSON.parse(mac('live/VMS-BUNDLE/actual-ui.json'));
+    const original=ref=>{
+      assert(ref.file.startsWith('VMS-BUNDLE/'+r.invocationId+'/'));
+      const raw=mac('live/'+ref.file);
+      assert.equal(digest(raw),ref.sha256,'foreign deployed application observation');
+      return JSON.parse(raw);
+    };
+    const summary=original(r.summary),obs=original(r.observations),owner=original(r.outcome),identity=original(r.identity);
+    const config=original(r.configurationArtifact);
+    assert.deepEqual(original(r.candidateBuild),native);
+    assert.deepEqual(summary.sourceProvenance,{commitSha:commit,tree});
+    assert(config.candidateBuildSha256===r.candidateBuild.sha256&&config.cmakeCacheSha256===native.native.cmakeCacheSha256&&
+      config.bindingSha256===native.native.bindingSha256&&config.auth==='auto'&&r.configuration===r.configurationArtifact.sha256&&
+      host.command.includes(commit)&&host.requestedSignals.length===0&&identity.suite==='feature-ui'&&
+      identity.pgid===owner.pgid,'different native configuration');
+    assert(r.id==='VMS-BUNDLE'&&r.commit===commit&&r.tree===tree&&r.binary===build.binary&&r.sdk===build.sdk&&
+      /^darwin \S+ arm64$/.test(r.platform)&&r.mode==='actual-product'&&r.result==='PASS'&&r.fixture===false&&
+      r.actualBrowserExecution===true&&r.cleanup==='PASS'&&r.firstFailure===null&&
+      identity.id===r.invocationId&&identity.commit===commit&&identity.tree===tree&&identity.pid===owner.pid&&
+      host.exit===0&&host.candidate===commit&&host.reason==='success'&&owner.pid===owner.pgid&&owner.groupAbsent===true&&
+      owner.exitCode===0&&owner.residualAtFinish===0&&!owner.signals.length&&!owner.errors.length&&
+      summary.cleanup.status==='PASS'&&summary.cleanup.portsClean&&summary.cleanup.serversStopped&&
+      summary.actualBrowserExecution===true&&summary.observationsSha256===r.observations.sha256&&summary.ownerOutcomeSha256===r.outcome.sha256&&
+      [obs,summary].every(p=>p.featureId===r.id&&p.invocationId===r.invocationId&&p.fixture===false&&p.result==='PASS')&&
+      ['normal','error','boundary'].every(k=>obs.checks[k].result==='PASS'&&message(obs.checks[k].observed)),'unqualified macOS deployment');
+    assert.deepEqual(host.ownerOutcomes,[owner]);
+    assert(/^[0-9a-f]{40}$/.test(commit)&&git('rev-parse',commit+'^{tree}').toString().trim()===tree,'foreign asset tree');
+    assets=compareDeploymentAssets(obs.checks,file=>readAsset(candidate,file));
+  }
+  if(!linux)return;
+  assert(/^[0-9a-f]{40}$/.test(linuxSource.commit)&&
+    git('rev-parse',linuxSource.commit+'^{tree}').toString().trim()===linuxSource.tree,'foreign Linux asset tree');
+  const deployedAssets=deploymentAssets(file=>readAsset(linuxSource,file)).flatMap(plan=>plan.assets);
+  if(mac)assert.deepEqual(deployedAssets,assets,'different deployment assets');
+  else assets=deployedAssets;
   const inputs=JSON.parse(linux('inputs.json')),worker=JSON.parse(linux('worker.json'));
   assert.deepEqual(inputs,stage(linux,'linux-inputs'),'different source or SDK archive');
   assert.equal(stage(linux,'linux-builder','linux-inputs').worker,worker);
@@ -5341,7 +5385,7 @@ export function comparePlatformDeployment(candidate,mac,linux){
   assert(started>=Math.floor(span.start*1000)&&finished>=started&&finished<=span.end*1000&&
     start.tag===image.tag&&!stopped.Error,'wrong Linux container lifetime');
   const metadata=linux('metadata.json'),journey=linux('journey.log');
-  assert(inputs.head===commit&&inputs.tree===tree&&hashPattern.test(inputs.sdk)&&hashPattern.test(inputs.archive)&&
+  assert(inputs.head===linuxSource.commit&&inputs.tree===linuxSource.tree&&hashPattern.test(inputs.sdk)&&hashPattern.test(inputs.archive)&&
     digest(metadata)===compile.metadata&&
     image.host==='arm64'&&image.target==='linux/amd64'&&image.emulated===true&&
     [JSON.parse(metadata)['containerimage.digest'],JSON.parse(metadata)['containerimage.config.digest']].includes(image.image)&&image.image===container.image&&hashPattern.test(container.cid)&&
@@ -5421,12 +5465,35 @@ export function campaignResource(privateRoot,feature,candidate,deployed){
 
 
 // 배포별 기존 검토 원문과 원본 디렉터리를 기능 관측에 결속한다. 전체 승인 원장은 복사하지 않는다.
-export function campaignPlatforms(privateRoot,candidate){
+export function campaignPlatforms(privateRoot,candidate,retained){
+  let mac=candidate,linux=candidate;
+  if(retained){
+    const link=campaignOrigin(projectRoot,candidate);
+    assert.deepEqual(link.source,retained.source);
+    assert.equal(link.invocation,retained.invocation);
+    // 배포 재사용은 성공한 원래 여정에만 적용한다. 새 이미지의 자원 관측은 그 이미지를 배포한 실행에서 읽는다.
+    const feature=read(privateRoot,'v460-vms/VMS-ACCEPTANCE/feature-run.json');
+    const rows=feature.acceptanceRuns;
+    const origin=area=>rows.some(r=>r.area===area&&r.head===candidate.commit)?candidate:link.source;
+    mac=origin('cleanMacOS');linux=origin('cleanLinux');
+    for(const [area,owner] of [['cleanMacOS',mac],['cleanLinux',linux]])if(owner===link.source){
+      assert.equal(campaignRun(feature,area,owner,null,
+        file=>bytes(privateRoot,file)).evidence.sha256,link.deployments[area]);
+    }
+  }
+  const {result,feature,deployed}=deploymentPair(privateRoot,mac,linux);
+  result.resources=campaignResource(privateRoot,feature,linux,deployed);
+  return result;
+}
+
+function deploymentPair(privateRoot,mac,linux,active120){
   const readFile=file=>bytes(privateRoot,file);
   const feature=JSON.parse(readFile('v460-vms/VMS-ACCEPTANCE/feature-run.json'));
   const result={};
   const readers=['cleanMacOS','cleanLinux'].map(area=>{
-    const row=campaignRun(feature,area,candidate,null,readFile);
+    const origin=area==='cleanMacOS'?mac:linux;
+    if(!origin)return null;
+    const row=campaignRun(feature,area,origin,null,readFile,undefined,active120);
     const raw=readFile(row.evidence.path),review=JSON.parse(raw);
     assert(digest(raw)===row.evidence.sha256&&review.run===row.run&&review.head===row.head&&review.tree===row.tree&&
       review.decision==='PASS'&&message(review.reviewer)&&review.cleanup==='PASS','missing deployment review '+area);
@@ -5446,9 +5513,8 @@ export function campaignPlatforms(privateRoot,candidate){
       return raw;
     };
   });
-  const deployed=comparePlatformDeployment(candidate,...readers);
-  result.resources=campaignResource(privateRoot,feature,candidate,deployed);
-  return result;
+  const deployed=compareDeployments(mac??linux,linux,...readers);
+  return {result,feature,deployed};
 }
 
 
@@ -5859,8 +5925,140 @@ function verifyUsersDirect(id,row,raw,pid,invocationId) {
 // 공식 화면은 진입과 비변경, 안정화는 비활성 레지스트리, 전체 채널은 같은 규칙의 거부·허용을
 // 관측한다. 제공된 보조 지문의 비교 외에 각 단계의 필수 연결이 실제로 있는지도 확인한다.
 // 집중의 native-sdk와 공식 환경 지문은 각자의 빌드에서 검증한다. 서로 다른 형식을 강제로 같게 만들지 않는다.
+// 최초 독립 판정이 가리키는 실행만 받는다. 실행 후 게시된 변경과 인수 대상은 다른 Git 객체다.
+function campaignOrigin(root,acceptance){
+  root=fs.realpathSync(root);
+  const snapshot=snapshotFor(root),{git}=snapshot;
+  const target=acceptance.commit;
+  assert(/^[0-9a-f]{40}$/.test(target)&&git('rev-parse',target+'^{tree}').toString().trim()===acceptance.tree,
+    'wrong acceptance tree');
+  snapshot.ancestor(target,snapshot.head);
+  const definitions=snapshot.defs(target);
+  const approval=priorInputReviews(root,snapshot,target,definitions.filter(d=>d.id==='VMS-ACCEPTANCE')).get('VMS-ACCEPTANCE');
+  const link=approval?.campaign;
+  assert(approval?.reviewed && !approval.executionTarget && message(link?.equivalence),'missing independent campaign equivalence');
+  const {publication,source,reviewSha256,invocation}=link;
+  assert([publication,source.commit,source.tree].every(id=>/^[a-f0-9]{40}$/.test(id)) &&
+    hashPattern.test(reviewSha256) && /^[a-f0-9]{32}$/.test(invocation),'unbound campaign origin');
+  snapshot.ancestor(source.commit,publication);
+  snapshot.ancestor(publication,approval.reviewTarget.base);
+  const diff=git('diff','--raw','--no-abbrev','--no-renames','--no-ext-diff','--ignore-submodules=none','-z',
+    publication,approval.reviewTarget.candidate,'--');
+  assert.equal(digest(diff),link.toolDiffSha256,'unreviewed campaign range');
+  const rawPath='test/fixtures/feature-reviews/'+reviewSha256+'.json';
+  assert.equal(digest(git('show',publication+':'+rawPath)),reviewSha256);
+  assert(!snapshot.tree(snapshot.parentOf(publication)).has(rawPath),'indirect campaign publication');
+  assert.equal(git('rev-parse',source.commit+'^{tree}').toString().trim(),source.tree);
+  reviewedRunDelta(root,source.commit,snapshot.head,registered(root,snapshot));
+  return link;
+}
+
+// 이 판독 안에서 원본으로 확인한 영수증만 서로 다른 동등 후보를 연결할 수 있다.
+// 실행 당시 SHA, 세대, 주 조작·동일 세션 비교에는 이 대응을 적용하지 않는다.
+const admittedReceipts=new WeakMap();
+function equivalentReceipts(a,b){
+  const group=admittedReceipts.get(a);
+  return a.commit===b.commit && a.tree===b.tree || group!==undefined && group===admittedReceipts.get(b);
+}
+
+function supportedReceipt(receipt,other){
+  if(receipt.commit===other.commit && receipt.tree===other.tree)return true;
+  if(other.area!=='actual-ui')return false;
+  const source=campaignOrigin(projectRoot,receipt);
+  if(other.commit!==source.source.commit || other.tree!==source.source.tree)return false;
+  const decision=currentRegistry(projectRoot).find(f=>f.id===other.id);
+  const dir=process.env.MEDIA_SERVER_VALIDATION_UI_EVIDENCE_ROOT??process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT;
+  const data=bytes(fs.realpathSync(dir),executionRequirement(decision,other.area).file);
+  assert(decision.reviewed && decision.inherited[other.area]?.publication===source.publication &&
+    decision.evidence[other.area]===digest(data),'unreviewed supporting observation');
+  assert.deepEqual(other,JSON.parse(data));
+  return true;
+}
+
+// 예약 계획과 최종 판정이 같은 전용 실행의 지도와 반환을 소비한다.
+// 과거 실측을 새 예약으로 쓰거나 신규 실행의 사전 승인으로 사용할 수 없다.
+export function retainedCampaign(root,candidate,uiRoot,claimIds,active120){
+  root=fs.realpathSync(root);
+  return withRegistrySnapshot(root,()=>{
+    const snapshot=snapshotFor(root);
+    const acceptance={commit:candidate,tree:snapshot.git('rev-parse',candidate+'^{tree}').toString().trim()};
+    const link=campaignOrigin(root,acceptance);
+    if(active120)assert(active120.reservation.head===candidate && active120.reservation.tree===acceptance.tree,
+      'foreign reservation candidate');
+    const {source,publication,reviewSha256,invocation,focused,plan,approval,visual,deployments}=link;
+    const privateRoot=path.join(root,'.media_server.test');
+    const file=name=>bytes(privateRoot,name);
+    const feature=JSON.parse(file('v460-vms/VMS-ACCEPTANCE/feature-run.json'));
+    const requested=new Set(claimIds??['actual-ui',...Object.keys(focused)]);
+    const accepted={source,publication,reviewSha256,invocation,acceptance,plan,approval,deployments:{},focused:{}};
+    const needed=Object.keys(focused).filter(mode=>requested.has(mode));
+    const platforms=['cleanMacOS','cleanLinux'].filter(area=>requested.has(area));
+    assert(requested.size===needed.length+platforms.length+Number(requested.has('actual-ui')) && requested.size,
+      'unknown evidence claim');
+    if(platforms.length){
+      const previous=deploymentPair(privateRoot,requested.has('cleanMacOS')?source:null,requested.has('cleanLinux')?source:null,active120);
+      for(const area of platforms){
+        assert.equal(previous.result[area].review,deployments[area]);
+        accepted.deployments[area]=deployments[area];
+      }
+    }
+    if(!needed.length && !requested.has('actual-ui'))return accepted;
+    // 공식 자식이 새 증거 루트만 받는 경우 최초 원장의 승인·지도·계획으로 위치를 찾는다.
+    if(!uiRoot){
+      const roots=new Set(feature.finalAcceptanceFocused.filter(row=>row.plan===plan && row.approval===approval &&
+        row.source?.commit===source.commit && focused[row.mode]?.map===row.map).map(row=>path.dirname(row.output)));
+      assert.equal(roots.size,1,'missing or ambiguous original root');
+      [uiRoot]=roots;
+    }
+    const ui=fs.realpathSync(uiRoot);
+    assert.equal(path.resolve(uiRoot),ui,'redirected UI evidence');
+    assert.equal(path.dirname(ui),path.join(privateRoot,'v460-vms/VMS-ACCEPTANCE'));
+    if(requested.has('actual-ui')){
+      const rows=currentRegistry(root).filter(f=>f.definition.areas.includes('actual-ui'));
+      const originals=priorInputReviews(root,snapshot,publication,snapshot.defs(publication).filter(d=>d.areas.includes('actual-ui')));
+      assert.equal(rows.length,originals.size);
+      let receipt;
+      for(const f of rows){
+        const prior=originals.get(f.id),area='actual-ui',record=f.inherited?.[area];
+        assert(prior?.reviewed && !prior.inherited?.[area] && !prior.executionTarget && prior.review===reviewSha256 &&
+          prior.reviewTarget.candidate===source.commit && f.reviewed && prior.evidence[area]===f.evidence[area] &&
+          (record ? record.publication===publication && record.reviewSha256===reviewSha256 && message(record.equivalence)
+            : f.reviewTarget.candidate===source.commit),'missing or chained original UI review '+f.id);
+        const raw=bytes(ui,executionRequirement(f,area).file);
+        assert.equal(digest(raw),prior.evidence[area],'changed original UI receipt '+f.id);
+        const r=JSON.parse(raw);
+        assert(r.id===f.id && r.area===area && r.commit===source.commit && r.tree===source.tree && r.result==='PASS' &&
+          r.cleanup==='PASS' && !r.firstFailure && !r.fixture && r.mode==='actual-product','failed UI receipt');
+        for(const ref of [r.identity,r.summary,r.outcome,r.observations]){
+          if(receipt && r.invocationId===invocation && ref!==r.observations){
+            assert.deepEqual(ref,receipt[ref===r.identity?'identity':ref===r.summary?'summary':'outcome']);
+          }else assert.equal(digest(bytes(ui,ref.file)),ref.sha256,'changed UI original');
+        }
+        if(r.invocationId===invocation) receipt??=r;
+        else {
+          const row=feature.finalAcceptanceFocused.find(item=>item.invocation===r.invocationId);
+          assert(row && focused[row.mode]?.map===row.map,'unbound focused receipt');
+          if(!needed.includes(row.mode))needed.push(row.mode);
+        }
+      }
+      assert(receipt,'missing original official collection');
+      campaignRun(feature,'actualUI',source,receipt,file,readRunnerSummary(bytes(ui,receipt.summary.file)),active120);
+      Object.assign(accepted,{binary:receipt.binary,sdk:receipt.sdk,platform:receipt.platform});
+    }
+    if(!needed.length)return accepted;
+    const modes=JSON.parse(execFileSync('python3',['-IB','-c',
+      'import json,runpy,sys; print(json.dumps(runpy.run_path(sys.argv[1])["replay_focused"](*json.load(sys.stdin))))',
+      path.join(root,'scripts/internal/official_run.py')],
+      {input:JSON.stringify([ui,source,approval,plan,focused,visual,needed]),stdio:['pipe','pipe','pipe']}));
+    assert.deepEqual([...modes].sort(),needed.sort());
+    for(const mode of modes)accepted.focused[mode]=focused[mode].map;
+    return accepted;
+  });
+}
+
 function compareUiExecution(stage,ui,focused){
-  for(const key of ['commit','tree','binary'])assert.equal(ui[key],stage[key],'support execution differs: '+key);
+  assert(equivalentReceipts(stage,ui),'support execution differs: commit or tree');
+  assert.equal(ui.binary,stage.binary,'support execution differs: binary');
   assert.notEqual(ui.invocationId,stage.invocationId);
   if(focused){
     const platform=/^(darwin|linux) [^ ]+ (arm64|x64)$/.exec(ui.platform);
@@ -7285,8 +7483,11 @@ export function primaryCoordinate(children,owner,path) {
 export function measurementReferences(definition,area,{collection,receipt,sealed,uiReceipt,uiObservations,stabilizationReceipt,stabilizationObservations}={}){
   const {id}=definition;
   assert(definition.areas.includes(area));
-  if(id==='VMS-ACCEPTANCE'&&area==='stabilization'&&receipt)
-    return {deployments:campaignPlatforms(path.join(projectRoot,'.media_server.test'),receipt)};
+  if(id==='VMS-ACCEPTANCE'&&area==='stabilization'&&receipt){
+    const retained=collection && collection.commit!==receipt.commit ?
+      retainedCampaign(projectRoot,receipt.commit,process.env.MEDIA_SERVER_VALIDATION_UI_EVIDENCE_ROOT??process.env.MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT):undefined;
+    return {deployments:campaignPlatforms(path.join(projectRoot,'.media_server.test'),receipt,retained)};
+  }
   if(area==='actual-ui' && (uiWindows.has(id)||scopeScreens.has(id))){
     if(intakeScreens.has(id))return {primary:intakePrimary(id,collection,receipt)};
     const child=collection.children.get(id);
@@ -7318,8 +7519,7 @@ export function measurementReferences(definition,area,{collection,receipt,sealed
     const support=directActions.get(id)?.[0]??(area==='stabilization' && (id==='LAB-072'||staticCommands(definition).length)?
       supportingScreen.get(id):undefined);
     if((definition.uiCases.length || support) && uiReceipt){
-      assert(uiReceipt.id===(support??id) && uiReceipt.area==='actual-ui' && uiReceipt.commit===receipt.commit &&
-        uiReceipt.tree===receipt.tree && digest(uiObservations)===uiReceipt.observations.sha256);
+      assert(uiReceipt.id===(support??id) && uiReceipt.area==='actual-ui' && supportedReceipt(receipt,uiReceipt) && digest(uiObservations)===uiReceipt.observations.sha256);
       const {checks}=JSON.parse(uiObservations);
       const kinds=id==='LAB-072'?['normal','error','boundary']:area==='stabilization' && registryMedia.has(id)?
         (id==='MEDIA-004'?['normal','error']:['normal','error','boundary']):
@@ -7335,7 +7535,7 @@ export function measurementReferences(definition,area,{collection,receipt,sealed
     if(stabilizationReceipt && durationBaseline(definition,area,'normal')){
       const base=stabilizationReceipt;
       assert(base.id===id && base.area==='stabilization' && receipt.area===area && receipt.id===id &&
-        receipt.commit===base.commit && receipt.tree===base.tree &&
+        supportedReceipt(receipt,base) &&
         digest(stabilizationObservations)===base.observations.sha256,'foreign duration baseline');
       const {checks}=JSON.parse(stabilizationObservations);
       result.supplements??={};
@@ -7454,9 +7654,9 @@ export function reviewedRunDelta(root,from,to,features) {
       if(file===attestationsFile || file==='docs/development-backlog.md')continue;
       // 도구·등록 변경은 원래 소유자 수를 줄이지 않고 게시한 독립 판정에서만 인정한다.
       const policy=file===definitionsFile || file===inventoryFile || file==='AGENTS.md' || /^docs\/[\w.-]+\.md$/.test(file);
-      const tool=/^(scripts\/internal|test\/vms)\/[\w.-]+\.(mjs|py|sh)$/.test(file) &&
+      const tool=file==='test/vms/linux_cgroup_consumer.patch' || /^(scripts\/internal|test\/vms)\/[\w.-]+\.(mjs|py|sh)$/.test(file) &&
         !/(?:sdk|build_profile|build_owner|official_test_environment|focused_sdk)/i.test(file);
-      assert(policy||tool,'product execution input changed: '+file);
+      assert(policy||tool,'review changed execution inputs: product execution input changed: '+file);
       const history=paths.get(file)??[];
       assert(!history.some(step=>step.before===after || step.after===after),'intermediate restoration: '+file);
       history.push({parent,next,before,after,mode,tool});
@@ -7467,6 +7667,7 @@ export function reviewedRunDelta(root,from,to,features) {
   assert.equal(parent,to);
   // 새 판정에서 직전 판정으로 계속 위임하지 않는다. 최초 실행부터 각 변경 직전의
   // 실제 게시본을 읽어 같은 파일의 모든 중간 전이와 마지막 소유자 집합을 대조한다.
+  if(paths.size && !features)features=currentRegistry(root);
   for(const [file,history] of paths){
     const owners=features.filter(f=>Object.hasOwn(f.files,file));
     const uses=d=>d.changedPaths.includes(file) || groups.some(g=>d[g].includes(file));
@@ -7571,7 +7772,21 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
   };
   const reviewedUi=new Map(),transportActions=new Map();
   let liveAdmissions=null,collectionProducer;
-  if (requireCampaign) assert(collection && !uiOnly,'missing closed UI campaign');
+  const uiRoot=process.env.MEDIA_SERVER_VALIDATION_UI_EVIDENCE_ROOT??evidenceRoot;
+  const acceptance=collection?.acceptance??collection;
+  let retained;
+  if (requireCampaign) {
+    assert(collection && !uiOnly,'missing closed UI campaign');
+    if(acceptance.commit!==collection.commit){
+      try{
+        retained=retainedCampaign(root,acceptance.commit,uiRoot);
+        assert.deepEqual(retained.acceptance,acceptance);
+        assert(retained.source.commit===collection.commit && retained.source.tree===collection.tree &&
+          retained.invocation===collection.id && retained.binary===collection.binary && retained.sdk===collection.sdk &&
+          retained.platform===collection.platform,'foreign closed collection');
+      }catch(error){reject('VMS-ACCEPTANCE/equivalence:'+error.message.split('\n')[0],false);retained=null;}
+    }
+  }
   for (const f of [...features].sort((a,b)=>Number(a.id==='VMS-ACCEPTANCE')-Number(b.id==='VMS-ACCEPTANCE'))) {
     const def=f.definition, required=uiOnly ? def.areas.filter(a=>a==='actual-ui') : def.areas;
     if (uiOnly && !required.length) continue;
@@ -7581,8 +7796,10 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
         const requiredInput=executionRequirement(f,area);
         if(def.normalByArea?.[area] && requiredInput.durationProducer===null)
           assert.fail('missing repeated feature operation');
-        assert(evidenceRoot && f.evidence[area],'not-run');
-        const raw=bytes(fs.realpathSync(evidenceRoot),requiredInput.file);
+        const areaRoot=area==='actual-ui'?uiRoot:evidenceRoot;
+        assert(areaRoot && f.evidence[area],'not-run');
+        const evidenceBase=fs.realpathSync(areaRoot);
+        const raw=bytes(evidenceBase,requiredInput.file);
         assert(digest(raw)===f.evidence[area],'receipt digest differs');
         const r=JSON.parse(raw);
         assert(r.id===f.id && r.area===area && r.schema==='media-server.current-feature-execution.v1' && r.mode==='actual-product' &&
@@ -7631,7 +7848,6 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
         }
         assert(runCommits.get(r.commit)===r.tree,'source tree differs');
         assert.deepEqual(r.files,executionFiles,'execution input identity differs');
-        const evidenceBase=fs.realpathSync(evidenceRoot);
         const outcome=common(evidenceBase,r.outcome);
         for (const [file,hash] of Object.entries(executionFiles)) {
           const entry=snapshot.tree(r.commit).get(file);
@@ -7765,7 +7981,13 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
           assert(collected,'official collection and supporting action required');
         }
         if (requireCampaign || area==='120min' || (area==='stabilization' && (reviewedTools || def.stabilizationCommands))) {
-          if(requireCampaign && r.commit!==collection.commit){
+          if(requireCampaign && acceptance.commit!==collection.commit){
+            const source=area==='actual-ui'?collection:acceptance;
+            assert(retained && r.commit===source.commit && r.tree===source.tree,'campaign candidate differs');
+            if(area!=='actual-ui')assert(r.binary===retained.binary && r.sdk===retained.sdk && r.platform===retained.platform,
+              'different build or environment across candidates');
+            admittedReceipts.set(r,retained);
+          }else if(requireCampaign && r.commit!==collection.commit){
             // 사용자가 승인한 도구 차이만 인정한다. 하나의 공식 UI, 연속 부하와 동일 세대 증명은 분할하지 않는다.
             assert(area==='stabilization' && !f.executionTarget && !gateWindows.has(f.id) &&
               !inactiveRuleFeatures.includes(f.id) && !directActions.has(f.id) &&
@@ -7923,15 +8145,15 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
           if(f.id==='VMS-ACCEPTANCE'||f.id==='SAFE-212'){
             const base=path.join(projectRoot,'.media_server.test');
             const feature=read(base,'v460-vms/VMS-ACCEPTANCE/feature-run.json');
-            const row=campaignRun(feature,area,collection,r,file=>bytes(base,file),producer);
-            assert(r.commit===collection.commit&&row.evidence.processGroup===outcome.cleanup.pgid&&
+            const row=campaignRun(feature,area,acceptance,r,file=>bytes(base,file),producer);
+            assert(r.commit===acceptance.commit&&row.evidence.processGroup===outcome.cleanup.pgid&&
               outcome.cleanup.pgid===outcome.cleanup.pid&&Number.isSafeInteger(outcome.cleanup.pid)&&outcome.cleanup.pid>1&&
               outcome.cleanup.exitCode===0&&outcome.id===producer.invocationId,'different campaign owner');
             if(f.id==='VMS-ACCEPTANCE'&&area==='stabilization'){
               const ui={invocationId:collection.id,identity:{sha256:collection.identity},summary:{sha256:collection.summary},
                 outcome:{sha256:collection.outcome}};
               campaignRun(feature,'actualUI',collection,ui,file=>bytes(base,file),collectionProducer);
-              assert.deepEqual(observations.deployments,campaignPlatforms(base,collection),'deployment approvals differ');
+              assert.deepEqual(observations.deployments,campaignPlatforms(base,acceptance,retained),'deployment approvals differ');
             }
           }
           const key=f.id+'/'+area;
@@ -7950,12 +8172,12 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
   }
   if(collection)try{
     verifyPendingMedia(features.map(f=>f.definition),reviewedUi,requireCampaign?qualified:null,
-      file=>bytes(fs.realpathSync(evidenceRoot),file),collection.children);
+      file=>bytes(fs.realpathSync(uiRoot),file),collection.children);
   }catch(error){reject('VMS-EVENTS/media:'+error.message.split('\n')[0],!requireCampaign);}
   for (const [id,[feature]] of relatedUiActions) {
     if (!reviewedUi.has(id)) continue;
     try {
-      verifyRelatedUiAction(id,reviewedUi.get(id),reviewedUi.get(feature),file=>bytes(fs.realpathSync(evidenceRoot),file));
+      verifyRelatedUiAction(id,reviewedUi.get(id),reviewedUi.get(feature),file=>bytes(fs.realpathSync(uiRoot),file));
       if(['UI-019','UI-020','UI-021'].includes(id)){
         const live=reviewedUi.get('VMS-LIVE');
         assert(live?.focused && live.receipt.commit===collection.commit && live.receipt.tree===collection.tree);
@@ -7988,7 +8210,7 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
       const owner=ui?reviewedUi.get(id):qualified.get(key);
       if(!owner)continue; // 주 조작 또는 안정화 미실행 사유가 이미 기록됐다.
       try{
-        verifyClientSupport(id,area,owner,reviewedUi,file=>bytes(fs.realpathSync(evidenceRoot),file));
+        verifyClientSupport(id,area,owner,reviewedUi,file=>bytes(fs.realpathSync(uiRoot),file));
       }catch(error){reject(key+':'+error.message.split('\n')[0],ui);}
     }
   }
@@ -7997,14 +8219,14 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
     const key=id+'/stabilization',stage=qualified.get(key);
     if(!stage)continue;
     try{
-      verifyLiveSupport(id,stage.receipt,qualified.get('VMS-LIVE/actual-ui'),file=>bytes(fs.realpathSync(evidenceRoot),file));
+      verifyLiveSupport(id,stage.receipt,qualified.get('VMS-LIVE/actual-ui'),file=>bytes(fs.realpathSync(uiRoot),file));
     }catch(error){reject(key+':'+error.message.split('\n')[0],false);}
   }
   if(requireCampaign)for(const id of ['EVT-001','EVT-003','EVT-026']){
     const key=id+'/stabilization',stage=qualified.get(key);
     if(!stage)continue;
     try{
-      verifyDashboardSupport(id,stage.receipt,qualified.get('VMS-OPS-DASHBOARD/actual-ui'),file=>bytes(fs.realpathSync(evidenceRoot),file));
+      verifyDashboardSupport(id,stage.receipt,qualified.get('VMS-OPS-DASHBOARD/actual-ui'),file=>bytes(fs.realpathSync(uiRoot),file));
     }catch(error){reject(key+':'+error.message.split('\n')[0],false);}
   }
   if(requireCampaign)for(const id of ['EVT-038','EVT-048']){
@@ -8028,7 +8250,7 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
       try {
         const support=reviewedUi.get('RULE-035');
         assert(support?.focused && support.receipt.commit===collection.commit && support.receipt.tree===collection.tree);
-        assert(verifyLiveShutdown(support.receipt,file=>bytes(fs.realpathSync(evidenceRoot),file))>0);
+        assert(verifyLiveShutdown(support.receipt,file=>bytes(fs.realpathSync(uiRoot),file))>0);
       } catch {reject('VMS-LIVE/actual-ui:missing actual shutdown admissions',true);}
     }
     // 공통 경계 원본은 그 기능의 정상·오류·경계 판독을 대체할 수 없다.
@@ -8072,7 +8294,7 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
   if (requireCampaign) for (const [id,[support]] of directActions) {
     if (!features.some(f=>f.id===id)) continue;
     try {
-      verifyDirectSupport(id,reviewedUi.get(support),collection,file=>bytes(fs.realpathSync(evidenceRoot),file));
+      verifyDirectSupport(id,reviewedUi.get(support),collection,file=>bytes(fs.realpathSync(uiRoot),file));
       for (const area of features.find(f=>f.id===id).definition.areas) {
         assert(supplements.some(({key,link,kind})=>key===id+'/'+area && link.id===support && link.area==='actual-ui' &&
           kind==='normal' && link.kind==='normal'),
@@ -8371,7 +8593,7 @@ function priorInputReviews(root,snapshot,commit,definitions) {
     }
     for (const path of snapshot.originalPaths.get(def.id) || []) files[path]=historical.source(path)?.hash ?? null;
     const review=productReview(root,historical,def,scopes.get(def.id),decisions.get(def.id),files);
-    const result={definition:def,scope:scopes.get(def.id),review:decisions.get(def.id)?.review,inherited:review.inherited,evidence:review.evidence,files,reviewed:review.decision==='approved',reviewTarget:review.target,executionTarget:review.executionTarget,sharedInputs:review.sharedInputs};
+    const result={definition:def,scope:scopes.get(def.id),review:decisions.get(def.id)?.review,campaign:review.campaign,inherited:review.inherited,evidence:review.evidence,files,reviewed:review.decision==='approved',reviewTarget:review.target,executionTarget:review.executionTarget,sharedInputs:review.sharedInputs};
     results.set(key,result);
     return [def.id,result];
   }));

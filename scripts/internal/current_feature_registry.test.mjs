@@ -4417,6 +4417,20 @@ test('campaign binds a single reservation to the approved candidate, return and 
   assert.throws(()=>check({},[row]));
   assert.throws(()=>check({},[],{...approval,at:'2026-01-04'}));
   assert.throws(()=>check({},[],approval,Buffer.concat([raw,Buffer.from(' ')])));
+  const next={area:'120min',head:'c'.repeat(40),tree:'d'.repeat(40),ref,scopeSha256:digest('bound')};
+  const active={unit:'VMS-ACCEPTANCE',featureFile:'v460-vms/VMS-ACCEPTANCE/feature-run.json',invocationId:'f'.repeat(32),
+    approval:{...next,decision:'new',scopeFile:'new-scope.json'},
+    reservation:{...next,approval:'new',status:'reserved',number:2,run:'next'}};
+  const original={...row,area:'actualUI'};
+  const ledger={feature:active.unit,ownedRun:'next',executionApprovals:[{...approval,area:'actualUI'},active.approval],
+    acceptanceRuns:[original,active.reservation]};
+  const replay=(owner,feature=ledger)=>campaignRun(feature,'actualUI',{commit,tree},receipt,
+    file=>file==='scope.json'?raw:Buffer.from('bound'),producer,owner);
+  assert.deepEqual(replay(active),original);
+  assert.throws(()=>replay(),/still owned/);
+  assert.throws(()=>replay(active,{...ledger,ownedRun:'other'}));
+  assert.throws(()=>replay(active,{...ledger,acceptanceRuns:[...ledger.acceptanceRuns,active.reservation]}));
+  assert.throws(()=>replay(active,{...ledger,acceptanceRuns:[{...original,cleanup:'unconfirmed'},active.reservation]}));
 });
 
 // 양쪽 서버에 동일하게 잘못 배포된 경우도 후보의 Vite 진입점·CSS 전체·고지 파일과 대조한다.
@@ -4644,4 +4658,40 @@ test('UI-032 allows the same Ops summary only in the owned search candidate para
     a=>a.wrapper.query='other',a=>a.wrapper.sourceCandidateReport.candidates[0].sourceId='9002',
     (_,p)=>p.parentElement.dataset.vlmSummaryCandidateEvent+='0',(_,p)=>p.textContent+=' other'])
     assert.equal(leaks(change),1);
+});
+
+test('duration evidence binds the event clip to its selected hit, package and next read',async()=>{
+  const {selectedClip,checkPackageAssets}=await import('../../test/vms/evidence_browser.mjs');
+  const {compareDurationScreenCases}=await import('./current_feature_registry.mjs');
+  const prefix='/ops/api/recordings/media/',input={segment:'s1'},event='search-derived';
+  const original={segmentId:'s1',playable:true,selectionReason:'original',playbackUrl:prefix+'s1'};
+  const hit={...original,preferredEventId:event,selectionReason:'event-priority',playbackUrl:prefix+'c1'};
+  assert.equal(selectedClip(original,input,false),null);
+  const chosen=selectedClip(hit,input,true);
+  assert.deepEqual(chosen,{id:'c1',event});
+  for(const change of [original,{segmentId:'foreign'},{preferredEventId:'other'},{playbackUrl:prefix+'s1'},{playable:false}])
+    assert.throws(()=>selectedClip({...hit,...change},input,true));
+  const png={contentType:'image/png'},sha256=digest('clip');
+  const clip={kind:'clip',state:'preserved',id:'c1',reason:'event-priority',sha256,assetIndex:1,derivationId:'j1'};
+  const manifest={assets:[png,{name:'asset-1',contentType:'video/mp4',sha256,sizeBytes:30}],eventIds:[event],
+    references:[{kind:'event',id:event,state:'referenced'},clip]};
+  const saved=checkPackageAssets(manifest,chosen);
+  const visual={assets:[png],references:[{kind:'clip',state:'not-applicable'}]};
+  checkPackageAssets(visual,null);
+  assert.throws(()=>checkPackageAssets(visual,chosen));
+  assert.throws(()=>checkPackageAssets(manifest,null));
+  for(const change of [{id:'other'},{assetIndex:0},{sha256:digest('foreign')},{derivationId:''}])
+    assert.throws(()=>checkPackageAssets({...manifest,references:[manifest.references[0],{...clip,...change}]},chosen));
+  const item={source:digest('media'),decoded:{width:640,height:360},png:digest('image')};
+  const role=(id,role)=>({id:'VMS-EVIDENCE-'+id,role,result:'PASS',oracleSha256:digest(id)});
+  const rows=[{...role('PRESERVE','admin'),normal:{structured:{...item,id:'package1',kind:'structured',assets:2,clip:saved},
+    scene:{...item,id:'package2',kind:'visual',assets:1}},error:{rejected:{packages:0,status:400},logout:401,uncertainAfterCommit:true},
+    boundary:{writes:[1,2,3],readback:true}},{...role('DENY','viewer'),boundary:{assetDenied:true}}];
+  const read=()=>compareDurationScreenCases('VMS-EVIDENCE',JSON.parse(JSON.stringify(rows)),{iteration:1,recordingSha256:item.source},new Set());
+  read();
+  rows[0].normal.structured.assets=1;
+  assert.throws(read,/asset count/);
+  rows[0].normal.structured.assets=2;
+  rows[0].normal.structured.clip.sha256=item.source;
+  assert.throws(read,/derived duration/);
 });

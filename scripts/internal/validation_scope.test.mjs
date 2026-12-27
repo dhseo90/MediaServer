@@ -454,3 +454,48 @@ test('independent 120-minute reservation, dispatch and final area readback agree
     phases:failure.phases.map(({id,status})=>[id,status]),exit:stopped.status,
     rejected:['reservation','failed','unconfirmed-cleanup','lost-approval','wrong-candidate','changed-bytes','residual','storage-substitution']}));
 });
+
+test('a restored input and a forwarded approval cannot become original observations',t=>{
+  const f=fixture(t);
+  const identity=Object.fromEntries(['source','binary','sdk','model','configuration','runner','fixture','oracle'].map(k=>[k,hash(k)]));
+  identity.platform='fixture-platform';
+  const claims=[{id:'packet',inputs:[packet],identity,result:'PASS'}],runId='first';
+  const measured=writeReceipt(f.directory,'first.json',{commit:f.initial,claims,runId});
+  function check(commit,change={}){
+    const current=writeReceipt(f.directory,'today.json',{commit,claims,runId,...change});
+    return assessEvidence(f.root,{runId,measured,current,claimIds:['packet']},commit,f.directory);
+  }
+  assert.equal(check(f.second).disposition,'retained');
+  assert.equal(check(f.second,{inheritedFrom:'previous'}).disposition,'undetermined');
+  assert.equal(check(f.second,{claims:[{...claims[0],result:'FAIL'}]}).disposition,'invalidated');
+  write(f.root,packet,'initial\n');
+  git(f.root,'commit','-am','Restore original bytes');
+  const reverted=git(f.root,'rev-parse','HEAD');
+  assert.deepEqual(check(reverted).claims[0].changedInputs,[packet]);
+  assert.equal(check(reverted).disposition,'invalidated');
+});
+
+test('focused reservations match inherited claims before replacing the canonical build',()=>{
+  const source=String.raw`
+import runpy,sys
+decide=runpy.run_path(sys.argv[1])['focused_scope']
+origin={'commit':'a'*40,'tree':'b'*40}
+grant={'candidate':origin['commit'],'tree':origin['tree'],'noRetry':True,'official':[3,3],
+       'media':[],'browser':['live'],'conditional':{},'focused':[7,8],'inheritedFocused':['v420-search']}
+plan=dict(origin,order=['live'],official=0,priorL2=7,maxL2=8)
+scope={'evidence':[dict(runId='first',campaign='p',claimIds=['v420-search','cleanMacOS'])],
+       'inherit':['first/v420-search','first/cleanMacOS']}
+def invoke(g,sc):
+    return decide(plan,g,dict(officialExecutions=3,finalAcceptanceFocused=[]),
+                  dict(executions={'L2':7},finalAcceptanceFocused=[]),'live','plan','grant',sc)
+assert invoke(grant,scope)==(origin,8)
+for g,sc in [(dict(grant,inheritedFocused=[]),scope),(dict(grant,searchReference={}),scope),
+             (dict(grant,inheritedFocused=['unknown']),scope),(grant,dict(scope,inherit=[])),
+             (dict(grant,inheritedFocused=['live']),dict(scope,inherit=['first/live'],
+                 evidence=[dict(runId='first',campaign='p',claimIds=['live'])]))]:
+    try: invoke(g,sc)
+    except ValueError as error: assert 'inherited' in str(error)
+    else: raise AssertionError('invalid inherited selection')
+`;
+  execFileSync('python3',['-IB','-c',source,path.join(scripts,'official_run.py')]);
+});

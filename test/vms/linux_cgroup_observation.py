@@ -20,6 +20,56 @@ def require(condition, reason):
         raise ValueError(reason)
 
 
+def stop_owned(child, clock=time.monotonic_ns):
+    # poll(2) on the child descriptor does not add Popen.wait(timeout)'s
+    # exponential polling delay. Still charge the entire wait through reap.
+    import select
+    import subprocess
+    active = child.poll() is None
+    descriptor = None
+    polling = None
+    try:
+        if active:
+            try:
+                descriptor = os.pidfd_open(child.pid)
+                polling = select.poll()
+                polling.register(descriptor, select.POLLIN)
+            except (AttributeError, OSError):
+                polling = None  # return the child but never certify this observation
+        term = clock()
+        if active:
+            child.terminate()
+        sent = clock()
+        notified = None
+        forced = False
+        deadline = sent + 10 * SECOND
+        try:
+            if polling is not None:
+                events = polling.poll(10000)
+                if events == [(descriptor, select.POLLIN)]:
+                    notified = clock()
+            if notified is not None:
+                child.wait()
+            else:
+                child.wait(timeout=max(0, deadline - clock()) / SECOND)
+        except subprocess.TimeoutExpired:
+            forced = True
+            child.kill()
+            child.wait(timeout=3)
+        return dict(pid=child.pid, active=active, term=term, sent=sent, notified=notified,
+                    end=clock(), forced=forced, code=child.returncode)
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+
+
+def valid_exit(status):
+    times = [status.get(k) for k in ("term", "sent", "notified", "end")]
+    return (all(type(t) is int and t > 0 for t in times) and times == sorted(times)
+            and times[-1] - times[0] < 5 * SECOND and status.get("active") is True
+            and status.get("forced") is False and status.get("code") == 0)
+
+
 def read_io(path):
     try:
         raw = path.read_bytes()
@@ -390,7 +440,7 @@ def read_resource_archive(file, expected, host, binary):
     require(rows.keys() == names, "missing resource originals")
     fs, status = rows["fs.json"], rows["exit.json"]
     require(fs["binary"] == binary and status["active"] is True and status["forced"] is False
-            and status["code"] == 0 and status["term"] <= status["sent"] <= status["end"],
+            and valid_exit(status),
             "wrong storage process or termination")
     return validate(rows["limits.json"], rows["samples.jsonl"], rows["window.json"], status, host,
                     fs["mount"], rows["observer-return.json"], rows["process-samples.jsonl"])

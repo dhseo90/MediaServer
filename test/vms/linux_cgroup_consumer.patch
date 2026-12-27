@@ -1,9 +1,9 @@
 # sha256 actual.py cc6937ce840d3645c7c25e5dede94e94cd12f91bcedff74b832ce7520afd30b9
 # sha256 kit/detail.py b2629deb3125eed492f173a8c0ea7fb7e6c557465a9b9cccefbd84a8ce50a0dd
 # sha256 kit/observe.py 62382b5d98fe5f8f9c79809a76839f740a565992059da6d26fb6dd0e8a5e14d6
-# sha256 kit/oracle4.py 7375de396a75cb2e04ccbc79d4c5a5cd2595e730da26c96315ce897a83e03896
+# sha256 kit/oracle4.py 04014ec65979c828b082083b7af4ad95706033253257a945d691cd9aa6fe31ba
 # sha256 kit/smoke.py 52bda41f636753428064f604ffe88223772712f61419cf68262b730b968702b2
-# sha256 kit/storage.py cf7d5f291c77826494d1d645f4522e08873917ecf959f6313ac095e59f56fef6
+# sha256 kit/storage.py 23a8ad612e48edfa5d38ff3fe3a1ddcef38deac11b2182db00eea124f0e4e80e
 --- a/kit/observe.py
 +++ b/kit/observe.py
 @@ -1,0 +2 @@
@@ -70,19 +70,43 @@
 +  assert sample['cgroup']==limits['first']['cgroup'] and sample['process']['membership']==sample['cgroup']['membership']=='0::/'
 +  assert sample['cgroup']['fs']=='cgroup2' and sample['cgroup']['host']==os.uname().nodename
 +  print(json.dumps(dict(observer=sample['cgroup'],kernel=os.uname().release)),flush=True)
-@@ -243,0 +260 @@
+@@ -228,8 +244,2 @@
+-   active=p.poll() is None
+-   t=now();forced=False
+-   if active:p.terminate()
+-   sent=now()
+-   try:p.wait(timeout=10)
+-   except subprocess.TimeoutExpired:
+-    forced=True;p.kill();p.wait(timeout=3)
+-   end=now();stop.set();monitor.join(2)
++   status=resource.stop_owned(p)
++   t=status['term'];stop.set();monitor.join(2)
+@@ -238 +248 @@
+-   dump('exit.json',dict(pid=p.pid,active=active,term=t,sent=sent,end=end,forced=forced,code=p.returncode))
++   dump('exit.json',status)
+@@ -243 +253,2 @@
+-   assert drained and active and not forced and p.returncode==0 and not listeners and not monitor.is_alive()
++   assert drained and status["active"] and not status["forced"] and p.returncode==0 and not listeners and not monitor.is_alive()
 +   assert (out/'observer-return.json').is_file()
+@@ -264 +275,2 @@
+- assert exit['active'] and not exit['forced'] and exit['code']==0 and 0<=exit['end']-exit['term']<5_000_000_000
++ import linux_cgroup_observation as resource
++ assert resource.valid_exit(exit)
 --- a/kit/oracle4.py
 +++ b/kit/oracle4.py
-@@ -416 +416 @@
+@@ -195 +195,2 @@
+-    findings.check("process-exit-deadline", term > 0 and 0 <= end - term < 5 * NS,
++    import linux_cgroup_observation as resource
++    findings.check("process-exit-deadline", resource.valid_exit(exit_status),
+@@ -416 +417 @@
 -    rows = [r for r in samples if start <= r["ns"] <= end]
 +    rows = [r for r in samples if start <= r["ns"] <= (r["ns"] if kind == "mac" else r["readEnd"]) <= end]
-@@ -428,4 +427,0 @@
+@@ -427,4 +427,0 @@
 -        for line in row["io.stat"].splitlines():
 -            for field in line.split()[1:]:
 -                k,v = field.split("=")
 -                values[k] = values.get(k, 0) + int(v)
-@@ -440,4 +436,4 @@
+@@ -440,4 +437,4 @@
 -    def devices(row):
 -        return {l.split()[0]:dict(v.split("=") for v in l.split()[1:]) for l in row["io.stat"].splitlines()}
 -    start_io,end_io = devices(first),devices(last)
@@ -91,7 +115,7 @@
 +    per_device = resource.device_deltas(resource.read_devices(first), resource.read_devices(last))
 +    result["deviceWriteBytes"] = {device: delta["wbytes"] for device, delta in per_device.items()}
 +    result["deviceCounterDeltas"] = per_device
-@@ -487,5 +483,10 @@
+@@ -487,5 +484,10 @@
 -        findings.check("cgroup-resources", all(all(r.get(k) and not r[k].startswith("errno=")
 -                       for k in ("cpu.stat", "cpu.pressure", "memory.current", "memory.peak", "memory.events",
 -                                 "memory.pressure", "io.stat", "io.pressure")) and
