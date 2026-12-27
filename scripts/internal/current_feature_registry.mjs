@@ -1658,6 +1658,14 @@ export function compareTransportCycle(id,c,summary,owners,previous){
     checkTransport(command,rows);
     assert(sample.trackKinds?.includes('video'),'missing received video track');
   }else checkMediaCondition(id,'normal',rows);
+  if(id==='MEDIA-018' || id==='MEDIA-020'){
+    const probe=sample.isolation.probe;
+    assert(!owners.has(probe.ownerSha256) && probe.iteration===c.iteration && probe.invocation===c.invocation &&
+      probe.pid===c.pid && BigInt(probe.startedNs)>BigInt(c.state.monotonicNs) &&
+      BigInt(probe.returnedNs)-BigInt(probe.startedNs)===BigInt(probe.childNs) &&
+      BigInt(probe.returnedNs)<BigInt(c.encoding.begin),'foreign or repeated receiver cycle');
+    owners.add(probe.ownerSha256);
+  }
   if(id==='LAB-016')assert(sample.retiredStatus===404 && hashPattern.test(sample.first.stream) &&
     sample.selected.stream===sample.first.stream,'WS owner drift or tap retained');
   else {
@@ -1859,7 +1867,9 @@ function durationSamples(read,files,invocation,summary,id,videoStarts){
   assert(message(invocation) && steps.filter(s=>s.name==='main-runtime-idle' && s.result==='pass').length===1,
     'missing final runtime return');
   const idle=[],owners=new Set();
-  const starts=id==='SAFE-009'?videoStarts?.():undefined;
+  const receiver=id==='MEDIA-018' || id==='MEDIA-020';
+  const starts=id==='SAFE-009' || receiver?videoStarts?.():undefined;
+  const failures=receiver?videoStarts('writeErrors'):undefined;
   let previousStart=-1;
   let previous;
   assert(ledger.iterations.length>=2 && summary.storageEvidence?.cycles===ledger.iterations.length,'missing repeated cycle count');
@@ -1873,12 +1883,20 @@ function durationSamples(read,files,invocation,summary,id,videoStarts){
       row.fixture===false && row.step===name && hashPattern.test(row.sourceSha256.stdout),'foreign duration sample');
     if(name.endsWith('-va-events')){
       previous=compareCycle(read,files,summary,row,iteration.iteration,owners,previous,id);
-      if(id==='SAFE-009'){
+      if(receiver || id==='SAFE-009'){
         const sample=v.cycle.transports.find(t=>t.command==='verify-webrtc-va-metadata').observed;
         const matches=starts?.filter(item=>item.session===sample.ownerSha256);
         assert(matches?.length===1 && hashPattern.test(matches[0].track) && hashPattern.test(matches[0].line) &&
           starts.indexOf(matches[0])>previousStart,'missing, repeated or reordered product video track');
         previousStart=starts.indexOf(matches[0]);
+        if(receiver){
+          const probe=sample.isolation.probe;
+          const track=starts.filter(item=>item.session===probe.ownerSha256);
+          assert(track.length===1 && starts.indexOf(track[0])>previousStart,'missing or reordered receiver track');
+          previousStart=starts.indexOf(track[0]);
+          assert.deepEqual(probe.writeErrors,failures.filter(e=>e.session===probe.ownerSha256),
+            'unbound receiver failure trace');
+        }
       }
       assert(v.tracking.decodedFrames>0 && v.analyzedPackets>0,'no decoding or analysis progress');
       assert(v.directions.edge===0 && [v.directions.left,v.directions.right].every(side=>
@@ -3537,6 +3555,30 @@ const mediaOperations=new Map([
   ['LAB-016','verify-ws-metadata'],['SAFE-004','verify-ws-metadata'],['LAB-014','image'],
   ['SAFE-003','SSE'],['LAB-015','source-SSE'],['LAB-020','SSE'],
 ]);
+// 임시 디렉터리 정리 뒤에도 봉인된 수신 요약과 실제 SDK 오류 행을 직접 재판독한다.
+function verifyReceiverOriginal(rtc,files,read){
+  const name='managed-metadata-originals.json',probe=rtc.isolation.probe;
+  assert(probe.productVideo?.session===probe.ownerSha256 && hashPattern.test(probe.productVideo.track) &&
+    hashPattern.test(probe.productVideo.line),'missing product receiver track');
+  const original=files.has(name) && read(name);
+  assert(original && digest(original)===files.get(name) && files.get(name)===rtc.isolation.originalSha256,
+    'missing or unsealed metadata original');
+  const {report,errors}=JSON.parse(original);
+  assert(typeof report==='string' && digest(report)===probe.reportSha256 && Array.isArray(errors),
+    'different original receiver summary');
+  const data=JSON.parse(report);
+  const {productVideo,reportSha256,childNs,...child}=probe;
+  assert(data.ok===true && !data.cleanupError && digest(data.sessionId)===rtc.ownerSha256 &&
+    data.metadataSequenceLast===rtc.metadataSequenceLast &&
+    isDeepStrictEqual(data.isolation.probe,child),'different receiver session or sample');
+  assert(errors.every(e=>typeof e.raw==='string' && !/[\r\n]/.test(e.raw)),'invalid receiver log line');
+  const rows=loadOperator('./managed_api_observations.mjs').metadataWriteErrors(errors.map(e=>e.raw).join('\n'));
+  assert(rows.length===errors.length,'lost SDK error record');
+  const actual=rows.map((entry,i)=>({...entry,number:errors[i].number}));
+  assert.deepEqual(actual,probe.writeErrors,'different original SDK error');
+  assert.deepEqual(actual,rtc.isolation.writeErrors,'different owned SDK error lines');
+}
+
 export function checkMediaCondition(id,kind,rows){
   const operation=mediaOperations.get(id);
   if(kind==='error' && id.startsWith('LAB-')){
@@ -3578,18 +3620,46 @@ export function checkMediaCondition(id,kind,rows){
       boundary:{ok:v.answerAccepted,decoded:v.decodedFrames,retired:v.retiredStatus}}[kind]];
   }
   if(['MEDIA-018','MEDIA-020'].includes(id)){
-    const v=samples[0].observed,{before:a,failure:f,after:b}=v.isolation??{};
-    // 제품의 전체 drop에서 주기·크기·버퍼 거부를 빼면 실제 send_string_full 실패만 남는다.
-    const writes=p=>p.dropped-p.interval-p.oversized-p.buffered;
-    assert(a?.open===true && b?.open===false && b.connection==='connected' &&
-      hashPattern.test(v.ownerSha256) && [a,f,b].every((p,i,list)=>p?.ownerSha256===v.ownerSha256 &&
-        p.connection==='connected' && ['sent','frames','failed','skipped','dropped','interval','oversized','buffered'].every(key=>Number.isSafeInteger(p[key]) &&
-          p[key]>=0 && (!i || p[key]>=list[i-1][key])) && writes(p)>=0 && writes(p)<=p.failed &&
-          (!i || writes(p)>=writes(list[i-1]) && writes(p)-writes(list[i-1])<=p.failed-list[i-1].failed)) &&
-      writes(f)>writes(a) && a.sent>0 && b.frames>f.frames && f.failed>a.failed && b.failed>=f.failed,'missing separate metadata failure and media progression');
-    if(kind==='normal')return [{framesBefore:a.frames,framesAfter:b.frames,connection:b.connection}];
-    if(kind==='error')return [{openBefore:a.open,openAfter:b.open,failedBefore:a.failed,failedAfter:b.failed}];
-    return [{sentBefore:a.sent,accepted:v.acceptedIce,posted:v.postedIce,deleted:v.deleteStatus,retired:v.retiredStatus}];
+    const v=samples[0].observed,probe=v.isolation?.probe;
+    const {receivedMessage:rx,before:a,failure:f,progress:p,after:b,ownerSha256:owner}=probe??{};
+    // 일반 오류와 주기·크기·버퍼 거부를 세지 않는다. 닫기 전에 정상 전송, 실제 쓰기 실패와 영상 진척이 모두 있어야 한다.
+    const writes=q=>q.dropped-q.interval-q.oversized-q.buffered;
+    const count=n=>Number.isSafeInteger(n) && n>=0;
+    assert(hashPattern.test(v.ownerSha256) && hashPattern.test(owner) && owner!==v.ownerSha256 &&
+      hashPattern.test(probe.answerSha256) && hashPattern.test(probe.reportSha256) &&
+      probe.videoTrack===true && probe.videoCodec?.toLowerCase()==='video/h264' &&
+      probe.accepted===true && count(probe.acceptedIce) && probe.acceptedIce>0 && count(probe.postedIce) && probe.postedIce>0 &&
+      probe.deleteStatus===200 && probe.retiredStatus===404 && count(probe.limit) && probe.limit>0 &&
+      probe.limit<65536 && rx?.schema==='media-server.webrtc.va-metadata.v1' && rx.ownerSha256===owner &&
+      count(rx.sequence) && count(v.metadataSequenceLast) && rx.sequence>v.metadataSequenceLast &&
+      [probe.referenceReleaseMs,probe.signaledMs].every(t=>Number.isFinite(t) && t>=0) &&
+      probe.referenceReleaseMs<=probe.signaledMs && probe.signaledMs<=rx.atMs &&
+      rx.toleranceMs===0 && count(rx.bytes) && rx.bytes>0 && rx.bytes<=probe.limit &&
+      [a,f,p,b].every((q,i,list)=>q?.ownerSha256===owner && q.connection==='connected' &&
+        q.open===(i!==3) && q.intervalMs===0 && q.maxBytes===65536 && q.peak<=q.maxBytes &&
+        ['sent','frames','failed','skipped','dropped','interval','oversized','buffered','peak'].every(key=>
+          count(q[key]) && (!i || q[key]>=list[i-1][key])) && writes(q)>=0 && writes(q)<=q.failed &&
+        (!i || writes(q)>=writes(list[i-1]) && writes(q)-writes(list[i-1])<=q.failed-list[i-1].failed)) &&
+      [rx,a,f,p,b].every((q,i,all)=>Number.isFinite(q.atMs) && q.atMs>=0 &&
+        (!i || (i===1?q.atMs>=all[i-1].atMs:q.atMs>all[i-1].atMs))) &&
+      Number.isFinite(probe.releaseMs) && probe.releaseMs>=b.atMs && probe.releaseMs>=probe.elapsedMs &&
+      probe.releaseMs-probe.referenceReleaseMs<=probe.elapsedMs && Number.isFinite(probe.elapsedMs) &&
+      /^[1-9]\d*$/.test(probe.childNs) && probe.elapsedMs*1e6<=Number(probe.childNs) &&
+      a.sent>0 && a.frames>0 && a.peak>=rx.bytes && f.peak>probe.limit && writes(f)>writes(a) &&
+      f.failed>a.failed && p.frames>f.frames,'missing separate metadata failure and media progression');
+    const errors=probe.writeErrors;
+    assert(Array.isArray(errors) && errors.length===writes(b) && digest(JSON.stringify(errors))===probe.traceSha256 &&
+      errors.every((e,i)=>e.session===owner && hashPattern.test(e.line) && e.ordinal===i+1 &&
+      typeof e.receiverLimit==='boolean' &&
+      count(e.number) && e.number>0 &&
+      (!i || e.number>errors[i-1].number)) &&
+      errors.some(e=>e.receiverLimit && e.ordinal>writes(a) && e.ordinal<=writes(f)),'missing actual session send failure trace');
+    if(kind==='normal')return [{framesBefore:a.frames,framesAfter:p.frames,connection:p.connection}];
+    assert(probe.closedGuard?.sourceSha256===digest(bytes(projectRoot,'src/ingress/webrtc_egress_session.cpp')) &&
+      probe.closedGuard.staticReturn===false,'missing closed channel return contract');
+    if(kind==='error')return [{closedGuard:probe.closedGuard,closedObserved:!b.open,
+      openWriteFailure:{open:f.open,failedBefore:a.failed,failedAfter:f.failed,errors}}];
+    return [{sentBefore:a.sent,accepted:probe.acceptedIce,posted:probe.postedIce,deleted:probe.deleteStatus,retired:probe.retiredStatus}];
   }
   return samples;
 }
@@ -4760,28 +4830,56 @@ export function verifyMetadataWindow(rtc,asset){
   for(const point of [first,received,last])assert.deepEqual(point.shape,rtc.metadataShape,'changed channel after assets');
 }
 
-function verifyInstallReasons(kind,text){
+// 설치 준비 선택과 실제 활성화는 서로 다른 단계다. 전역 개수와 각 후보의 판정을 함께 대조한다.
+export function verifyInstallReasons(kind,text){
   const records=text.split(/\r?\n/).filter(l=>l.startsWith('{"dryRun":')).map(l=>JSON.parse(l));
-  const get=id=>{
-    const found=records.filter(r=>r.dryRun===id);
-    assert.equal(found.length,1,'missing install choice '+id);
-    const [row]=found;
-    for(const key of ['installPerformed','connectionPerformed','profileStored','runtimeVlmCallPerformed',
-      'cloudProviderApiCalled','credentialsStored','sidecarStored'])assert.equal(row.invariants[key],false);
+  assert(['normal','error','boundary'].includes(kind));
+  const effects=['installPerformed','connectionPerformed','profileStored','cloudProviderApiCalled',
+    'credentialsStored','sidecarStored','modelArtifactDownloaded'];
+  for(const row of records){
+    assert.deepEqual(row.privateFields,[false,false,false]);
+    for(const key of [...effects,'runtimeVlmCallPerformed','modelArtifactBundled'])assert.equal(row.invariants[key],false);
+    assert(row.single===true && row.automatic===false && Array.isArray(row.options));
+    const ids=row.options.map(o=>o.id);
+    assert.equal(new Set(ids).size,ids.length);
+    assert.deepEqual(row.disabled,row.options.map(o=>o.disabledReasons));
+    assert.deepEqual(row.setup,row.options.map(o=>o.requiresRuntimeSetup));
+    const selected=row.options.filter(o=>o.selectable).map(o=>o.id);
+    assert.deepEqual(row.selectableIds,selected);
+    assert.equal(row.selectable,selected.length);
+    assert.equal(row.status,selected.length?'ready-for-user-selection':'no-selectable-option');
+    if(selected.length)assert.equal(row.blocked,'');
+    for(const o of row.options){
+      assert(o.id && o.model && Array.isArray(o.disabledReasons) && o.selectable===(o.disabledReasons.length===0));
+      assert.equal(o.execution.dryRunOnly,true);
+      for(const key of [...effects,'runtimeCallPerformed'])assert.equal(o.execution[key],false);
+    }
+  }
+  const check=(id,privacy,consent,blocked,options)=>{
+    const matches=records.filter(row=>row.dryRun===id);
+    assert.equal(matches.length,1,'missing or repeated install choice '+id);
+    const [row]=matches;
+    assert.deepEqual([row.privacy,row.cloudOptIn,row.blocked],[privacy,consent,blocked]);
+    assert.equal(row.options.length,options.length);
+    for(const expected of options){
+      const o=row.options.find(item=>item.id===expected[0]);
+      assert(o,'missing install candidate');
+      assert.deepEqual([o.id,o.model,o.selectable,o.requiresRuntimeSetup,o.disabledReasons],expected);
+    }
     return row;
   };
-  if(kind==='boundary'){
-    const [a,b]=['without','with'].map(x=>get('unsupported-cloud-allowed-'+x+'-opt-in'));
-    assert(a.privacy==='cloud-allowed' && b.privacy===a.privacy && a.cloudOptIn==='not-acknowledged' &&
-      b.cloudOptIn==='acknowledged' && a.selectable===0 && a.blocked==='cloud-explicit-opt-in-required' && b.selectable===1);
-    return;
+  const no='not-acknowledged',refusal='cloud-explicit-opt-in-required';
+  if(kind!=='boundary'){
+    check('unsupported-local-only','local-only',no,'recommendation-engine-returned-no-supported-option',[]);
+    const missing=check('standard-missing-runtime-tools','local-only',no,'',[
+      ['primary-qwen3-vl-8b-instruct','Qwen/Qwen3-VL-8B-Instruct',true,true,[]],
+      ['alternative-qwen3-vl-4b-instruct','Qwen/Qwen3-VL-4B-Instruct',true,true,[]]]);
+    assert(Array.isArray(missing.warnings) && missing.warnings.includes('local-runtime-missing') &&
+      missing.warnings.includes('local-runtime-setup-required-before-activation'),'missing runtime setup warnings');
   }
-  const unsupported=get('unsupported-local-only'),missing=get('standard-missing-runtime-tools');
-  assert(unsupported.selectable===0 && unsupported.blocked==='recommendation-engine-returned-no-supported-option');
-  // 설치 후보의 setup 경고는 실행 자격을 잃은 후보의 disabled reason이 아니다.
-  assert(missing.warnings?.includes('local-runtime-missing') && missing.setup?.some(Boolean) &&
-    missing.disabled.some(reasons=>reasons.includes('local-runtime-missing')),'missing-runtime has no disabled reason');
-  for(const row of records)assert.deepEqual(row.privateFields,[false,false,false]);
+  const cloud=['primary-gemini-2.5-flash','gemini-2.5-flash'];
+  check('unsupported-cloud-allowed-without-opt-in','cloud-allowed',no,refusal,[[...cloud,false,false,[refusal]]]);
+  if(kind!=='error')check('unsupported-cloud-allowed-with-opt-in','cloud-allowed','acknowledged','',[[...cloud,true,false,[]]]);
 }
 
 export function compareChecks(readBytes, runFiles, observations, supervision, definition) {
@@ -4892,7 +4990,7 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
     }
     const measured = check.sources.map(source => {
       // 송수신 결속에 필요한 봉인 파일은 남기되 요청 집계·보관 봉투를 제품 관측 대신 인용하지 않는다.
-      assert(source.file!=='managed-post-originals.json' &&
+      assert(source.file!=='managed-post-originals.json' && source.file!=='managed-metadata-originals.json' &&
         !/^media_server_evtpost-[^/]+\/(?:case\.txt|summary\.json)$/.test(source.file),
         'delivery binding is not a direct measurement');
       assert(runFiles.has(source.file) && runFiles.get(source.file) === source.sha256,
@@ -5088,11 +5186,6 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
         const asset=deploymentAssets(file=>bytes(projectRoot,file))[0].assets[0];
         verifyMetadataWindow(rtc,asset);
       }
-      if(id==='MEDIA-018' || id==='MEDIA-020'){
-        const rtc=product.find(r=>r.command==='verify-webrtc-va-metadata')?.observed;
-        assert(rtc?.isolation?.writeErrors?.some(e=>e.session===rtc.ownerSha256 && hashPattern.test(e.line)),
-          'missing actual session send failure trace');
-      }
       if(id==='OPS-098' && kind==='boundary')verifyMaintenanceWindow(product);
       if(id==='LAB-050')verifyInstallReasons(kind,measured[0]);
       if(['SRC-013','SRC-015'].includes(definition.id)){
@@ -5105,6 +5198,10 @@ export function compareChecks(readBytes, runFiles, observations, supervision, de
           checkAssetReturn(product,definition.id.startsWith('LAB-'));
         else {
           used=checkMediaCondition(definition.id,kind,product);
+          if(kind==='normal' && ['MEDIA-018','MEDIA-020'].includes(id)){
+            const rtc=product.find(r=>r.command==='verify-webrtc-va-metadata').observed;
+            verifyReceiverOriginal(rtc,runFiles,readBytes);
+          }
           for(const child of product.filter(r=>['verify-ws-metadata','verify-webrtc-va-metadata'].includes(r.command))){
             loadOperator('../../test/vms/events_browser.mjs').verifyHandoff(child.handoff,child.command,
               child.pid,child.httpBase,child.inputSha256);
@@ -6156,12 +6253,13 @@ export function readOfficialArea(root, receipt, outcome, producer, runner, priva
     }
     return originals.get(file);
   };
-  // 제품 로그는 임의의 성공 근거로 노출하지 않는다. 30분 주 서버 원본에서 트랙 시작 순서만 투영한다.
-  const videoStarts=()=>{
+  // 제품 로그는 임의의 성공 근거로 노출하지 않는다. 30분 주 서버에서 트랙 시작과 송신 거부만 투영한다.
+  const videoStarts=(kind='videoStarts')=>{
     assert(predev && receipt.area==='30min','unexpected video track source');
     const log=bytes(root,path.join(dir,'storage','product-256.log'));
     assert.equal(digest(log),producer.storageEvidence.hashes['product-256.log'],'product log changed after seal');
-    return loadOperator('./managed_api_observations.mjs').videoStarts(log);
+    const operator=loadOperator('./managed_api_observations.mjs');
+    return kind==='writeErrors'?operator.metadataWriteErrors(log):operator.videoStarts(log);
   };
   return {files,read,roles,supervision:{area:receipt.area,sha256:receipt.summary.sha256,raw,videoStarts}};
 }

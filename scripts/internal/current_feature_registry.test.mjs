@@ -9,7 +9,8 @@ import {test} from 'node:test';
 import {buildExactDomAttributeBindingEvidence} from './v390_ui_exact_oracle_runtime.mjs';
 import {domSnapshotDigest} from './v390_ui_completion_oracle_lib.mjs';
 import {numericRuleFields,ruleControls,generatedIdFields,registeredExactCase,requireRuleControl,checkControlObservation} from './feature_observations.mjs';
-import {verificationGateCommand,campaignRun,overlayRounds,compareLinkedMeasurement,verifyScreenLinks,verifyPrimaryAction,uiOwnedConditions,sharedSourceChecks,attachMeasurementReferences,reviewedRunDelta,stabilizationCommands,verifyDirectSupport,executionRequirement,verifyCampaignDuration,expectationsForArea,reviewReceipts,compareProductExits,compareSupplement,compareArea,compareChecks,readMeasurement,readOfficialArea,historicalApprovalFiles,attestationsFile,definitionsFile,digest,inventoryFile,manifestFile,projectRoot,splitInventory} from './current_feature_registry.mjs';
+import {metadataWriteErrors,receiverBytes,receiverAnswer} from './managed_api_observations.mjs';
+import {verifyInstallReasons,verificationGateCommand,campaignRun,overlayRounds,compareLinkedMeasurement,verifyScreenLinks,verifyPrimaryAction,uiOwnedConditions,sharedSourceChecks,attachMeasurementReferences,reviewedRunDelta,stabilizationCommands,verifyDirectSupport,executionRequirement,verifyCampaignDuration,expectationsForArea,reviewReceipts,compareProductExits,compareSupplement,compareArea,compareChecks,readMeasurement,readOfficialArea,historicalApprovalFiles,attestationsFile,definitionsFile,digest,inventoryFile,manifestFile,projectRoot,splitInventory} from './current_feature_registry.mjs';
 import {resolveValidationScope,delegatedAuthority,scopeDigest} from './validation_scope_lib.mjs';
 
 import {evaluateLongrun120Decision} from './v390_longrun_evidence_measurement_lib.mjs';
@@ -1546,15 +1547,94 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
   });
 
   // 복합 로그도 전체 필드가 검증된 실제 단계만 한 줄에서 공유한다.
+  test('installation choices distinguish setup warnings from disabled candidates and consent',()=>{
+    const output=execFileSync(process.execPath,['scripts/internal/verify_vlm_install_connection_dry_run.mjs'],
+      {cwd:projectRoot,encoding:'utf8'});
+    const def=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features.find(row=>row.id==='LAB-050');
+    const name='vlm-install-connection-dry-run',file='feature-gates-145-'+name+'.log';
+    const gate={id:name,command:fixtureCommand('verify-'+name),status:'PASS',actualExitCode:0,exitCode:0,logPath:file};
+    const area='stabilization';
+    const draft={featureId:def.id,area,checks:Object.fromEntries(Object.entries(def.expect).map(([k,expected])=>[k,{expected}]))};
+    const sealed={files:new Map([[file,digest(output)]]),read:()=>Buffer.from(output)};
+    const observations=attachMeasurementReferences(draft,def,area,{sealed});
+    compareChecks(sealed.read,sealed.files,observations,{area,raw:JSON.stringify({stages:[{id:'feature-gates',checks:[gate]}]})},def);
+    const rows=output.split(/\r?\n/).filter(l=>l.startsWith('{"dryRun":')).map(l=>JSON.parse(l));
+    const by=(list,id)=>list.find(row=>row.dryRun===id);
+    const missing=list=>by(list,'standard-missing-runtime-tools');
+    const cloud=list=>by(list,'unsupported-cloud-allowed-without-opt-in');
+    const run=(kind,list)=>verifyInstallReasons(kind,list.map(v=>JSON.stringify(v)).join('\n'));
+    for(const kind of ['normal','error','boundary']){
+      const slice=kind==='boundary'?rows.filter(r=>r.dryRun.startsWith('unsupported-cloud-')):rows;
+      run(kind,slice);
+      const negative=change=>{
+        const altered=structuredClone(slice);change(altered);
+        assert.throws(()=>run(kind,altered));
+      };
+      negative(list=>cloud(list).invariants.profileStored=true);
+      negative(list=>cloud(list).privateFields[0]=true);
+      negative(list=>cloud(list).options[0].execution.cloudProviderApiCalled=true);
+      negative(list=>cloud(list).options[0].selectable=true);
+      negative(list=>cloud(list).options[0].id='alternative-gemini-2.5-flash');
+      negative(list=>cloud(list).options[0].disabledReasons=cloud(list).disabled[0]=['local-runtime-missing']);
+      if(kind!=='error')negative(list=>by(list,'unsupported-cloud-allowed-with-opt-in').cloudOptIn='not-acknowledged');
+      if(kind==='boundary')continue;
+      negative(list=>by(list,'unsupported-local-only').blocked='local-runtime-missing');
+      negative(list=>missing(list).options.reverse().map((o,i)=>{o.id=missing(list).selectableIds[i];}));
+      negative(list=>missing(list).options[1].requiresRuntimeSetup=missing(list).setup[1]=false);
+      negative(list=>missing(list).options[1].disabledReasons=missing(list).disabled[1]=['local-runtime-missing']);
+      negative(list=>missing(list).options[1].execution.installPerformed=true);
+      for(const name of ['local-runtime-missing','local-runtime-setup-required-before-activation'])
+        negative(list=>missing(list).warnings=missing(list).warnings.filter(value=>value!==name));
+    }
+  });
+
+  function receiverFixture(session='limited'){
+    const ownerSha256=digest(session);
+    const point=(atMs,frames,n)=>({ownerSha256,atMs,frames,open:atMs!==5,sent:4,connection:'connected',
+      failed:n,skipped:14,dropped:n,interval:0,oversized:0,buffered:0,intervalMs:0,maxBytes:65536,peak:n?501:490});
+    const writeErrors=metadataWriteErrors('[webrtc-metadata] send failed session='+session+' error=Requested to send a string that is too large');
+    const closedGuard={sourceSha256:digest(fs.readFileSync(path.join(projectRoot,'src/ingress/webrtc_egress_session.cpp'))),staticReturn:false};
+    return {limit:500,closedGuard,signaledMs:0.5,referenceReleaseMs:0,videoCodec:'video/H264',videoTrack:true,answerSha256:digest('answer'),ownerSha256,accepted:true,postedIce:1,acceptedIce:1,
+      receivedMessage:{ownerSha256,atMs:1,sequence:4,bytes:490,toleranceMs:0,schema:'media-server.webrtc.va-metadata.v1'},
+      before:point(2,12,0),failure:point(3,14,1),progress:point(4,20,1),after:point(5,22,1),
+      writeErrors,traceSha256:digest(JSON.stringify(writeErrors)),
+      childNs:'8000000',releaseMs:6,elapsedMs:6,reportSha256:digest('report'),deleteStatus:200,retiredStatus:404,
+      productVideo:{session:ownerSha256,line:digest('start'),track:digest('video')},
+      invocation:'duration',iteration:2,pid:123,startedNs:'10',returnedNs:'8000010'};
+  }
+
+  test('receiver constrains one active SCTP answer and recognizes only actual size refusal',()=>{
+    const m='m=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=sctp-port:5000\r\n';
+    const video='m=video 9 UDP/TLS/RTP/SAVPF 96\r\n';
+    const initial=m+'a=max-message-size:262144\r\n';
+    const base={frameId:101,pts:3333333333,timestampMs:3333,metadataSequence:1111,frameWidth:1280,frameHeight:720,
+      videoFramePtsMs:3333,analysisPtsMs:3333,syncStatus:'exact',syncDeltaMs:0,syncToleranceMs:0,events:[],tracks:[]};
+    const limit=receiverBytes(base);
+    assert.equal(Buffer.byteLength(JSON.stringify(base)),limit);
+    assert(Buffer.byteLength(JSON.stringify({...base,syncStatus:'fallback-latest',syncDeltaMs:33}))>limit);
+    for(const s of [m,initial])assert.equal(receiverAnswer(video+s+video,limit),video+m+'a=max-message-size:'+limit+'\r\n'+video);
+    for(const s of [video,initial+initial,initial+'a=max-message-size:5\r\n',initial.replace('262144','50')])
+      assert.throws(()=>receiverAnswer(s,limit));
+    const prefix='[webrtc-metadata] send failed session=limited error=';
+    const raw=prefix+'Requested to send a string that is too large';
+    assert.deepEqual(metadataWriteErrors(prefix+'closed\n'+raw+'\n'+raw+' extra'),[
+      {session:digest('limited'),ordinal:1,number:1,line:digest(prefix+'closed'),receiverLimit:false},
+      {session:digest('limited'),ordinal:2,number:2,line:digest(raw),receiverLimit:true},
+      {session:digest('limited'),ordinal:3,number:3,line:digest(raw+' extra'),receiverLimit:false}]);
+  });
+
   test('compound observations distinguish login phases and media failure from playback',async()=>{
     const defs=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features;
+    let receiverOriginal;
     const verify=(id,gateId,row)=>{
       const def=defs.find(d=>d.id===id),file='feature-gates-55-'+gateId+'.log';
       const text=JSON.stringify(row),raw=Buffer.from(text),sha256=digest(raw);
       const gate={id:gateId,command:fixtureCommand('verify-'+gateId),status:'PASS',actualExitCode:0,exitCode:0,logPath:file};
       const checks=Object.fromEntries(['normal','error','boundary'].map(kind=>[kind,{
         expected:def.expect[kind],sources:[{file,sha256,lines:[1,1]}],observed:JSON.stringify([text])}]));
-      compareChecks(()=>raw,new Map([[file,sha256]]),{area:'stabilization',featureId:id,checks},
+      const originals=new Map([[file,raw]]);
+      if(receiverOriginal)originals.set('managed-metadata-originals.json',receiverOriginal);
+      compareChecks(f=>originals.get(f),new Map([...originals].map(([key,value])=>[key,digest(value)])),{area:'stabilization',featureId:id,checks},
         {area:'stabilization',raw:JSON.stringify({stages:[{id:'feature-gates',checks:[gate]}]})},def);
     };
     const script=fs.readFileSync(path.join(projectRoot,'scripts/internal/verify_auth_workflow.sh'),'utf8');
@@ -1585,10 +1665,9 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
         metadataFieldTypes:{schema:'string',tracks:'array',events:'array',syncStatus:'string',metadataSequence:'number',
           sentAtMs:'number',videoFramePtsMs:'number',analysisPtsMs:'number',syncDeltaMs:'number',
           syncToleranceMs:'number',coordinateSpace:'string'},
-        isolation:{writeErrors:[{session:digest('session'),line:digest('send failed')}],
-          before:{ownerSha256:digest('session'),open:true,sent:4,frames:12,failed:0,skipped:14,dropped:0,interval:0,oversized:0,buffered:0,connection:'connected'},
-          failure:{ownerSha256:digest('session'),open:false,sent:4,frames:14,failed:1,skipped:15,dropped:1,interval:0,oversized:0,buffered:0,connection:'connected'},
-          after:{ownerSha256:digest('session'),open:false,sent:4,connection:'connected',frames:22,failed:1,skipped:16,dropped:1,interval:0,oversized:0,buffered:0}}}};
+        isolation:{probe:receiverFixture()}}};
+    media.observed.metadataSequenceLast=media.observed.metadataSequence;
+    media.observed.isolation.writeErrors=structuredClone(media.observed.isolation.probe.writeErrors);
     media.pid=512;
     media.handoff=mediaHandoff(media);
     const timing='videoFramePtsMs analysisPtsMs syncDeltaMs syncStatus syncToleranceMs metadataSequence sentAtMs frameWidth frameHeight coordinateSpace';
@@ -1622,15 +1701,36 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
       }
     }
     media.observed.ownerSha256=track.session;
+    const {productVideo,childNs,reportSha256,...childProbe}=media.observed.isolation.probe;
+    const report=JSON.stringify({ok:true,sessionId:'session',metadataSequenceLast:media.observed.metadataSequenceLast,
+      isolation:{probe:childProbe}});
+    media.observed.isolation.probe.reportSha256=digest(report);
+    const original={report,errors:[{number:1,raw:'[webrtc-metadata] send failed session=limited error=Requested to send a string that is too large'}]};
+    receiverOriginal=Buffer.from(JSON.stringify(original));
+    media.observed.isolation.originalSha256=digest(receiverOriginal);
     for(const id of ['MEDIA-018','MEDIA-020']){
       const read=row=>verify(id,'v390-review4-lab-core-api',row);
       read(media);
-      for(const change of [s=>{s.failure.dropped=0;},s=>{s.failure.buffered=1;},s=>{s.writeErrors=[];}]){
-        const copy=structuredClone(media);change(copy.observed.isolation);
+      const saved=receiverOriginal;
+      receiverOriginal=undefined;
+      assert.throws(()=>read(media),/unsealed metadata/);
+      receiverOriginal=Buffer.from(JSON.stringify({...original,errors:[{number:1,raw:original.errors[0].raw+' extra'}]}));
+      const changed=structuredClone(media);
+      changed.observed.isolation.originalSha256=digest(receiverOriginal);
+      assert.throws(()=>read(changed),/different original SDK/);
+      receiverOriginal=saved;
+      for(const change of [s=>{s.failure.dropped=0;},s=>{s.failure.buffered=1;},s=>{s.writeErrors=[];},
+        s=>s.writeErrors[0].ordinal=2,s=>s.writeErrors[0].session=digest('another'),
+        s=>s.failure.open=false,s=>s.failure.interval=1,s=>s.failure.oversized=1,
+        s=>s.writeErrors[0].line=digest('unrelated'),
+        s=>s.closedGuard.staticReturn=true,s=>s.receivedMessage.ownerSha256=digest('session'),s=>s.receivedMessage.atMs=0,
+        s=>s.receivedMessage.sequence=2,s=>s.failure.atMs=s.before.atMs,s=>s.failure.peak=s.limit,s=>s.progress.frames=s.failure.frames,
+        s=>s.receivedMessage.bytes=s.limit+1,s=>s.retiredStatus=200,s=>s.accepted=false]){
+        const copy=structuredClone(media);change(copy.observed.isolation.probe);
         assert.throws(()=>read(copy));
       }
       for(const patch of [{open:true},{failed:0,skipped:40},{ownerSha256:digest('foreign')},{frames:14},{frames:12},{connection:'disconnected'},{failed:'1'}]){
-        const copy=structuredClone(media);Object.assign(copy.observed.isolation.after,patch);
+        const copy=structuredClone(media);Object.assign(copy.observed.isolation.probe.after,patch);
         assert.throws(()=>read(copy),/missing separate metadata failure/);
       }
       for(const patch of [{retiredStatus:200},{acceptedIce:0},{postedIce:0},{invalidIce:{status:200}}]){
@@ -1643,7 +1743,7 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
   test('duration transport cycles reject cross-owner samples, stalled tracks and unreturned sessions',async()=>{
     const {compareTransportCycle}=await import('./current_feature_registry.mjs');
     const hash=digest('sample_h264.mp4'), summary={ports:{http:12001,rtsp:12002}};
-    const cycle={port:12001,iteration:2};
+    const cycle={port:12001,iteration:2,pid:123,invocation:'duration',state:{monotonicNs:'5'},encoding:{begin:'9000000'}};
     const view=(id,seen=new Set(),previous)=>compareTransportCycle(id,cycle,summary,seen,previous);
     const frame=i=>({schema:'media-server.va.runtime-metadata.v1',stream:hash,frameId:i,pts:i*1000,sha256:digest(String(i)),
       tracks:0,events:0,scenarios:0});
@@ -1669,17 +1769,36 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
         syncToleranceMs:'number',coordinateSpace:'string'},ownerSha256:digest('rtc2'),
       offerH264Pts:[96],answerH264Pts:[96],videoPayloadType:96,
       missingAnswer:{status:404,error:'unknown session'},emptyAnswer:{status:400,error:'failed to parse remote SDP answer'},
-      isolation:{writeErrors:[{session:digest('rtc2'),line:digest('send failed')}],
-          before:{ownerSha256:digest('rtc2'),open:true,sent:4,frames:12,failed:0,skipped:14,dropped:0,interval:0,oversized:0,buffered:0,connection:'connected'},
-          failure:{ownerSha256:digest('rtc2'),open:false,sent:4,frames:14,failed:1,skipped:15,dropped:1,interval:0,oversized:0,buffered:0,connection:'connected'},
-          after:{ownerSha256:digest('rtc2'),open:false,sent:4,connection:'connected',frames:22,failed:1,skipped:16,dropped:1,interval:0,oversized:0,buffered:0}}};
+      isolation:{probe:receiverFixture()}};
     cycle.transports.push(child('verify-webrtc-va-metadata',accepted));
     for(const id of ['MEDIA-016','MEDIA-018','MEDIA-019','MEDIA-020','SAFE-009']){
       const seen=new Set();view(id,seen);assert.throws(()=>view(id,seen),/repeated transport owner/);
       accepted.videoPayloadType=97;assert.throws(()=>view(id),/H264 PT/);accepted.videoPayloadType=96;
       accepted.emptyAnswer.status=200;assert.throws(()=>view(id),/missing rejected SDP/);accepted.emptyAnswer.status=400;
     }
-    accepted.isolation.after.failed=0;assert.throws(()=>view('MEDIA-018'),/missing separate metadata failure/);
+    for(const id of ['MEDIA-018','MEDIA-020']){
+      const probe=accepted.isolation.probe;
+      for(const mutate of [s=>delete s.failure,s=>s.after.failed=0,s=>delete s.writeErrors,
+        s=>s.writeErrors=[],s=>s.writeErrors[0].line=digest('unrelated'),
+        s=>{s.writeErrors[0].receiverLimit=false;s.traceSha256=digest(JSON.stringify(s.writeErrors));},
+        s=>{for(const p of [s.progress,s.after]){p.dropped++;p.failed++;}},
+        s=>s.receivedMessage.ownerSha256=digest('first'),s=>s.receivedMessage.sequence=3,
+        s=>s.failure.failed=0,s=>s.iteration=1,s=>s.invocation='other',s=>s.pid=321,
+        s=>s.returnedNs='9000001',s=>s.startedNs='3',s=>s.progress.open=false]){
+        const seen=new Set();
+        cycle.iteration=1;
+        accepted.ownerSha256=digest('first');
+        accepted.isolation.probe={...receiverFixture('first-limit'),iteration:1};
+        view(id,seen);
+        cycle.iteration=2;
+        accepted.ownerSha256=digest('rtc2');
+        accepted.isolation.probe=structuredClone(probe);
+        mutate(accepted.isolation.probe);
+        assert.throws(()=>view(id,seen));
+      }
+      accepted.isolation.probe=probe;
+      view(id);
+    }
     accepted.whep={file:'sample_h264_video_only.mp4',owner:digest('whep'),offerSha256:digest('offer'),answerSha256:digest('answer'),
       offer:{mid:'video0',payload:96},created:201,malformed:400,before:0,after:1,deleted:200,repeated:404};
     view('MEDIA-003');accepted.whep.after=-1;assert.throws(()=>view('MEDIA-003'),/owned WHEP/);

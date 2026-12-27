@@ -904,7 +904,7 @@ run_soak_loop() {
     local va_command="${child_env} MEDIA_SERVER_VERIFY_VA_HTTP_BASE=${HTTP_BASE} MEDIA_SERVER_VERIFY_VA_EVENTS_DURATION_S=${VA_EVENT_DURATION_S} ./server.sh verify-va-events --duration ${VA_EVENT_DURATION_S}"
     # 같은 감독 자식 안에서 동작시킨다. 회수 실패 시 뒤의 부하가 성공해도 가릴 수 없다.
     if [[ -n "${MEDIA_SERVER_PREDEV_OWNED_WORK:-}" && -n "${MEDIA_SERVER_LONGRUN_INVOCATION:-}" ]]; then
-      va_command="MEDIA_SERVER_DURATION_CONTROL='$SERVER_CONTROL' MEDIA_SERVER_DURATION_TURN=$INCLUDE_EXTERNAL_TURN python3 -B scripts/internal/duration_observations.py cycle ${iteration} ${SERVER_PID} ${HTTP_PORT} ${RTSP_PORT} && ${va_command}"
+      va_command="MEDIA_SERVER_DURATION_MINUTES=$SOAK_MINUTES MEDIA_SERVER_DURATION_CONTROL='$SERVER_CONTROL' MEDIA_SERVER_DURATION_TURN=$INCLUDE_EXTERNAL_TURN python3 -B scripts/internal/duration_observations.py cycle ${iteration} ${SERVER_PID} ${HTTP_PORT} ${RTSP_PORT} && ${va_command}"
     fi
     local schema_command="${child_env} MEDIA_SERVER_VERIFY_EVENT_POST_HTTP_BASE=${HTTP_BASE} ./server.sh verify-event-post --mode schema"
     local recovery_command="${child_env} MEDIA_SERVER_VERIFY_EVENT_POST_HTTP_BASE=${HTTP_BASE} ./server.sh verify-event-post --mode recovery"

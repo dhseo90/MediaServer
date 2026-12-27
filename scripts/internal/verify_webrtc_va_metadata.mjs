@@ -3,7 +3,7 @@ import { isolatedChromeArgs, stopOwnedChrome, bindChromeCleanup, browserEnvironm
 // 파일 용도: WebRTC VA metadata DataChannel을 브라우저 RTCPeerConnection으로 자동 검증한다.
 // 동작 요약: vaMetadata=1 세션에서 video track, ICE 연결, DataChannel open, metadata schema를 확인한다.
 
-import {metadataShape,checkWebRtcPackages} from "./managed_api_observations.mjs";
+import {metadataShape,checkWebRtcPackages,receiverBytes,receiverAnswer,metadataWriteErrors} from "./managed_api_observations.mjs";
 import {assertLocalIceConfig} from "./verify_local_ice_guard.mjs";
 import {validateOffer, validateCreated, validateIce, validateDeleted, validateMalformed} from './verify_whep_local_signaling.mjs';
 import fs from "node:fs";
@@ -88,7 +88,11 @@ assertSourceContract(
   "SAFE-009 final teardown must confirm a settled NULL before releasing SDK references",
 );
 assertSourceContract(publishMetadataSource.includes("++metadata_send_failures_") && !publishMetadataSource.includes("StopMediaOutput") && iceStateSource.includes('StartMediaOutputIfReady("ice-connected")'), "MEDIA-018 metadata failure must remain isolated from media output readiness");
-assertSourceContract(publishMetadataSource.includes("gst_webrtc_data_channel_send_string_full") && publishMetadataSource.includes("++metadata_send_failures_") && publishMetadataSource.includes("return false;"), "MEDIA-020 DataChannel send failure counter must not become a media-path failure");
+// 닫힌 채널의 즉시 반환과 열린 채널의 SDK 실패를 각 분기 안에서 확인한다.
+assertSourceContract(/!metadata_channel_open_\)\s*\{\s*\+\+metadata_messages_skipped_;\s*return false;\s*\}/.test(publishMetadataSource) &&
+  /queued = gst_webrtc_data_channel_send_string_full\([^;]+;[\s\S]*?if \(queued == TRUE\)\s*\{[^}]*return true;\s*\}\s*\{[^{}]*\+\+metadata_send_failures_;\s*\+\+metadata_messages_dropped_;\s*\}/.test(publishMetadataSource) &&
+  /send failed session=[\s\S]*?return false;\s*#else/.test(publishMetadataSource),
+  "MEDIA-020 closed guard and SDK write failure must both return false");
 assertSourceContract(
   stopSource.includes("metadata_data_channel = metadata_data_channel_") &&
     stopSource.includes("metadata_data_channel_ = nullptr") &&
@@ -259,6 +263,26 @@ try {
   const browserStart=await browser.evaluate("performance.now()",timeoutMs);
   const result = await browser.evaluate(buildBrowserVerificationExpression(), timeoutMs + holdMs + 5000);
   result.releaseNs=String(before+BigInt(Math.floor((result.releaseMs-browserStart)*1e6)));
+  if(result.isolation?.probe){
+    const probe=result.isolation.probe;
+    const owner=value=>crypto.createHash("sha256").update(value).digest("hex");
+    probe.ownerSha256=owner(probe.session);
+    probe.closedGuard={sourceSha256:owner(egressSource),staticReturn:false};
+    for(const key of ['receivedMessage','before','failure','progress','after']){
+      const point=probe[key];
+      if(!point)continue;
+      if(point.session!==probe.session)throw Error("foreign receiver sample");
+      point.ownerSha256=probe.ownerSha256;
+      delete point.session;
+    }
+    const log=process.env.MEDIA_SERVER_DURATION_TRANSPORT==="1"
+      ?path.join(process.env.MEDIA_SERVER_PREDEV_OWNED_WORK,"product-256.log")
+      :path.join(process.env.TMPDIR,"stderr.log");
+    probe.writeErrors=metadataWriteErrors(fs.readFileSync(log)).filter(e=>e.session===probe.ownerSha256);
+    probe.traceSha256=owner(JSON.stringify(probe.writeErrors));
+    probe.elapsedMs=probe.releaseMs-browserStart;
+    delete probe.session;
+  }
   if(process.env.MEDIA_SERVER_DURATION_TRANSPORT === "1"){
     const run=await browser.evaluate(`(${durationWhep.toString()})(${JSON.stringify(httpBase)},${JSON.stringify("sample_h264_video_only.mp4")})`,25000);
     const offer=validateOffer(run.offer);
@@ -342,9 +366,13 @@ function buildBrowserVerificationExpression() {
   return `
     (async () => {
       const metadataShape = ${metadataShape.toString()};
-      let firstMetadataStream,lastShape;
+      const receiverBytes = ${receiverBytes.toString()};
+      const receiverAnswer = ${receiverAnswer.toString()};
       const startedAt = Date.now();
       const timeoutMs = ${JSON.stringify(timeoutMs)};
+      // 두 연결은 원래 기한 하나를 공유한다. 첫 연결의 자산·정상 관측은 두 번째 연결의 성공 근거가 아니다.
+      const run = async limit => {
+      let firstMetadataStream,lastShape;
       const state = {
         sessionId: '',
         videoTrack: false,
@@ -407,7 +435,7 @@ function buildBrowserVerificationExpression() {
         if (!condition) throw new Error(message);
       };
       const fetchJson = async (path, init = {}, options = {}) => {
-        const attempts = Math.max(1, Number(options.attempts || 8));
+        const attempts = limit ? 1 : Math.max(1, Number(options.attempts || 8));
         let lastError = '';
         for (let attempt = 1; attempt <= attempts && stillWaiting(); attempt += 1) {
           try {
@@ -482,6 +510,9 @@ function buildBrowserVerificationExpression() {
               state.messageBytesMax = Math.max(state.messageBytesMax, new TextEncoder().encode(rawMessage).length);
               const payload = JSON.parse(rawMessage);
               const observedShape=lastShape=metadataShape(payload);
+              if(!limit && payload.syncStatus!=='missing')state.receiverLimit=receiverBytes(payload);
+              state.lastReceived={session:state.sessionId,bytes:new TextEncoder().encode(rawMessage).length,sequence:payload.metadataSequence,
+                schema:payload.schema,toleranceMs:payload.syncToleranceMs,atMs:performance.now()};
               // 최초 전송과 같은 스트림에 속한 수신 표본만 마지막 진척으로 기록한다.
               if (!state.metadataShape) {
                 state.metadataShape=observedShape;
@@ -584,11 +615,15 @@ function buildBrowserVerificationExpression() {
         params.set('vaMetadata', '1');
         params.set('vaMetadataIntervalMs', ${JSON.stringify(String(intervalMs))});
         params.set('vaMetadataMaxMessageBytes', '65536');
+        if(limit){
+          params.set('vaMetadataIntervalMs','0');
+          params.set('overlaySyncToleranceMs','0');
+        }
         if (${JSON.stringify(maxBufferedBytes)} > 0) {
           params.set('vaMetadataMaxBufferedBytes', ${JSON.stringify(String(maxBufferedBytes))});
         }
         const ownedProbe = ${JSON.stringify(process.env.MEDIA_SERVER_API_OBSERVATIONS === "1")};
-        if(ownedProbe){
+        if(ownedProbe && !limit){
           const missing=await fetch(endpoint('/webrtc/session/'+crypto.randomUUID()+'/answer'),{
             method:'POST',headers:{'Content-Type':'application/sdp'},body:''});
           state.missingAnswer={status:missing.status,error:await missing.text()};
@@ -602,7 +637,7 @@ function buildBrowserVerificationExpression() {
         state.offerH264 = /H264/i.test(session.offer);
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
-        if(ownedProbe){
+        if(ownedProbe && !limit){
           const empty=await fetch(endpoint('/webrtc/session/'+encodeURIComponent(state.sessionId)+'/answer'),{
             method:'POST',headers:{'Content-Type':'application/sdp'},body:''});
           state.emptyAnswer={status:empty.status,error:(await empty.json()).error};
@@ -618,15 +653,21 @@ function buildBrowserVerificationExpression() {
           state.offerH264Pts=videoPts(session.offer);
           state.answerH264Pts=videoPts(answer.sdp);
         }
+        const signaled=limit?receiverAnswer(answer.sdp,limit):answer.sdp;
+        if(limit){
+          const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(signaled));
+          state.signaledMs=performance.now();
+          state.answerSha256=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,"0")).join("");
+        }
         const answerReadback = await fetchJson('/webrtc/session/' + encodeURIComponent(state.sessionId) + '/answer', {
           method: 'POST',
           headers: { 'Content-Type': 'application/sdp' },
-          body: answer.sdp,
+          body: signaled,
         });
         assertOk(answerReadback?.ok === true, 'set-remote-answer response was not accepted');
         state.answerAccepted = answerReadback.ok;
         state.answerVideo = answer.sdp.split('m=video ').length - 1;
-        if (ownedProbe) {
+        if (ownedProbe && !limit) {
           const invalid = await fetch(endpoint('/webrtc/session/' + encodeURIComponent(state.sessionId) + '/ice'), {
             method:'POST', headers:{'Content-Type':'application/json'}, body:'{}',
           });
@@ -653,7 +694,7 @@ function buildBrowserVerificationExpression() {
           await wait(250);
         }
         const holdStartedAt = Date.now();
-        const holdMs = ${JSON.stringify(holdMs)};
+        const holdMs = limit ? 0 : ${JSON.stringify(holdMs)};
         const stallAfterMs = ${JSON.stringify(stallAfterMs)};
         while (holdMs > 0 && Date.now() - holdStartedAt < holdMs && stillWaiting()) {
           state.iceConnectionState = pc.iceConnectionState || state.iceConnectionState;
@@ -682,12 +723,35 @@ function buildBrowserVerificationExpression() {
             assertOk(channel && channel.label === 'va-metadata', 'wrong metadata channel');
             const stats = await pc.getStats();
             const video = [...stats.values()].find(r=>r.type==='inbound-rtp' && r.kind==='video');
-            return {session:channel.sessionId,open:channel.open,sent:channel.sentCount,failed:channel.sendFailureCount,
+            return {session:channel.sessionId,atMs:performance.now(),maxBytes:channel.maxMessageBytes,
+              peak:channel.maxMessageBytesObserved,intervalMs:channel.intervalMs,open:channel.open,sent:channel.sentCount,failed:channel.sendFailureCount,
               skipped:channel.skippedCount,dropped:channel.droppedCount,interval:channel.intervalSkippedCount,
               oversized:channel.oversizedDropCount,buffered:channel.bufferedDropCount,
               frames:video?.framesDecoded,connection:pc.connectionState};
           };
+          const receivedMessage=state.lastReceived;
           const before = await point();
+          if(limit){
+            // 닫기 전에 같은 열린 채널의 실제 오류와 그 뒤의 영상 진척을 차례로 읽는다.
+            const writes=p=>p.dropped-p.interval-p.oversized-p.buffered;
+            let failure,progress,after;
+            while(stillWaiting()){
+              await wait(250);
+              if(!stillWaiting())break;
+              const sample=await point();
+              if(!sample.open || sample.connection!=='connected')break;
+              if(!failure && writes(sample)>writes(before))failure=sample;
+              else if(failure && sample.frames>failure.frames){progress=sample;break;}
+            }
+            metadataChannel.close();
+            while(stillWaiting()){
+              after=await point();
+              if(!after.open)break;
+              await wait(250);
+            }
+            state.probe={limit,receivedMessage,before,failure,progress,after};
+            return state;
+          }
           const first=frame();
           const response=await fetch(endpoint(entry.url),{cache:"no-store",redirect:"error",
             signal:AbortSignal.timeout(Math.max(1,timeoutMs-(Date.now()-startedAt)))});
@@ -697,24 +761,17 @@ function buildBrowserVerificationExpression() {
           const received=frame();
           while(stillWaiting() && state.metadataSequence<=received.sequence)await wait(${JSON.stringify(intervalMs)});
           const assetWindow={first,url:entry.url,sha256,received,last:frame()};
-          // 송신 중의 오류부터 관측한다. 채널 종료 뒤 생략된 메시지는 쓰기 실패에 포함되지 않는다.
-          const writes=p=>p.dropped-p.interval-p.oversized-p.buffered;
+          // 닫힌 뒤에는 제품이 호출 전에 걸러낼 수 있다. 종료는 후속 영상으로 확인하고 쓰기 실패는 별도 연결로 판정한다.
           const active=await point();
           metadataChannel.close();
-          let after,closed,failure=writes(active)>writes(before)?active:undefined;
-          while (stillWaiting()) {
-            after = await point();
-            if(writes(after)>writes(before) && !failure)failure=after;
-            if(!after.open){
-              if(failure && after.frames>failure.frames)break;
-              // 닫힌 뒤 새 생략과 영상 진척만 확인한 경우 다른 전송 근거는 반환하되 쓰기 실패는 미관측이다.
-              if(!failure && closed && after.frames>closed.frames && after.skipped>closed.skipped)break;
-              closed??=after;
-            }
+          let after;
+          while(stillWaiting()){
+            after=await point();
+            if(!after.open && after.frames>active.frames)break;
             await wait(250);
           }
-          state.isolation = {before,failure,after,assetWindow,
-            ...(failure?{}:{closed,unobserved:'metadata-write-failure'})};
+          assertOk(after && !after.open && after.frames>active.frames,'missing reference close or video progress');
+          state.isolation={before,after,assetWindow};
         }
         return state;
       } finally {
@@ -742,6 +799,24 @@ function buildBrowserVerificationExpression() {
           state.retiredStatus = retired?.status;
         }
       }
+      };
+      const primary=await run(0);
+      if(${JSON.stringify(process.env.MEDIA_SERVER_API_OBSERVATIONS==="1" &&
+        (process.env.MEDIA_SERVER_DURATION_TRANSPORT!=="1" || process.env.MEDIA_SERVER_DURATION_MINUTES==="30"))}){
+        if(!primary.receiverLimit || primary.deleteStatus!==200 || primary.retiredStatus!==404)
+          throw Error('missing reference frame or retirement');
+        const peer=await run(primary.receiverLimit);
+        if(peer.deleteStatus!==200 || peer.retiredStatus!==404 || peer.sessionId===primary.sessionId ||
+            peer.parseErrors.length || !peer.metadataStreamStable || peer.dataChannelLabel!=='va-metadata')
+          throw Error('invalid receiver channel or retirement');
+        const referenceReleaseMs=primary.releaseMs;
+        primary.releaseMs=peer.releaseMs;
+        primary.isolation.probe={...peer.probe,session:peer.sessionId,answerSha256:peer.answerSha256,
+          referenceReleaseMs,signaledMs:peer.signaledMs,videoCodec:peer.videoCodec,videoTrack:peer.videoTrack,
+          accepted:peer.answerAccepted,postedIce:peer.postedIce,acceptedIce:peer.acceptedIce,
+          deleteStatus:peer.deleteStatus,retiredStatus:peer.retiredStatus,releaseMs:peer.releaseMs};
+      }
+      return primary;
     })()
   `;
 }

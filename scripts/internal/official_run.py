@@ -804,6 +804,9 @@ def area_evidence(run, summary):
             if check.get('id') == 'v230-vlm-opt-in-operational-evidence':
                 # 두 자식 명령의 실제 stdout, 최초 exit와 신호가 기록된 기존 보고서를 함께 봉인한다.
                 retain(Path(check['logPath']).parent / 'vlm-operational.json')
+            if check.get('id') == 'v390-review4-lab-core-api':
+                # 자식 임시 디렉터리의 정리와 무관하게 수신 한도 검사 원문을 같은 실행에 봉인한다.
+                retain(run.output / 'managed-metadata-originals.json')
             if check.get('id') == 'ops-source-registry-api':
                 # 수신·저장 원본은 일반 로그에서 분리해 같은 실행의 봉인 목록에만 결속한다.
                 retain(run.output / 'managed-post-originals.json')

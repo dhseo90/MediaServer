@@ -84,6 +84,49 @@ export function retainedPostPath(state, supplied) {
   return destination;
 }
 
+// 수신측 SCTP 한도만 바꾼다. 제품의 큐·버퍼·메시지 제한은 변경하지 않는다.
+export function receiverAnswer(sdp,limit){
+  const lines=sdp.split('\r\n');
+  const starts=lines.flatMap((line,i)=>/^m=application [1-9]\d* (?:UDP|TCP)\/DTLS\/SCTP webrtc-datachannel$/.test(line)?[i]:[]);
+  if(starts.length!==1 || !Number.isSafeInteger(limit) || limit<=0 || limit>=65536)throw Error('invalid SCTP receiver limit');
+  const start=starts[0];
+  let end=start+1;
+  while(end<lines.length && lines[end] && !lines[end].startsWith('m='))end++;
+  const section=lines.slice(start,end);
+  const matches=section.filter(l=>l.startsWith('a=max-message-size:'));
+  const previous=matches[0]?.slice('a=max-message-size:'.length);
+  if(!section.some(l=>/^a=sctp-port:[1-9]\d*$/.test(l)) || matches.length>1 ||
+    (matches.length && (!/^\d+$/.test(previous) || (Number(previous)!==0 && Number(previous)<=limit))))
+    throw Error('ambiguous SCTP receiver contract');
+  lines.splice(matches.length?lines.indexOf(matches[0],start):end,matches.length,'a=max-message-size:'+limit);
+  return lines.join('\r\n');
+}
+
+// 10초 표본의 빈 exact 프레임 크기로 수신 한도를 정한다. 실제 송수신 성공 여부는 이 계산으로 추론하지 않는다.
+export function receiverBytes(frame){
+  const empty={...frame,tracks:[],events:[],syncStatus:'exact',syncDeltaMs:0,syncToleranceMs:0,
+    frameId:999,pts:9999999999,timestampMs:9999,videoFramePtsMs:9999,analysisPtsMs:9999,
+    frameWidth:1280,frameHeight:720,metadataSequence:Math.max(frame.metadataSequence,9999)};
+  return new TextEncoder().encode(JSON.stringify(empty)).length;
+}
+
+// 모든 쓰기 오류의 순번과 지문을 유지한다. SDK 한도 거부만 별도로 표시한다.
+export function metadataWriteErrors(bytes){
+  const digest=s=>createHash('sha256').update(s).digest('hex');
+  const counts=new Map(),errors=[];
+  let number=0;
+  for(const line of bytes.toString('utf8').split(/\r?\n/)){
+    number++;
+    const hit=/^\[webrtc-metadata\] send failed session=(\S+) error=(.*)$/.exec(line);
+    if(!hit)continue;
+    const ordinal=(counts.get(hit[1])??0)+1;
+    counts.set(hit[1],ordinal);
+    errors.push({session:digest(hit[1]),line:digest(line),number,ordinal,
+      receiverLimit:hit[2]==='Requested to send a string that is too large'});
+  }
+  return errors;
+}
+
 // 제품의 세션·트랙과 브라우저가 수신한 미디어를 연결할 때 원문 식별자는 비공개 로그에만 둔다.
 export function videoStarts(bytes){
   const digest=s=>createHash('sha256').update(s).digest('hex');

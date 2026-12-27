@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 파일 용도: REVIEW4-53 LAB core API의 실제 HTTP mutation/readback/cleanup oracle을 검증한다.
 
-import { checkWebRtcPackages, bundleDispatch, observeVlmRefusals, observeEvidenceAccess, observeDraftSelection, videoStarts, metadataShape, rejectedTrackerObservation, observeBundleAssets, observeResponse, captureOwnedOutput, finishOwnedApi } from "./managed_api_observations.mjs";
+import { retainedPostPath, checkWebRtcPackages, bundleDispatch, observeVlmRefusals, observeEvidenceAccess, observeDraftSelection, videoStarts, metadataWriteErrors, metadataShape, rejectedTrackerObservation, observeBundleAssets, observeResponse, captureOwnedOutput, finishOwnedApi } from "./managed_api_observations.mjs";
 import { promisify } from "node:util";
 import { spawn, execFile } from "node:child_process";
 import crypto from "node:crypto";
@@ -695,9 +695,26 @@ async function observeMediaTransports() {
         const starts=videoStarts(log).filter(x=>x.session===observed.ownerSha256);
         assert(observed.sessionId && starts.length===1,"unbound product video track");
         observed.productVideo=starts[0];
-        const prefix="[webrtc-metadata] send failed session="+observed.sessionId+" error=";
-        observed.isolation.writeErrors=log.split(/\r?\n/).filter(line=>line.startsWith(prefix))
-          .map(line=>({session:observed.ownerSha256,line:digest(line)}));
+        const probe=observed.isolation.probe;
+        assert(probe && probe.ownerSha256!==observed.ownerSha256,"missing independent receiver");
+        const tracks=videoStarts(log).filter(x=>x.session===probe.ownerSha256);
+        assert(tracks.length===1,"unbound receiver video");
+        probe.productVideo=tracks[0];
+        // 자식의 표본과 부모가 소유한 stderr 원문을 독립 대조한다.
+        const errors=metadataWriteErrors(log).filter(e=>e.session===probe.ownerSha256);
+        assert(JSON.stringify(errors)===JSON.stringify(probe.writeErrors),"changed receiver trace");
+        observed.isolation.writeErrors=errors;
+        probe.childNs=String(process.hrtime.bigint()-launched);
+        const report=fs.readFileSync(summary,"utf8");
+        probe.reportSha256=digest(report);
+        // 원문은 공식 비공개 출력에만 남긴다. 공개 릴리즈 로그에는 세션 ID를 쓰지 않는다.
+        if(process.env.MEDIA_SERVER_METADATA_ORIGINAL){
+          const target=retainedPostPath(managedWorkDir,process.env.MEDIA_SERVER_METADATA_ORIGINAL);
+          const lines=log.split(/\r?\n/);
+          const original=JSON.stringify({report,errors:errors.map(e=>({number:e.number,raw:lines[e.number-1]}))});
+          fs.writeFileSync(target,original,{mode:0o600,flag:"wx"});
+          observed.isolation.originalSha256=digest(original);
+        }
       }
       const fields=["metadataShape","metadataStreamStable","metadataFrameFirst","metadataFrameLast","ownerSha256","trackKinds","productVideo","tracksCount","eventsCount",
         "metadataSequenceFirst","metadataSequenceLast","offerVideo","offerH264","answerVideo","answerAccepted","acceptedIce","decodedFrames","videoCodec",

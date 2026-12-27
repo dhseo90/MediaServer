@@ -5,6 +5,19 @@
 바꾸되, 실제 설치, profile 저장, cloud provider API 호출, VLM runtime 호출,
 sidecar 저장을 하지 않는 것입니다.
 
+## 현행 기능 목록 LAB-050
+
+V200-S04의 설치 준비 화면은 후보를 비교하고 한 개를 선택하는 단계다.
+`standard-missing-runtime-tools`에서는 Qwen3-VL 8B와 4B 모두 선택할 수 있다.
+각 후보는 `requiresRuntimeSetup=true`이고 `disabledReasons`가 비어 있다.
+`local-runtime-missing`과 `local-runtime-setup-required-before-activation`은
+활성화 전에 로컬 런타임을 설정해야 한다는 경고다.
+
+미지원 로컬 환경은 `recommendation-engine-returned-no-supported-option`으로 차단한다.
+클라우드 사용을 허용해도 명시적 동의 전에는 Gemini 후보에
+`cloud-explicit-opt-in-required`가 남는다. 동의하면 선택할 수 있다.
+모든 단계에서 자격 정보와 요청 원문은 노출하지 않고 설치, 저장, 연결과 실제 호출은 수행하지 않는다.
+
 ## 직접 답
 
 현재 dry-run contract는 `media-server.vlm-install-connection-dry-run.v1`입니다.

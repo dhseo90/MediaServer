@@ -730,6 +730,26 @@ def cycle_tracker(request, iteration, observed):
     require(observed["before"] == observed["after"], "tracker documents not restored")
 
 
+def bind_receiver(row, observed, report_bytes, log, started, returned):
+    """회차의 주 서버 로그와 브라우저 자식의 수신 한도 관측을 결속한다."""
+    probe = observed["isolation"]["probe"]
+    owner = probe["ownerSha256"]
+    require(owner != observed["ownerSha256"], "receiver used reference session")
+    lines = log.split(b"\n")
+    for error in probe["writeErrors"]:
+        number = error["number"]
+        require(type(number) is int and 0 < number <= len(lines), "missing receiver trace")
+        raw = lines[number - 1].removesuffix(b"\r")
+        session = raw.removeprefix(b"[webrtc-metadata] send failed session=").split(b" ", 1)[0]
+        prefix = b"[webrtc-metadata] send failed session=" + session + b" error="
+        limited = raw == prefix + b"Requested to send a string that is too large"
+        require(digest(raw) == error["line"] and digest(session) == owner == error["session"] and
+                raw.startswith(prefix) and error["receiverLimit"] is limited, "foreign receiver trace")
+    probe.update(invocation=row["invocation"], iteration=row["iteration"], pid=row["pid"],
+                 startedNs=str(started), returnedNs=str(returned), childNs=str(returned - started),
+                 reportSha256=digest(report_bytes))
+
+
 def cycle_transports(row, request, rtsp_port):
     import socket
     port = row["port"]
@@ -759,11 +779,14 @@ def cycle_transports(row, request, rtsp_port):
                 debug_port = sock.getsockname()[1]
             args.extend(["--debug-port", str(debug_port), "--summary-file", str(work / "rtc.json"),
                          "--hold-ms", "1000", "--log-file", str(work / "chrome.log")])
+        started = time.monotonic_ns()
         raw = run(cmd, args)
+        returned = time.monotonic_ns()
         if cmd == "verify-ws-metadata":
             observed, = [read_json(line)["webSocket"] for line in raw.splitlines() if line.startswith(b'{"webSocket":')]
         else:
-            report = read_json((work / "rtc.json").read_bytes())
+            report_bytes = (work / "rtc.json").read_bytes()
+            report = read_json(report_bytes)
             require(report["ok"] and not report.get("cleanupError") and report["httpBase"] == base
                     and report["file"] == file and report["debugPort"] == debug_port, "unbound WebRTC report")
             with socket.socket() as sock:
@@ -774,6 +797,9 @@ def cycle_transports(row, request, rtsp_port):
                     "metadataStalled postedIce invalidIce isolation whep offerH264Pts answerH264Pts videoPayloadType missingAnswer emptyAnswer").split()
             observed = {k: report[k] for k in keys}
             observed["ownerSha256"] = digest(report["sessionId"].encode())
+            if os.environ["MEDIA_SERVER_DURATION_MINUTES"] == "30":
+                bind_receiver(row, observed, report_bytes, (work.parent / "product-256.log").read_bytes(),
+                              started, returned)
             for phase in ("before", "failure", "closed", "after"):
                 point = observed["isolation"].get(phase)
                 if point:

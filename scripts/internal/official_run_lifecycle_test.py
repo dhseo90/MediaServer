@@ -181,6 +181,18 @@ def area_offline(root):
         pass
     else:
         raise AssertionError('missing private POST data accepted')
+    summary['stages'][0]['checks'][0]['id'] = 'v390-review4-lab-core-api'
+    metadata = output / 'managed-metadata-originals.json'
+    metadata.write_bytes(b'receiver')
+    sealed = api.area_evidence(run, summary)
+    require(sealed['files'][metadata.name] == hashlib.sha256(b'receiver').hexdigest(), sealed)
+    metadata.unlink()
+    try:
+        api.area_evidence(run, summary)
+    except FileNotFoundError:
+        pass
+    else:
+        raise AssertionError('missing private metadata accepted')
     binary.write_bytes(b'other')
     try:
         api.area_evidence(run, summary)

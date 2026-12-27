@@ -47,6 +47,25 @@ def sample(value):
 
 
 class Observations(unittest.TestCase):
+    def test_receiver_owner_and_raw_error_line(self):
+        row = dict(invocation="cycle", iteration=2, pid=71)
+        line = b"[webrtc-metadata] send failed session=peer error=Requested to send a string that is too large"
+        owner = observations.digest(b"peer")
+        error = dict(session=owner, number=2, ordinal=1, receiverLimit=True, line=observations.digest(line))
+        probe = dict(ownerSha256=owner, writeErrors=[error])
+        sample = dict(ownerSha256=observations.digest(b"other"), isolation=dict(probe=probe))
+        bind = lambda log: observations.bind_receiver(row, sample, b"report", log, 1, 20)
+        bind(b"start\n" + line + b"\n")
+        self.assertEqual((probe["iteration"], probe["childNs"], probe["reportSha256"]),
+                         (2, "19", observations.digest(b"report")))
+        for raw in (b"start", b"start\n" + line + b"!", line):
+            with self.assertRaises(ValueError):
+                bind(raw)
+        foreign = line.replace(b"peer", b"another")
+        error["line"] = observations.digest(foreign)
+        with self.assertRaises(ValueError):
+            bind(b"start\n" + foreign)
+
     def test_busy_entry_preserves_only_targeted_fields_before_failure(self):
         for busy in (True,False):
             status = {"sourceLifecycle": dict.fromkeys(
