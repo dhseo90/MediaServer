@@ -5788,7 +5788,7 @@ export function campaignPlatforms(privateRoot,candidate,retained){
 // 원래 안정화의 독립 영수증에서 Linux 관측을 꺼낸다. UI 제품, 실측 gate와 인수 후보를 구분한다.
 function retainedResource(privateRoot,pair,link,candidate){
   const {publication,reviewSha256,receipt,equivalence,toolDiffSha256}=link.resource;
-  const root=projectRoot,snapshot=snapshotFor(root),id='VMS-ACCEPTANCE';
+  const root=fs.realpathSync(projectRoot),snapshot=snapshotFor(root),id='VMS-ACCEPTANCE';
   const owner=at=>priorInputReviews(root,snapshot,at,snapshot.defs(at).filter(d=>d.id===id)).get(id);
   const target=owner(candidate.commit).reviewTarget;
   assert(message(equivalence) && /^[a-f0-9]{40}$/.test(publication) && hashPattern.test(reviewSha256) &&
