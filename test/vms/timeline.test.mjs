@@ -61,7 +61,70 @@ test('only product storage samples and paired recovery observations are eligible
 });
 
 import {EventEmitter} from 'node:events';
-import {queryTimeline} from './timeline_browser.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {checkTimeline,queryTimeline} from './timeline_browser.mjs';
+
+// 화면 진입 함수에서 두 채널의 거부 단언을 직접 통과한 뒤 소수 입력 전송 직전에 멈춘다.
+test('혼합채널의 미확정과 전용 원본의 공백을 순서대로 확인한다',async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'timeline-entry-')),roleStateMapPath=path.join(dir,'roles.json');
+  t.after(()=>{fs.unlinkSync(roleStateMapPath);fs.rmdirSync(dir);});
+  fs.writeFileSync(roleStateMapPath,JSON.stringify({roles:{admin:{}}}));
+  const uiCases=JSON.parse(fs.readFileSync(new URL('./timeline_cases.json',import.meta.url)));
+  const httpBase='http://127.0.0.1:9000',runtime={httpBase,roleStateMapPath,auth:{usernames:{}},durationIteration:1};
+  const anchor=range.start,api=httpBase+'/ops/api/recordings/',ids=['9001','9002'];
+  const input={anchor,segment:'mixed',timeline:{anchor,segment:'original',channelId:'9002',mixed:{derived:'clip'}}};
+  const request=(url,data)=>{
+    const r={url:()=>url,method:()=>'GET',frame:()=>frame,resourceType:()=>'fetch',redirectedFrom:()=>null,redirectedTo:()=>null};
+    r.response=()=>({status:()=>200,url:r.url,request:()=>r,json:()=>data,body:()=>Buffer.from(JSON.stringify(data))});
+    return r;
+  };
+  const frame={},stop=new Error('소수 입력 진입'),iso=ms=>new Date(ms).toISOString();
+  const initial=[request(api+'status',{channels:ids.map(channelId=>({channelId}))}),request(api+'timeline')];
+  for(const swapped of [false,true]){
+    const page=new EventEmitter(),context=new EventEmitter(),seen=[];
+    let ready,rows,id,closed,time;
+    const send=req=>{page.emit('request',req);ready.resolve(req.response());};
+    Object.assign(context,{request:{get:()=>({status:()=>200,json:()=>({role:'admin',authenticated:true})})},
+      newPage:()=>page,close:()=>{closed=true;}});
+    Object.assign(page,{addInitScript:()=>{},url:()=>httpBase+uiCases[0].route,mainFrame:()=>frame,
+      goto:()=>request(page.url()).response(),evaluate:(fn,arg)=>fn(arg),waitForRequest:fn=>initial.find(fn),
+      waitForResponse:fn=>{ready=Promise.withResolvers();return ready.promise.then(r=>{assert(fn(r));return r;});},
+      request:{get:()=>{throw stop;}}});
+    page.locator=s=>({
+      fill:value=>{time=value;},isDisabled:()=>time===iso(anchor+60000),inputValue:()=>iso(anchor+30000),
+      isChecked:()=>false,first:()=>page.locator(s),waitFor:()=>{},click:()=>{},
+      count:()=>s==='.recording-band.event i'&&id==='9001'?1:0,
+      nth:()=>({evaluate:fn=>fn({style:{width:'6.66667%'}})}),
+      evaluate:fn=>fn({getBoundingClientRect:()=>({width:4}),parentElement:{clientWidth:60}}),
+      allTextContents:()=>[iso(anchor),iso(anchor+60000)],
+      getAttribute:key=>key==='aria-invalid'?'true':rows[0].playbackUrl,
+      innerText:()=>id==='9001'?'시각이나 구간 대응을 알 수 없습니다':'원본이 없습니다',
+      evaluateAll:fn=>fn(s.includes('option')?ids.map(value=>({value})):s.includes('Unplaced')?[]:
+        rows.map((item,i)=>({getAttribute:()=>String(i===0),textContent:item.kind+' '+
+          [anchor,anchor+4000].map(ms=>new Date(ms).toLocaleString()).join(' ~ ')}))),
+      selectOption:channelId=>{
+        id=channelId;
+        rows=(id==='9001'?['clip','mixed']:['original']).map(segmentId=>({itemId:segmentId,segmentId,channelId,
+          kind:segmentId==='clip'?'event':'continuous',playable:true,playbackUrl:'/ops/api/recordings/media/'+segmentId,
+          startTimeMs:String(anchor),endTimeMs:String(anchor+4000)}));
+        if(id==='9001')rows[0].eventId='search-derived';
+        send(request(api+'timeline?'+new URLSearchParams({channelId,startTimeMs:anchor,endTimeMs:anchor+60000,offset:0,limit:100}),
+          {items:rows,unplacedItems:[],total:rows.length,unplacedTotal:0,offset:0,limit:100}));
+      },
+      press:()=>{
+        const reason=id==='9001'&&!swapped?'timeline-unknown':'timeline-gap';
+        seen.push([id,time]);
+        send(request(api+'timeline/seek?channelId='+id+'&utcNs='+Date.parse(time)+'000000',{seekAvailable:false,reason}));
+      }
+    });
+    const run=checkTimeline({newContext:()=>context},{runtime},{definition:{uiCases}},()=>[],input,dir);
+    await assert.rejects(run,e=>swapped?e.code==='ERR_ASSERTION'&&e.expected?.reason==='timeline-unknown':e===stop);
+    assert.deepEqual(seen,[['9001',iso(anchor+1016)],['9002',iso(anchor+30000)]].slice(0,swapped?1:2));
+    assert(closed);
+  }
+});
 
 // 이전 자동 조회와 새 조회의 주소가 같더라도 발행 객체를 뒤바꿀 수 없다.
 test('두 화면에서 자동 응답과 수동 요청을 분리하고 화면·재생 귀속을 대조한다',async()=>{

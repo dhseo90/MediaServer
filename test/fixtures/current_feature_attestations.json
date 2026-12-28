@@ -9088,20 +9088,6 @@
       }
     },
     {
-      "id": "VMS-TIMELINE",
-      "review": "54f079a6ddd9025d939ef9983d034ef0b76450822b29b2e0b03b6b17a0d7c88c",
-      "reviewer": "DEV-review-trust",
-      "implementationContext": "Main-U7-timeline-a13371c8",
-      "reviewContext": "DEV-review-trust-timeline-b79e3179",
-      "delivery": "U7-timeline-source-b79e3179",
-      "target": {
-        "base": "a13371c8bb07d7957ae318271fbe00c8daa88a6b",
-        "tree": "b79e3179f9497affca01bb36ab7ae85cddb8e123",
-        "diffSha256": "4e582c68e33506f98ab53173d7a1e0287088f11bd8e58697125c98e963a2ae98",
-        "candidate": "80142440036a574afdefc5ded4022e8ecc1f80dc"
-      }
-    },
-    {
       "id": "VMS-EVENTS",
       "review": "54f079a6ddd9025d939ef9983d034ef0b76450822b29b2e0b03b6b17a0d7c88c",
       "reviewer": "DEV-review-trust",
@@ -9467,20 +9453,6 @@
     },
     {
       "id": "EVT-066",
-      "review": "54f079a6ddd9025d939ef9983d034ef0b76450822b29b2e0b03b6b17a0d7c88c",
-      "reviewer": "DEV-review-trust",
-      "implementationContext": "Main-U7-timeline-a13371c8",
-      "reviewContext": "DEV-review-trust-timeline-b79e3179",
-      "delivery": "U7-timeline-source-b79e3179",
-      "target": {
-        "base": "a13371c8bb07d7957ae318271fbe00c8daa88a6b",
-        "tree": "b79e3179f9497affca01bb36ab7ae85cddb8e123",
-        "diffSha256": "4e582c68e33506f98ab53173d7a1e0287088f11bd8e58697125c98e963a2ae98",
-        "candidate": "80142440036a574afdefc5ded4022e8ecc1f80dc"
-      }
-    },
-    {
-      "id": "VMS-ACCEPTANCE",
       "review": "54f079a6ddd9025d939ef9983d034ef0b76450822b29b2e0b03b6b17a0d7c88c",
       "reviewer": "DEV-review-trust",
       "implementationContext": "Main-U7-timeline-a13371c8",

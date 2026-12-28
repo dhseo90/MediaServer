@@ -396,13 +396,13 @@ export async function checkTimeline(browser,handle,feature,isolateContext,record
     assert.deepEqual(errors,[]);
     assert.deepEqual(admin.blocked,[]);
     const viewer = await roleContext(browser,runtime,denied.role,isolateContext);
-    let refusal;
+    let viewerDenial;
     try {
-      refusal = await deniedViewer(viewer.context,base,denied.route,[list,seekUrl,mediaUrl,...mixedUrls],recordingInput);
+      viewerDenial = await deniedViewer(viewer.context,base,denied.route,[list,seekUrl,mediaUrl,...mixedUrls],recordingInput);
       assert.deepEqual(viewer.blocked,[]);
     } finally { await viewer.context.close(); }
     const result = (definition,observations) => ({...definition,result:'PASS',
       oracleSha256:feature.files[definition.oracle],...observations});
-    return [result(test,{normal,error:refusals,boundary:{captures,switched,eventsWithoutClock:true}}),result(denied,refusal)];
+    return [result(test,{normal,error:refusals,boundary:{captures,switched,eventsWithoutClock:true}}),result(denied,viewerDenial)];
   } finally { await admin.context.close(); }
 }
