@@ -3,7 +3,7 @@ import { isolatedChromeArgs, stopOwnedChrome, bindChromeCleanup, browserEnvironm
 // 파일 용도: WebRTC VA metadata DataChannel을 브라우저 RTCPeerConnection으로 자동 검증한다.
 // 동작 요약: vaMetadata=1 세션에서 video track, ICE 연결, DataChannel open, metadata schema를 확인한다.
 
-import {metadataShape,checkWebRtcPackages,receiverBytes,receiverAnswer,metadataWriteErrors} from "./managed_api_observations.mjs";
+import {assetProgress,metadataShape,checkWebRtcPackages,receiverBytes,receiverAnswer,metadataWriteErrors} from "./managed_api_observations.mjs";
 import {assertLocalIceConfig} from "./verify_local_ice_guard.mjs";
 import {validateOffer, validateCreated, validateIce, validateDeleted, validateMalformed} from './verify_whep_local_signaling.mjs';
 import fs from "node:fs";
@@ -371,6 +371,7 @@ async function durationWhep(base,file) {
 function buildBrowserVerificationExpression() {
   return `
     (async () => {
+      const assetProgress = ${assetProgress.toString()};
       const metadataShape = ${metadataShape.toString()};
       const receiverBytes = ${receiverBytes.toString()};
       const receiverAnswer = ${receiverAnswer.toString()};
@@ -537,6 +538,7 @@ function buildBrowserVerificationExpression() {
                 state.metadataStreamStable=true;
               }
               state.metadataFrameLast=payload.frameId;
+              state.metadataPtsLast=payload.pts;
               if (observedShape.invalid || JSON.stringify([payload.streamId,payload.channelId,payload.profileKey])!==firstMetadataStream ||
                   payload.schema!=='media-server.webrtc.va-metadata.v1') state.metadataStreamStable=false;
               if (observedShape.forbidden || observedShape.keys.join(',')!==state.metadataShape.keys.join(',')) {
@@ -734,7 +736,7 @@ function buildBrowserVerificationExpression() {
             return {url:"/ops/assets/vms/"+path.basename(item.file),
               sha256:crypto.createHash("sha256").update(fs.readFileSync(base+item.file)).digest("hex")};
           })() : null)};
-          const frame=()=>({frameId:state.metadataFrameLast,sequence:state.metadataSequence,shape:lastShape});
+          const frame=()=>({frameId:state.metadataFrameLast,pts:state.metadataPtsLast,sequence:state.metadataSequence,shape:lastShape});
           const point = async () => {
             const runtime = await fetchJson('/lab/runtime/status', {}, {attempts:1});
             const channel = runtime.webrtcHttp.metadataDataChannel.sessions.find(item => item.sessionId === state.sessionId);
@@ -781,8 +783,10 @@ function buildBrowserVerificationExpression() {
           const sha256=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,"0")).join("");
           assertOk(response.status===200 && sha256===entry.sha256,"different DataChannel asset");
           const received=frame();
-          while(stillWaiting() && state.metadataSequence<=received.sequence)await wait(${JSON.stringify(intervalMs)});
+          // 동일 분석 프레임이 재전송되면 순번만 바뀐다. 원래 기한 내 실제 프레임 진척을 기다린다.
+          while(stillWaiting() && !assetProgress(received,frame()))await wait(${JSON.stringify(intervalMs)});
           const assetWindow={first,url:entry.url,sha256,received,last:frame()};
+          assertOk(stillWaiting() && assetProgress(received,assetWindow.last),"missing asset frame progression");
           // 닫힌 뒤에는 제품이 호출 전에 걸러낼 수 있다. 종료는 후속 영상으로 확인하고 쓰기 실패는 별도 연결로 판정한다.
           const active=await point();
           metadataChannel.close();

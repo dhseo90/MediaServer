@@ -1041,6 +1041,11 @@ RECORDING_COMMANDS = {
 
 
 METADATA_DIAGNOSTIC = 'webrtc-va-metadata'
+SCREEN_DIAGNOSTIC = 'duration-screens'
+MEDIA_DIAGNOSTICS = {METADATA_DIAGNOSTIC, 'safe-029'}
+DURATION_SCREENS = ['VMS-INTEGRATIONS','VMS-CLIENT-DASHBOARD','VMS-EVIDENCE','VMS-REVIEW','VMS-EVENTS',
+                    'VMS-CHANNELS','VMS-RULES','VMS-LIVE','VMS-OPS-DASHBOARD','VMS-TIMELINE','VMS-SEARCH',
+                    'VMS-SEARCH-DETAIL','SRC-002','SRC-003','SRC-004','SRC-005']
 
 
 def focused_scope(plan, grant, feature, baseline, mode, plan_digest, approval_digest, scope=None):
@@ -1062,8 +1067,9 @@ def focused_scope(plan, grant, feature, baseline, mode, plan_digest, approval_di
         raise ValueError('inherited evidence cannot also be reserved or cited')
     if 'searchReference' in grant and 'v420-search' in modes:
         raise ValueError('search cannot be both reserved and cited')
-    if METADATA_DIAGNOSTIC in modes and (
-            modes != [METADATA_DIAGNOSTIC] or grant['media'] != modes or grant.get('kind') != 'diagnostic'
+    if set(modes).intersection(MEDIA_DIAGNOSTICS | {SCREEN_DIAGNOSTIC}) and (
+            modes != [mode] or grant.get('kind') != 'diagnostic'
+            or (grant['conditional'] != {mode:DURATION_SCREENS} if mode == SCREEN_DIAGNOSTIC else grant['media'] != modes)
             or grant.get('diagnostic') is None or 'reuse.json' in plan['tools']
             or 'searchReference' in grant or 'stabilizationInvocation' in grant
             or feature['officialExecutions'] != grant['official'][0]):
@@ -1091,8 +1097,8 @@ def focused_scope(plan, grant, feature, baseline, mode, plan_digest, approval_di
     # 처음에는 승인 당시 두 원장을 확인한다. 이어서 동일 승인 구간을 확인할 때는 최초 예약의 공식 누계를 사용한다.
     start_official = current[0].get('officialAtReservation', official) if current else official
     if (source != {'commit':grant['candidate'], 'tree':grant['tree']} or grant['noRetry'] is not True
-            or not set(grant['media']).issubset({'ops-source-registry-api','storage-contracts-with-440',METADATA_DIAGNOSTIC})
-            or not set(grant['conditional']).issubset({'response-impact'})
+            or not set(grant['media']).issubset({'ops-source-registry-api','storage-contracts-with-440',*MEDIA_DIAGNOSTICS})
+            or not set(grant['conditional']).issubset({'response-impact',SCREEN_DIAGNOSTIC})
             or plan['order'] != modes or len(modes) != len(set(modes)) or mode not in modes
             or limits.get('browserSeconds', 180) != 180
             or [initial, cap] != [plan['priorL2'], plan['maxL2']]
@@ -1559,6 +1565,27 @@ def metadata_return(output, log, status, measured, temporary, observation, pins)
     ports = one('releasedLoopbackPorts')['releasedLoopbackPorts']
     proof = one('metadataReturn')['metadataReturn']
     state = Path(owner['ownedDirectory'])
+    # 실제로 시작한 자식만 반환한다. 조기 중단은 성공 결과와 별도로 기록한다.
+    if output.name == 'safe-029' and status and proof.get('phase') in ('selected-tap','ws'):
+        files = {Path(k).name:v for k,v in pins.items() if Path(k).parent == Path(output.name)}
+        primary = owner['pid']
+        ws = proof.get('ws')
+        if (not proof.get('firstError') or 'child' in proof or set(files) != {'stdout.log','stderr.log'}
+                or files != proof['files'] or proof['plan'] != hashlib.sha256((output.parent/'plan.json').read_bytes()).hexdigest()
+                or proof['directoryReturned'] is not True or proof['serverReturned'] is not True
+                or state.parent != temporary or not state.name.startswith('media-server-review4-lab-core-')
+                or len(ports) != 2 or len(set(ports)) != 2 or any(type(p) is not int or not 0 < p < 65536 for p in ports)
+                or primary != server['pid'] or primary not in observation.births or observation.process(primary) is not None
+                or observation.products != {primary:measured['product']} or server['requested'] is not True
+                or server['forced'] is not False or not 0 <= server['elapsedMs'] < 3000
+                or server['exitCode'] != 0 or server['signal'] is not None
+                or any(v[0] == measured['browser'] for v in observation.images.values())
+                or ws is not None and (proof['phase'] != 'ws' or ws['pid'] == primary
+                    or ws['pid'] not in observation.births or observation.process(ws['pid']) is not None
+                    or (ws['exitCode'] is None) == (ws['signal'] is None)
+                    or ws['args'] != ['verify-ws-metadata','--http-base','http://127.0.0.1:'+str(ports[0]),'--file','sample_h264.mp4'])):
+            raise ValueError('focused metadata partial return differs')
+        return [state], ports, dict(server=server,files=files,ws=ws,failedPhase=proof['phase'])
     report = json.loads((output/'webrtc-metadata.json').read_bytes())
     child, browser = proof['child'], report['browserOwner']
     profile = Path(browser['userDataDir'])
@@ -1586,12 +1613,34 @@ def metadata_return(output, log, status, measured, temporary, observation, pins)
         raise ValueError('focused metadata process return unconfirmed')
     files = {Path(k).name:v for k,v in pins.items() if Path(k).parent == Path(output.name)}
     required = {'stdout.log','stderr.log','chrome.log','webrtc-metadata.json'}
+    extra = {'managed-post-originals.json'} if output.name == 'safe-029' else set()
     if (not required.issubset(files) or files != proof['files']
-            or set(files) - required - {'managed-metadata-originals.json'}):
+            or set(files) - required - {'managed-metadata-originals.json'} - extra):
         raise ValueError('focused metadata originals differ')
     details = dict(server=server, child=child, browser=browser, files=files)
     if not status:
         sample = proof['sample']
+        if output.name == 'safe-029':
+            ws = proof['ws']
+            post = one('managedPost')['managedPost']
+            if (post['original']['sha256'] != files.get('managed-post-originals.json')
+                    or post['firstFailure'] is not None or post['registryAssets']['requests'] != 12
+                    or post['cleanup'] != dict(tap=404,rule=404,receiverClosed=True,portRebound=True,baselineTaps=True)):
+                raise ValueError('focused metadata POST transport or cleanup differs')
+            positions = one('assetEndpoints')['assetEndpoints']
+            rows = log.read_text().splitlines()
+            if (child['exitCode'] != 0 or report['ok'] is not True or not sample['observed']['isolation']['assetWindow']
+                    or sample['pid'] != server['pid'] or sample['httpBase'] != base
+                    or sample['observed']['isolation']['originalSha256'] != files['managed-metadata-originals.json']
+                    or sample['observed']['isolation']['probe']['reportSha256'] != files['webrtc-metadata.json']
+                    or ws['args'] != ['verify-ws-metadata','--http-base',base,'--file','sample_h264.mp4']
+                    or ws['pid'] in pids or ws['pid'] not in observation.births or observation.process(ws['pid']) is not None
+                    or (ws['exitCode'],ws['signal']) != (0,None) or len(positions)!=3
+                    or not 0 < positions[0] < positions[1] < positions[2] <= len(rows)
+                    or any(json.loads(rows[n-1]).get('method')!='SSE' for n in positions[:2])
+                    or json.loads(rows[positions[2]-1])['activeTapAssets']['requests']!=12):
+                raise ValueError('focused metadata asset return incomplete')
+            return [state,profile], ports, dict(details,ws=ws,assetEndpoints=positions)
         conditions = one('metadataConditions')['metadataConditions']
         if (child['exitCode'] != 0 or report['ok'] is not True or sample['pid'] != server['pid']
                 or sample['httpBase'] != base or sample['command'] != 'verify-webrtc-va-metadata'
@@ -1604,11 +1653,116 @@ def metadata_return(output, log, status, measured, temporary, observation, pins)
     return [state,profile], ports, details
 
 
+def screen_return(output, log, status, measured, temporary, observation, pins):
+    """진단의 상류 서버, 화면 서버, 브라우저, 두 회차 원본과 실제 종료를 함께 대조한다."""
+    def one(key):
+        row, = [json.loads(line) for line in log.read_text().splitlines() if line.startswith('{"'+key+'":')]
+        return row
+    def original(name):
+        raw = (output/name).read_bytes()
+        if hashlib.sha256(raw).hexdigest() != pins[output.name+'/'+name]:
+            raise ValueError('screen diagnostic original changed')
+        return json.loads(raw)
+    owner, server = one('ownedDirectory'), one('serverExit')['serverExit']
+    state, ports = Path(owner['ownedDirectory']), one('releasedLoopbackPorts')['releasedLoopbackPorts']
+    proof = original('screen-return.json')
+    # 다른 실행에서 반환한 디렉터리명은 이 예약의 정리 근거가 아니다.
+    cleanup = proof['cleanup']
+    folders = cleanup.get('removedTemporaryArtifacts', [])
+    if (len(folders) != 1 or Path(folders[0]).parent != temporary
+            or not Path(folders[0]).name.startswith('media_server_v390_ui-') or os.path.lexists(folders[0])):
+        raise ValueError('screen diagnostic temporary directory differs')
+    folder = Path(folders[0])
+    # 환경 준비 실패도 실제 획득한 서버·브라우저·경로의 반환이 모두 확인되어야 한다.
+    if status and 'startup' in proof:
+        startup = proof['startup']
+        primary, screen = owner['pid'], startup['serverPid']
+        chrome = [pid for pid,image in observation.images.items() if image[0] == measured['browser']]
+        products = {primary:measured['product']}
+        if screen:
+            products[screen] = measured['product']
+        allocated = [p for p in (startup['httpPort'],startup['rtspPort']) if p]
+        if (not proof.get('failure') or 'identity' in proof or proof['cycles'] or 'nextEntry' in proof
+                or any(output.glob('cycle-*')) or proof['invocation'] != startup['runId']
+                or proof['plan'] != hashlib.sha256((output.parent/'plan.json').read_bytes()).hexdigest()
+                or state.parent != temporary or not state.name.startswith('media-server-review4-lab-core-')
+                or primary != server['pid'] or primary != proof['primaryPid'] or screen == primary
+                or server['requested'] is not True or server['forced'] is not False or server['signal'] is not None
+                or server['exitCode'] != 0 or not 0 <= server['elapsedMs'] < 3000
+                or observation.products != products or any(p not in observation.births or observation.process(p) is not None
+                                                           for p in [*products,*chrome])
+                or len(ports) != 2 or (screen and len(allocated)!=2) or len(set(ports+allocated)) != 2+len(allocated)
+                or any(type(p) is not int or not 0 < p < 65536 for p in ports+allocated)
+                or any(proof[k] is not True for k in ('iceReturned','serverReturned','directoryReturned'))
+                or cleanup['status'] != 'PASS' or cleanup['fixtureMode'] or not folder.is_absolute()
+                or startup['temporaryRoot'] != str(folder)
+                or any(cleanup[k] is not True for k in ('serversStopped','portsClean','temporaryArtifactsRemoved'))
+                or (screen and (not cleanup['serverExit'] or cleanup['serverExit'].get('stopError')
+                                or (cleanup['serverExit']['exitCode'] is None)==(cleanup['serverExit']['signalCode'] is None)))):
+            raise ValueError('screen diagnostic startup return differs')
+        return [state,folder],ports+allocated,dict(screenInvocation=proof['invocation'],cycles=[],nextEntry=None,
+                server=server,screen=screen,browsers=chrome,startupFailure=proof['failure'])
+    identity = proof['identity']
+    primary, screen = owner['pid'], identity['pid']
+    chrome = [pid for pid, image in observation.images.items() if image[0] == measured['browser']]
+    if (state.parent != temporary or not state.name.startswith('media-server-review4-lab-core-')
+            or proof['plan'] != hashlib.sha256((output.parent/'plan.json').read_bytes()).hexdigest()
+            or proof['invocation'] != identity['invocation'] or proof['icePort'] != identity['localIcePort']
+            or identity['binarySha256'] != measured['binary'] or primary != proof['primaryPid']
+            or primary != server['pid'] or primary == screen or not chrome or len(ports) != 2
+            or observation.products != {primary:measured['product'],screen:measured['product']}
+            or any(pid not in observation.births or observation.process(pid) is not None for pid in [primary,screen,*chrome])
+            or any(proof[k] is not True for k in ('iceReturned','serverReturned','directoryReturned'))
+            or server['requested'] is not True or server['forced'] is not False or server['signal'] is not None
+            or server['exitCode'] != 0 or not 0 <= server['elapsedMs'] < 3000
+            or cleanup['status'] != 'PASS' or not cleanup['runtimeEvidence'] or cleanup['fixtureMode']
+            or any(cleanup[k] is not True for k in ('serversStopped','portsClean','temporaryArtifactsRemoved'))
+            or cleanup['serverExit']['exitCode'] != 0 or cleanup['serverExit']['signalCode'] is not None):
+        raise ValueError('screen diagnostic owner or return differs')
+    measurement = cleanup['measurement']
+    process, = measurement['processes']
+    artifact, = measurement['artifacts']
+    if (artifact['path'] != str(folder) or artifact['existsAfter'] or not artifact['existedBefore']
+            or not artifact['contained'] or artifact['bytesAfter'] != 0 or process['pid'] != screen
+            or not process['aliveBefore'] or process['aliveAfter']
+            or set(process['ownedPorts']) != {identity['httpPort'], identity['rtspPort']}
+            or any(not any(p['port']==port and p['bindableAfter'] and p['listenerPidsAfter']==[]
+                           for p in measurement['ports']) for port in process['ownedPorts'])):
+        raise ValueError('screen diagnostic cleanup measurement differs')
+    ports.extend([identity['httpPort'],identity['rtspPort']])
+    if len(set(ports))!=4 or any(type(p) is not int or not 0 < p < 65536 for p in ports):
+        raise ValueError('screen diagnostic ports differ')
+    entry = DURATION_SCREENS[0]
+    cycles = proof['cycles']
+    has_entry = 'nextEntry' in proof
+    if (cycles not in ([],[1],[1,2]) or (has_entry and (cycles != [1,2] or proof['nextEntry'] != entry))
+            or (not status and ('failure' in proof or not has_entry
+                or one('screenReadback')['screenReadback'] !=
+                dict(ids=DURATION_SCREENS,cycles=[1,2],invocation=identity['invocation'],nextEntry=entry)))):
+        raise ValueError('incomplete screen diagnostic')
+    # 중간 실패도 완료를 주장한 회차의 개별 원본을 대조한다. 부분 디렉터리는 완료로 세지 않는다.
+    claimed = cycles + ([3] if has_entry else [])
+    if {p.name for p in output.glob('cycle-*.json')} != {'cycle-'+str(n)+'.json' for n in claimed}:
+        raise ValueError('screen diagnostic completion differs')
+    for n in claimed:
+        cycle = original('cycle-'+str(n)+'.json')
+        selected = DURATION_SCREENS if n < 3 else [entry]
+        if (any(cycle[k]!=v for k,v in identity.items()) or cycle['iteration']!=n or cycle['primaryPid']!=primary
+                or list(cycle['features'])!=selected
+                or any(item['rawSha256']!=pins[output.name+'/cycle-'+str(n)+'/'+key+'.json']
+                       for key,item in cycle['features'].items())):
+            raise ValueError('screen diagnostic case or cycle differs')
+    return [state,folder], ports, dict(screenInvocation=proof['invocation'],cycles=proof['cycles'],nextEntry=proof.get('nextEntry'),
+                                server=server,screen=screen,browsers=chrome)
+
+
 def focused_return(mode, output, log, status, grant, plan, source, binary_digest, *, recording=None):
     """기존 하위 판독과 부모의 임시 경로·포트 반환을 함께 대조한다."""
     paths, ports, metadata = [], [], {}
-    if mode == METADATA_DIAGNOSTIC:
+    if mode in MEDIA_DIAGNOSTICS:
         paths, ports, metadata = metadata_return(output,log,status,*recording)
+    elif mode == SCREEN_DIAGNOSTIC:
+        paths, ports, metadata = screen_return(output,log,status,*recording)
     elif mode == 'ops-source-registry-api':
         rows = [json.loads(line) for line in log.read_bytes().splitlines()
                 if line.startswith((b'{"ownedDirectory":', b'{"serverExit":', b'{"releasedLoopbackPorts":'))]
@@ -1810,13 +1964,13 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
             with path.open('rb') as raw:
                 if hashlib.file_digest(raw, 'sha256').hexdigest() != expected:
                     raise ValueError('focused input fingerprint differs: '+name)
-    diagnostic = mode == METADATA_DIAGNOSTIC
+    diagnostic = mode in MEDIA_DIAGNOSTICS or mode == SCREEN_DIAGNOSTIC
     if diagnostic and plan_path != private/'plan.json':
         raise ValueError('metadata child requires the approved plan.json')
     binary = root/'build-gst-onnx/media_server' if diagnostic else private/'native/media_server'
     dedicated = mode in RECORDING_COMMANDS
     output = (area/'v3.9.0'/'ui-diagnostic-sweep'/('u7-'+plan['commit'][:12]+'-'+mode)
-              if mode in grant['conditional'] else private/mode)
+              if mode == 'response-impact' and mode in grant['conditional'] else private/mode)
     hold = private/'pending-reservation.json'
     if not re.fullmatch(r'[a-z0-9-]+', mode) or os.path.lexists(output) or os.path.lexists(hold):
         raise ValueError('focused output is occupied or a reservation needs recovery')
@@ -1826,8 +1980,9 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
                 'MEDIA_SERVER_VALIDATION_EVIDENCE_ROOT','MEDIA_SERVER_VALIDATION_UI_EVIDENCE_ROOT','MEDIA_SERVER_PLAYWRIGHT_MODULE_PATH',
                 'CODEX_PRIMARY_RUNTIME_PLAYWRIGHT_PATH','CHROME_PATH'}
     env = {key:value for key,value in os.environ.items() if key in env_keys}
-    if diagnostic and 'MEDIA_SERVER_VALIDATION_STABILIZATION_EVIDENCE_ROOT' in os.environ:
-        env['MEDIA_SERVER_VALIDATION_STABILIZATION_EVIDENCE_ROOT'] = os.environ['MEDIA_SERVER_VALIDATION_STABILIZATION_EVIDENCE_ROOT']
+    for key in ('MEDIA_SERVER_VALIDATION_STABILIZATION_EVIDENCE_ROOT','MEDIA_SERVER_VALIDATION_RESOURCE_EVIDENCE_ROOT'):
+        if diagnostic and key in os.environ:
+            env[key]=os.environ[key]
     environment = read(private/'official-env.json')[0]
     cfg = environment['environment']
     for key in ('DEVELOPER_DIR','SDKROOT','MACOSX_DEPLOYMENT_TARGET','MEDIA_SERVER_TEST_SDK_VERSION'):
@@ -1842,7 +1997,7 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
         if not browser.is_absolute() or not os.access(browser,os.X_OK):
             raise ValueError('approved focused browser is unavailable')
         env['CHROME_PATH'] = str(browser)
-        if mode in grant['conditional']:
+        if mode in grant['conditional'] and mode != SCREEN_DIAGNOSTIC:
             registered = read(root/'test/vms/u7_response_impact.json')[0]['caseIds']
             if mode != 'response-impact' or grant['conditional'][mode] != registered:
                 raise ValueError('focused diagnostic selection differs from the fixed artifact')
@@ -1896,10 +2051,10 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
         code = (
             'import runpy,sys; from pathlib import Path; '
             'check=runpy.run_path("scripts/internal/official_run.py")["compare_focused_inputs"]; '
-            'check(*map(Path,sys.argv[1:5]),diagnostic=sys.argv[5]=="webrtc-va-metadata")'
+            'check(*map(Path,sys.argv[1:5]),diagnostic=sys.argv[5]=="diagnostic")'
         )
         if subprocess.call(
-                [sys.executable,'-IB','-c',code,str(root),str(binary.parent),measured['prefix'],str(approved_file),mode],
+                [sys.executable,'-IB','-c',code,str(root),str(binary.parent),measured['prefix'],str(approved_file),'diagnostic' if diagnostic else mode],
                 cwd=root, env=selected, timeout=120):
             raise ValueError('focused SDK, model or fixture identity differs')
         if diagnostic:
@@ -2023,7 +2178,7 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
                 env.update(MEDIA_SERVER_BIN_PATH=str(binary), MEDIA_SERVER_BUILD_DIR=str(binary.parent),
                            MEDIA_SERVER_API_OBSERVATIONS='1', MEDIA_SERVER_METADATA_DIAGNOSTIC=digest,
                            MEDIA_SERVER_METADATA_ORIGINAL=str(output/'managed-metadata-originals.json'))
-                command = ['node','scripts/internal/verify_v390_review4_lab_core_api.mjs','--webrtc-va-metadata-only']
+                command = ['node','scripts/internal/verify_v390_review4_lab_core_api.mjs','--'+mode+'-only']
             elif mode == 'ops-source-registry-api':
                 output.mkdir(mode=0o700)
                 env.update(MEDIA_SERVER_BIN_PATH=str(binary), MEDIA_SERVER_BUILD_DIR=str(binary.parent),

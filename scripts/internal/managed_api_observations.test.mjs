@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import {execFileSync} from 'node:child_process';
-import {checkWebRtcPackages,prepareSourceRegistryFixture,observeResolution,checkResolution,videoStarts,metadataShape,rejectedTrackerObservation,observeResponse,stopOwnedApi} from './managed_api_observations.mjs';
+import {assetProgress,checkWebRtcPackages,prepareSourceRegistryFixture,observeResolution,checkResolution,videoStarts,metadataShape,rejectedTrackerObservation,observeResponse,stopOwnedApi} from './managed_api_observations.mjs';
 
 test('관측은 명시 실행에서만 순서와 공개 값을 남긴다', t => {
   const previous = process.env.MEDIA_SERVER_API_OBSERVATIONS;
@@ -110,6 +110,11 @@ test('wire metadata scans nested fields before projection and retains no values'
   assert.deepEqual(metadataShape(frame),{keys:['events','schema','tracks'],forbidden:0,invalid:true});
   const valid={...frame,streamId:'sample',channelId:'1',profileKey:'1',frameId:5,timestampMs:1000,pts:33};
   assert.equal(metadataShape(valid).invalid,false);
+  for(const extra of [{vlmObservation:{}},{vlm_observations:[]},{schema:'media-server.vlm-observation.v1'},
+    {type:'media-server.ops.vlm-review-action-state.v1'}]){
+    assert(metadataShape({...valid,events:[{nested:[extra]}]}).forbidden>0);
+  }
+  assert.equal(metadataShape({...valid,tracks:[{label:'vlm'}]}).forbidden,0);
   for(const k of ['streamId','profileKey','channelId','events','frameId','pts','timestampMs'])
     assert.equal(metadataShape({...valid,[k]:null}).invalid,true);
   frame.tracks.push({headers:{authorization:'Bearer offline'},body:'<script>test</script>'});
@@ -297,4 +302,12 @@ test('WebRTC requires both generic and private GStreamer package selections',()=
     ['IMPORTED_TARGET ${gst_requirements}','IMPORTED_TARGET gstreamer-1.0']]){
     assert.throws(()=>checkWebRtcPackages(cmake.replace(token,wrong)+'\n# '+token));
   }
+});
+
+test('메타데이터 메시지 순번만 전진하면 같은 프레임을 사용하지 않는다',()=>{
+  const before={frameId:4,pts:13000000,sequence:16};
+  assert(!assetProgress(before,{...before,sequence:19}));
+  assert(assetProgress(before,{frameId:5,pts:14000000,sequence:20}));
+  for(const change of [{pts:5},{sequence:15},{frameId:3},{pts:null},{frameId:5}])
+    assert.throws(()=>assetProgress(before,{...before,...change}));
 });

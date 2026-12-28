@@ -45,7 +45,7 @@ function searchSamples(key,tag,recordingSha256){
     const hits=[3,1,0,2].map(t=>({id:'frame:4:seed:'+t*1e9,timeNs:String(BigInt(anchor+t*1000)*1000000n),
       kind:'representative-frame',score:1,channelId:'9001'}));
     const pages=[0,1,2].map(i=>({snapshot:ids[i===2?1:0],cursor:i===1?'more':null,nextCursor:i===1?null:'more',
-      applied:'9001 track-pages '+new Date(anchor).toISOString()+' '+new Date(anchor+60000).toISOString(),
+      applied:'9001 track-pages '+ids[i===2?1:0]+' '+new Date(anchor).toISOString()+' '+new Date(anchor+60000).toISOString(),
       hits:i===1?expected.slice(20):expected.slice(0,20)}));
     const files=(endpoint,id)=>[[1600,'ko','light'],[1180,'en','dark'],[760,'ko','dark'],[390,'en','light'],[320,'en','dark']]
       .flatMap(([width,language,theme])=>['Form','Rows','Settled','Selected','Detail'].map(label=>{
@@ -61,7 +61,7 @@ function searchSamples(key,tag,recordingSha256){
       row('SCENE',{hits,decoded:decoded(3),index:'seed-index',used:'Instance seed-index',applied:'A moving ball'},
         {...error,invalidRange:true,refreshFailureRecovered:true},{count:4,files:files('visual-search',hits[0].id)})]};
   }
-  const query='channelIds=9001&startTimeMs='+anchor+'&endTimeMs='+(anchor+60000)+'&track=track-ui&object=ball&limit=20';
+  const query='channelIds=9001&startTimeMs='+anchor+'&endTimeMs='+(anchor+60000)+'&track=track-ui&object=ball&limit=50&includeUnplaced=false';
   const play=(sample,id)=>({sample,before:{time:sample/30,mediaTimes:[sample/30],url:origin+media,frames:3,
     width:640,height:360,loaded:true,seeked:true,paused:true,controls:true},advanced:sample/30+1,range:'bytes 1-49/50',
     seekUrl:origin+route+'/seek?'+query+'&snapshotId='+id+'&hitId=or%3A15%3Asearch-frame-'+sample+'&originalOnly=1'});
@@ -1882,6 +1882,7 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
         [a=>a.boundary.files[2].contrast[0]=0,/blank search text/],
         [a=>a.boundary.pages[1].nextCursor='unrelated',/navigation/],
         [a=>a.boundary.pages[1].applied=a.boundary.pages[1].applied.replace('track-pages','track-ui'),/applied search/],
+        [a=>a.boundary.pages[2].applied=a.boundary.pages[0].applied,/applied search/],
         [a=>a.normal.expected.reverse(),/page order/],
         [a=>a.boundary.pages[1].snapshot=a.boundary.pages[2].snapshot,/navigation/],
         [a=>a.boundary.pages[2].hits.shift(),/visible search page/],
@@ -1893,6 +1894,9 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
         [a=>delete a.boundary.captures[0].bounds,/missing detail bounds/],
         [a=>a.boundary.captures[0].bounds.video.bottom=1200,/include the player/],
         [a=>a.normal.second.range='bytes 200-1/50',/byte range/],
+        [a=>a.normal.first.seekUrl=a.normal.first.seekUrl.replace('limit=50','limit=20'),/wrong search limit/],
+        [a=>a.normal.first.seekUrl=a.normal.first.seekUrl.replace('Unplaced=false','Unplaced=true'),/wrong search includeUnplaced/],
+        [a=>a.normal.first.seekUrl+='&foreign=1',/unexpected search parameter/],
         [a=>a.normal.second.before.time=1,/decoded hit/],
         [a=>a.error.expiry.issued[1]=a.error.expiry.snapshotId,/reused search snapshot/],
         [a=>a.error.missing.playable=true,/missing original/],
@@ -3919,21 +3923,69 @@ test('SSE asset interval uses the selected tap, not the retired tap or a repeate
     return {role:'development-off',method:'SSE',route:'/lab/analysis/taps/'+tap+'/metadata/stream',
       status:200,mime:'text/event-stream',stream:digest(tap),observed,sha256:digest(JSON.stringify(observed)),metadata:metadataShape(observed)};
   };
-  const a=sample('selected',1),b=sample('selected',2),old=sample('retired',6);
-  const mark=s=>({...s.observed,stream:s.stream,metadata:s.metadata});
-  const assets={activeTapAssets:{before:{tapId:'selected'},after:{tapId:'selected'},requests:12,first:mark(a),last:mark(b)}};
-  const requests=Array.from({length:12},(_,i)=>({bundleAsset:'asset-'+Math.floor(i/2),method:i%2?'HEAD':'GET'}));
+  const tap='analysis-tap-3',old=sample('retired',6);
+  const mark=({metadata,stream,observed:{frameId,pts,schema}})=>({metadata,stream,frameId,pts,schema});
+  const state={tapId:tap,stream:digest(tap),vaRuleId:'831545933'};
+  const value=n=>{
+    const row=sample(tap,n);
+    row.observed.source.vaRuleId=state.vaRuleId;
+    const raw=JSON.stringify(row.observed);
+    return {...row,sha256:digest(raw),length:raw.length};
+  };
+  const ok=assertion=>({assertion,matched:true});
+  const progress=(first,last)=>[ok('LAB-020 metadata stream response contract failed'),
+    ...[first,first,last].flatMap(n=>[value(n),ok('LAB-020 incomplete stream sample')]),
+    ok('LAB-020 stream did not advance'),{streamFrames:[first,last],pts:[first*10,last*10]}];
+  const requests=[];
+  for(const role of ['ops','client']){
+    const dir=path.join(projectRoot,'frontend/dist',role);
+    const [entry]=Object.values(JSON.parse(fs.readFileSync(path.join(dir,'.vite/manifest.json'))));
+    for(const name of [entry.file,...entry.css,'THIRD_PARTY_NOTICES.txt']){
+      const bytes=fs.readFileSync(name.endsWith('.txt')?path.join(projectRoot,'frontend',name):path.join(dir,name));
+      const route='/'+role+'/assets/vms/'+path.basename(name),mime='text/'+({js:'javascript',css:'css',txt:'plain'})[name.split('.').pop()];
+      for(const method of ['GET','HEAD']){
+        const body=method==='GET'?bytes:Buffer.alloc(0);
+        requests.push({method,route,mime,status:200,role:'development-off',sha256:digest(body),length:body.length},
+          {method,bundleAsset:route,contentLength:bytes.length,bodyBytes:body.length});
+      }
+    }
+  }
+  const assets={activeTapAssets:{before:state,after:state,requests:12,first:mark(value(4)),last:mark(value(8))}};
+  const route='/lab/analysis/taps/'+tap;
+  const returned=(method,route,status,observed)=>({method,route,status,observed,role:'development-off',sha256:digest(JSON.stringify(observed))});
+  const end=[assets,ok('LAB-020 asset request changed active state'),returned('DELETE',route,200,{ok:true,activeTaps:0}),
+    returned('GET',route,404,{}),returned('GET','/lab/analysis/taps',200,{activeTaps:0,taps:[]}),
+    ok('LAB-019 selected tap was not returned independently')];
+  const before=progress(1,4),after=progress(5,8);
   const read=rows=>{
     const data=Buffer.from(rows.map(r=>JSON.stringify(r)).join('\n')),files=new Map([[file,digest(data)]]),read=()=>data;
     const checks=Object.fromEntries(Object.entries(def.expect).map(([kind,expected])=>[kind,{expected}]));
     const issued=attachMeasurementReferences({featureId:id,area,checks},def,area,{sealed:{files,read}});
     compareChecks(read,files,issued,{area,raw},def);
   };
-  read([old,a,...requests,a,b,assets]);
-  assert.throws(()=>read([old,...requests,a,b,assets]),/missing selected tap|missing SSE/);
-  assert.throws(()=>read([a,...requests,old,assets]),/missing SSE/);
-  assert.throws(()=>read([a,...requests,a,assets]),/same-tap SSE progression/);
-  assert.throws(()=>read([a,...requests,sample('selected',3),assets]),/foreign SSE tap/);
+  const rows=[old,...before,...requests,...after,...end];
+  read(rows);
+  read([old,...before,...requests,...progress(4,8),...end]);
+  //  매 반례에서 전체 로그와 참조 지문을 다시 만든다.
+  const reject=change=>{const data=structuredClone(rows);change(data);assert.throws(()=>read(data));};
+  for(const i of [1,2,6,8,10,12,33,34,36,42,43,44,45,46,47])reject(r=>r.splice(i,1));
+  reject(r=>r.splice(1,before.length));
+  reject(r=>r[4].metadata.forbidden=1);
+  reject(r=>r[4].sha256=digest('other'));
+  reject(r=>r[3].matched=false);
+  reject(r=>r[6].stream=digest('other'));
+  reject(r=>r[9].streamFrames[1]=5);
+  reject(r=>r[10].sha256=digest('other'));
+  reject(r=>r[12].sha256=digest('other'));
+  reject(r=>r[13].contentLength++);
+  reject(r=>r[17].bundleAsset=r[13].bundleAsset);
+  reject(r=>r.splice(34,after.length,...progress(3,8)));
+  reject(r=>r.at(-6).activeTapAssets.first=mark(value(5)));
+  reject(r=>r.at(-5).matched=false);
+  reject(r=>r.at(-4).route+='/other');
+  reject(r=>r.at(-3).status=200);
+  reject(r=>r.at(-2).observed.activeTaps=1);
+  reject(r=>r.at(-1).matched=false);
 });
 
 // 실제 게시본의 대시보드 렌더러에서 대역 서버 응답과 별도로 표시 행을 읽는다.
@@ -4859,18 +4911,80 @@ test('duration evidence binds the event clip to its selected hit, package and ne
   assert.throws(()=>checkPackageAssets(manifest,null));
   for(const change of [{id:'other'},{assetIndex:0},{sha256:digest('foreign')},{derivationId:''}])
     assert.throws(()=>checkPackageAssets({...manifest,references:[manifest.references[0],{...clip,...change}]},chosen));
-  const item={source:digest('media'),decoded:{width:640,height:360},png:digest('image')};
+  const item={source:digest('media'),decoded:{width:640,height:360,rgb:digest('pixels')},png:digest('image')};
   const role=(id,role)=>({id:'VMS-EVIDENCE-'+id,role,result:'PASS',oracleSha256:digest(id)});
-  const rows=[{...role('PRESERVE','admin'),normal:{structured:{...item,id:'package1',kind:'structured',assets:2,clip:saved},
-    scene:{...item,id:'package2',kind:'visual',assets:1}},error:{rejected:{packages:0,status:400},logout:401,uncertainAfterCommit:true},
-    boundary:{writes:[1,2,3],readback:true}},{...role('DENY','viewer'),boundary:{assetDenied:true}}];
-  const read=()=>compareDurationScreenCases('VMS-EVIDENCE',JSON.parse(JSON.stringify(rows)),{iteration:1,recordingSha256:item.source},new Set());
+  const path='/ops/api/recordings/search/evidence',list='/ops/api/recordings/evidence';
+  const selection=(kind,hit,pts)=>{
+    const id='ep-'+digest(kind);
+    return {...item,id,kind,hit,pts,file:list+'/'+id+'/assets/0'};
+  };
+  const structured={...selection('structured','or:15:search-frame-30',1e9),assets:2,clip:saved};
+  const scene={...selection('visual','frame:2:s1:2000000000',2e9),assets:1};
+  const rejected={hit:structured.hit,path,packages:0,status:400,originalOnly:'1',responseSha256:digest('refused')};
+  const denied=[list+'?channelId=9001',list+'/'+scene.id,scene.file].map(pathname=>({pathname,status:403}));
+  const get=(pathname,status=200)=>({method:'GET',pathname,status}),post=(pathname,status)=>({method:'POST',pathname,status});
+  const view=item=>[get(list+'/'+item.id),get(item.file)];
+  const wire=[get('/ops/api/recordings/search'),post(path,400),get(list),get(list),post(path,503),get(list),
+    ...view(structured),get('/ops/api/recordings/visual-search'),post('/ops/api/recordings/visual-search/evidence',201),
+    get(list+'/'+scene.id),get(list),...view(scene),...view(structured),...view(scene),get(list,401)];
+  const encode=items=>items.map(r=>JSON.stringify(r)).join('\n');
+  const rows=[{...role('PRESERVE','admin'),normal:{structured,scene},error:{rejected,logout:401,uncertainAfterCommit:true,evidenceLog:encode(wire)},
+    boundary:{writes:[path,path,'/ops/api/recordings/visual-search/evidence'],readback:true}},
+    {...role('DENY','viewer'),normal:{role:'viewer'},error:{denied},boundary:{assetDenied:true}}];
+  const read=()=>compareDurationScreenCases('VMS-EVIDENCE',JSON.parse(JSON.stringify(rows)),
+    {iteration:1,recordingSha256:item.source,segment:input.segment},new Set());
+  read();
+  for(const i of [2,5,6,7,10,12,13,14,15,16,17,18]){
+    rows[0].error.evidenceLog=encode(wire.toSpliced(i,1));
+    assert.throws(read,/wrong evidence exchange/);
+  }
+  delete rows[0].error.evidenceLog;
+  assert.throws(read,/missing evidence HTTP/);
+  const mp4=list+'/'+structured.id+'/assets/1';
+  for(const [i,asset] of [[6,get(mp4)],[8,get(mp4,404)],[8,get(list+'/'+scene.id+'/assets/1')]]){
+    rows[0].error.evidenceLog=encode(wire.toSpliced(i,0,asset));
+    assert.throws(read,/wrong evidence/);
+  }
+  rows[0].error.evidenceLog=encode(wire.toSpliced(16,0,get(mp4)).toSpliced(8,0,get(mp4,206),get(mp4,206)));
+  read();
+  rows[0].error.evidenceLog=encode(wire.toSpliced(11,0,get(scene.file)).toSpliced(15,0,get(list),get(list)));
   read();
   rows[0].normal.structured.assets=1;
   assert.throws(read,/asset count/);
   rows[0].normal.structured.assets=2;
   rows[0].normal.structured.clip.sha256=item.source;
   assert.throws(read,/derived duration/);
+});
+
+test('두 화면의 시간 조회 뒤 선택한 바이트 구간과 거부 근거를 원본까지 판독한다',async()=>{
+  const {compareDurationScreenCases}=await import('./current_feature_registry.mjs');
+  const path='/ops/api/recordings/timeline',original='/ops/api/recordings/media/demo';
+  const role=(id,role)=>({id:'VMS-TIMELINE-'+id,role,result:'PASS',oracleSha256:digest(id)});
+  const scope={httpPort:9019,anchor:1800000000000,recordingSha256:digest('recording'),segment:'demo'};
+  const ranges=['/ops/recordings','/ops/events'].map(page=>({page,segment:'demo',original,selected:original,
+    count:1,unplaced:0,bodySha256:digest('list'),url:'http://127.0.0.1:9019'+path+
+      '?channelId=9001&startTimeMs=1800000000000&endTimeMs=1800000060000&offset=0&limit=100'}));
+  const normal={range:'bytes 0-99/100',sha256:scope.recordingSha256,ranges,
+    frame:{time:1,pts:1,width:640,height:360},uncertaintyNs:'2001000'};
+  const error={gap:{reason:'timeline-gap',notice:'원본이 없습니다.'},endExcluded:true,opened:0,
+    stale:{cancelled:true,uncertain:{reason:'timeline-uncertain',notice:'uncertainty interval'}},
+    fractional:{status:400,utcNs:'1800000030000000000.5',bodySha256:digest('{"error":"timeline-query"}')}};
+  const boundary={eventsWithoutClock:true,switched:{released:true,file:{path:original,time:0,paused:true}}};
+  const viewer={...role('DENY','viewer'),normal:{routeStatus:403},boundary:{noPlayer:true,noRecordingData:true},
+    error:['','/seek','/media'].map(suffix=>({path:path+suffix,status:403}))};
+  const run=(edit=()=>{})=>{
+    const rows=structuredClone([{...role('SEEK','admin'),normal,error,boundary},viewer]);
+    edit(...rows);
+    compareDurationScreenCases('VMS-TIMELINE',rows,scope,new Set());
+  };
+  run();
+  run(a=>a.error.fractional.utcNs='1800000030499000000.5');
+  for(const edit of [a=>a.normal.range='bytes 200-1/50',a=>a.normal.ranges[1].page='/ops/recordings',
+    a=>a.error.fractional.utcNs='0.5',a=>a.error.fractional.utcNs='1800000030500000000.5',
+    a=>a.error.gap.notice=a.error.stale.uncertain.notice,
+    a=>a.normal.ranges[0].url+='&offset=1',a=>a.boundary.switched.file.path+='.other',
+    a=>a.error.stale.uncertain.reason='timeline-gap',(_,b)=>b.error.pop(),(_,b)=>b.error[1]=b.error[0]])
+    assert.throws(()=>run(edit));
 });
 
 test('안정화 저장·발행·전송은 같은 대상과 구간에서 원본으로 대조한다',async()=>{
@@ -4915,17 +5029,123 @@ test('안정화 저장·발행·전송은 같은 대상과 구간에서 원본�
     unsafe(verifyMaintenanceWindow,measured,r=>{r[2].sample[field]++;});
     unsafe(verifyMaintenanceWindow,measured,r=>{delete r[0].sample[field];});
   }
-  const shape=['schema','tracks'],point=n=>({frameId:n,sequence:n,shape});
+  const shape=['schema','tracks'],point=n=>({frameId:n,pts:n*10,sequence:n,shape});
   const asset={url:'/ops/assets/vms/entry.js',sha256:digest('entry')};
   const rtc={metadataFrameFirst:3,metadataSequenceFirst:3,metadataFrameLast:8,metadataSequenceLast:8,
     metadataShape:shape,isolation:{assetWindow:{...asset,first:point(3),received:point(5),last:point(6)}}};
   const read=r=>verifyMetadataWindow(r,asset);
   read(rtc);
   unsafe(read,rtc,r=>{r.isolation.assetWindow.last=point(5);});
+  unsafe(read,rtc,r=>{r.isolation.assetWindow.last={...point(5),sequence:6};});
+  unsafe(read,rtc,r=>{r.isolation.assetWindow.last.pts=10;});
   unsafe(read,rtc,r=>{r.isolation.assetWindow.last.shape=['unexpected'];});
   unsafe(read,rtc,r=>{r.isolation.assetWindow.sha256=digest('other');});
   const denial=[{route:'/ops/api/events/reviews',role:'viewer',status:403,method:'GET',sha256:digest('403')},
     {viewerDenied:'/ops/api/events/reviews',error:'operator role and ops:read scope required',fields:['error']}];
   protectedReadback('SAFE-095','error',denial);
   assert.throws(()=>protectedReadback('SAFE-039','error',denial));
+});
+
+test('SRC-032 역할과 판독이 정상이어도 별도 준비 계약 전체가 필요하다',()=>{
+  const id='SRC-032',area='stabilization',source='ops-source-registry-api',gate='v280-evidence-intake-field-readiness';
+  const def=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features.find(d=>d.id===id);
+  const api='feature-gates-54-'+source+'.log',log='feature-gates-85-'+gate+'.log';
+  const model={schema:'media-server.ops.evidence-intake-field-readiness.v1',readinessCounts:{passed:0,failed:0,blocked:3,notRun:6},
+    items:['1','900000','999999'].map(sourceId=>({eventId:'source-proof-'+sourceId,sourceId,
+      preconditions:[{type:'source-health-recheck',status:'not-run',operatorFollowUpRequired:true}],
+      releaseSafeEvidenceIntake:{credentialMaterialExposed:false,rawEvidenceIncluded:false}}))};
+  const reviews={role:'admin',method:'GET',route:'/ops/api/events/reviews',status:200,sha256:digest('reviews'),
+    observed:{evidenceIntakeFieldReadiness:model}};
+  const bytes=Buffer.from([reviews,{roleWindow:'before'},{roleWindow:'response',sample:{role:'operator',route:'/ops/sources',
+    method:'GET',status:200}},{roleWindow:'after'},reviews].map(r=>JSON.stringify(r)).join('\n'));
+  const expected=[
+    '[pass] 현행 계약·기능 정의·검증 명령 연결',
+    '[pass] Ops events API exposes redacted evidence intake and field precondition status',
+    '[pass] /ops/events UI renders evidence intake field readiness and redaction markers',
+    '[pass] smoke, inventory, manual UI, coverage, and command catalog track S04',
+    '[pass] S04 keeps forbidden field PASS, secret exposure, provider/schema/media side effects absent','',
+    '[scope] uiFulltest: not-run-by-this-command; longrun30Or120: not-run-by-this-command',
+    '== v2.8.0 S04 evidence intake field readiness 통과 =='];
+  function run(lines,edit=()=>{}){
+    const data=Buffer.from(lines.join('\n')+'\n'),files=new Map([[api,digest(bytes)],[log,digest(data)]]);
+    const read=f=>f===api?bytes:data,ref=n=>({file:api,sha256:files.get(api),lines:[n,n]});
+    const roleSources=[2,3,4].map(ref),roles=new Map([[id,roleSources]]);
+    const gates=[source,gate].map((id,i)=>({id,command:fixtureCommand('verify-'+id),logPath:i?log:api,
+      status:'PASS',exitCode:0,actualExitCode:0}));
+    const sources=[ref(3),{file:log,sha256:files.get(log),lines:[1,lines.length]},ref(1)];
+    edit(sources,gates);
+    const checks={normal:{expected:def.expect.normal,sources,observed:JSON.stringify(sources.map(s=>readMeasurement(read,s)))}};
+    for(const kind of ['error','boundary'])checks[kind]={expected:def.expect[kind],observed:kind,
+      supplements:[{id,kind,area:'actual-ui',observed:kind,observationsSha256:digest(kind)}]};
+    compareChecks(read,files,{featureId:id,area,roleSources,checks},{area,roles,raw:JSON.stringify({stages:[{id:'feature-gates',checks:gates}]})},def);
+  }
+  run(expected);
+  for(const i of [0,4,6,7])assert.throws(()=>run(expected.with(i,'[SKIP]')));
+  assert.throws(()=>run(expected,s=>s.splice(1,1)),/intake contract coordinates/);
+  assert.throws(()=>run(expected,s=>s[2].lines=[5,5]),/intake contract coordinates/);
+  assert.throws(()=>run(expected,(_,g)=>g[1].actualExitCode=1),/missing rule gate coordinate/);
+});
+
+test('LAB-018 선택 탭의 생성과 실제 반환을 모두 발급하고 부분 영수증을 거부한다',()=>{
+  const id='LAB-018',area='stabilization',name='v390-review4-lab-core-api',file='feature-gates-55-'+name+'.log';
+  const def=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features.find(d=>d.id===id);
+  const gate={id:name,command:fixtureCommand('verify-'+name),logPath:file,status:'PASS',exitCode:0,actualExitCode:0};
+  const raw=JSON.stringify({stages:[{id:'feature-gates',checks:[gate]}]});
+  const base='/lab/analysis/taps',tapId='analysis-tap-3',tap=base+'/'+tapId,old=base+'/analysis-tap-1';
+  const ok=assertion=>({assertion,matched:true});
+  const reply=(method,route,status,observed={})=>({method,route,role:'development-off',status,observed,sha256:digest(JSON.stringify(observed))});
+  const get=(route,data)=>reply('GET',route,200,data),empty=get(base,{activeTaps:0,taps:[]});
+  const retire=key=>[reply('DELETE',key,200,{ok:true,activeTaps:0}),reply('GET',key,404),empty];
+  const state={tapId,vaRuleId:'801',profileId:'601',stream:digest(tapId)};
+  const item={tapId,refCount:1,profileSelection:{ruleId:'801',priority:20},targetFps:7};
+  const detail=[get(base,{activeTaps:1,taps:[item]}),get(tap,{tap:item}),ok('LAB-018 selected rule or detail differs')];
+  const sse={...reply('SSE',tap+'/metadata/stream',200,{source:{vaRuleId:'801'}}),stream:state.stream};
+  const rows=[...retire(old),ok('LAB-019 tap detach/cleanup readback failed'),reply('POST',base,400),empty,
+    ok('LAB-018 failed creation changed state'),get('/lab/analysis/va-rules/801',{vaRule:{id:'801',source:{kind:'file'},analysis:{profileId:'601'}}}),
+    ok('LAB-018 selected rule input differs'),reply('POST',base,200,{tapId,activeTaps:1}),ok('LAB-018 no selected tap'),
+    get(tap+'/metadata',{tapId,hasResult:true,result:{pts:1}}),ok('LAB-018 selected metadata absent'),
+    sse,sse,...detail,...Array.from({length:12},()=>({bundleAsset:'fixture'})),...detail,sse,sse,
+    {activeTapAssets:{before:state,after:state,requests:12}},ok('LAB-020 asset request changed active state'),
+    ...retire(tap),ok('LAB-019 selected tap was not returned independently')];
+  function run(samples,change=()=>{}){
+    const data=Buffer.from(samples.map(r=>JSON.stringify(r)).join('\n')),read=()=>data,files=new Map([[file,digest(data)]]);
+    const checks=Object.fromEntries(Object.entries(def.expect).map(([kind,expected])=>[kind,{expected}]));
+    const result=attachMeasurementReferences({area,featureId:id,checks},def,area,{sealed:{files,read}});
+    const c=result.checks.boundary;
+    assert.equal(c.sources.length,2);
+    change(c.sources);
+    c.observed=JSON.stringify(c.sources.map(s=>readMeasurement(read,s)));
+    compareChecks(read,files,result,{area,raw},def);
+  }
+  run(rows);
+  run(rows.toSpliced(11,0,get(tap+'/metadata',{tapId,hasResult:false})));
+  for(const i of [-5,-4,-3,-2,-1])assert.throws(()=>run(rows.with(i,{status:'SKIP'})),/tap/);
+  assert.throws(()=>run(rows.with(-3,reply('GET',old,404))),/missing tap return/);
+  assert.throws(()=>run(rows.with(16,get(old,{tap:item}))),/list or detail/);
+  for(const result of [null,[],{}])
+    assert.throws(()=>run(rows.with(11,get(tap+'/metadata',{tapId,hasResult:true,result}))),/missing selected tap metadata/);
+  for(const at of [14,-7]){
+    assert.throws(()=>run(rows.with(at,{...sse,observed:{source:{vaRuleId:'802'}}})),/missing selected tap metadata/);
+    assert.throws(()=>run(rows.with(at,{...sse,stream:digest('other')})),/missing selected tap metadata/);
+    assert.throws(()=>run(rows.toSpliced(at-1,2)),/missing selected tap metadata/);
+  }
+  assert.throws(()=>run(rows,s=>s.pop()),/wrong operator source/);
+  assert.throws(()=>run(rows,s=>s[1]=s[0]),/wrong operator source/);
+  const cleanup=wrong=>{
+    const resources=[['va-rules','vaRule','801','LAB-013 vaRule'],['rules','rule','701','LAB-009 rule'],
+      ['profiles','profile','601','LAB-005 profile']];
+    const records=[...resources.map(([name,key,id])=>reply('POST','/lab/analysis/'+name,201,{[key]:{id}})),
+      ...rows,...resources.flatMap(([name,key,id,label])=>{
+        const list='/lab/analysis/'+name,deleted=list+'/'+(wrong===key?'999':id);
+        return [reply('DELETE',deleted,200,{ok:true}),reply('GET',deleted,404),get(list,{[key+'s']:[]}),
+          ok(label+' delete/cleanup readback failed')];
+      })];
+    const data=Buffer.from(records.map(r=>JSON.stringify(r)).join('\n')),read=()=>data,files=new Map([[file,digest(data)]]);
+    const other=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features.find(d=>d.id==='LAB-019');
+    const checks=Object.fromEntries(Object.entries(other.expect).map(([kind,expected])=>[kind,{expected}]));
+    const result=attachMeasurementReferences({area,featureId:other.id,checks},other,area,{sealed:{files,read}});
+    compareChecks(read,files,result,{area,raw},other);
+  };
+  cleanup();
+  for(const key of ['vaRule','rule','profile'])assert.throws(()=>cleanup(key),/wrong selected cleanup/);
 });

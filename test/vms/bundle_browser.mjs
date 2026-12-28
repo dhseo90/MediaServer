@@ -725,18 +725,26 @@ export async function openDurationScreens(invocationId,localIcePort,primary,stun
           .map(r=>({id:r.eventId,sha256:digest(JSON.stringify(r))}));
       });
     };
-    return {identity,close,async cycle(iteration,primaryPid,dir){
+    async function runScreens(iteration,primaryPid,dir,steps,diagnostic){
+      let contextId=0;
       assert.equal(iteration,++last);
       const scoped={...handle,runtime:{...runtime,runId:invocationId+'-'+iteration,durationIteration:iteration,cycleFiles:channels.cycleFiles(folder,iteration),durationTileViewer:tileViewer,durationEventAccount:eventAccount,durationReviews:reviewHistory,durationPackages:packages,durationIntegrations:integrationHistory,durationPrimary:primary,durationStunTrace:stunTrace}};
       const beforeSeeds=seedRows();
       const result={...identity,primaryPid,iteration,beforeSeeds,features:{}};
-      for(const [index,[id,,check,type]] of suites.entries()){
+      for(const [index,[id,,check,type]] of steps.entries()){
         try{
           const before=await adminSession();
           const startNs=process.hrtime.bigint().toString();
           const artifacts=path.join(dir,id);fs.mkdirSync(artifacts,{mode:0o700});
           const args=type==='dashboard'?[artifacts]:[type==='media'?localIcePort:type==='review'?reviewInput:type==='events'?eventInput:input,artifacts];
-          const rows=await live.durationFiles.run(folder,()=>check(browser,scoped,features[index],restrictNetwork,...args));
+          const isolate=diagnostic && type==='recording' ? async(context,base)=>{
+            const blocked=await restrictNetwork(context,base);
+            const serial=++contextId;
+            detail.traceRecordingRequests(context,entry=>fs.appendFileSync(path.join(artifacts,'requests.jsonl'),
+              JSON.stringify({invocationId,iteration,id,context:serial,request:entry})+'\n',{mode:0o600}));
+            return blocked;
+          }:restrictNetwork;
+          const rows=await live.durationFiles.run(folder,()=>check(browser,scoped,features[index],isolate,...args));
           // 장시간 감독이 회차별로 보존하는 화면 원본에 같은 선택의 만료·복구 기록도 남긴다.
           if(id==='VMS-SEARCH-DETAIL')rows[0].error.expiryLog=fs.readFileSync(path.join(artifacts,'search-detail-expiry.jsonl'),'utf8');
           if(id==='VMS-EVIDENCE')for(const item of [rows[0].normal.structured,rows[0].normal.scene])packages.push({id:item.id});
@@ -755,11 +763,18 @@ export async function openDurationScreens(invocationId,localIcePort,primary,stun
       }
       result.afterSeeds=seedRows();
       return result;
-    }};
+    }
+    // 두 회차가 끝난 뒤에만 첫 화면을 한 번 더 연다. 공식 회차에는 전체 목록만 전달한다.
+    return {identity,close,cycle:(iteration,pid,dir)=>runScreens(iteration,pid,dir,suites,false),
+      diagnosticCycle:(iteration,pid,dir)=>{
+        assert(iteration===1 || iteration===2 || iteration===3);
+        return runScreens(iteration,pid,dir,iteration===3?suites.slice(0,1):suites,true);
+      }};
   }catch(error){
     // 성공적으로 넘겨받은 환경만 여기서 반환한다. 부분 획득 정리는 환경 생산자가 이미 수행했다.
     if(handle){
       error.screenPhase='screen-browser';
+      error.uiEnvironment=handle.attestation;
       try{error.cleanup=await close();}
       catch(cleanup){
         error.cleanup={status:'FAIL'};
@@ -1159,9 +1174,9 @@ async function focusedPlan(scopeFile, planFile, evidenceBinary, selected, replay
   const registry = currentRegistry(root);
   const modes = new Set(plan.order);
   assert.equal(modes.size, plan.order.length, 'duplicated focused selection');
-  if (modes.has('webrtc-va-metadata')) {
+  if (['webrtc-va-metadata','safe-029','duration-screens'].some(m=>modes.has(m))) {
     // 진단은 공식 UI 선택이나 전용 녹화와 묶지 않는다. 빌드의 원출처도 바꾸지 않는다.
-    assert.deepEqual(plan.order,['webrtc-va-metadata']);
+    assert.deepEqual(plan.order,[selected]);
     assert.equal(selected,plan.order[0]);
     assert.deepEqual(plan.roleActionPlans,{});
     const product=path.join(root,'build-gst-onnx/media_server');

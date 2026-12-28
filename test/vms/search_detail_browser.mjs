@@ -72,6 +72,121 @@ export async function roleContext(browser, runtime, role, isolate) {
   } catch (error) { await context.close(); throw error; }
 }
 
+// 진단 중에만 요청 객체별 순번을 보존한다. 원문 URL과 세션 값은 남기지 않는다.
+const recordingMarks=new WeakMap();
+export function markRecordingRequest(request,action){
+  recordingMarks.get(request)?.(action);
+}
+export function traceRecordingRequests(context,write){
+  let ordinal=0;
+  context.on('request',request=>{
+    const url=new URL(request.url());
+    if(!url.pathname.startsWith('/ops/api/recordings/'))return;
+    const query=Object.fromEntries([...url.searchParams].filter(([name,v])=>
+      ['channelId','startTimeMs','endTimeMs','limit','offset'].includes(name) && /^\d+$/.test(v)));
+    const id=++ordinal;
+    const mark=(phase,status)=>write({id,phase,status,atNs:process.hrtime.bigint().toString()});
+    recordingMarks.set(request,mark);
+    write({id,phase:'issued',atNs:process.hrtime.bigint().toString(),method:request.method(),
+      route:url.pathname.split('/').slice(0,5).join('/'),urlDigest:hash(url.href),query});
+  });
+  context.on('response',response=>recordingMarks.get(response.request())?.('response',response.status()));
+  context.on('requestfailed',request=>markRecordingRequest(request,'failed'));
+}
+
+// 보류한 경로와 브라우저가 보고한 요청은 같은 객체여야 한다.
+export function checkRecordingRequest(page,issued,observed,method='GET',type='fetch'){
+  assert(issued && issued===observed && issued.frame()===page.mainFrame() &&
+    issued.method()===method && issued.resourceType()===type && !issued.redirectedFrom() && !issued.redirectedTo() &&
+    new URL(issued.url()).origin===new URL(page.url()).origin,'unbound recording response');
+}
+
+// 조작 직전에 등록한 첫 요청 객체만 기다린다. 같은 주소의 과거 응답이나
+// 리다이렉트 결과, 다른 프레임의 응답으로 대체하지 않는다.
+export async function recordingResponse(page,pathname,method='GET',type='fetch',timeout){
+  const frame=page.mainFrame(),origin=new URL(page.url()).origin;
+  let issued,ambiguous=false;
+  const begin=request=>{
+    if(new URL(request.url()).pathname!==pathname)return;
+    // 동시 요청이 둘이면 어느 조회가 수동 조작인지 추론하지 않는다. 영상은 여러 구간을 요청할 수 있다.
+    if(issued && type==='fetch' && request!==issued)ambiguous=true;
+    issued??=request;
+  };
+  page.on('request',begin);
+  try{
+    const response=await page.waitForResponse(r=>issued!==undefined && r.request()===issued,{timeout});
+    checkRecordingRequest(page,issued,response.request(),method,type);
+    markRecordingRequest(issued,'action-response');
+    assert(!ambiguous && page.mainFrame()===frame &&
+      new URL(issued.url()).origin===origin && issued.url()===response.url() &&
+      (response.status()<300 || response.status()>=400),'unbound recording response');
+    return response;
+  }finally{page.off('request',begin);}
+}
+
+const visualStatus='/ops/api/recordings/visual-search/status';
+// 자동 조회의 요청을 먼저 구분한다. 그 응답은 수동 새로고침보다 늦게 올 수 있다.
+export async function openRecordingSearch(page,url){
+  const [initial,navigation]=await Promise.all([
+    page.waitForRequest(r=>new URL(r.url()).pathname===visualStatus),page.goto(url)]);
+  assert(navigation.status()===200 && navigation.url()===url && page.url()===url &&
+    initial.url()===new URL(visualStatus,url).href && initial.method()==='GET' &&
+    initial.frame()===page.mainFrame() && initial.resourceType()==='fetch' && !initial.redirectedFrom(),
+    'foreign automatic visual status');
+  markRecordingRequest(initial,'automatic-status');
+}
+
+export async function refreshVisualIndex(page){
+  const [response]=await Promise.all([recordingResponse(page,visualStatus),page.locator('#opsVisualRefresh').click()]);
+  assert.equal(response.status(),200);
+  assert.equal(response.url(),new URL(visualStatus,page.url()).href);
+  const data=await response.json(),index=data.index;
+  const coverage=page.locator('#opsVisualCoverage');
+  // 접힌 상세의 본문도 새 응답과 대조한다. 검색에 사용한 이전 색인 표시는 별개다.
+  await coverage.waitFor({state:'attached'});
+  const lines=(await coverage.textContent()).split('\n');
+  if(index){
+    assert(index.instanceId && lines.some(s=>[['Instance','Generation'],['실행','세대']].some(([label,gen])=>
+      s.startsWith(label+' '+index.instanceId+' · '+gen+' '+(index.generation??'—')+' · '))),'different displayed index');
+    assert.deepEqual(index.channels.map(c=>c.channelId),data.channels.map(c=>c.channelId));
+    for(const c of index.channels)assert(lines.some(s=>s.startsWith(c.channelId+' · ') &&
+      s.includes(' '+(c.indexedFrames??'—')+' / '+(c.unknownTimeFrames??'—')+' · UTC ')),'different channel count');
+  }else assert(!data.searchAvailable && lines.some(l=>['게시 색인 없음','No published index'].includes(l)));
+  assert.deepEqual(await page.locator('#opsVisualChannels option').evaluateAll(nodes=>nodes.map(n=>n.value)),
+    data.channels.map(c=>c.channelId));
+  return data;
+}
+
+export function checkSearchQuery(query,input,{visual=false,pages=false,cursor}={}){
+  const expected=new URLSearchParams({channelIds:'9001',startTimeMs:String(input.anchor),endTimeMs:String(input.anchor+60000),
+    limit:visual||pages?'20':'50',...(visual?{text:'A moving ball',threshold:'-1'}:
+      {includeUnplaced:'false',object:'ball',track:pages?'track-pages':'track-ui'})});
+  if(cursor)expected.set('cursor',cursor);
+  assert.deepEqual([...query].sort(),[...expected].sort(),'wrong recording query');
+}
+
+export async function checkSearchRows(page,visual,data,input,pages=false){
+  const id=visual?'#opsVisual':'#opsSearch',q=data.appliedQuery;
+  assert(q.startTimeMs===input.anchor && q.endTimeMs===input.anchor+60000);
+  assert.deepEqual(q.channelIds,['9001']);
+  const applied=await page.locator(id+'Applied').innerText();
+  for(const part of ['9001',new Date(input.anchor).toISOString(),new Date(input.anchor+60000).toISOString()])assert(applied.includes(part));
+  assert.equal(q.limit,visual||pages?20:50);
+  if(visual)assert(q.text==='A moving ball' && q.threshold===-1 && applied.includes(q.text));
+  else{
+    const track=pages?'track-pages':'track-ui';
+    assert.deepEqual(q.object,['ball']);
+    assert.deepEqual(q.track,[track]);
+    assert(q.includeUnplaced===false && applied.includes(track) && applied.includes('ball') &&
+      data.snapshotId && data.snapshotId===data.searchBasis?.snapshotId && applied.includes(data.snapshotId),
+      'wrong displayed search snapshot');
+  }
+  const hits=data.items.map(i=>i.id);
+  assert(hits.length && hits.every(Boolean) && new Set(hits).size===hits.length && data.items.every(i=>i.channelId==='9001'));
+  assert.deepEqual(await page.locator(id+'Rows button[data-hit-id]').evaluateAll(nodes=>nodes.map(n=>n.dataset.hitId)),hits);
+  return applied;
+}
+
 async function submit(page, test, input) {
   const local = ms => new Date(ms).toISOString().slice(0,16);
   await page.locator('#opsSearchChannels').selectOption('9001');
@@ -83,7 +198,7 @@ async function submit(page, test, input) {
 }
 
 async function submitQuery(page, test, input) {
-  const [response] = await Promise.all([page.waitForResponse(r => new URL(r.url()).pathname === search),
+  const [response] = await Promise.all([recordingResponse(page,search),
     page.locator(test.control).press('Enter')]);
   assert.equal(response.status(), 200);
   const data = await response.json();
@@ -91,10 +206,9 @@ async function submitQuery(page, test, input) {
   assert.deepEqual(data.items.map(x => x.observationId), ['search-frame-60','search-frame-30']);
   assert(data.snapshotId && data.items.every(x => x.channelId === '9001' && x.segmentId === input.segment && x.playable));
   const query = new URL(response.url()).searchParams;
-  for (const [key,value] of Object.entries({channelIds:'9001', startTimeMs:input.anchor, endTimeMs:input.anchor + 60000,
-    object:'ball', track:'track-ui'})) assert.equal(query.get(key), String(value));
+  checkSearchQuery(query,input);
   await page.locator(rows).nth(1).waitFor();
-  assert.deepEqual(await page.locator(rows).evaluateAll(nodes => nodes.map(n => n.dataset.hitId)), data.items.map(x => x.id));
+  await checkSearchRows(page,false,data,input);
   return {query, snapshot:data.snapshotId, items:data.items};
 }
 
@@ -151,26 +265,34 @@ export async function observeVideo(page) {
   });
 }
 
+export function checkOriginalSeek(params,batch,index,visual=false){
+  const wanted=visual?new URLSearchParams({channelId:'9001'}):new URLSearchParams(batch.query);
+  wanted.delete('cursor');
+  if(!visual){
+    assert(batch.snapshot);
+    wanted.set('snapshotId',batch.snapshot);
+    wanted.set('originalOnly','1');
+  }
+  wanted.set('hitId',batch.items[index].id);
+  assert.deepEqual([...params].sort(),[...wanted].sort());
+}
+
 async function exact(page, batch, index, input) {
   const expected = index === 0 ? 2 : 1;
   const media = '/ops/api/recordings/media/' + input.segment;
   const [response, transfer] = await Promise.all([
-    page.waitForResponse(r => new URL(r.url()).pathname === seek),
-    page.waitForResponse(r => new URL(r.url()).pathname === media && r.request().resourceType() === 'media'),
+    recordingResponse(page,seek),
+    recordingResponse(page,media,'GET','media'),
     page.locator(play).press('Enter'),
   ]);
   const params = new URL(response.url()).searchParams;
-  const wanted = new URLSearchParams(batch.query);
-  wanted.delete('cursor');
-  wanted.set('snapshotId', batch.snapshot);
-  wanted.set('hitId', batch.items[index].id);
-  wanted.set('originalOnly', '1');
-  assert.deepEqual([...params].sort(), [...wanted].sort());
+  checkOriginalSeek(params,batch,index);
   assert.equal(response.status(), 200);
   const answer = await response.json();
   assert(answer.playable && answer.seekAvailable && answer.hitId === batch.items[index].id && answer.playbackUrl === media);
   assert.equal(answer.timeBasis, 'verified-native-file-presentation');
   assert(Math.abs(answer.frameDurationSeconds - 1/30) < 0.00001 && Math.abs(answer.targetSeconds - expected) <= 1/30);
+  assert.equal(transfer.url(),new URL(media,page.url()).href);
   assert.equal(transfer.status(), 206);
   assertSearchRange(transfer.headers()['content-range']);
   assert.equal(transfer.headers()['cache-control'], 'no-store');
@@ -237,7 +359,7 @@ async function missingOriginal(page, batch, input, first) {
     assert.equal(await page.locator(player).count(),0);
     page.on('request',watch);
     const [missing] = await Promise.all([
-      page.waitForResponse(r=>new URL(r.url()).pathname===seek),
+      recordingResponse(page,seek),
       page.locator(play).press('Enter'),
     ]);
     const actual = new URL(missing.url());
@@ -280,7 +402,7 @@ async function expiryResponse(page, expectedUrl, record, timeout) {
   page.on('requestfailed',failed);
   let timer;
   try {
-    const response = await page.waitForResponse(r=>new URL(r.url()).pathname===seek,{timeout});
+    const response = await recordingResponse(page,seek,'GET','fetch',timeout);
     const request = response.request();
     const header = {request:response.url(), method:request.method(), status:response.status()};
     record('response',header);
@@ -551,18 +673,20 @@ async function supersede(page, batch) {
   page.on('request',observe);
   await page.route(match, async route => {
     try {
-      const response = await route.fetch();
+      const response = await route.fetch({maxRedirects:0});
       assert.equal(response.status(),200);
-      held.resolve();
+      held.resolve(route.request());
       await release.promise;
       await route.fulfill({response});
       finished.resolve();
     } catch (error) { held.reject(error); finished.resolve(error); }
   });
   try {
-    await Promise.all([page.waitForRequest(r => match(new URL(r.url()))),page.locator(play).press('Enter')]);
-    await held.promise;
-    const cancelled = page.waitForEvent('requestfailed', r => match(new URL(r.url())));
+    const [issued,intercepted] = await Promise.all([page.waitForRequest(r => match(new URL(r.url()))),
+      held.promise,page.locator(play).press('Enter')]);
+    checkRecordingRequest(page,issued,intercepted);
+    checkOriginalSeek(new URL(issued.url()).searchParams,batch,0);
+    const cancelled = page.waitForEvent('requestfailed', r => r===issued);
     await select(page,batch,1);
     release.resolve();
     const [request,error] = await Promise.all([cancelled,finished.promise]);
@@ -627,10 +751,11 @@ async function checkSearchLogout(page, test, latest, input, record) {
   const logout = await page.context().request.post(base + '/logout',{headers:{Origin:base},maxRedirects:0});
   record('logout',{status:logout.status()});
   assert.equal(logout.status(),302);
-  const [loggedOut] = await Promise.all([page.waitForResponse(r => new URL(r.url()).pathname === seek),
+  const [loggedOut] = await Promise.all([recordingResponse(page,seek),
     page.locator(play).press('Enter')]);
   record('logout-seek',{status:loggedOut.status()});
   assert.equal(loggedOut.status(),401);
+  checkOriginalSeek(new URL(loggedOut.url()).searchParams,latest,0);
   const notice = page.locator('body > [role="alert"]');
   const reopen = notice.locator('a');
   await reopen.waitFor({state:'visible'});

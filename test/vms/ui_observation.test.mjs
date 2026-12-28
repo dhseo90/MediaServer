@@ -543,27 +543,50 @@ test('a missing asset is not a mismatched hook, and playback must be absent',()=
 
 test('evidence rejection and a lost committed response remain separate until owner sealing',()=>{
   const source={commit:'1'.repeat(40),tree:'2'.repeat(40)};
-  const path='/ops/api/recordings/search/evidence',hit='owned-recording';
-  const row={id:'VMS-EVIDENCE-PRESERVE',role:'admin',normal:{structured:{hit}},
+  const path='/ops/api/recordings/search/evidence',hit='or:15:search-frame-30',list='/ops/api/recordings/evidence';
+  const input={segment:'owned',sha256:digest('fixture')};
+  const frame=(kind,hit,pts)=>{
+    const id='ep-'+digest(kind);
+    return {kind,hit,pts,id,source:input.sha256,png:digest('png-'+kind),file:list+'/'+id+'/assets/0',
+      decoded:{width:640,height:360,rgb:digest('rgb-'+kind)}};
+  };
+  const structured=frame('structured',hit,1e9),scene=frame('visual','frame:5:owned:2000000000',2e9);
+  const denied=[list+'?channelId=9001',list+'/'+scene.id,scene.file].map(pathname=>({pathname,status:403}));
+  const viewer={id:'VMS-EVIDENCE-DENY',role:'viewer',normal:{role:'viewer'},error:{denied},boundary:{assetDenied:true}};
+  const row={id:'VMS-EVIDENCE-PRESERVE',role:'admin',normal:{structured,scene},
     error:{rejected:{hit,path,status:400,originalOnly:'1',packages:0,responseSha256:digest('refused')},
-      uncertainAfterCommit:true,logout:401},boundary:{readback:true,writes:[path,path,path]}};
-  const run=(statuses,edit=()=>{},tamper=false)=>{
-    const cases=[structuredClone(row)];
-    edit(cases[0]);
+      uncertainAfterCommit:true,logout:401},boundary:{readback:true,writes:[path,path,'/ops/api/recordings/visual-search/evidence']}};
+  const run=(statuses,edit=()=>{},tamper=false,change=()=>{})=>{
+    const cases=structuredClone([row,viewer]);
+    edit(...cases);
+    const get=(pathname,status=200)=>({method:'GET',pathname,status});
+    const send=i=>({method:'POST',pathname:row.boundary.writes[i],status:statuses[i]});
+    const read=item=>[get(list+'/'+item.id),get(item.file)];
+    const wire=[get('/ops/api/recordings/search'),send(0),get(list),get(list),send(1),get(list),
+      ...read(structured),get('/ops/api/recordings/visual-search'),send(2),...read(scene),
+      get(list),...read(scene),...read(structured),...read(scene),get(list,401)];
+    change(wire);
     const raw={'evidence-before-cleanup.json':JSON.stringify({source,cleanupPending:true,cases}),
-      'evidence-http.jsonl':statuses.map(status=>JSON.stringify({method:'POST',pathname:path,status})).join('\n')};
-    const config=JSON.stringify({selection:'--evidence',auth:'auto',serverPid:34,ids:['VMS-EVIDENCE'],
+      'recording-before-start.json':JSON.stringify(input),
+      'evidence-http.jsonl':wire.map(r=>JSON.stringify(r)).join('\n')};
+    const config=JSON.stringify({selection:'--evidence',auth:'auto',serverPid:34,ids:['VMS-EVIDENCE'],recordingInput:input,
       observationInputs:Object.fromEntries(Object.entries(raw).map(([name,data])=>[name,digest(data)]))});
     raw['configuration.json']=config;
     if(tamper) raw['evidence-http.jsonl']+=' ';
-    const checks=Object.fromEntries(['normal','error','boundary'].map(k=>[k,{observed:JSON.stringify([{id:row.id,observed:cases[0][k]}])}]));
+    const checks=Object.fromEntries(['normal','error','boundary'].map(k=>[k,{observed:JSON.stringify(cases.map(r=>({id:r.id,observed:r[k]})))}]));
     verifyStoredCases({id:'VMS-EVIDENCE',invocationId:'inv',cases,configuration:digest(config),...source},
       {checks},file=>Buffer.from(raw[file.split('/').at(-1)]));
   };
   const statuses=[400,503,201];
   run(statuses);
+  for(const change of [w=>w.pop(),w=>w.splice(6,2),w=>w[14].pathname=structured.file,
+    w=>w.splice(0,w.length,...w.filter(r=>r.method==='POST'))])
+    assert.throws(()=>run(statuses,undefined,false,change),/wrong evidence exchange/);
   for(const bad of [[503,400,201],[400,201],[400,503,400]]) assert.throws(()=>run(bad));
   for(const edit of [r=>r.error.rejected.hit='different',r=>r.error.rejected.packages=1,
+    r=>r.normal.scene.hit='other',r=>r.normal.structured.pts=2e9,r=>r.normal.scene.file=structured.file,
+    r=>r.normal.structured.source=digest('another'),r=>r.normal.scene.decoded={},(_,v)=>v.error.denied.pop(),
+    (_,v)=>v.error.denied[1]=v.error.denied[0],
     r=>r.error.uncertainAfterCommit=false,r=>r.role='viewer']) assert.throws(()=>run(statuses,edit));
   assert.throws(()=>run(statuses,undefined,true));
 });

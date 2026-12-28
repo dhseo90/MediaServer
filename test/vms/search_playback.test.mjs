@@ -82,9 +82,12 @@ const expiryBytes = Buffer.from('{"error":"search-snapshot-expired"}\n');
 
 function expiryFixture({terminal='requestfinished', afterHeaders=false, body=async()=>expiryBytes, url=seekUrl}={}) {
   const page = new EventEmitter();
-  const request = {method:()=> 'GET'};
+  page.url=()=>seekUrl;
+  page.mainFrame=()=>page;
+  const request = {method:()=> 'GET',frame:()=>page,resourceType:()=>'fetch',url:()=>url,redirectedFrom:()=>null,redirectedTo:()=>null};
   page.waitForResponse = async predicate => {
     const response = {url:()=>url, status:()=>410, request:()=>request, body};
+    page.emit('request',request);
     assert(predicate(response));
     if (terminal && afterHeaders) setImmediate(()=>page.emit(terminal,request));
     else if (terminal) page.emit(terminal,request);
@@ -203,4 +206,173 @@ test('a single seek response is consumed without replacing the reply or refetchi
     assert.equal(calls.length,3);
   }finally{restore();}
   assert.equal(window.fetch,original);
+});
+
+test('자동 색인과 같은 주소의 수동 조회는 요청 객체와 실제 표시 세대 및 표본이 일치해야 한다',async()=>{
+  const {openRecordingSearch,refreshVisualIndex}=await import('./search_detail_browser.mjs');
+  const url='http://127.0.0.1:9000/ops/search',statusUrl=url.replace('/search','/api/recordings/visual-search/status');
+  async function run(edit=()=>{},reverse=false){
+    const page=new EventEmitter(),frame={},make=()=>({frame:()=>frame,method:()=>'GET',resourceType:()=>'fetch',
+      url:()=>statusUrl,redirectedFrom:()=>null,redirectedTo:()=>null});
+    const automatic=make(),manual=make(),stage={coverage:'Instance run-a · Generation 4 · Published 10\n9001 · Samples / unknown time 4 / 0 · UTC — – —',
+      channels:['9001'],body:{channels:[{channelId:'9001'}],searchAvailable:true,index:{instanceId:'run-a',generation:4,
+        channels:[{channelId:'9001',indexedFrames:4,unknownTimeFrames:0}]}}};
+    edit(stage,manual);
+    const requested=Promise.withResolvers(),loaded=Promise.withResolvers();
+    Object.assign(page,{url:()=>url,mainFrame:()=>frame,waitForRequest:async filter=>{
+      const request=await requested.promise;assert(filter(request));return request;
+    },goto:async()=>{page.emit('request',automatic);requested.resolve(automatic);return {status:()=>200,url:()=>url};},
+    waitForResponse:async predicate=>{
+      await loaded.promise;
+      const ordered=reverse?[manual,automatic]:[automatic,manual];
+      return ordered.map(r=>({request:()=>r,status:()=>200,url:r.url,json:async()=>r===manual?stage.body:null})).find(predicate);
+    },locator:selector=>({
+      click:async()=>{assert.equal(selector,'#opsVisualRefresh');page.emit('request',manual);
+        if(stage.duplicate)page.emit('request',make());loaded.resolve();},
+      waitFor:async()=>assert.equal(selector,'#opsVisualCoverage'),textContent:async()=>stage.coverage,
+      evaluateAll:fn=>fn(stage.channels.map(value=>({value})))
+    })});
+    await openRecordingSearch(page,url);
+    try{assert.equal(await refreshVisualIndex(page),stage.body);}
+    finally{assert.equal(page.listenerCount('request'),0);}
+  }
+  for(const reverse of [true,false]){
+    await run(undefined,reverse);
+    for(const edit of [s=>s.duplicate=true,s=>s.body.index.generation=5,s=>s.body.index.channels[0].indexedFrames=3,
+      s=>s.channels=['9002'],s=>s.coverage='',(_,r)=>r.method=()=>'POST',(_,r)=>r.frame=()=>({}),
+      (_,r)=>r.url=()=>statusUrl+'?old=1',(_,r)=>r.redirectedFrom=()=>({})])await assert.rejects(run(edit,reverse));
+  }
+});
+
+test('검색과 증거 화면의 질의와 적용 범위·선택 행·스냅샷을 함께 확인한다',async()=>{
+  const {checkSearchRows,checkSearchQuery}=await import('./search_detail_browser.mjs');
+  const input={anchor:1800000000000},end=input.anchor+60000;
+  for(const pages of [false,true])for(const visual of [false,true]){
+    const track=pages?'track-pages':'track-ui',cursor=pages&&!visual?'next':undefined;
+    const limit=visual||pages?20:50,opts={pages,visual,cursor};
+    const query=new URLSearchParams({channelIds:'9001',startTimeMs:String(input.anchor),endTimeMs:String(end),limit:String(limit),
+      ...(visual?{text:'A moving ball',threshold:'-1'}:{object:'ball',track,includeUnplaced:'false'}),...(cursor?{cursor}:{})});
+    checkSearchQuery(query,input,opts);
+    for(const key of query.keys()){
+      const changed=new URLSearchParams(query);
+      changed.append(key,query.get(key));
+      assert.throws(()=>checkSearchQuery(changed,input,opts));
+      changed.set(key,'different');
+      assert.throws(()=>checkSearchQuery(changed,input,opts));
+    }
+    const data={appliedQuery:{channelIds:['9001'],startTimeMs:input.anchor,endTimeMs:end,limit,
+      ...(visual?{text:'A moving ball',threshold:-1}:{object:['ball'],track:[track],includeUnplaced:false})},
+      snapshotId:'snapshot-a',searchBasis:{snapshotId:'snapshot-a'},items:['one','two'].map(id=>({id,channelId:'9001'}))};
+    const title=['9001',new Date(input.anchor).toISOString(),new Date(end).toISOString(),
+      visual?'A moving ball':'ball '+track+' snapshot-a'].join(' ');
+    const read=(text=title,ids=['one','two'],result=data)=>checkSearchRows({locator:()=>({innerText:()=>text,
+      evaluateAll:fn=>fn(ids.map(hitId=>({dataset:{hitId}})))})},visual,result,input,pages);
+    await read();
+    await assert.rejects(read(title,['two','one']));
+    await assert.rejects(read(title,['one']));
+    await assert.rejects(read(title.replace(visual?'ball':'snapshot-a','stale')));
+    await assert.rejects(read(title,undefined,{...data,appliedQuery:{...data.appliedQuery,startTimeMs:0}}));
+  }
+});
+
+test('발급 거부 뒤 정상 빈 화면과 후속 회차의 전체 패키지 목록을 구별한다',async()=>{
+  const {checkEvidenceList}=await import('./evidence_browser.mjs');
+  async function run(count,edit=()=>{}){
+    const expected=Array.from({length:count},(_,n)=>({id:'ep-'+String(n).padStart(64,'0'),channelId:'9001'}));
+    const page=new EventEmitter(),base='http://127.0.0.1:9000/ops/api/recordings/evidence';
+    let index=0,shown,pending;
+    Object.assign(page,{mainFrame:()=>page,url:()=>base,waitForResponse:predicate=>{
+      pending=Promise.withResolvers();return pending.promise.then(pair=>pair.find(predicate));
+    },locator:selector=>({selectOption:()=>{},inputValue:()=>'v1',click:()=>{
+      if(selector==='#opsEvidenceRefresh')index=0;
+      else{assert.equal(selector,'#opsEvidenceNext');index+=20;}
+      const items=expected.slice(index,index+20),after=index?expected[index-1].id:null;
+      shown={items,nextAfter:index+20<count?items.at(-1).id:null,ids:items.map(i=>i.id),empty:'보존한 증거가 없습니다.',
+        url:base+'?channelId=9001'+(after?'&after='+after:'')};
+      edit(shown,index);
+      const req={method:()=>'GET',resourceType:()=>'fetch',frame:()=>page,url:()=>shown.url,redirectedFrom:()=>null,redirectedTo:()=>null};
+      page.emit('request',req);
+      const response={request:()=>req,status:()=>200,url:req.url,json:async()=>shown};
+      pending.resolve([{...response,request:()=>({...req}),status:()=>500},response]);
+    },filter:({hasText})=>({waitFor:()=>{assert.equal(selector,'#opsEvidenceStatus');assert.match(shown.empty,hasText);}}),
+    waitFor:()=>assert(selector.includes(shown.ids[0])),isDisabled:()=>shown.nextAfter===null,
+    evaluateAll:fn=>fn(shown.ids.map(packageId=>({dataset:{packageId}})))})});
+    try{
+      const show=await checkEvidenceList(page,expected);
+      if(count>20)for(const item of [expected.at(-1),expected[0],expected.at(-1)]){
+        await show(item.id);
+        assert(shown.ids.includes(item.id));
+      }
+    }finally{assert.equal(page.listenerCount('request'),0);}
+  }
+  for(const n of [0,1,20,21,42])await run(n);
+  await assert.rejects(run(0,s=>s.empty='Loading packages…'));
+  await assert.rejects(run(0,s=>s.ids=['stale']));
+  await assert.rejects(run(0,s=>delete s.nextAfter));
+  await assert.rejects(run(1,s=>s.items=[]));
+  await assert.rejects(run(2,s=>s.ids.reverse()));
+  await assert.rejects(run(21,(s,n)=>{if(n)s.url+='&after=other';}));
+});
+
+test('보류와 취소, 원본 영상 전송은 동일 요청 객체와 프레임에 결속한다',async()=>{
+  const {checkRecordingRequest,recordingResponse}=await import('./search_detail_browser.mjs');
+  const page=new EventEmitter(),url=()=> 'http://localhost:8090/ops/api/recordings/media/selected';
+  const request={url,method:()=>'GET',frame:()=>page,resourceType:()=>'fetch',redirectedFrom:()=>null,redirectedTo:()=>null};
+  Object.assign(page,{mainFrame:()=>page,url});
+  checkRecordingRequest(page,request,request);
+  assert.throws(()=>checkRecordingRequest(page,request,{...request}));
+  const media={...request,resourceType:()=>'media'};
+  for(const change of [null,{frame:()=>({})},{redirectedTo:()=>({})},{method:()=>'POST'},{resourceType:()=>'fetch'}]){
+    const owned={...media,...change};
+    page.waitForResponse=async predicate=>{
+      page.emit('request',owned);
+      const pairs=[media,owned].map(r=>({request:()=>r,url,status:()=>206}));
+      return pairs.find(predicate);
+    };
+    const result=recordingResponse(page,new URL(url()).pathname,'GET','media');
+    if(change)await assert.rejects(result,/unbound recording/);
+    else assert((await result).request()===owned);
+    assert.equal(page.listenerCount('request'),0);
+  }
+});
+
+test('재생할 행과 현재 조회의 원본 요청, 응답의 hit 및 거부된 목록의 채널을 고정한다',async()=>{
+  const {checkWorkspacePlayback}=await import('./search_browser.mjs');
+  const {checkPackageQuery}=await import('./evidence_browser.mjs');
+  const {createHash}=await import('node:crypto');
+  const base='http://127.0.0.1:9020/ops/api/recordings/',file=Buffer.from('original');
+  const input={anchor:1800000000000,segment:'segment',sha256:createHash('sha256').update(file).digest('hex')};
+  const item={id:'selected',channelId:'9001',timeNs:String(BigInt(input.anchor+1000)*1000000n)};
+  const batch={query:new URLSearchParams('channelIds=9001&track=track-pages&cursor=cursor1'),
+    body:{snapshotId:'fresh',items:[item]}};
+  const packages=qs=>({url:()=>base+'evidence?'+qs});
+  checkPackageQuery(packages('channelId=9001'));
+  for(const params of ['channelId=9002','channelId=9001&after=old','channelId=9001&channelId=9001'])
+    assert.throws(()=>checkPackageQuery(packages(params)));
+  for(const visual of [false,true]){
+    const query=visual?'channelId=9001&hitId=selected':
+      'channelIds=9001&track=track-pages&snapshotId=fresh&hitId=selected&originalOnly=1';
+    async function run(edit=()=>{}){
+      const page=new EventEmitter(),pending=Promise.withResolvers(),target=visual?1:0.1;
+      const wire={params:new URLSearchParams(query),row:item.id,selected:'true',
+        body:{hitId:item.id,seekAvailable:true,playable:true,playbackUrl:prefix+input.segment,targetSeconds:target}};
+      edit(wire);
+      const url=()=>base+(visual?'visual-search':'search')+'/seek?'+wire.params;
+      const req={url,method:()=>'GET',resourceType:()=>'fetch',frame:()=>page,redirectedFrom:()=>null,redirectedTo:()=>null};
+      Object.assign(page,{mainFrame:()=>page,url:()=>base,waitForResponse:async fn=>{
+        const r=await pending.promise;assert(fn(r));return r;
+      },waitForFunction:()=>{},request:{get:()=>({status:()=>200,body:()=>file})},
+      locator:()=>({nth:()=>({getAttribute:k=>k==='data-hit-id'?wire.row:wire.selected,click:()=>{}}),
+        click:()=>{page.emit('request',req);pending.resolve({url,request:()=>req,status:()=>200,json:()=>wire.body});},
+        waitFor:()=>{},evaluate:()=>({url:base+'media/'+input.segment,time:target,decoded:[target]})})});
+      return checkWorkspacePlayback(page,visual,batch,0,input);
+    }
+    await run();
+    for(const key of new URLSearchParams(query).keys())await assert.rejects(run(w=>w.params.set(key,'other')));
+    for(const extra of ['cursor','snapshotId','channelId','hitId'])
+      await assert.rejects(run(w=>w.params.append(extra,'other')));
+    await assert.rejects(run(w=>w.body.hitId='other'));
+    await assert.rejects(run(w=>w.row='other'));
+    await assert.rejects(run(w=>w.selected='false'));
+  }
 });

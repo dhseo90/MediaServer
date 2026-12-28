@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import {recordingResponse,checkRecordingRequest,assertSearchRange,markRecordingRequest} from './search_detail_browser.mjs';
 import {roleContext} from './live_browser.mjs';
 
 const cases = JSON.parse(fs.readFileSync(new URL('./timeline_cases.json',import.meta.url)));
@@ -23,28 +24,68 @@ export function validateTimelineCases(feature) {
   assert.deepEqual(cases.map(test => test.id),['VMS-TIMELINE-SEEK','VMS-TIMELINE-DENY']);
 }
 
-async function query(page,anchor,snapshot) {
+// 상태 조회가 채널을 채운 뒤 발생시키는 자동 요청은 응답 도착 순서와 무관하게 분리한다.
+async function openTimeline(page,url){
+  const [initial,response]=await Promise.all([page.waitForRequest(matches(timeline)),page.goto(url)]);
+  assert.equal(response.status(),200);
+  assert(page.url()===url && response.url()===url && !response.request().redirectedFrom() &&
+    initial.frame()===page.mainFrame() && new URL(initial.url()).origin===new URL(url).origin &&
+    initial.method()==='GET' && !initial.redirectedFrom());
+  markRecordingRequest(initial,'automatic-timeline');
+}
+
+export async function queryTimeline(page,anchor,segment,snapshot) {
   // datetime-local은 브라우저 시간대, 선택 입력은 UTC다.
   const [start,end] = await page.evaluate(ms => [ms,ms+60000].map(value =>
     new Date(value-new Date(value).getTimezoneOffset()*60000).toISOString().slice(0,16)),anchor);
   await page.locator('#opsRecordingStartTime').fill(start);
   await page.locator('#opsRecordingEndTime').fill(end);
-  const [response] = await Promise.all([page.waitForResponse(matches(timeline)),
+  const [response]=await Promise.all([recordingResponse(page,timeline),
     page.locator('#opsRecordingChannelFilter').selectOption('9001')]);
   assert.equal(response.status(),200);
-  const params = new URL(response.url()).searchParams;
-  assert.equal(params.get('channelId'),'9001');
-  assert.equal(params.get('startTimeMs'),String(anchor));
-  assert.equal(params.get('endTimeMs'),String(anchor+60000));
-  if(snapshot)Object.assign(snapshot,await response.json());
+  const params=new URL(response.url()).searchParams;
+  assert.deepEqual([...params].sort(),Object.entries({channelId:'9001',startTimeMs:String(anchor),
+    endTimeMs:String(anchor+60000),offset:'0',limit:'100'}).sort());
+  const data=await response.json(),{items,unplacedItems,total,unplacedTotal}=data;
+  assert(data.offset===0 && data.limit===100 && Array.isArray(items) && Array.isArray(unplacedItems) && Number.isSafeInteger(total) && total>=0 &&
+    Number.isSafeInteger(unplacedTotal) && unplacedTotal>=0 &&
+    items.length===Math.min(100,total) && unplacedItems.length===Math.min(100,unplacedTotal));
+  const all=items.concat(unplacedItems);
+  assert(all.every(i=>i.channelId==='9001' && i.itemId && ['event','continuous'].includes(i.kind)) &&
+    new Set(all.map(i=>i.itemId)).size===all.length,'foreign or duplicate recording');
+  const file=items.filter(i=>i.segmentId===segment && i.kind==='continuous');
+  assert(file.length===1 && file[0].playable===true && file[0].playbackUrl==='/ops/api/recordings/media/'+segment,
+    'wrong timeline original');
   await page.locator('#opsRecordingTimelineRows button').first().waitFor();
+  const original=await page.locator('#opsRecordingOriginalView').isChecked();
+  const visible=items.filter(i=>original || i.kind==='event' || i.hideByEvent!==true);
+  const selected=visible.find(i=>i.kind==='event' && i.playable) ?? visible.find(i=>i.playable);
+  for(const [selector,list] of [['Timeline',visible],['Unplaced',unplacedItems]]){
+    const nodes=page.locator('#opsRecording'+selector+'Rows button');
+    const rendered=await nodes.evaluateAll(buttons=>buttons.map(b=>[b.textContent,b.getAttribute('aria-pressed')]));
+    assert.equal(rendered.length,list.length);
+    const labels=await page.evaluate(rows=>rows.map(r=>[r.startTimeMs,r.endTimeMs].map(v=>new Date(Number(v)).toLocaleString())),list);
+    for(const [i,row] of list.entries()){
+      const [text,pressed]=rendered[i];
+      assert.match(text,row.kind==='event'?/이벤트|Event/i:/상시녹화|Continuous/i);
+      if(selector==='Timeline'){
+        assert(Number(row.startTimeMs)<anchor+60000 && Number(row.endTimeMs)>anchor && Number(row.endTimeMs)>Number(row.startTimeMs));
+        assert(labels[i].every(value=>text.includes(value)),'wrong displayed timeline range');
+      }
+      assert.equal(pressed,String(row===selected));
+    }
+  }
+  assert.equal(await page.locator('#opsRecordingPlayer').getAttribute('src'),selected?.playbackUrl??null);
+  if(snapshot)Object.assign(snapshot,{items,range:{page:new URL(page.url()).pathname,url:response.url(),
+    count:visible.length,unplaced:unplacedItems.length,segment:file[0].segmentId,
+    original:file[0].playbackUrl,selected:selected?.playbackUrl??null,bodySha256:hash(await response.body())}});
   return response.url();
 }
 
 async function refusal(page,ms,reason) {
-  const [response] = await Promise.all([page.waitForResponse(matches(seek)),page.locator(submit).press('Enter')]);
+  const [response] = await Promise.all([recordingResponse(page,seek),page.locator(submit).press('Enter')]);
   assert.equal(response.status(),200);
-  assert.equal(new URL(response.url()).searchParams.get('utcNs'),nanos(ms));
+  assert.deepEqual([...new URL(response.url()).searchParams].sort(),[['channelId','9001'],['utcNs',nanos(ms)]]);
   assert.deepEqual(await response.json(),{seekAvailable:false,reason});
   const status = page.locator('[data-timeline-phase="'+reason+'"]');
   await status.waitFor();
@@ -64,7 +105,7 @@ async function supersede(page,anchor) {
       const response = await route.fetch({maxRedirects:0});
       assert.equal(response.status(),200);
       assert.equal((await response.json()).seekAvailable,true);
-      held.resolve();
+      held.resolve(route.request());
       await release.promise;
       await route.fulfill({response});
       done.resolve();
@@ -72,10 +113,12 @@ async function supersede(page,anchor) {
   });
   try {
     await page.locator(utc).fill(iso(anchor+1016));
-    await Promise.all([held.promise,page.waitForRequest(r => match(new URL(r.url()))),page.locator(submit).click()]);
+    const [intercepted,issued]=await Promise.all([held.promise,page.waitForRequest(r => match(new URL(r.url()))),page.locator(submit).click()]);
+    checkRecordingRequest(page,issued,intercepted);
+    assert.deepEqual([...new URL(issued.url()).searchParams].sort(),[['channelId','9001'],['utcNs',nanos(anchor+1016)]]);
     await page.locator('#opsRecordingOriginalView').click();
     assert.equal(await page.locator('[data-timeline-phase="loading"]').count(),1);
-    const cancelled = page.waitForEvent('requestfailed',r => match(new URL(r.url())));
+    const cancelled = page.waitForEvent('requestfailed',r => r===issued);
     await page.locator(utc).fill(iso(anchor+1000));
     const uncertain = await refusal(page,anchor+1000,'timeline-uncertain');
     release.resolve();
@@ -151,10 +194,11 @@ async function observeFrames(page) {
 async function exact(page,input) {
   const ms = input.anchor+1016;
   await page.locator(utc).fill(iso(ms));
-  const [response,transfer] = await Promise.all([page.waitForResponse(matches(seek)),
-    page.waitForResponse(r => matches(media)(r) && r.request().resourceType()==='media'),
+  const [response,transfer] = await Promise.all([recordingResponse(page,seek),
+    recordingResponse(page,media,'GET','media'),
     page.locator(submit).press('Enter')]);
   assert.equal(response.status(),200);
+  assert.deepEqual([...new URL(response.url()).searchParams].sort(),[['channelId','9001'],['utcNs',nanos(ms)]]);
   const answer = await response.json();
   assert.equal(answer.seekAvailable,true);
   assert.equal(answer.channelId,'9001');
@@ -167,11 +211,11 @@ async function exact(page,input) {
   assert.match(answer.binding,/^[a-f0-9]{64}$/);
   const url = new URL(transfer.url());
   assert.equal(url.origin,new URL(page.url()).origin);
-  assert.deepEqual(Object.fromEntries(url.searchParams),{channelId:'9001',utcNs:nanos(ms),binding:answer.binding});
+  assert.deepEqual([...url.searchParams].sort(),Object.entries({channelId:'9001',utcNs:nanos(ms),binding:answer.binding}).sort());
   assert.equal(transfer.status(),206);
   assert.equal(transfer.headers()['cache-control'],'no-store');
   const range = transfer.headers()['content-range'];
-  assert.match(range,/^bytes \d+-\d+\/\d+$/);
+  assertSearchRange(range);
   await page.locator('[data-timeline-phase="exact"]').waitFor();
   assert((await page.locator(clock).innerText()).includes('± 2001000 ns'));
   assert.equal(await page.locator('#opsRecordingPlayer').getAttribute('src'),null);
@@ -276,9 +320,9 @@ export async function checkTimeline(browser,handle,feature,isolateContext,record
     const errors = [];
     page.on('pageerror',error => errors.push(error.name));
     await observeFrames(page);
-    assert.equal((await page.goto(base+test.route)).status(),200);
+    await openTimeline(page,base+test.route);
     const window=runtime.durationIteration?{}:null;
-    const list = await query(page,recordingInput.anchor,window);
+    const list = await queryTimeline(page,recordingInput.anchor,recordingInput.segment,window);
     const refusals = await boundaries(page,recordingInput.anchor,window?.items);
     const {seekUrl,mediaUrl,...normal} = await exact(page,recordingInput);
     const captures = [];
@@ -288,8 +332,10 @@ export async function checkTimeline(browser,handle,feature,isolateContext,record
       }
     }
     const switched = await switchToFile(page,recordingInput);
-    assert.equal((await page.goto(base+'/ops/events')).status(),200);
-    await query(page,recordingInput.anchor);
+    await openTimeline(page,base+'/ops/events');
+    const events=window?{}:null;
+    await queryTimeline(page,recordingInput.anchor,recordingInput.segment,events);
+    if(window)normal.ranges=[window.range,events.range];
     assert.equal(await page.locator('#opsRecordingSeek, .recording-clock').count(),0);
     assert.deepEqual(errors,[]);
     assert.deepEqual(admin.blocked,[]);

@@ -162,6 +162,8 @@ async function readWebSocketSession(pathname, options = {}) {
     socket.addEventListener("message", (event) => {
       try {
         const payload = JSON.parse(String(event.data));
+        // 제어 응답과 재전송을 포함해 요약에서 사라질 수 있는 필드도 먼저 검사한다.
+        if (metadataShape(payload).forbidden) throw new Error("private material in WebSocket metadata");
         if (payload.schema === "media-server.va.metadata-control.v1") {
           controls.push(payload);
         } else {

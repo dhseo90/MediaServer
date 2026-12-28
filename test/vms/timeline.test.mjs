@@ -59,3 +59,49 @@ test('only product storage samples and paired recovery observations are eligible
     assert.throws(()=>storageMeasurements(copy));
   }
 });
+
+import {EventEmitter} from 'node:events';
+import {queryTimeline} from './timeline_browser.mjs';
+
+// 이전 자동 조회와 새 조회의 주소가 같더라도 발행 객체를 뒤바꿀 수 없다.
+test('두 화면에서 자동 응답과 수동 요청을 분리하고 화면·재생 귀속을 대조한다',async()=>{
+  const origin='http://127.0.0.1:9000';
+  async function run(route,start,auto,change,reverse){
+    const page=new EventEmitter();
+    const frame={},url=ms=>origin+'/ops/api/recordings/timeline?channelId=9001&startTimeMs='+ms+'&endTimeMs='+(ms+60000)+'&offset=0&limit=100';
+    const file='/ops/api/recordings/media/demo',item={itemId:'1',channelId:'9001',kind:'continuous',segmentId:'demo',
+      playable:true,playbackUrl:file,startTimeMs:String(start),endTimeMs:String(start+4000)};
+    const data={total:1,unplacedTotal:0,offset:0,limit:100,items:[item],unplacedItems:[]};
+    const req=ms=>({url:()=>url(ms),method:()=>'GET',resourceType:()=>'fetch',frame:()=>frame,redirectedFrom:()=>null,redirectedTo:()=>null});
+    const old=req(auto),current=req(start);
+    const screen={player:file,text:'상시녹화 '+[start,start+4000].map(v=>new Date(v).toLocaleString()).join(' ~ '),pressed:'true'};
+    change?.(current,data,screen);
+    const response=r=>({status:()=>200,url:r.url,request:()=>r,json:async()=>r===current?data:{},body:async()=>Buffer.from(JSON.stringify(data))});
+    page.url=()=>origin+route;
+    page.mainFrame=()=>frame;
+    page.evaluate=(fn,arg)=>fn(arg);
+    const ready=Promise.withResolvers();
+    page.waitForResponse=predicate=>ready.promise.then(()=>(reverse?[current,old]:[old,current]).map(response).find(predicate));
+    page.locator=selector=>({fill:async()=>{},isChecked:async()=>false,getAttribute:async()=>screen.player,
+      first:()=>({waitFor:async()=>{}}),selectOption:async()=>{page.emit('request',current);ready.resolve();},
+      evaluateAll:async fn=>fn(selector.includes('Unplaced')?[]:[{textContent:screen.text,getAttribute:()=>screen.pressed}])});
+    page.emit('request',old);
+    const snapshot={};
+    try{await queryTimeline(page,start,'demo',snapshot);}finally{assert.equal(page.listenerCount('request'),0);}
+    assert.equal(snapshot.range.url,url(start));
+    assert.equal(snapshot.range.page,route);
+  }
+  for(const page of ['/ops/events','/ops/recordings'])for(const [start,previous] of [[1798396740000,1798393260000],[1798398000000,1798394580000]]){
+    for(const reverse of [false,true])for(const auto of [previous,start]){
+      await run(page,start,auto,null,reverse);
+      await assert.rejects(run(page,start,auto,r=>{const s=r.url();r.url=()=>s.replace(String(start),String(previous));},reverse));
+    }
+    for(const mutation of [
+      r=>r.method=()=>'POST',r=>r.redirectedFrom=()=>({}),r=>r.redirectedTo=()=>({}),r=>r.frame=()=>({}),
+      ...[['9000/','9002/'],['9001','9002'],['offset=0','offset=1'],['limit=100','limit=99'],['limit=100','limit=100&limit=100']]
+        .map(([a,b])=>r=>{const s=r.url();r.url=()=>s.replace(a,b);}),
+      (_,d)=>d.items[0].segmentId='other',(_,d)=>d.items[0].channelId='other',(_,d)=>d.items=[],
+      (_,d)=>d.limit=5,(_,d,v)=>v.player='/other',(_,d,v)=>v.text='상시녹화',(_,d,v)=>v.pressed='false'
+    ])await assert.rejects(run(page,start,start,mutation));
+  }
+});

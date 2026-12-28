@@ -148,7 +148,8 @@ export function metadataShape(frame) {
     const next=pending.pop();
     if(!next || typeof next!=='object')continue;
     for(const [name,value] of Object.entries(next)){
-      if(/password|credential|token|authorization|cookie|assetBody|rawHtml|scriptBody|stylesheetBody/i.test(name) ||
+      if(/password|credential|token|authorization|cookie|assetBody|rawHtml|scriptBody|stylesheetBody|vlm/i.test(name) ||
+        (typeof value==='string' && /^media-server\.(?:[\w-]+\.)*vlm(?:[-._]|$)/i.test(value)) ||
         (typeof value==='string' && /<!doctype html|<script[\s>]|^Bearer\s+\S+|^Set-Cookie:/i.test(value)))forbidden++;
       if(typeof value==='object')pending.push(value);
     }
@@ -160,6 +161,17 @@ export function metadataShape(frame) {
     !Array.isArray(frame.tracks) || !Array.isArray(frame.events) ||
     (frame.schema==='media-server.va.runtime-metadata.v1' && !Array.isArray(frame.scenarios));
   return {keys:Object.keys(frame).sort(),forbidden,invalid:Boolean(invalid)};
+}
+
+// 전송 순번만 증가한 동일 영상은 새 분석 결과가 아니다. 시각과 프레임 역행은 대기하지 않는다.
+export function assetProgress(start,next){
+  for(const sample of [start,next]){
+    if(!Number.isSafeInteger(sample.frameId) || !Number.isFinite(sample.pts) ||
+      !Number.isSafeInteger(sample.sequence) || sample.sequence<=0)throw Error('invalid asset sample');
+  }
+  if(next.frameId<start.frameId || next.pts<start.pts || next.sequence<start.sequence ||
+    (next.frameId===start.frameId)!==(next.pts===start.pts))throw Error('regressed asset sample');
+  return next.frameId>start.frameId && next.sequence>start.sequence;
 }
 
 // 같은 서버의 소유 프로필에서 거부 직후의 원본을 읽는다. 기존 schema 거부와 정상 갱신은 앞에서 완료된다.

@@ -430,10 +430,10 @@ def area_offline(root):
         raise AssertionError('foreign observation accepted')
 
 
-def metadata_offline(root, fault):
+def metadata_offline(root, fault, mode=api.METADATA_DIAGNOSTIC):
     """실제 두 임시 원장의 예약·감독·반환과 실패 보존을 외부 프로세스 대역으로 대조한다."""
     from unittest.mock import Mock, patch
-    mode = api.METADATA_DIAGNOSTIC
+    screens = mode == api.SCREEN_DIAGNOSTIC
     group = root/'.media_server.test/v460-vms'
     unit = group/'VMS-ACCEPTANCE'
     private = unit/'metadata'
@@ -466,6 +466,8 @@ def metadata_offline(root, fault):
                  diagnostic=dict(identity,video=put(root/'video/sample_h264.mp4',{}),browser=chrome['sha256'],
                     plugin=put(root/'lib/gstreamer-1.0/libgstwebrtc.dylib',{}),
                     profile=put(build/'official-build-profile.json',{})))
+    if screens:
+        grant.update(media=[],conditional={mode:api.DURATION_SCREENS})
     request = private/'approval.json'
     plan = dict(source,order=[mode],tools=tools,priorL2=1,maxL2=2,official=0,
                 approvalFile=str(request),approvalSha256=put(request,grant))
@@ -473,13 +475,14 @@ def metadata_offline(root, fault):
     digest = put(planfile,plan)
     if fault=='input':
         put(root/'video/sample_h264.mp4',42)
+    identity_hash=identity['binary']
     monitor = Mock(births={101:1,102:2,103:3},products={101:str(binary)},images={103:(str(browser),b'fixture')},errors=[])
     monitor.host_limit.return_value = False
     monitor.process.return_value = None
     monitor.remaining.return_value = []
     monitor.measurement.return_value = dict(observerErrors=[])
     def session(command, *, env, stdout, **kwargs):
-        require(command==['node','scripts/internal/verify_v390_review4_lab_core_api.mjs','--webrtc-va-metadata-only']
+        require(command==['node','scripts/internal/verify_v390_review4_lab_core_api.mjs','--'+mode+'-only']
                 and env['MEDIA_SERVER_BIN_PATH']==str(binary) and env['MEDIA_SERVER_API_OBSERVATIONS']=='1'
                 and env['MEDIA_SERVER_METADATA_DIAGNOSTIC']==digest, 'metadata child dispatch')
         require(json.loads(feature.read_text())['ownedRun']==json.loads(ledger.read_text())['finalAcceptanceFocused'][-1],
@@ -494,7 +497,8 @@ def metadata_offline(root, fault):
         files['webrtc-metadata.json'] = put(out/'webrtc-metadata.json',report)
         args = ['verify-webrtc-va-metadata','--http-base',http,'--file',report['file'],'--debug-port','51003',
                 '--summary-file',str(state/'webrtc-metadata.json'),'--log-file',str(state/'chrome.log')]
-        child = dict(pid=102,args=args,exitCode=int(fault=='failure'),signal=None)
+        failed = fault in ('failure','early','early-mixed','partial-mixed','startup','startup-live','startup-foreign')
+        child = dict(pid=102,args=args,exitCode=int(failed),signal=None)
         isolation = dict(originalSha256=files[names[-1]],probe=dict(reportSha256=files['webrtc-metadata.json']))
         sample = dict(pid=101,httpBase=http,command=args[0],observed=dict(isolation=isolation))
         result = dict(serverReturned=True,directoryReturned=True,plan=digest,files=files,child=child,sample=sample)
@@ -507,9 +511,78 @@ def metadata_offline(root, fault):
         if fault=='missing':
             (out/'stderr.log').unlink()
         conditions = [dict(id=i,kind=k,evidence=[1]) for i in ('MEDIA-018','MEDIA-020') for k in ('normal','error','boundary')]
-        for row in [dict(ownedDirectory=str(state),pid=101),dict(serverExit=dict(pid=101,requested=True,
-                    forced=fault=='return',elapsedMs=30,signal=None,exitCode=0)),dict(releasedLoopbackPorts=[51001,51002,51003]),
-                    dict(metadataReturn=result),dict(metadataConditions=conditions)]:
+        ports=[51001,51002] if screens else [51001,51002,51003]
+        records=[dict(ownedDirectory=str(state),pid=101),dict(serverExit=dict(pid=101,requested=True,
+                    forced=fault=='return',elapsedMs=30,signal=None,exitCode=0)),dict(releasedLoopbackPorts=ports)]
+        if screens:
+            monitor.products[102]=str(binary)
+            identity=dict(invocation='e'*32,pid=102,localIcePort=54010,httpPort=51004,rtspPort=51005,
+                          binarySha256=identity_hash)
+            cleanup=dict(status='PASS',runtimeEvidence=True,fixtureMode=False,serversStopped=True,
+                         portsClean=True,temporaryArtifactsRemoved=True,serverExit=dict(exitCode=0,signalCode=None))
+            folder=str(state.parent/'media_server_v390_ui-test')
+            if fault in ('foreign-root','startup-foreign'):
+                folder=str(state.parent.parent/'media_server_v390_ui-test')
+            cleanup.update(removedTemporaryArtifacts=[folder],measurement=dict(
+                processes=[dict(pid=102,aliveBefore=True,aliveAfter=False,ownedPorts=[51004,51005])],
+                ports=[dict(port=p,bindableAfter=True,listenerPidsAfter=[]) for p in (51004,51005)],
+                artifacts=[dict(path=folder,existedBefore=True,contained=True,existsAfter=False,bytesAfter=0)]))
+            proof=dict(plan=digest,identity=identity,cleanup=cleanup,primaryPid=101,invocation=identity['invocation'],
+                       icePort=54010,iceReturned=True,serverReturned=True,directoryReturned=True,cycles=[1,2])
+            partial = fault in ('failure','partial-mixed')
+            startup = fault in ('startup','startup-live','startup-foreign')
+            if startup:
+                proof['cycles']=[]
+                proof.pop('identity')
+                proof.update(failure=dict(stage='screen-auth'),startup=dict(runId=identity['invocation'],serverPid=102,
+                             httpPort=51004,rtspPort=51005,temporaryRoot=folder))
+                cleanup.update(runtimeEvidence=False,removedTemporaryArtifacts=[folder],portsClean=fault!='startup-live')
+            elif partial:
+                proof.update(cycles=[1],failure=dict(feature=api.DURATION_SCREENS[1]))
+            else:
+                proof['nextEntry']=api.DURATION_SCREENS[0]
+            for n in ([] if startup else [1] if partial else [1,2,3]):
+                directory=out/('cycle-'+str(n))
+                directory.mkdir(mode=0o700)
+                rows={key:dict(rawSha256=put(directory/(key+'.json'),[key,n])) for key in (api.DURATION_SCREENS if n<3 else api.DURATION_SCREENS[:1])}
+                cycle=dict(identity,iteration=n,features=rows,primaryPid=101)
+                if (n==2 and fault=='mixed') or fault=='partial-mixed':
+                    cycle['invocation']='f'*32
+                put(out/('cycle-'+str(n)+'.json'),cycle)
+            if fault=='missing':
+                proof['cycles']=[1]
+            if fault=='entry':
+                proof.pop('nextEntry')
+            put(out/'screen-return.json',proof)
+            if not failed:
+                records.append(dict(screenReadback=dict(ids=api.DURATION_SCREENS,cycles=[1,2],invocation=identity['invocation'],nextEntry=api.DURATION_SCREENS[0])))
+        else:
+            if fault in ('early','early-mixed'):
+                ports.pop()
+                if fault=='early':
+                    monitor.images.clear()
+                for name in ('chrome.log','managed-metadata-originals.json','webrtc-metadata.json'):
+                    (out/name).unlink()
+                    del files[name]
+                result=dict(serverReturned=True,directoryReturned=True,plan=digest,files=files,
+                            firstError='fixture',phase='selected-tap')
+            elif mode=='safe-029':
+                monitor.births[104]=4
+                sealed=put(out/'managed-post-originals.json',{})
+                files['managed-post-originals.json']=sealed
+                post=dict(original=dict(sha256=sealed),firstFailure=None,registryAssets=dict(requests=12),
+                          cleanup=dict(tap=404,rule=404,receiverClosed=True,portRebound=True,baselineTaps=True))
+                if fault=='post':
+                    post['original']['sha256']='0'*64
+                records.append(dict(managedPost=post))
+                result['ws']=dict(pid=104,exitCode=0,signal=None,args=['verify-ws-metadata','--http-base',http,'--file',report['file']])
+                isolation['assetWindow']={'first':1}
+                records.extend([dict(method='SSE'),dict(method='SSE'),dict(activeTapAssets=dict(requests=12)),
+                                dict(assetEndpoints=[5,6,7])])
+            records.append(dict(metadataReturn=result))
+            if mode!='safe-029':
+                records.append(dict(metadataConditions=conditions))
+        for row in records:
             stdout.write(json.dumps(row,separators=(',',':')).encode()+b'\n')
         child_process=Mock(pid=100)
         child_process.exited.return_value = fault!='timeout'
@@ -567,7 +640,7 @@ assert.throws(()=>check(pins,{commit:plan.commit,tree:'1'.repeat(40)}));
          patch.object(api.subprocess,'check_output',side_effect=read_plan), \
          patch.object(api.subprocess,'call',return_value=0),patch.object(api,'FocusedObservation',return_value=monitor), \
          patch.object(api,'OwnedSession',side_effect=session) as launch,patch.object(api.signal,'signal'), \
-         patch.object(api.time,'monotonic',side_effect=[0,181,182,183,184,185] if fault=='timeout' else [0,1,2,3,4]):
+         patch.object(api.time,'monotonic',side_effect=[0,901 if screens else 181,902,903,904,905] if fault=='timeout' else [0,1,2,3,4]):
         try:
             run(True)
             require(fault!='input','wrong input accepted')
@@ -579,21 +652,31 @@ assert.throws(()=>check(pins,{commit:plan.commit,tree:'1'.repeat(40)}));
             return
         try:
             code=run()
-            require(fault in ('ok','failure','timeout') and code==int(fault!='ok'),'wrong metadata result')
+            require(fault in ('ok','failure','timeout','early','startup') and code==int(fault!='ok'),'wrong metadata result')
         except ValueError as error:
-            require(fault in ('missing','mixed','return') and 'metadata' in str(error)
+            require(fault in ('missing','mixed','return','post','entry','early-mixed','partial-mixed','startup-live','startup-foreign','foreign-root') and ('screen diagnostic' if screens else 'metadata') in str(error)
                     or fault in ('journal','owner') and 'focused return owner' in str(error),error)
         base=json.loads(ledger.read_bytes())
         done=json.loads(feature.read_bytes())
         row=base['finalAcceptanceFocused'][-1]
         require(base['executions']['L2']==2 and row['kind']=='diagnostic' and done['officialExecutions']==0,'wrong cost')
-        if fault in ('missing','mixed','return','journal','owner'):
+        if fault in ('missing','mixed','return','journal','owner','post','entry','early-mixed','partial-mixed','startup-live','startup-foreign','foreign-root'):
             require(row['cleanup']=='unconfirmed' and done['ownedRun']==row and done['resourceHold'],'ownership lost')
         else:
             require(done['finalAcceptanceFocused']==[row] and row['cleanup']=='returned' and not done['ownedRun']
-                    and row['result']=={'ok':'success','failure':'child-exit','timeout':'time-limit'}[fault],'wrong return')
+                    and row['result']=={'ok':'success','failure':'child-exit','startup':'child-exit','early':'child-exit','timeout':'time-limit'}[fault],'wrong return')
+            if screens and fault in ('failure','startup'):
+                require(row['cycles']==([1] if fault=='failure' else []) and row['nextEntry'] is None,'unmeasured screen')
+            if fault=='early':
+                require(row['failedPhase']=='selected-tap' and row['ports']==[51001,51002] and 'browser' not in row,'phantom child')
             if fault=='ok':
-                require(row['conditions']==6 and not row.get('commandResultOnly'),'unbound metadata result')
+                require(not row.get('commandResultOnly'),'missing return')
+                if screens:
+                    require(row['cycles']==[1,2] and row['nextEntry']==api.DURATION_SCREENS[0],'missing second cycle or entry')
+                elif mode=='safe-029':
+                    require(row['assetEndpoints']==[5,6,7],'missing asset readback')
+                else:
+                    require(row['conditions']==6,'unbound metadata result')
         try:
             run()
             raise AssertionError('duplicate reservation')
@@ -1112,8 +1195,16 @@ def offline():
         collection_offline(root)
         area_offline(root)
         focused_offline(root)
+        metadata_offline(root/'missing-entry','entry',api.SCREEN_DIAGNOSTIC)
+        metadata_offline(root/'foreign-post','post','safe-029')
+        for fault in ('early','early-mixed'):
+            metadata_offline(root/fault,fault,'safe-029')
+        for fault in ('partial-mixed','startup','startup-live','startup-foreign','foreign-root'):
+            metadata_offline(root/fault,fault,api.SCREEN_DIAGNOSTIC)
         for fault in ('ok','input','mixed','missing','return','failure','timeout','owner','journal'):
             metadata_offline(root/fault,fault)
+            for mode in ('safe-029',api.SCREEN_DIAGNOSTIC):
+                metadata_offline(root/(mode+'-'+fault),fault,mode)
         with patch.dict(os.environ, {'PATH':'/bin','GH_TOKEN':'fixture','DYLD_INSERT_LIBRARIES':'fixture',
                                      'MEDIA_SERVER_AUTH_USERS_FILE':'foreign'},clear=True):
             child = native.environment(root)

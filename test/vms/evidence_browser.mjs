@@ -4,20 +4,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
-import {prepareRecordingInput,roleContext} from './search_detail_browser.mjs';
+import {prepareRecordingInput,roleContext,recordingResponse,openRecordingSearch,refreshVisualIndex,checkSearchQuery,checkSearchRows} from './search_detail_browser.mjs';
 
 export {prepareRecordingInput};
 const cases=JSON.parse(fs.readFileSync(new URL('evidence_cases.json',import.meta.url)));
 const api='/ops/api/recordings/', packages=api+'evidence';
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
-const route=pathname=>r=>new URL(r.url()).pathname===pathname;
 const stamp=ms=>new Date(ms).toISOString().slice(0,16);
 export function validateEvidenceCases(feature) {
   assert.deepEqual(feature.definition.uiCases,cases);
 }
 
 async function respond(page,pathname,control,status=200) {
-  const [r]=await Promise.all([page.waitForResponse(route(pathname)),page.locator(control).click()]);
+  const [r]=await Promise.all([recordingResponse(page,pathname,pathname.endsWith('/evidence') && pathname!==packages?'POST':'GET'),page.locator(control).click()]);
   assert.equal(r.status(),status,pathname);
   return r;
 }
@@ -65,8 +64,7 @@ async function select(page,input,visual,duration=false) {
     const until=Date.now()+30000;
     let ready=false;
     do {
-      const r=await respond(page,api+kind+'/status',p+'Refresh');
-      const data=await r.json();
+      const data=await refreshVisualIndex(page);
       ready=data.searchAvailable && data.index?.channels.some(c=>c.channelId==='9001' && c.indexedFrames===4);
       if (!ready) await delay(300);
     } while (!ready && Date.now()<until);
@@ -81,6 +79,8 @@ async function select(page,input,visual,duration=false) {
   await page.locator(p+'Start').fill(stamp(input.anchor));
   await page.locator(p+'End').fill(stamp(input.anchor+60000));
   const response=await respond(page,api+kind,p+'Submit');
+  const submitted=new URL(response.url()).searchParams;
+  checkSearchQuery(submitted,input,{visual});
   const data=await response.json(),pts=visual?2000000000:1000000000;
   const index=data.items.findIndex(hit=>visual
     ? hit.id==='frame:'+input.segment.length+':'+input.segment+':'+pts
@@ -89,8 +89,12 @@ async function select(page,input,visual,duration=false) {
   const hit=data.items[index];
   assert.equal(hit.channelId,'9001');
   const row=page.locator(p+'Rows [data-hit-id]').nth(index);
+  await row.waitFor({state:'attached'});
+  await checkSearchRows(page,visual,data,input);
   assert.equal(await row.getAttribute('data-hit-id'),hit.id);
   await row.click();
+  await page.locator(p+'Rows [data-hit-id][aria-pressed="true"]').waitFor();
+  assert.equal(await row.getAttribute('aria-pressed'),'true');
   const query=visual?new URLSearchParams({channelId:'9001'}):new URL(response.url()).searchParams;
   if (!visual) query.set('snapshotId',data.snapshotId);
   query.set('hitId',hit.id);
@@ -102,10 +106,11 @@ async function select(page,input,visual,duration=false) {
 // 실제 제품에서 목록/근거가 허용하지 않는 seek 옵션으로 생성 전 거부를 유발한다.
 // 원래 브라우저 질의와 서버로 전달한 부정 입력, 서버의 원 응답을 별도로 기록한다.
 async function rejectCreation(page,selection,prior) {
-  let original,forwardError;
+  let original,forwardError,intercepted;
   await page.route(url=>url.pathname===selection.path,async handler=>{
     try {
-    const url=new URL(handler.request().url());
+    intercepted=handler.request();
+    const url=new URL(intercepted.url());
     assert.equal(handler.request().method(),'POST');
     assert.equal(url.origin,new URL(page.url()).origin);
     assert.deepEqual([...url.searchParams].sort(),[...selection.query].sort());
@@ -119,6 +124,7 @@ async function rejectCreation(page,selection,prior) {
     }
   },{times:1});
   const response=await respond(page,selection.path,selection.control,400).catch(error=>{throw forwardError??error;});
+  assert(response.request()===intercepted,'different rejected request');
   assert.equal(response.request().method(),'POST');
   const query=new URLSearchParams(selection.query);
   assert.deepEqual([...new URL(response.request().url()).searchParams].sort(),[...query].sort());
@@ -131,24 +137,27 @@ async function rejectCreation(page,selection,prior) {
   assert.equal(original.sha256,hash(await response.body()));
   await page.locator('#opsEvidenceCreateStatus').filter({hasText:/선택한 검색 결과를 확인|Check the selected result/}).waitFor();
   assert.equal(await page.locator('#opsEvidenceProvenance, [data-evidence-asset]').count(),0);
-  await list(page,prior);
+  await checkEvidenceList(page,prior);
   return {path:server.pathname,hit:selection.hit,originalOnly:'1',status:original.status,responseSha256:original.sha256,packages:prior.length};
 }
 
 async function create(page,selection,uncertain,prior,dir) {
   // 서버가 실제로 확정한 첫 응답만 불확실 상태로 바꾼다. 다시 생성하지 않고 목록에서 찾아야 한다.
-  let committed,interceptionError;
+  let committed,interceptionError,intercepted;
   if (uncertain) await page.route(url=>url.pathname===selection.path,async handler=>{
-    const original=await handler.fetch();
+    intercepted=handler.request();
+    const original=await handler.fetch({maxRedirects:0});
     if (original.status()!==201) return handler.fulfill({response:original});
+    assert.equal(original.url(),intercepted.url());
     committed=await original.json();
     // 응답을 전달하기 전에 같은 채널의 목록을 다시 읽어도 생성 결과를 잃지 않아야 한다.
-    try { await list(page,[...prior,committed]); }
+    try { await checkEvidenceList(page,[...prior,committed]); }
     catch (error) { interceptionError=error; }
     await handler.fulfill({status:503,json:{error:'evidence-publication-uncertain',id:committed.id}});
   },{times:1});
   const response=await respond(page,selection.path,selection.control,uncertain?503:201);
   if (interceptionError) throw interceptionError;
+  if(uncertain)assert(response.request()===intercepted,'different creation request');
   assert.equal(response.request().method(),'POST');
   assert.deepEqual(response.request().postDataJSON(),{});
   assert.deepEqual([...new URL(response.url()).searchParams].sort(),[...selection.query].sort());
@@ -170,36 +179,65 @@ async function create(page,selection,uncertain,prior,dir) {
   return summary;
 }
 
-async function list(page,expected) {
+export function checkPackageQuery(response,after){
+  const query=new URLSearchParams({channelId:'9001'});
+  if(after)query.set('after',after);
+  assert.deepEqual([...new URL(response.url()).searchParams].sort(),[...query].sort());
+}
+
+export async function checkEvidenceList(page,expected) {
   await page.locator('#opsEvidenceChannel').selectOption('9001');
   assert.equal(await page.locator('#opsEvidenceKind').inputValue(),'v1');
   const wanted=expected.map(i=>i.id).sort(),seen=[];
-  let next=null,button='#opsEvidenceRefresh';
-  do{
-    const response=await respond(page,packages,button),query=new URL(response.url()).searchParams;
-    assert.equal(query.get('channelId'),'9001');assert.equal(query.get('after'),next);
-    const {items,nextAfter}=await response.json();
-    for(const item of items){
-      assert(wanted.includes(item.id) && !seen.includes(item.id));
-      seen.push(item.id);await page.locator('[data-package-id="'+item.id+'"]').waitFor();
+  let visible=[];
+  const load=async after=>{
+    const r=await respond(page,packages,after?'#opsEvidenceNext':'#opsEvidenceRefresh');
+    checkPackageQuery(r,after);
+    const {items,nextAfter}=await r.json(),ids=items.map(item=>item.id);
+    assert(ids.length<=20 && items.every(item=>item.channelId==='9001'));
+    assert(nextAfter===null || (ids.length && nextAfter===ids.at(-1) && (!after || after<nextAfter)));
+    if(ids.length){
+      await page.locator('#opsEvidenceRows [data-package-id="'+ids[0]+'"]').waitFor();
+    }else{
+      // 첫 발급 거부 직후에만 빈 첫 페이지가 정상이다. 조회 중인 빈 화면과 구분한다.
+      assert(!after && !wanted.length && nextAfter===null,'missing preserved packages');
+      await page.locator('#opsEvidenceStatus').filter({hasText:/^(보존한 증거가 없습니다|No preserved packages)\.$/}).waitFor();
     }
-    assert(!nextAfter || nextAfter===seen.at(-1) && nextAfter!==next);
-    next=nextAfter;button='#opsEvidenceNext';
+    assert.equal(await page.locator('#opsEvidenceNext').isDisabled(),nextAfter===null);
+    assert.deepEqual(await page.locator('#opsEvidenceRows [data-package-id]').evaluateAll(rows=>rows.map(r=>r.dataset.packageId)),ids);
+    visible=ids;
+    return {ids,nextAfter};
+  };
+  let next=null;
+  do{
+    const {ids,nextAfter}=await load(next);
+    seen.push(...ids);
+    next=nextAfter;
+    assert(seen.length<=wanted.length);
   }while(next);
   assert.deepEqual(seen,wanted);
-  if(expected.length>20){
-    const target=expected.at(-1).id;
-    for(let button='#opsEvidenceRefresh';;button='#opsEvidenceNext'){
-      const response=await respond(page,packages,button),{items,nextAfter}=await response.json();
-      if(items.some(item=>item.id===target))break;
+  // 같은 회차의 두 패키지가 서로 다른 페이지에 있을 수 있다.
+  const show=async target=>{
+    assert(wanted.includes(target));
+    if(visible.includes(target))return;
+    let offset=0,next=null;
+    for(;;){
+      const {ids,nextAfter}=await load(next);
+      assert.deepEqual(ids,wanted.slice(offset,offset+ids.length));
+      if(ids.includes(target))break;
+      offset+=ids.length;
       assert(nextAfter,'committed package absent from listing');
+      next=nextAfter;
     }
-  }
+  };
+  if(expected.length)await show(expected.at(-1).id);
+  return show;
 }
 
 async function inspect(page,input,selection,summary) {
   const url=packages+'/'+summary.id;
   const response=await respond(page,url,'[data-package-id="'+summary.id+'"]');
+  assert.equal(new URL(response.url()).search,'');
   const {id,manifest:m,currentSources}=await response.json();
   assert.equal(id,summary.id);
   assert.equal(m.schema,'media-server.evidence-package.v1');
@@ -326,12 +364,12 @@ export async function checkEvidence(browser,handle,feature,isolate,input,dir) {
     page.on('request',r=>{
       if (r.method()==='POST' && new URL(r.url()).pathname.endsWith('/evidence')) writes.push(new URL(r.url()).pathname);
     });
-    assert.equal((await page.goto(base+'/ops/search')).status(),200);
+    await openRecordingSearch(page,base+'/ops/search');
     const prior=runtime.durationPackages ?? [];
     const a=await select(page,input,false,Number.isSafeInteger(runtime.durationIteration));
     const rejected=await rejectCreation(page,a,prior);
     const first=await create(page,a,true,prior,dir);
-    await list(page,[...prior,first]);
+    await checkEvidenceList(page,[...prior,first]);
     const structured=await inspect(page,input,a,first);
     assert((await page.locator('#opsEvidenceCreateStatus').innerText()).includes(first.id));
     fs.writeFileSync(path.join(dir,'evidence-step-0.json'),JSON.stringify(structured),{flag:'wx'});
@@ -339,23 +377,26 @@ export async function checkEvidence(browser,handle,feature,isolate,input,dir) {
     assert.notEqual(first.id,second.id);
     assert.deepEqual(writes,[a.path,a.path,b.path]);
     assert.equal((await page.goto(base+'/ops/events')).status(),200);
-    await list(page,[...prior,first,second]);
+    const show=await checkEvidenceList(page,[...prior,first,second]);
     const scene=await inspect(page,input,b,second);
     const old=await page.locator('img[data-evidence-asset="0"]').elementHandle();
+    await show(first.id);
     assert.deepEqual(await inspect(page,input,a,first),structured);
     assert(await old.evaluate(image=>!image.isConnected),'previous package image retained');
+    await show(second.id);
     assert.deepEqual(await inspect(page,input,b,second),scene);
     const files=await capture(page,dir,second.id);
     fs.writeFileSync(path.join(dir,'evidence-step-1.json'),JSON.stringify({scene,files}),{flag:'wx'});
     const refused=await deny(browser,runtime,isolate,scene);
     const logout=await admin.context.request.post(base+'/logout',{headers:{Origin:base},maxRedirects:0});
     assert.equal(logout.status(),302);
-    await respond(page,packages,'#opsEvidenceRefresh',401);
+    checkPackageQuery(await respond(page,packages,'#opsEvidenceRefresh',401));
     await page.locator('body > [role="alert"] a[href="/ops/events"]').waitFor();
     assert.equal(await page.locator('#opsEvidenceDetail, [data-evidence-asset]').count(),0);
     assert(!(await page.locator('body').innerText()).includes(second.id));
     admin.clean();
-    return [{normal:{structured,scene},error:{rejected,uncertainAfterCommit:true,logout:401},
+    const exchanges=runtime.durationIteration?{evidenceLog:fs.readFileSync(path.join(dir,'evidence-http.jsonl'),'utf8')}:{};
+    return [{normal:{structured,scene},error:{rejected,uncertainAfterCommit:true,logout:401,...exchanges},
       boundary:{writes,files,readback:true}},refused].map((observations,i)=>({
         ...cases[i],result:'PASS',oracleSha256:feature.files[cases[i].oracle],...observations}));
   } catch (error) {

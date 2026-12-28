@@ -24,8 +24,10 @@ with exact HTTP readback and cleanup. The command owns a throwaway local server 
 not perform external WHEP/TURN, UI, or long-run checks.
 `);
 }
-assertKnownOptions(rawArgs, ["h", "help", "http-base", "file", "webrtc-va-metadata-only"]);
-const metadataOnly=rawArgs.includes("--webrtc-va-metadata-only");
+assertKnownOptions(rawArgs, ["h", "help", "http-base", "file", "webrtc-va-metadata-only","safe-029-only","duration-screens-only"]);
+const assetsOnly=rawArgs.includes("--safe-029-only");
+const screensOnly=rawArgs.includes("--duration-screens-only");
+const metadataOnly=assetsOnly || screensOnly || rawArgs.includes("--webrtc-va-metadata-only");
 const diagnostic={plan:process.env.MEDIA_SERVER_METADATA_DIAGNOSTIC};
 if(metadataOnly && (rawArgs.length!==1 || !/^[a-f0-9]{64}$/.test(diagnostic.plan??"") ||
    !process.env.MEDIA_SERVER_METADATA_ORIGINAL || process.env.MEDIA_SERVER_API_OBSERVATIONS!=="1"))
@@ -617,7 +619,129 @@ async function observeOwnedPlayback(handoff) {
   assert(JSON.stringify(before)===JSON.stringify(after),"tracking fixture retained");
 }
 
-// 동일한 격리 서버에서 WebRTC 자식 하나만 실행한다. 종료와 원본 보존은 관측 실패에도 수행한다.
+// 공식 검사와 같은 선택 규칙과 저장 프로필을 이 진단의 빈 격리 저장소에만 만든다.
+async function diagnoseSelectedTap(){
+  const entries=[
+    ["/lab/analysis/profiles",profilePayload(profileId,7)],
+    ["/lab/analysis/rules",rulePayload(ruleId,"updated")],
+    ["/lab/analysis/va-rules",vaRulePayload(vaRuleId,profileId,ruleId,20)],
+    ["/ops/api/vlm/profiles",vlmProfilePayload(vlmProfileId,"updated")]
+  ];
+  for(const [route,value] of entries)await request("POST",route,value,201);
+  await observeSelectedTap();
+  for(const [route,value] of entries.reverse()){
+    await request("DELETE",route+"/"+value.id,undefined,200);
+    await request("GET",route+"/"+value.id,undefined,404);
+  }
+}
+
+// 선택 탭을 반환한 뒤 동일 서버에서 별도 전송 규칙과 루프백 수신기를 사용한다.
+async function diagnosePost(dir){
+  const {observeManagedPost}=await import("./managed_post_observations.mjs");
+  const pin=data=>crypto.createHash("sha256").update(data).digest("hex");
+  const snapshot=async()=>{
+    const file=pin(fs.readFileSync(path.join(managedWorkDir,"analysis.json"))),responses=[];
+    for(const route of ["/lab/analysis/profiles","/lab/analysis/rules","/lab/analysis/va-rules","/ops/api/vlm/profiles"]){
+      const result=await request("GET",route,undefined,200);
+      responses.push({route,status:200,sha256:pin(result.text)});
+    }
+    return {file,responses};
+  };
+  console.log(JSON.stringify({postWindowStart:managedServer.pid}));
+  const originalFile=retainedPostPath(managedWorkDir,path.join(dir,"managed-post-originals.json"));
+  await observeManagedPost({base:httpBase,headers:{},eventFile:path.join(managedWorkDir,"events.jsonl"),
+    stateDir:managedWorkDir,originalFile,report:row=>console.log(JSON.stringify(row)),between:async()=>{
+      const before=await snapshot(),start=Date.now();
+      const requests=await observeBundleAssets(httpBase,process.cwd());
+      const after=await snapshot();
+      return {before,start,requests,end:Date.now(),after};
+    }});
+}
+
+// 동일한 화면 환경과 상류 서버를 유지한다. 두 회차 원본을 공식 영수증으로 발급하지 않는다.
+async function diagnoseScreens(dir,row){
+  const {openLocalIce}=await import("../../test/vms/live_browser.mjs");
+  const {openDurationScreens}=await import("../../test/vms/bundle_browser.mjs");
+  const {readDurationScreen,compareDurationScreenCases}=await import("./current_feature_registry.mjs");
+  const approval=JSON.parse(fs.readFileSync(path.join(path.dirname(dir),"approval.json")));
+  const ids=approval.conditional[row.mode],trace=[],invocation=crypto.randomUUID().replaceAll("-","");
+  const store=(name,value)=>fs.writeFileSync(path.join(dir,name),JSON.stringify(value),{flag:"wx",mode:0o600});
+  const proof={plan:row.plan,invocation,cycles:[]},errors=[];
+  const release=async fn=>{try{await fn();}catch(error){errors.push(error);}};
+  let ice,screens;
+  try{
+    ice=await openLocalIce(trace);
+    proof.icePort=ice.port;
+    await ensureServerReady(ice.port);
+    proof.primaryPid=managedServer.pid;
+    const [http,rtsp]=ownedPorts;
+    screens=await openDurationScreens(invocation,ice.port,{http:httpBase,rtsp},trace);
+    proof.identity=screens.identity;
+    for(const iteration of [1,2,3]){
+      const cycleDir=path.join(dir,"cycle-"+iteration);
+      fs.mkdirSync(cycleDir,{mode:0o700});
+      const sample=await screens.diagnosticCycle(iteration,managedServer.pid,cycleDir);
+      const selected=iteration===3?ids.slice(0,1):ids;
+      assert(JSON.stringify(Object.keys(sample.features))===JSON.stringify(selected),"wrong diagnostic suite");
+      store("cycle-"+iteration+".json",sample);
+      if(iteration===3)proof.nextEntry=selected[0];
+      else proof.cycles.push(iteration);
+    }
+  }catch(error){
+    // 화면 환경을 넘겨받기 전에 실패하면 생산자가 확인한 실제 반환과 획득 범위만 기록한다.
+    if(!screens && error.cleanup && error.uiEnvironment?.runtimeDescriptor){
+      const {runId,serverPid,httpPort,rtspPort,temporaryRoot}=error.uiEnvironment.runtimeDescriptor;
+      proof.startup={runId,serverPid,httpPort,rtspPort,temporaryRoot};
+      proof.cleanup=error.cleanup;
+    }
+    proof.failure={stage:error.screenPhase,feature:error.screenFeature,child:error.screenChild,
+      reason:crypto.createHash("sha256").update(String(error.message)).digest("hex")};
+    errors.push(error);
+  }finally{
+    if(screens)await release(async()=>{proof.cleanup=await screens.close();});
+    if(ice)await release(async()=>{await ice.close();proof.iceReturned=true;});
+    await release(async()=>{
+      await finishOwnedApi(managedServer,ownedPorts,3000,output);
+      proof.serverReturned=true;
+      for(const name of ["stdout.log","stderr.log"])
+        fs.copyFileSync(path.join(managedWorkDir,name),path.join(dir,name),fs.constants.COPYFILE_EXCL);
+      fs.rmSync(managedWorkDir,{recursive:true});
+      proof.directoryReturned=true;
+    });
+    store("screen-return.json",proof);
+  }
+  if(errors.length)throw new AggregateError(errors,"screen diagnostic failed");
+  const owners=new Map(ids.map(id=>[id,new Set()])),previous=new Map();
+  for(const iteration of proof.cycles){
+    const sample=JSON.parse(fs.readFileSync(path.join(dir,"cycle-"+iteration+".json")));
+    const c={screens:sample,iteration,pid:proof.primaryPid,port:ownedPorts[0],invocation};
+    for(const id of ids){
+      const raw=fs.readFileSync(path.join(dir,"cycle-"+iteration,id+".json"));
+      const file="measurements/soak-"+iteration+"-va-events-"+id+".json";
+      const pins=new Map([[file,crypto.createHash("sha256").update(raw).digest("hex")]]);
+      const screen=readDurationScreen(id,c,{durationScreens:proof,ports:{rtsp:ownedPorts[1]}},previous.get(id),
+        owners.get(id),name=>name===file?raw:null,pins);
+      assert(screen,"unregistered duration screen");
+      previous.set(id,{screen});
+    }
+  }
+  // 진입 관측에는 뒤의 라이브 화면이 만들 사건을 요구하지 않는다. 앞의 두 회차는 전체를 판독한다.
+  const third=JSON.parse(fs.readFileSync(path.join(dir,"cycle-3.json")));
+  const entry=third.features[ids[0]],last=previous.get(ids.at(-1)).screen;
+  const raw=fs.readFileSync(path.join(dir,"cycle-3",ids[0]+".json"));
+  const {deepStrictEqual}=await import("node:assert/strict");
+  deepStrictEqual(third.beforeSeeds,last.afterSeeds);
+  deepStrictEqual(third.afterSeeds,third.beforeSeeds);
+  for(const state of [entry.before,entry.after])deepStrictEqual(state,{aliases:0,peers:0,sessions:0,resources:0,taps:0});
+  assert(third.iteration===3 && third.invocation===invocation && third.primaryPid===proof.primaryPid &&
+    Object.entries(proof.identity).every(([k,v])=>third[k]===v) && BigInt(entry.startNs)>BigInt(last.finishNs) &&
+    BigInt(entry.finishNs)>BigInt(entry.startNs) && crypto.createHash("sha256").update(raw).digest("hex")===entry.rawSha256,
+    "foreign third entry");
+  compareDurationScreenCases(ids[0],JSON.parse(raw),third,owners.get(ids[0]));
+  console.log(JSON.stringify({screenReadback:{ids,cycles:proof.cycles,invocation,nextEntry:proof.nextEntry}}));
+}
+
+// 각 진단의 승인에 지정한 자식만 실행한다. 종료와 원본 보존은 관측 실패에도 수행한다.
 async function diagnoseMetadata(){
   const target=process.env.MEDIA_SERVER_METADATA_ORIGINAL,dir=path.dirname(target);
   const hash=bytes=>crypto.createHash("sha256").update(bytes).digest("hex");
@@ -627,13 +751,20 @@ async function diagnoseMetadata(){
   const plan=path.join(privateRoot,"plan.json");
   const {row}=JSON.parse(fs.readFileSync(path.join(privateRoot,"pending-reservation.json")));
   assert(hash(fs.readFileSync(plan))===diagnostic.plan && row.plan===diagnostic.plan && row.kind==="diagnostic" &&
-    row.mode==="webrtc-va-metadata" && row.state==="reserved-start" && row.output===dir &&
+    row.mode===(assetsOnly?"safe-029":screensOnly?"duration-screens":"webrtc-va-metadata") && row.state==="reserved-start" && row.output===dir &&
     path.basename(dir)===row.mode && row.binarySha256===hash(fs.readFileSync(process.env.MEDIA_SERVER_BIN_PATH)),
     "missing matching metadata reservation");
+  if(screensOnly)return diagnoseScreens(dir,row);
   let first;
   try{
     await ensureServerReady();
+    if(assetsOnly){
+      diagnostic.phase="selected-tap";
+      await diagnoseSelectedTap();
+      diagnostic.phase="ws";
+    }
     await observeMediaTransports();
+    if(assetsOnly)await diagnosePost(dir);
   }catch(error){
     first=error;
     diagnostic.firstError=error.message;
@@ -645,6 +776,8 @@ async function diagnoseMetadata(){
   }finally{
     // 출력 스트림이 닫힌 뒤 증거만 복사한다. 미반환 시 작업 경로와 예약을 보존한다.
     diagnostic.files={};
+    if(assetsOnly && fs.existsSync(path.join(dir,"managed-post-originals.json")))
+      diagnostic.files["managed-post-originals.json"]=hash(read("managed-post-originals.json"));
     for(const name of ["stdout.log","stderr.log","chrome.log","webrtc-metadata.json"]){
       const file=path.join(managedWorkDir,name);
       if(!managedWorkDir || !fs.lstatSync(file,{throwIfNoEntry:false})?.isFile())continue;
@@ -655,8 +788,11 @@ async function diagnoseMetadata(){
     if(diagnostic.serverReturned && managedWorkDir){
       const report=diagnostic.files["webrtc-metadata.json"] && JSON.parse(read("webrtc-metadata.json"));
       const owner=report?.browserOwner;
-      if(owner && !report.cleanupError && owner.plan===diagnostic.plan &&
-          path.dirname(owner.userDataDir)===managedWorkDir && !fs.existsSync(owner.userDataDir)){
+      // 송신 검사 전에 중단된 경우 시작하지 않은 브라우저의 종료를 만들지 않는다.
+      const early=assetsOnly && first && ["selected-tap","ws"].includes(diagnostic.phase) &&
+        !diagnostic.child && !report && !diagnostic.files["chrome.log"] && ownedPorts.length===2;
+      if(early || (owner && !report.cleanupError && owner.plan===diagnostic.plan &&
+          path.dirname(owner.userDataDir)===managedWorkDir && !fs.existsSync(owner.userDataDir))){
         fs.rmSync(managedWorkDir,{recursive:true});
         diagnostic.directoryReturned=true;
       }
@@ -665,7 +801,7 @@ async function diagnoseMetadata(){
   }
   if(first)throw first;
   assert(diagnostic.directoryReturned,"metadata work directory not returned");
-  const {checkMediaCondition,verifyReceiverOriginal}=await import("./current_feature_registry.mjs");
+  const {checkMediaCondition,verifyReceiverOriginal,selectedTapInterval,verifyAssetTransports}=await import("./current_feature_registry.mjs");
   const sample=diagnostic.sample,rtc=sample.observed,probe=rtc.isolation.probe;
   const log=read("stderr.log").toString("utf8");
   verifyReceiverOriginal(rtc,new Map(Object.entries(diagnostic.files)),read);
@@ -688,6 +824,20 @@ async function diagnoseMetadata(){
     peer.sizes[probe.receivedMessage.bytes]>0 && peer.maximum===Math.max(...Object.keys(peer.sizes).map(Number)) &&
     peer.maximum<=peer.limit && JSON.stringify(metadataWriteErrors(log).filter(e=>e.session===probe.ownerSha256))===
     JSON.stringify(probe.writeErrors),"different diagnostic receiver or final trace");
+  if(assetsOnly){
+    // 부모가 연 실행별 로그에서 직전 두 자식과 선택 탭의 실제 요청을 다시 읽는다.
+    const rows=fs.readFileSync(path.join(privateRoot,row.mode+"-launcher.log"),"utf8").split(/\r?\n/).map(line=>line.startsWith("{")?JSON.parse(line):{});
+    const at=rows.findIndex(r=>r.postWindowStart===sample.pid);
+    const posts=rows.filter(r=>r.managedPost);
+    assert(at>0 && posts.length===1 && rows.indexOf(posts[0])>at &&
+      posts[0].managedPost.registryAssets?.requests===12,"missing owned POST interval");
+    const {verifyManagedPostObservation}=await import("./managed_post_observations.mjs");
+    verifyManagedPostObservation(posts[0].managedPost,read("managed-post-originals.json"));
+    const points=selectedTapInterval(rows.slice(0,at));
+    verifyAssetTransports([...points.map(i=>rows[i]),...rows.filter(r=>r.command)]);
+    console.log(JSON.stringify({assetEndpoints:points.map(i=>i+1)}));
+    return;
+  }
   const conditions=[];
   for(const id of ["MEDIA-018","MEDIA-020"])for(const kind of ["normal","error","boundary"]){
     try{ conditions.push({id,kind,evidence:checkMediaCondition(id,kind,[sample])}); }
@@ -745,12 +895,13 @@ async function observeMediaTransports() {
   const {observeHandoff}=await import("../../test/vms/events_browser.mjs");
   const server=managedServer, pid=server.pid;
   const ws="verify-ws-metadata",rtc="verify-webrtc-va-metadata";
-  for(const command of metadataOnly?[rtc]:[ws,rtc]){
+  for(const command of metadataOnly && !assetsOnly?[rtc]:[ws,rtc]){
     const launched=process.hrtime.bigint();
     const args=[command,"--http-base",httpBase,"--file",fileToken];
     const summary=path.join(managedWorkDir,"webrtc-metadata.json");
     let port;
     if(command===rtc){
+      if(assetsOnly)diagnostic.phase="webrtc";
       port=await freePort();
       ownedPorts.push(port);
       args.push("--debug-port",String(port),"--summary-file",summary,"--log-file",path.join(managedWorkDir,"chrome.log"));
@@ -760,8 +911,10 @@ async function observeMediaTransports() {
         ...(metadataOnly?{MEDIA_SERVER_GST_CACHE_DIR:path.join(managedWorkDir,"gst")} : {}),
         MEDIA_SERVER_SKIP_LOCAL_ENV:"1",TMPDIR:managedWorkDir,MEDIA_SERVER_OBSERVE_WS_ASSETS:command===ws?"1":"0"}});
       if(metadataOnly){
-        diagnostic.child={pid:running.child.pid,args};
-        running.child.once("exit",(exitCode,signal)=>Object.assign(diagnostic.child,{exitCode,signal}));
+        const child={pid:running.child.pid,args};
+        if(command===rtc)diagnostic.child=child;
+        else diagnostic.ws=child;
+        running.child.once("exit",(exitCode,signal)=>Object.assign(child,{exitCode,signal}));
       }
       const {stdout,stderr}=await running;
       let observed;
@@ -868,6 +1021,7 @@ async function readSseMetadata(route) {
               {mime:response.headers.get("content-type"),role:"development-off",request});
           }
           const sample = JSON.parse(data);
+          if (metadataShape(sample).forbidden) throw new Error("private material in SSE metadata");
           if (eventInput) {
             assert(sample.schema === "media-server.va.runtime-metadata.v1" && Array.isArray(sample.tracks) &&
               Array.isArray(sample.events) && Number.isSafeInteger(sample.frameId) && Number.isFinite(sample.pts),
@@ -921,7 +1075,7 @@ function extractJsonArrayMember(text, key) {
   throw new Error(`JSON array member unterminated: ${key}`);
 }
 
-async function ensureServerReady() {
+async function ensureServerReady(icePort) {
   if (externalServerRequested) {
     if (!httpBase) throw new Error("explicit external HTTP base is empty");
     const response = await fetch(new URL("/health", httpBase));
@@ -944,7 +1098,11 @@ async function ensureServerReady() {
       MEDIA_SERVER_SKIP_BUILD:"1",
       MEDIA_SERVER_BUILD_DIR:process.env.MEDIA_SERVER_BUILD_DIR || path.join(process.cwd(), "build-gst-onnx"),
       MEDIA_SERVER_AUTH_MODE:"off",
+      ...(icePort?{MEDIA_SERVER_WEBRTC_STUN_SERVER:"stun://127.0.0.1:"+icePort,MEDIA_SERVER_WEBRTC_TURN_SERVER:""}:{}),
       ...(eventInput?{MEDIA_SERVER_WEBRTC_TRACE:"1"}:{}),
+      ...(assetsOnly?{MEDIA_SERVER_ANALYSIS_EVENT_POST_ENABLED:"1",
+        MEDIA_SERVER_ANALYSIS_EVENT_POST_COOLDOWN_MS:"2000",MEDIA_SERVER_ANALYSIS_EVENT_POST_TIMEOUT_MS:"3000",
+        NO_PROXY:"127.0.0.1,localhost",no_proxy:"127.0.0.1,localhost"}:{}),
       ...(metadataOnly?{MEDIA_SERVER_GST_CACHE_DIR:path.join(managedWorkDir,"gst")} : {}),
       MEDIA_SERVER_LISTEN_ADDRESS:"127.0.0.1",
       MEDIA_SERVER_HTTP_LISTEN_ADDRESS:"127.0.0.1",

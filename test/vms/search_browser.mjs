@@ -4,7 +4,8 @@ import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
-import {prepareRecordingInput as seed, roleContext, observeVideo} from './search_detail_browser.mjs';
+import {prepareRecordingInput as seed, recordingResponse, checkRecordingRequest, openRecordingSearch, refreshVisualIndex,
+  checkSearchQuery, checkSearchRows, checkOriginalSeek, roleContext, observeVideo} from './search_detail_browser.mjs';
 
 const cases = JSON.parse(fs.readFileSync(new URL('search_cases.json', import.meta.url)));
 const api = '/ops/api/recordings/';
@@ -24,34 +25,29 @@ export function prepareRecordingInput(directory,sources,binary) {
 }
 
 async function response(page,button,suffix) {
-  const [r] = await Promise.all([page.waitForResponse(r=>match(suffix)(new URL(r.url()))),page.locator(button).click()]);
+  const [r] = await Promise.all([recordingResponse(page,api+suffix),page.locator(button).click()]);
   assert.equal(r.status(),200,suffix);
   return {body:await r.json(),query:new URL(r.url()).searchParams};
 }
 
-async function listing(page,visual,action,input) {
+async function listing(page,visual,action,input,cursor) {
   const id = prefix(visual);
   const {body,query} = await response(page,id+action,endpoint(visual));
   await state(page,visual,'ready');
-  for (const [key,value] of Object.entries({channelIds:'9001',startTimeMs:input.anchor,endTimeMs:input.anchor+60000})) {
-    assert.equal(query.get(key),String(value));
-  }
-  assert.deepEqual(body.appliedQuery.channelIds,['9001']);
-  const applied = await page.locator(id+'Applied').innerText();
-  for (const part of ['9001',new Date(input.anchor).toISOString(),new Date(input.anchor+60000).toISOString()]) assert(applied.includes(part));
-  assert.deepEqual(await page.locator(hits(visual)).evaluateAll(rows=>rows.map(r=>r.dataset.hitId)),body.items.map(i=>i.id));
+  checkSearchQuery(query,input,{visual,pages:true,cursor});
+  const applied=await checkSearchRows(page,visual,body,input,true);
   return {body,query,applied};
 }
 
 // 보류한 실제 응답은 취소 뒤에만 풀고 브라우저의 요청 종료와 빈 결과를 모두 확인한다.
-async function interrupt(page,visual) {
+async function interrupt(page,visual,input) {
   const id = prefix(visual), route = match(endpoint(visual));
   const held = Promise.withResolvers(), release = Promise.withResolvers(), finished = Promise.withResolvers();
   const handler = async intercepted => {
     try {
-      const product = await intercepted.fetch();
+      const product = await intercepted.fetch({maxRedirects:0});
       assert.equal(product.status(),200);
-      held.resolve();
+      held.resolve(intercepted.request());
       await release.promise;
       await intercepted.fulfill({response:product});
       finished.resolve();
@@ -62,8 +58,10 @@ async function interrupt(page,visual) {
   };
   await page.route(route,handler);
   try {
-    const [request] = await Promise.all([page.waitForRequest(r=>route(new URL(r.url()))),page.locator(id+'Submit').click()]);
-    await held.promise;
+    const [request,intercepted] = await Promise.all([page.waitForRequest(r=>route(new URL(r.url()))),
+      held.promise,page.locator(id+'Submit').click()]);
+    checkRecordingRequest(page,request,intercepted);
+    checkSearchQuery(new URL(request.url()).searchParams,input,{visual,pages:true});
     await state(page,visual,'loading');
     const aborted = page.waitForEvent('requestfailed',r=>r===request);
     await page.locator(id+'Cancel').click();
@@ -78,19 +76,26 @@ async function interrupt(page,visual) {
   }
   assert.equal(await page.locator(hits(visual)).count(),0);
   await page.route(route,r=>r.fulfill({status:503,json:{error:'temporarily-unavailable'}}),{times:1});
-  const [failed] = await Promise.all([page.waitForResponse(r=>route(new URL(r.url()))),page.locator(id+'Submit').click()]);
+  const [failed] = await Promise.all([recordingResponse(page,api+endpoint(visual)),page.locator(id+'Submit').click()]);
   assert.equal(failed.status(),503);
+  checkSearchQuery(new URL(failed.url()).searchParams,input,{visual,pages:true});
   await state(page,visual,'error');
   assert.equal(await page.locator(hits(visual)).count(),0);
   assert((await page.locator(id+'Status').innerText()).trim());
   return {cancelled:true,injectedStatus:503};
 }
 
-async function playback(page,visual,item,index,input) {
+export async function checkWorkspacePlayback(page,visual,listing,index,input) {
   const scope = visual ? '#opsVisualRows' : '#opsSearchRows';
-  await page.locator(hits(visual)).nth(index).click();
+  const {items,snapshotId}=listing.body,item=items[index];
+  const row=page.locator(hits(visual)).nth(index);
+  assert.equal(await row.getAttribute('data-hit-id'),item.id);
+  await row.click();
+  await page.locator(hits(visual)+'[aria-pressed="true"]').waitFor();
+  assert.equal(await row.getAttribute('aria-pressed'),'true');
   const {body,query} = await response(page,scope+' [data-play-original]',endpoint(visual)+'/seek');
-  assert.equal(query.get('hitId'),item.id);
+  checkOriginalSeek(query,{query:listing.query,snapshot:snapshotId,items},index,visual);
+  assert.equal(body.hitId,item.id);
   assert.equal(body.playable,true);
   assert.equal(body.seekAvailable,true);
   assert.equal(body.playbackUrl,api+'media/'+input.segment);
@@ -232,19 +237,19 @@ async function pages(page,input,dir) {
   await page.locator('#opsSearchObject').fill('ball');
   await page.locator('#opsSearchTrack').fill('track-pages');
   await page.locator('#opsSearchLimit').selectOption('20');
-  const error=await interrupt(page,false);
+  const error=await interrupt(page,false,input);
   const first=await listing(page,false,'Submit',input);
   assert.equal(first.body.knownCount,21);
   assert.equal(first.body.items.length,20);
   assert(first.body.nextCursor && first.body.snapshotId && first.applied.includes('track-pages'));
-  const last=await listing(page,false,'Next',input);
+  const last=await listing(page,false,'Next',input,first.body.nextCursor);
   assert.equal(last.query.get('cursor'),first.body.nextCursor);
   assert.equal(last.body.snapshotId,first.body.snapshotId);
   assert.equal(last.body.items.length,1);
   assert(await page.locator('#opsSearchNext').isDisabled());
   const expected=Array.from({length:23},(_,i)=>69-3*i).filter(n=>n!==30 && n!==60).map(n=>'search-frame-'+n);
   assert.deepEqual([...first.body.items,...last.body.items].map(i=>i.observationId),expected);
-  const decoded=await playback(page,false,last.body.items[0],0,input);
+  const decoded=await checkWorkspacePlayback(page,false,last,0,input);
   const files=await capture(page,dir,false);
   const old=await page.locator('#opsSearchRows video').elementHandle();
   const back=await listing(page,false,'Prev',input);
@@ -263,7 +268,7 @@ async function scenes(page,input,dir) {
   const until=Date.now()+30000;
   let status;
   do {
-    status=(await response(page,'#opsVisualRefresh','visual-search/status')).body;
+    status=await refreshVisualIndex(page);
     if (status.searchAvailable && status.index?.channels.some(c=>c.channelId==='9001' && c.indexedFrames>0)) break;
     await delay(300);
   } while (Date.now()<until);
@@ -276,8 +281,8 @@ async function scenes(page,input,dir) {
   await page.locator('#opsVisualSubmit').click();
   await state(page,true,'error');
   await page.locator('#opsVisualEnd').fill(stamp(input.anchor+60000));
-  const error=await interrupt(page,true);
-  const {body,applied}=await listing(page,true,'Submit',input);
+  const error=await interrupt(page,true,input);
+  const scene=await listing(page,true,'Submit',input),{body,applied}=scene;
   assert.equal(body.appliedQuery.text,'A moving ball');
   assert(applied.includes('A moving ball') && body.items.length>0);
   const used=await page.locator('#opsVisualUsedIndex').innerText();
@@ -292,17 +297,18 @@ async function scenes(page,input,dir) {
   }
   const index=body.items.findIndex(hit=>BigInt(hit.timeNs)>BigInt(input.anchor)*1000000n);
   assert(index>=0);
-  const decoded=await playback(page,true,body.items[index],index,input);
+  const decoded=await checkWorkspacePlayback(page,true,scene,index,input);
   // 현재 상태 조회가 실패해도 이미 사용한 색인의 출처는 보존한다.
   const refresh=match('visual-search/status');
   await page.route(refresh,r=>r.fulfill({status:503,json:{error:'unavailable'}}),{times:1});
-  const [failed]=await Promise.all([page.waitForResponse(r=>refresh(new URL(r.url()))),page.locator('#opsVisualRefresh').click()]);
+  const [failed]=await Promise.all([recordingResponse(page,api+'visual-search/status'),page.locator('#opsVisualRefresh').click()]);
   assert.equal(failed.status(),503);
+  assert.equal(new URL(failed.url()).search,'');
   await page.locator('[data-testid="ops-visual-search"] [role="alert"]').first().waitFor();
   assert.equal(await page.locator('#opsVisualCoverage').count(),0);
   assert(await page.locator('#opsVisualSubmit').isDisabled());
   assert.equal(await page.locator('#opsVisualUsedIndex').innerText(),used);
-  await response(page,'#opsVisualRefresh','visual-search/status');
+  await refreshVisualIndex(page);
   await page.locator('#opsVisualSubmit:enabled').waitFor();
   assert.equal(await page.locator('#opsVisualUsedIndex').innerText(),used);
   const files=await capture(page,dir,true);
@@ -316,7 +322,7 @@ export async function checkWorkspace(browser,handle,feature,isolate,input,dir) {
   try {
     const page=await admin.context.newPage();
     await observeVideo(page);
-    assert.equal((await page.goto(handle.runtime.httpBase+cases[0].route)).status(),200);
+    await openRecordingSearch(page,handle.runtime.httpBase+cases[0].route);
     const outcomes=[];
     for (const [i,run] of [pages,scenes].entries()) {
       const observations=await run(page,input,dir);
