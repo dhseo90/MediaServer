@@ -29,6 +29,7 @@ export function validateSearchCases(feature) {
 export function prepareRecordingInput(directory, sources, binary, mode, media) {
   assert.equal((media ?? process.env).MEDIA_SERVER_RECORDING_ENABLED, '1');
   assert.equal(sources.filter(s => s.enabled && s.sourceId === '9001').length, 1);
+  if (mode==='duration') assert.equal(sources.filter(s=>s.enabled && s.sourceId==='9002').length,1);
   const archive = path.join(path.dirname(binary), 'libmedia_server_runtime.a');
   const source = path.join(root, 'test/vms/search_detail_seed.cpp');
   const tool = path.join(directory, 'search-seed');
@@ -43,7 +44,22 @@ export function prepareRecordingInput(directory, sources, binary, mode, media) {
   const result = JSON.parse(execFileSync(command, args, {cwd:root, env, encoding:'utf8', stdio:['ignore','pipe','inherit']}));
   assert.match(result.segment, /^[a-zA-Z0-9._:-]+$/);
   assert.match(result.sha256, /^[a-f0-9]{64}$/);
-  const {original,...identity} = result;
+  if (mode==='duration') {
+    const t=result.timeline;
+    assert(t.channelId==='9002' && t.anchor===anchor && t.mixed.channelId==='9001' &&
+      t.mixed.segment===result.segment && t.mixed.sha256===result.sha256 &&
+      new Set([t.segment,t.mixed.segment,t.mixed.derived]).size===3);
+    assert.match(t.sha256,/^[a-f0-9]{64}$/);
+    for(const [channel,page,id] of [['9001',result.page9001,result.segment],['9002',result.page9002,t.segment]]){
+      assert(page.total===page.items.length && page.unplacedTotal===0 &&
+        page.items.every(i=>i.playable && i.channelId===channel));
+      assert.deepEqual(page.items.filter(i=>i.kind==='continuous').map(i=>i.segmentId),[id]);
+      const clips=page.items.filter(i=>i.kind==='event');
+      assert.equal(clips.length,channel==='9001'?30:0);
+      assert(clips.every(i=>i.eventId==='search-derived' && i.segmentId===t.mixed.derived));
+    }
+  }
+  const {original,page9001,page9002,...identity} = result;
   const input = {...identity, anchor, sourceSha256:hash(fs.readFileSync(source)), toolSha256:hash(fs.readFileSync(tool)),
     archiveSha256:hash(fs.readFileSync(archive))};
   if (mode === 'pages' || mode==='duration') {
@@ -83,12 +99,12 @@ export function traceRecordingRequests(context,write){
     const url=new URL(request.url());
     if(!url.pathname.startsWith('/ops/api/recordings/'))return;
     const query=Object.fromEntries([...url.searchParams].filter(([name,v])=>
-      ['channelId','startTimeMs','endTimeMs','limit','offset'].includes(name) && /^\d+$/.test(v)));
+      ['channelId','startTimeMs','endTimeMs','limit','offset','utcNs'].includes(name) && /^\d+$/.test(v)));
     const id=++ordinal;
     const mark=(phase,status)=>write({id,phase,status,atNs:process.hrtime.bigint().toString()});
     recordingMarks.set(request,mark);
     write({id,phase:'issued',atNs:process.hrtime.bigint().toString(),method:request.method(),
-      route:url.pathname.split('/').slice(0,5).join('/'),urlDigest:hash(url.href),query});
+      route:url.pathname.split('/').slice(0,url.pathname.startsWith('/ops/api/recordings/timeline/')?6:5).join('/'),urlDigest:hash(url.href),query});
   });
   context.on('response',response=>recordingMarks.get(response.request())?.('response',response.status()));
   context.on('requestfailed',request=>markRecordingRequest(request,'failed'));

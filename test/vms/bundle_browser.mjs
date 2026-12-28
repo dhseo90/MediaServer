@@ -689,7 +689,7 @@ export async function openDurationScreens(invocationId,localIcePort,primary,stun
       args:live.liveChromeArgs(ownedUiChromeArgs(runtime.httpPort)),env:secretStrippedProcessEnv()});
     assert.equal(browser.version(),dep.browserVersion);
     const identity={invocation:invocationId,pid:runtime.serverPid,httpPort:runtime.httpPort,rtspPort:runtime.rtspPort,
-      binarySha256:hash(binary),recordingSha256:input.sha256,segment:input.segment,anchor:input.anchor,localIcePort};
+      binarySha256:hash(binary),recordingSha256:input.sha256,segment:input.segment,anchor:input.anchor,localIcePort,...(input.timeline && {timeline:input.timeline})};
     // 로그아웃이 실제 서버 세션을 폐기한 경우에만 같은 소유 계정의 저장 상태를 갱신한다.
     async function adminSession(){
       const stateFile=runtime.auth.storageStatePaths.admin;
@@ -728,7 +728,7 @@ export async function openDurationScreens(invocationId,localIcePort,primary,stun
     async function runScreens(iteration,primaryPid,dir,steps,diagnostic){
       let contextId=0;
       assert.equal(iteration,++last);
-      const scoped={...handle,runtime:{...runtime,runId:invocationId+'-'+iteration,durationIteration:iteration,cycleFiles:channels.cycleFiles(folder,iteration),durationTileViewer:tileViewer,durationEventAccount:eventAccount,durationReviews:reviewHistory,durationPackages:packages,durationIntegrations:integrationHistory,durationPrimary:primary,durationStunTrace:stunTrace}};
+      const scoped={...handle,runtime:{...runtime,runId:invocationId+'-'+iteration,durationIteration:iteration,screenDiagnostic:diagnostic,cycleFiles:channels.cycleFiles(folder,iteration),durationTileViewer:tileViewer,durationEventAccount:eventAccount,durationReviews:reviewHistory,durationPackages:packages,durationIntegrations:integrationHistory,durationPrimary:primary,durationStunTrace:stunTrace}};
       const beforeSeeds=seedRows();
       const result={...identity,primaryPid,iteration,beforeSeeds,features:{}};
       for(const [index,[id,,check,type]] of steps.entries()){

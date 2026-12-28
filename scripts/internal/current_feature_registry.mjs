@@ -1132,15 +1132,17 @@ function checkSignaling(kind,gate,text){
 
 // 반복 단계가 직접 제공하는 사실만 연결한다. 임의의 로그를 하나 더 인용해도
 // 시청·검색·설정 변경 등 실제로 수행하지 않은 동작의 생산자가 생기지 않는다.
+const screenOrder=['VMS-INTEGRATIONS','VMS-CLIENT-DASHBOARD','VMS-EVIDENCE','VMS-REVIEW','VMS-EVENTS',
+  'VMS-CHANNELS','VMS-RULES','VMS-LIVE','VMS-OPS-DASHBOARD','VMS-TIMELINE','VMS-SEARCH',
+  'VMS-SEARCH-DETAIL','SRC-002','SRC-003','SRC-004','SRC-005'];
 const screenDurationOwner=id=>{
   if(['MEDIA-004','MEDIA-009'].includes(id))return 'SRC-005';
   if(id==='MEDIA-010')return 'SRC-004';
-  if(/^SRC-00[2-5]$/.test(id))return id;
+  if(screenOrder.includes(id))return id;
   if(['CLIENT-002','CLIENT-004','CLIENT-005','SRC-024','UI-015','CLIENT-021'].includes(id))return 'VMS-LIVE';
   if(id==='RULE-099')return 'VMS-RULES';
   if(id==='CLIENT-003' || id==='MEDIA-017')return 'VMS-LIVE';
   if(id==='EVT-026')return 'VMS-OPS-DASHBOARD';
-  if(['VMS-LIVE','VMS-OPS-DASHBOARD','VMS-TIMELINE','VMS-SEARCH','VMS-SEARCH-DETAIL','VMS-EVIDENCE','VMS-REVIEW','VMS-EVENTS','VMS-CLIENT-DASHBOARD','VMS-INTEGRATIONS','VMS-CHANNELS','VMS-RULES'].includes(id))return id;
   return null;
 };
 
@@ -1165,6 +1167,48 @@ function timelineSelection(rows,s){
     q.switched.released===true && message(s.segment),'wrong timeline selection');
   assert.deepEqual(q.switched.file,{path:'/ops/api/recordings/media/'+s.segment,time:0,paused:true},'wrong timeline original');
   assert.deepEqual(b.error,['','/seek','/media'].map(suffix=>({path:path+suffix,status:403})),'wrong timeline viewer requests');
+}
+// 혼합 채널의 이벤트 선택과 원본 전용 채널의 위치 탐색은 같은 바이트라도 서로 대체할 수 없다.
+function durationTimeline(rows,s){
+  const [{normal:n,error:e},viewer]=rows,t=s.timeline,m=t?.mixed;
+  const ns=ms=>String(BigInt(s.anchor+ms)*1000000n);
+  assert(t?.channelId==='9002' && t.anchor===s.anchor && t.uncertaintyNs==='2001000' &&
+    t.utcStartNs===ns(0) && t.utcEndNs===ns(4000) && m?.channelId==='9001' && m.mapping==='unknown' &&
+    m.segment===s.segment && hashPattern.test(m.sha256) && m.sha256===s.recordingSha256 &&
+    hashPattern.test(m.derivedSha256) && [t.segment,s.segment,m.derived].every(id=>message(id) && /^[\w.:-]+$/.test(id)) &&
+    new Set([t.segment,s.segment,m.derived]).size===3,'foreign timeline catalog');
+  assert.deepEqual(t.snapshots,[2,1]);
+  timelineSelection(rows,{anchor:t.anchor,segment:t.segment,recordingSha256:t.sha256});
+  const base='http://127.0.0.1:'+s.httpPort,api=base+'/ops/api/recordings/timeline',media='/ops/api/recordings/media/';
+  const at=(id,ms)=>'?channelId='+id+'&utcNs='+ns(ms);
+  const seek=api+'/seek'+at(t.channelId,1016),binding=n.selection.binding;
+  const url=api+'/media'+at(t.channelId,1016)+'&binding='+binding;
+  assert(hashPattern.test(binding));
+  assert.deepEqual(n.selection,{channelId:t.channelId,segment:t.segment,utcNs:ns(1016),binding,frame:30,
+    seekSha256:digest(seek),mediaSha256:digest(url)},'wrong original seek or transfer');
+  assert(e.unknown?.reason==='timeline-unknown' && e.unknown.channelId===m.channelId && e.unknown.utcNs===ns(1016) &&
+    /시각이나 구간 대응을 알 수 없습니다|The time mapping is incomplete/.test(e.unknown.notice) &&
+    e.gap.channelId===t.channelId && e.gap.utcNs===ns(30000) && e.fractional.channelId===t.channelId &&
+    e.stale.channelId===t.channelId && e.stale.utcNs===ns(1016) && e.stale.segment===t.segment &&
+    e.stale.uncertain.channelId===t.channelId && e.stale.uncertain.utcNs===ns(1000),'wrong timeline refusal owner');
+  assert.equal(n.statuses.length,2);
+  for(const status of n.statuses){
+    assert.deepEqual(status.channels,['9001','9002']);
+    assert(Number.isSafeInteger(status.total) && status.total>=2 && hashPattern.test(status.sha256));
+  }
+  for(const [ranges,source,selected,count] of [[n.ranges,m,m.derived,31],[n.dedicated,t,t.segment,1]]){
+    assert.deepEqual(ranges.map(v=>v.page),['/ops/recordings','/ops/events']);
+    for(const range of ranges){
+      const request=new URL(range.url);
+      assert(request.origin+request.pathname===api && range.count===count && range.unplaced===0 &&
+        range.segment===source.segment && range.original===media+source.segment &&
+        range.selected===media+selected && hashPattern.test(range.bodySha256),'foreign timeline list');
+      assert.deepEqual([...request.searchParams].sort(),Object.entries({channelId:source.channelId,startTimeMs:String(s.anchor),
+        endTimeMs:String(s.anchor+60000),offset:'0',limit:'100'}).sort(),'wrong timeline query');
+    }
+  }
+  assert.deepEqual(viewer.boundary.denials,[n.dedicated[0].url,seek,url,n.ranges[0].url,api+'/seek'+at(m.channelId,1016)]
+    .map(v=>digest(v)),'foreign viewer requests');
 }
 function evidenceSelection(rows,s,log){
   const [a,b]=rows,{structured,scene}=a.normal;
@@ -1415,6 +1459,8 @@ export function compareDurationScreenCases(id,rows,s,owners){
     }
   }else if(key==='VMS-EVIDENCE'){
     evidenceSelection(rows,s,e.evidenceLog);
+    if(s.timeline)assert(n.structured.clip?.id===s.timeline.mixed.derived &&
+      n.structured.clip?.sha256===s.timeline.mixed.derivedSha256,'different evidence clip');
     assert(role(a,'PRESERVE','admin') && role(b,'DENY','viewer') &&
       e.rejected.packages===(s.iteration-1)*2,'missing evidence readback or returned permissions');
     for(const [i,item] of [n.structured,n.scene].entries()){
@@ -1446,23 +1492,15 @@ export function compareDurationScreenCases(id,rows,s,owners){
       Number.isSafeInteger(n.direct.events) && e.logout===401 && b.error.users===403 && d.error.denied.length===6 &&
       d.error.denied.every(r=>r.status===403),'missing dashboard media, refresh or role result');
   }else if(key==='VMS-TIMELINE'){
-    timelineSelection(rows,s);
-    assert.deepEqual(n.ranges.map(v=>v.page),['/ops/recordings','/ops/events']);
-    for(const range of n.ranges){
-      const url=new URL(range.url);
-      assert(url.origin==='http://127.0.0.1:'+s.httpPort && url.pathname==='/ops/api/recordings/timeline' &&
-        Number.isSafeInteger(range.count) && range.count>0 && Number.isSafeInteger(range.unplaced) && range.unplaced>=0 &&
-        range.segment===s.segment && range.original==='/ops/api/recordings/media/'+s.segment &&
-        /^\/ops\/api\/recordings\/media\/[\w.:-]+$/.test(range.selected) && hashPattern.test(range.bodySha256),'foreign timeline list');
-      assert.deepEqual([...url.searchParams].sort(),Object.entries({channelId:'9001',startTimeMs:String(s.anchor),
-        endTimeMs:String(s.anchor+60000),offset:'0',limit:'100'}).sort(),'wrong timeline query');
-    }
+    durationTimeline(rows,s);
     assert(role(a,'SEEK','admin') && role(b,'DENY','viewer'),'wrong timeline roles');
   }else if(key==='VMS-SEARCH' || key==='VMS-SEARCH-DETAIL'){
     const page=key==='VMS-SEARCH';
     assert(rows.length===2 && role(a,page?'PAGES':'PLAY','admin') &&
       role(b,page?'SCENE':'DENY',page?'admin':'viewer'),'wrong search roles');
     verifySearchPlayback(key,rows,s,owners);
+    if(!page && s.timeline)assert(e.missing.derived==='/ops/api/recordings/media/'+s.timeline.mixed.derived &&
+      e.missing.derivedSha256===s.timeline.mixed.derivedSha256,'different search clip');
   }else assert.fail('unknown duration screen');
 }
 
@@ -1601,15 +1639,32 @@ function verifySearchExpiry(raw,{expiry:x,logout,recovery},filter){
   take('logout',{status:302});take('logout-seek',{status:logout});take('logout-dom',{...recovery,restricted:0,leaksSegment:false});
 }
 
+// 회차별 같은 화면의 수명과 전체 화면의 직렬 실행을 분리해 확인한다.
+export function durationScreenEnd(features,previousEnd){
+  assert.deepEqual(Object.keys(features).sort(),[...screenOrder].sort(),'wrong screen suite');
+  let end=previousEnd??'0';
+  for(const key of screenOrder){
+    const {startNs,finishNs}=features[key];
+    assert([startNs,finishNs].every(t=>typeof t==='string' && /^[1-9]\d*$/.test(t)) &&
+      BigInt(startNs)>BigInt(end) && BigInt(finishNs)>BigInt(startNs),'screen time overlap: '+key);
+    end=finishNs;
+  }
+  return end;
+}
+
 export function readDurationScreen(id,c,summary,previous,owners,read,files){
   const key=screenDurationOwner(id);
   if(!key)return;
   const s=c.screens,owned=summary.durationScreens,identity=owned?.identity,cleanup=owned?.cleanup;
-  assert(identity && Object.entries(identity).every(([k,v])=>s?.[k]===v) && s.primaryPid===c.pid &&
+  assert(identity && Object.entries(identity).every(([k,v])=>isDeepStrictEqual(s?.[k],v)) && s.primaryPid===c.pid &&
     s.pid!==c.pid && s.httpPort!==c.port && s.iteration===c.iteration && s.invocation===c.invocation &&
     hashPattern.test(s.binarySha256) && hashPattern.test(s.recordingSha256) && cleanup?.status==='PASS' && cleanup.serversStopped &&
     cleanup.portsClean && cleanup.temporaryArtifactsRemoved && cleanup.runtimeEvidence && !cleanup.fixtureMode &&
     cleanup.serverExit?.exitCode===0 && cleanup.serverExit.signalCode===null,'missing fixed screen runtime or cleanup');
+  if(key==='VMS-TIMELINE' || key==='VMS-SEARCH-DETAIL' || key==='VMS-EVIDENCE'){
+    assert(identity.timeline?.mixed?.segment===identity.segment && identity.timeline?.mixed?.sha256===identity.recordingSha256 &&
+      identity.timeline?.anchor===identity.anchor && identity.timeline?.channelId==='9002','missing screen recording identity');
+  }
   const proc=cleanup.measurement?.processes?.[0];
   assert(proc?.pid===s.pid && proc.aliveBefore && !proc.aliveAfter && [s.httpPort,s.rtspPort].every(port=>proc.ownedPorts.includes(port) &&
     cleanup.measurement.ports.some(p=>p.port===port && p.bindableAfter && p.listenerPidsAfter.length===0)),'foreign screen runtime');
@@ -1620,12 +1675,12 @@ export function readDurationScreen(id,c,summary,previous,owners,read,files){
   assert.deepEqual(s.beforeSeeds,previous?.screen?.afterSeeds??[]);
   assert.equal(s.afterSeeds.length,s.beforeSeeds.length+4);
   assert.deepEqual(s.afterSeeds.slice(0,s.beforeSeeds.length),s.beforeSeeds);
-  assert([feature.startNs,feature.finishNs].every(t=>/^[1-9]\d*$/.test(t)) && BigInt(feature.finishNs)>BigInt(feature.startNs) &&
-    BigInt(feature.startNs)>BigInt(previous?.screen?.finishNs??0),'screen time overlap');
+  assert(c.iteration===1 ? !previous?.screen : previous?.screen?.cycleFinishNs,'missing preceding screen cycle');
+  const cycleFinishNs=durationScreenEnd(s.features,previous?.screen?.cycleFinishNs);
   const rows=JSON.parse(raw);
   const expiryLog=key==='VMS-SEARCH-DETAIL'?rows[0].error.expiryLog:undefined;
   compareDurationScreenCases(id,rows,{...s,expiryLog,primaryHttpPort:c.port,primaryRtspPort:summary.ports.rtsp},owners);
-  return {afterSeeds:s.afterSeeds,startNs:previous?.screen?.startNs??feature.startNs,finishNs:feature.finishNs};
+  return {cycleFinishNs,afterSeeds:s.afterSeeds,startNs:previous?.screen?.startNs??feature.startNs,finishNs:feature.finishNs};
 }
 
 function durationProducer(id){

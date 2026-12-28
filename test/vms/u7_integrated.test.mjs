@@ -241,7 +241,13 @@ print(json.dumps({k:v for k,v in os.environ.items() if k in allowed}))`],
       fs.writeFileSync(path.join(dir,'snapshots/desk-both.snapshot.jpg'),'image');
       fs.mkdirSync(path.join(dir,'clips/desk-both.clip/encoded'),{recursive:true});
       fs.writeFileSync(path.join(dir,'clips/desk-both.clip/encoded/event-clip.webm'),'clip');
-      return JSON.stringify({segment:'offline',original,sha256:hash(original)});
+      const page=(channelId,segmentId,events=0)=>({total:1+events,unplacedTotal:0,
+        items:[{kind:'continuous',channelId,segmentId,playable:true},...Array.from({length:events},
+          ()=>({kind:'event',channelId,segmentId:'derived',eventId:'search-derived',playable:true}))]});
+      return JSON.stringify({segment:'offline',original,sha256:hash(original),
+        page9001:page('9001','offline',30),page9002:page('9002','second'),
+        timeline:{channelId:'9002',segment:'second',anchor:Number(args[4]),sha256:hash(original),
+          mixed:{channelId:'9001',segment:'offline',sha256:hash(original),derived:'derived'}}});
     }
     const packs=path.join(storage,'evidence-packages');fs.mkdirSync(packs);
     function pack(trackId){
@@ -293,7 +299,7 @@ print(json.dumps({k:v for k,v in os.environ.items() if k in allowed}))`],
     discardInheritedAcceptanceSecrets:ui.discardInheritedAcceptanceSecrets,assertLocalIceEnvironment:()=>{},readJson:read,
     bootstrapPlaywrightDependency:()=>({attestation:{browserVersion:'offline'}}),
     prepareRegistrySeed:state=>fs.writeFileSync(state.sourcesPath,JSON.stringify({sources:[{enabled:true,sourceId:'9001',
-      kind:'file',file:'example',canonicalSourceKey:'file:example'}]})),
+      kind:'file',file:'example',canonicalSourceKey:'file:example'},{enabled:true,sourceId:'9002',kind:'file',file:'second',canonicalSourceKey:'file:second'}]})),
     startOwnedServerWithBoundedRetry:state=>{
       Object.assign(state,{httpPort:12111,rtspPort:12112});
       assert.equal(fs.readdirSync(path.join(state.temporaryRoot,'recordings/evidence-packages')).length,2);

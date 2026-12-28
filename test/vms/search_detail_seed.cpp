@@ -6,6 +6,7 @@
 #include "ingress/event_storage_application_service.h"
 #include "recording/recording_derived_job_service.h"
 #include "recording/recording_derived_selection.h"
+#include "recording/recording_search_reader.h"
 #include <iomanip>
 #include <sstream>
 
@@ -192,8 +193,71 @@ int main(int argc, char** argv) try {
         other.replace(other.find("9001"),4,"9002");
         require(app.EventFiles(other,allowed).status==404, "wrong channel");
     }
+    // 파생 구간을 보존한 채 이미 등록된 둘째 채널에 같은 영상의 독립 원본을 둔다.
+    std::ostringstream timeline;
+    if (duration) {
+        recording::GStreamerSegmentWriter writer(store.WriterOptions(10000));
+        if (!writer.Start("9002", "unused", input.descriptor, [](auto, auto, auto*) { return false; }, &error))
+            throw std::runtime_error(error);
+        for (auto& packet : input.packets) {
+            packet.observation->source_generation = "timeline-generation";
+            writer.Push(packet, 0);
+        }
+        writer.Stop();
+        recording::RecordingLocationCatalogSnapshot mixed, clean;
+        if (!catalog.SnapshotLocationsV2("9001", &mixed, &error) ||
+            !catalog.SnapshotLocationsV2("9002", &clean, &error)) throw std::runtime_error(error);
+        require(mixed.segments.size() == 2 && clean.segments.size() == 1, "wrong channel snapshots");
+        const auto& source = clean.segments.front();
+        const auto& derived = mixed.segments[mixed.segments.front().segment_id == segment.segment_id ? 1 : 0];
+        require(source.channel_id == "9002" && source.segment_id != segment.segment_id &&
+                derived.channel_id == "9001" && derived.segment_id != segment.segment_id &&
+                derived.mappings.size() == 1 && derived.mappings.front().provenance == "unknown",
+                "missing mixed channel or foreign original");
+        const auto verify = [&](const auto& row) {
+            require(row.mappings.size() == 1, "unexpected mapping count");
+            const auto& map = row.mappings.front();
+            require(map.provenance == "estimated" && map.uncertainty_ns == 2001000 &&
+                    map.utc_start_ns == anchor * 1000000 && map.utc_end_ns &&
+                    *map.utc_end_ns > (anchor + 3999) * 1000000 && *map.utc_end_ns <= (anchor + 4000) * 1000000,
+                    "unqualified original clock");
+        };
+        verify(segment);
+        verify(source);
+        recording::RecordingReadService reader(catalog);
+        recording::RecordingSearchReader search(catalog, reader);
+        recording::TimelineSeekTarget target;
+        const auto check = [&](const char* channel, int ms, const std::string& reason) {
+            error.clear();
+            const bool found = search.TimelineSeek(channel, (anchor + ms) * 1000000, &target, &error);
+            require(found == reason.empty() && error == reason, "wrong seek result: " + error);
+        };
+        check("9001", 1016, "timeline-unknown");
+        check("9002", 30000, "timeline-gap");
+        check("9002", 1000, "timeline-uncertain");
+        check("9002", 1016, "");
+        require(target.location.segment_id == source.segment_id && target.checksum_sha256 == source.checksum_sha256 &&
+                target.target.seconds == 1, "wrong timeline frame");
+        ingress::RecordingApplicationService app(reader, catalog, true, {});
+        for (const std::string channel : {"9001", "9002"}) {
+            const auto page = app.Timeline({{"channelId", channel}, {"startTimeMs", std::to_string(anchor)},
+                {"endTimeMs", std::to_string(anchor + 60000)}, {"offset", "0"}, {"limit", "100"}},
+                [&](const std::string& id){ return id == channel; });
+            require(page.status == 200, "timeline snapshot unavailable");
+            timeline << "\"page" << channel << "\":" << page.body << ",";
+        }
+        timeline << "\"timeline\":{\"channelId\":\"9002\",\"anchor\":" << anchor
+                 << ",\"segment\":" << std::quoted(source.segment_id) << ",\"sha256\":" << std::quoted(source.checksum_sha256)
+                 << ",\"mixed\":{\"channelId\":\"9001\",\"segment\":" << std::quoted(segment.segment_id)
+                 << ",\"sha256\":" << std::quoted(segment.checksum_sha256)
+                 << ",\"derived\":" << std::quoted(derived.segment_id)
+                 << ",\"derivedSha256\":" << std::quoted(derived.checksum_sha256)
+                 << ",\"mapping\":\"unknown\"},\"snapshots\":[2,1],\"uncertaintyNs\":\"2001000\""
+                 << ",\"utcStartNs\":\"" << *source.mappings.front().utc_start_ns
+                 << "\",\"utcEndNs\":\"" << *source.mappings.front().utc_end_ns << "\"},";
+    }
     if (!store.Finish(&error)) throw std::runtime_error(error);
-    std::cout << "{";
+    std::cout << "{" << timeline.str();
     if (pages) std::cout << "\"original\":" << std::quoted(original) << ",";
     std::cout << "\"segment\":" << std::quoted(segment.segment_id)
               << ",\"sha256\":" << std::quoted(segment.checksum_sha256) << "}\n";

@@ -25,33 +25,43 @@ export function validateTimelineCases(feature) {
 }
 
 // 상태 조회가 채널을 채운 뒤 발생시키는 자동 요청은 응답 도착 순서와 무관하게 분리한다.
-async function openTimeline(page,url){
+async function openTimeline(page,url,duration){
+  const status=duration?page.waitForRequest(matches('/ops/api/recordings/status')):null;
   const [initial,response]=await Promise.all([page.waitForRequest(matches(timeline)),page.goto(url)]);
   assert.equal(response.status(),200);
   assert(page.url()===url && response.url()===url && !response.request().redirectedFrom() &&
     initial.frame()===page.mainFrame() && new URL(initial.url()).origin===new URL(url).origin &&
     initial.method()==='GET' && !initial.redirectedFrom());
   markRecordingRequest(initial,'automatic-timeline');
+  if(!duration)return;
+  const request=await status,answer=await request.response();
+  checkRecordingRequest(page,request,answer.request());
+  assert(answer.status()===200 && answer.url()===new URL('/ops/api/recordings/status',url).href);
+  const ids=(await answer.json()).channels.map(c=>c.channelId);
+  assert.deepEqual(await page.locator('#opsRecordingChannelFilter option').evaluateAll(nodes=>nodes.map(n=>n.value)),ids);
+  const selected=ids.filter(id=>['9001','9002'].includes(id)).sort();
+  assert.deepEqual(selected,['9001','9002']);
+  return {channels:selected,total:ids.length,sha256:hash(await answer.body())};
 }
 
-export async function queryTimeline(page,anchor,segment,snapshot) {
+export async function queryTimeline(page,anchor,segment,snapshot,channelId='9001') {
   // datetime-local은 브라우저 시간대, 선택 입력은 UTC다.
   const [start,end] = await page.evaluate(ms => [ms,ms+60000].map(value =>
     new Date(value-new Date(value).getTimezoneOffset()*60000).toISOString().slice(0,16)),anchor);
   await page.locator('#opsRecordingStartTime').fill(start);
   await page.locator('#opsRecordingEndTime').fill(end);
   const [response]=await Promise.all([recordingResponse(page,timeline),
-    page.locator('#opsRecordingChannelFilter').selectOption('9001')]);
+    page.locator('#opsRecordingChannelFilter').selectOption(channelId)]);
   assert.equal(response.status(),200);
   const params=new URL(response.url()).searchParams;
-  assert.deepEqual([...params].sort(),Object.entries({channelId:'9001',startTimeMs:String(anchor),
+  assert.deepEqual([...params].sort(),Object.entries({channelId,startTimeMs:String(anchor),
     endTimeMs:String(anchor+60000),offset:'0',limit:'100'}).sort());
   const data=await response.json(),{items,unplacedItems,total,unplacedTotal}=data;
   assert(data.offset===0 && data.limit===100 && Array.isArray(items) && Array.isArray(unplacedItems) && Number.isSafeInteger(total) && total>=0 &&
     Number.isSafeInteger(unplacedTotal) && unplacedTotal>=0 &&
     items.length===Math.min(100,total) && unplacedItems.length===Math.min(100,unplacedTotal));
   const all=items.concat(unplacedItems);
-  assert(all.every(i=>i.channelId==='9001' && i.itemId && ['event','continuous'].includes(i.kind)) &&
+  assert(all.every(i=>i.channelId===channelId && i.itemId && ['event','continuous'].includes(i.kind)) &&
     new Set(all.map(i=>i.itemId)).size===all.length,'foreign or duplicate recording');
   const file=items.filter(i=>i.segmentId===segment && i.kind==='continuous');
   assert(file.length===1 && file[0].playable===true && file[0].playbackUrl==='/ops/api/recordings/media/'+segment,
@@ -82,21 +92,23 @@ export async function queryTimeline(page,anchor,segment,snapshot) {
   return response.url();
 }
 
-async function refusal(page,ms,reason) {
+async function refusal(page,ms,reason,channelId) {
   const [response] = await Promise.all([recordingResponse(page,seek),page.locator(submit).press('Enter')]);
   assert.equal(response.status(),200);
-  assert.deepEqual([...new URL(response.url()).searchParams].sort(),[['channelId','9001'],['utcNs',nanos(ms)]]);
+  assert.deepEqual([...new URL(response.url()).searchParams].sort(),[['channelId',channelId],['utcNs',nanos(ms)]]);
   assert.deepEqual(await response.json(),{seekAvailable:false,reason});
   const status = page.locator('[data-timeline-phase="'+reason+'"]');
   await status.waitFor();
   assert.equal(await page.locator(player).count(),0);
   const notice = await status.innerText();
-  assert.match(notice,reason==='timeline-gap' ? /원본이 없습니다|No original covers/ : /오차 범위|uncertainty interval/);
-  return {reason,notice};
+  assert.match(notice,reason==='timeline-unknown' ? /시각이나 구간 대응을 알 수 없습니다|The time mapping is incomplete/ :
+    reason==='timeline-gap' ? /원본이 없습니다|No original covers/ : /오차 범위|uncertainty interval/);
+  return {channelId,utcNs:nanos(ms),reason,notice};
 }
 
 // 보류한 실제 성공 응답을 새 선택 뒤에 돌려준다. 첫 요청 취소와 뒤늦은 미디어 요청을 함께 확인한다.
-async function supersede(page,anchor) {
+async function supersede(page,anchor,input) {
+  const channelId=input.channelId??'9001';
   const held = Promise.withResolvers(), release = Promise.withResolvers(), done = Promise.withResolvers();
   const origin = new URL(page.url()).origin;
   const match = url => url.origin === origin && url.pathname === seek && url.searchParams.get('utcNs') === nanos(anchor+1016);
@@ -104,7 +116,9 @@ async function supersede(page,anchor) {
     try {
       const response = await route.fetch({maxRedirects:0});
       assert.equal(response.status(),200);
-      assert.equal((await response.json()).seekAvailable,true);
+      const answer=await response.json();
+      assert(answer.seekAvailable===true && answer.channelId===channelId && answer.segmentId===input.segment &&
+        answer.utcNs===nanos(anchor+1016) && answer.targetSeconds===1);
       held.resolve(route.request());
       await release.promise;
       await route.fulfill({response});
@@ -115,26 +129,26 @@ async function supersede(page,anchor) {
     await page.locator(utc).fill(iso(anchor+1016));
     const [intercepted,issued]=await Promise.all([held.promise,page.waitForRequest(r => match(new URL(r.url()))),page.locator(submit).click()]);
     checkRecordingRequest(page,issued,intercepted);
-    assert.deepEqual([...new URL(issued.url()).searchParams].sort(),[['channelId','9001'],['utcNs',nanos(anchor+1016)]]);
+    assert.deepEqual([...new URL(issued.url()).searchParams].sort(),[['channelId',channelId],['utcNs',nanos(anchor+1016)]]);
     await page.locator('#opsRecordingOriginalView').click();
     assert.equal(await page.locator('[data-timeline-phase="loading"]').count(),1);
     const cancelled = page.waitForEvent('requestfailed',r => r===issued);
     await page.locator(utc).fill(iso(anchor+1000));
-    const uncertain = await refusal(page,anchor+1000,'timeline-uncertain');
+    const uncertain = await refusal(page,anchor+1000,'timeline-uncertain',channelId);
     release.resolve();
     const [request,error] = await Promise.all([cancelled,done.promise]);
     assert.match(request.failure()?.errorText || '',/ABORTED|CANCEL/i);
     if (error && !/abort|cancel|interception/i.test(error.message)) throw error;
     assert.equal(await page.locator('[data-timeline-phase="timeline-uncertain"]').count(),1);
     assert.equal(await page.locator(player).count(),0);
-    return {uncertain,cancelled:true};
+    return {uncertain,cancelled:true,segment:input.segment,channelId,utcNs:nanos(anchor+1016)};
   } finally {
     release.resolve();
     await page.unroute(match);
   }
 }
 
-async function boundaries(page,anchor,items) {
+async function verifyBands(page,anchor,items) {
   const bar = page.locator('.recording-band.continuous i:not(.uncertain)');
   await bar.waitFor();
   const fraction = await bar.evaluate(node => node.getBoundingClientRect().width/node.parentElement.clientWidth);
@@ -149,6 +163,11 @@ async function boundaries(page,anchor,items) {
     assert(Math.abs(width-100*(Math.min(anchor+60000,Number(r.endTimeMs))-Math.max(anchor,Number(r.startTimeMs)))/60000)<0.01);
   }
   assert.deepEqual(await page.locator('.recording-axis time').allTextContents(),[iso(anchor),iso(anchor+60000)]);
+}
+
+async function boundaries(page,input,items) {
+  const {anchor,channelId='9001'}=input;
+  await verifyBands(page,anchor,items);
   let opened = 0;
   const count = request => { if (matches(media)(request)) opened++; };
   page.on('request',count);
@@ -159,16 +178,17 @@ async function boundaries(page,anchor,items) {
     await page.locator('.recording-band.continuous').click();
     const selected = Date.parse(await page.locator(utc).inputValue());
     assert(Math.abs(selected-anchor-30000)<500);
-    const gap = await refusal(page,selected,'timeline-gap');
+    await page.locator(utc).fill(iso(anchor+30000));
+    const gap = await refusal(page,anchor+30000,'timeline-gap',channelId);
     // 정수 경계와 겹치는 소수점 입력도 원본 선택으로 대체하지 않아야 한다.
     const utcNs=nanos(selected)+'.5';
     const reject=await page.request.get(new URL(seek,page.url()).href,
-      {params:{channelId:'9001',utcNs},maxRedirects:0});
+      {params:{channelId,utcNs},maxRedirects:0});
     const raw=await reject.body();
-    const fractional={utcNs,status:reject.status(),bodySha256:createHash('sha256').update(raw).digest('hex')};
+    const fractional={channelId,utcNs,status:reject.status(),bodySha256:createHash('sha256').update(raw).digest('hex')};
     assert.equal(fractional.status,400);
     assert.equal(JSON.parse(raw).error,'timeline-query');
-    const stale = await supersede(page,anchor);
+    const stale = await supersede(page,anchor,input);
     assert.equal(opened,0);
     return {endExcluded:true,gap,stale,opened,fractional};
   } finally { page.off('request',count); }
@@ -192,16 +212,17 @@ async function observeFrames(page) {
 }
 
 async function exact(page,input) {
+  const channelId=input.channelId??'9001';
   const ms = input.anchor+1016;
   await page.locator(utc).fill(iso(ms));
   const [response,transfer] = await Promise.all([recordingResponse(page,seek),
     recordingResponse(page,media,'GET','media'),
     page.locator(submit).press('Enter')]);
   assert.equal(response.status(),200);
-  assert.deepEqual([...new URL(response.url()).searchParams].sort(),[['channelId','9001'],['utcNs',nanos(ms)]]);
+  assert.deepEqual([...new URL(response.url()).searchParams].sort(),[['channelId',channelId],['utcNs',nanos(ms)]]);
   const answer = await response.json();
   assert.equal(answer.seekAvailable,true);
-  assert.equal(answer.channelId,'9001');
+  assert.equal(answer.channelId,channelId);
   assert.equal(answer.utcNs,nanos(ms));
   assert.equal(answer.segmentId,input.segment);
   assert.equal(answer.provenance,'estimated');
@@ -211,7 +232,7 @@ async function exact(page,input) {
   assert.match(answer.binding,/^[a-f0-9]{64}$/);
   const url = new URL(transfer.url());
   assert.equal(url.origin,new URL(page.url()).origin);
-  assert.deepEqual([...url.searchParams].sort(),Object.entries({channelId:'9001',utcNs:nanos(ms),binding:answer.binding}).sort());
+  assert.deepEqual([...url.searchParams].sort(),Object.entries({channelId,utcNs:nanos(ms),binding:answer.binding}).sort());
   assert.equal(transfer.status(),206);
   assert.equal(transfer.headers()['cache-control'],'no-store');
   const range = transfer.headers()['content-range'];
@@ -233,7 +254,9 @@ async function exact(page,input) {
   const file = await page.request.get(url.href,{maxRedirects:0});
   assert.equal(file.status(),200);
   assert.equal(hash(await file.body()),input.sha256);
-  return {seekUrl:response.url(),mediaUrl:url.href,frame,range,sha256:input.sha256,uncertaintyNs:answer.uncertaintyNs};
+  return {seekUrl:response.url(),mediaUrl:url.href,frame,range,sha256:input.sha256,uncertaintyNs:answer.uncertaintyNs,
+    selection:{channelId,utcNs:answer.utcNs,segment:answer.segmentId,binding:answer.binding,frame:Math.round(frame.pts*30),
+      seekSha256:hash(response.url()),mediaSha256:hash(url.href)}};
 }
 
 async function layout(page,dir,width,language,theme) {
@@ -293,7 +316,7 @@ async function deniedViewer(context,base,route,urls,input) {
   assert.equal(new URL(page.url()).pathname,route);
   assert.equal(await page.locator('#opsRecordingFilterForm, .recording-clock, video').count(),0);
   function check(body) {
-    assert(!body.includes(input.segment));
+    for(const id of [input.segment,input.timeline?.segment,input.timeline?.mixed.derived])if(id)assert(!body.includes(id));
     assert(!/passwordHash|tokenHash|debugCounters|mediaRelpath|sourceUrl|rtsp:\/\/|playbackUrl|seekAvailable/i.test(body));
   }
   check(await page.locator('body').innerText());
@@ -305,7 +328,9 @@ async function deniedViewer(context,base,route,urls,input) {
     check(await result.text());
     statuses.push({path:new URL(url).pathname,status:result.status()});
   }
-  return {normal:{role:'viewer',routeStatus:response.status()},error:statuses,boundary:{noPlayer:true,noRecordingData:true}};
+  const boundary={noPlayer:true,noRecordingData:true};
+  if(input.timeline)boundary.denials=urls.map(url=>hash(url));
+  return {normal:{role:'viewer',routeStatus:response.status()},error:statuses.slice(0,3),boundary};
 }
 
 export async function checkTimeline(browser,handle,feature,isolateContext,recordingInput,dir) {
@@ -320,29 +345,60 @@ export async function checkTimeline(browser,handle,feature,isolateContext,record
     const errors = [];
     page.on('pageerror',error => errors.push(error.name));
     await observeFrames(page);
-    await openTimeline(page,base+test.route);
-    const window=runtime.durationIteration?{}:null;
-    const list = await queryTimeline(page,recordingInput.anchor,recordingInput.segment,window);
-    const refusals = await boundaries(page,recordingInput.anchor,window?.items);
-    const {seekUrl,mediaUrl,...normal} = await exact(page,recordingInput);
+    const duration=!!runtime.durationIteration;
+    const target=duration?recordingInput.timeline:recordingInput;
+    const {anchor}=recordingInput;
+    assert(target && target.anchor===anchor);
+    const note=(phase,value)=>{
+      if(runtime.screenDiagnostic)fs.appendFileSync(path.join(dir,'timeline.jsonl'),
+        JSON.stringify({phase,iteration:runtime.durationIteration,atNs:process.hrtime.bigint().toString(),value})+'\n',{mode:0o600});
+    };
+    const ranges=[],dedicated=[],statuses=[],mixedUrls=[];
+    async function lists(route){
+      const status=await openTimeline(page,base+route,duration);
+      const mixed={},clean={};
+      const url=await queryTimeline(page,anchor,recordingInput.segment,duration?mixed:null);
+      if(!duration)return {url};
+      statuses.push(status);
+      ranges.push(mixed.range);
+      note('mixed',{status,...mixed.range});
+      assert.equal(mixed.range.selected,'/ops/api/recordings/media/'+target.mixed.derived);
+      if(route===test.route){
+        await verifyBands(page,anchor,mixed.items);
+        await page.locator(utc).fill(iso(anchor+1016));
+        mixedUrls.push(url,base+seek+'?channelId=9001&utcNs='+nanos(anchor+1016));
+        unknown=await refusal(page,anchor+1016,'timeline-unknown','9001');
+        note('unknown',unknown);
+      }else assert.equal(await page.locator('#opsRecordingSeek, .recording-clock').count(),0);
+      const selected=await queryTimeline(page,anchor,target.segment,clean,target.channelId);
+      assert.equal(clean.range.selected,clean.range.original);
+      dedicated.push(clean.range);
+      note('original',clean.range);
+      return {url:selected,items:clean.items};
+    }
+    let unknown;
+    const {url:list,items}=await lists(test.route);
+    const refusals = await boundaries(page,target,items);
+    if(duration)refusals.unknown=unknown;
+    note('refusals',refusals);
+    const {seekUrl,mediaUrl,...normal} = await exact(page,target);
+    note('selection',normal);
     const captures = [];
     for (const width of [320,390,1600]) {
       for (const language of ['ko','en']) {
         for (const theme of ['light','dark']) captures.push(await layout(page,dir,width,language,theme));
       }
     }
-    const switched = await switchToFile(page,recordingInput);
-    await openTimeline(page,base+'/ops/events');
-    const events=window?{}:null;
-    await queryTimeline(page,recordingInput.anchor,recordingInput.segment,events);
-    if(window)normal.ranges=[window.range,events.range];
+    const switched = await switchToFile(page,target);
+    await lists('/ops/events');
+    if(duration)Object.assign(normal,{ranges,dedicated,statuses});
     assert.equal(await page.locator('#opsRecordingSeek, .recording-clock').count(),0);
     assert.deepEqual(errors,[]);
     assert.deepEqual(admin.blocked,[]);
     const viewer = await roleContext(browser,runtime,denied.role,isolateContext);
     let refusal;
     try {
-      refusal = await deniedViewer(viewer.context,base,denied.route,[list,seekUrl,mediaUrl],recordingInput);
+      refusal = await deniedViewer(viewer.context,base,denied.route,[list,seekUrl,mediaUrl,...mixedUrls],recordingInput);
       assert.deepEqual(viewer.blocked,[]);
     } finally { await viewer.context.close(); }
     const result = (definition,observations) => ({...definition,result:'PASS',

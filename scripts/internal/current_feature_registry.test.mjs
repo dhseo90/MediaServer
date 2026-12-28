@@ -4956,30 +4956,62 @@ test('duration evidence binds the event clip to its selected hit, package and ne
   assert.throws(read,/derived duration/);
 });
 
+test('duration screen order excludes an overlapping second timeline and a premature third entry',async()=>{
+  const {durationScreenEnd}=await import('./current_feature_registry.mjs');
+  const raw=fs.readFileSync(path.join(projectRoot,'scripts/internal/official_run.py'),'utf8');
+  const ids=JSON.parse(raw.match(/DURATION_SCREENS = (\[[^\]]+\])/)[1].replaceAll("'",'"'));
+  const cycle=offset=>Object.fromEntries(ids.map((id,i)=>[id,{startNs:String(offset+2*i+1),finishNs:String(offset+2*i+2)}]));
+  const first=durationScreenEnd(cycle(0)),second=cycle(32);
+  assert.equal(durationScreenEnd(second,first),'64');
+  second['VMS-TIMELINE'].finishNs='67';
+  assert.throws(()=>durationScreenEnd(second,first),/screen time overlap/);
+  assert.throws(()=>durationScreenEnd(cycle(31),first),/screen time overlap/);
+  assert.throws(()=>durationScreenEnd({...cycle(32),'SRC-005':{startNs:63,finishNs:'64'}},first),/screen time overlap/);
+  delete second['VMS-SEARCH'];
+  assert.throws(()=>durationScreenEnd(second,first),/wrong screen suite/);
+});
+
 test('두 화면의 시간 조회 뒤 선택한 바이트 구간과 거부 근거를 원본까지 판독한다',async()=>{
   const {compareDurationScreenCases}=await import('./current_feature_registry.mjs');
   const path='/ops/api/recordings/timeline',original='/ops/api/recordings/media/demo';
   const role=(id,role)=>({id:'VMS-TIMELINE-'+id,role,result:'PASS',oracleSha256:digest(id)});
   const scope={httpPort:9019,anchor:1800000000000,recordingSha256:digest('recording'),segment:'demo'};
-  const ranges=['/ops/recordings','/ops/events'].map(page=>({page,segment:'demo',original,selected:original,
-    count:1,unplaced:0,bodySha256:digest('list'),url:'http://127.0.0.1:9019'+path+
-      '?channelId=9001&startTimeMs=1800000000000&endTimeMs=1800000060000&offset=0&limit=100'}));
-  const normal={range:'bytes 0-99/100',sha256:scope.recordingSha256,ranges,
+  const base='http://127.0.0.1:9019'+path,channelId='9002',segment='second',binding=digest('binding');
+  const utcNs='1800000001016000000',seek=base+'/seek?channelId=9002&utcNs='+utcNs;
+  const media=base+'/media?channelId=9002&utcNs='+utcNs+'&binding='+binding;
+  scope.timeline={anchor:scope.anchor,channelId,segment,sha256:scope.recordingSha256,snapshots:[2,1],
+    utcStartNs:'1800000000000000000',utcEndNs:'1800000004000000000',uncertaintyNs:'2001000',
+    mixed:{channelId:'9001',segment:'demo',sha256:scope.recordingSha256,derived:'clip',derivedSha256:digest('clip'),mapping:'unknown'}};
+  const list=(id,file,selected,count)=>['/ops/recordings','/ops/events'].map(page=>({page,segment:file,
+    original:original.replace('demo',file),selected:original.replace('demo',selected),
+    count,unplaced:0,bodySha256:digest('list'),url:base+
+      '?channelId='+id+'&startTimeMs=1800000000000&endTimeMs=1800000060000&offset=0&limit=100'}));
+  const ranges=list('9001','demo','clip',31),dedicated=list(channelId,segment,segment,1);
+  const normal={range:'bytes 0-99/100',sha256:scope.recordingSha256,ranges,dedicated,
+    statuses:ranges.map(()=>({channels:['9001','9002'],total:3,sha256:digest('status')})),
+    selection:{channelId,segment,binding,utcNs,frame:30,seekSha256:digest(seek),mediaSha256:digest(media)},
     frame:{time:1,pts:1,width:640,height:360},uncertaintyNs:'2001000'};
-  const error={gap:{reason:'timeline-gap',notice:'원본이 없습니다.'},endExcluded:true,opened:0,
-    stale:{cancelled:true,uncertain:{reason:'timeline-uncertain',notice:'uncertainty interval'}},
-    fractional:{status:400,utcNs:'1800000030000000000.5',bodySha256:digest('{"error":"timeline-query"}')}};
-  const boundary={eventsWithoutClock:true,switched:{released:true,file:{path:original,time:0,paused:true}}};
-  const viewer={...role('DENY','viewer'),normal:{routeStatus:403},boundary:{noPlayer:true,noRecordingData:true},
+  const error={unknown:{reason:'timeline-unknown',notice:'The time mapping is incomplete.',channelId:'9001',utcNs},
+    gap:{channelId,utcNs:'1800000030000000000',reason:'timeline-gap',notice:'원본이 없습니다.'},endExcluded:true,opened:0,
+    stale:{channelId,segment,utcNs,cancelled:true,uncertain:{channelId,utcNs:'1800000001000000000',
+      reason:'timeline-uncertain',notice:'uncertainty interval'}},
+    fractional:{channelId,status:400,utcNs:'1800000030000000000.5',bodySha256:digest('{"error":"timeline-query"}')}};
+  const boundary={eventsWithoutClock:true,switched:{released:true,file:{path:dedicated[0].original,time:0,paused:true}}};
+  const viewer={...role('DENY','viewer'),normal:{routeStatus:403},boundary:{noPlayer:true,noRecordingData:true,
+    denials:[dedicated[0].url,seek,media,ranges[0].url,seek.replace('9002','9001')].map(digest)},
     error:['','/seek','/media'].map(suffix=>({path:path+suffix,status:403}))};
   const run=(edit=()=>{})=>{
     const rows=structuredClone([{...role('SEEK','admin'),normal,error,boundary},viewer]);
     edit(...rows);
-    compareDurationScreenCases('VMS-TIMELINE',rows,scope,new Set());
+    compareDurationScreenCases('VMS-TIMELINE',JSON.parse(JSON.stringify(rows)),JSON.parse(JSON.stringify(scope)),new Set());
   };
   run();
   run(a=>a.error.fractional.utcNs='1800000030499000000.5');
-  for(const edit of [a=>a.normal.range='bytes 200-1/50',a=>a.normal.ranges[1].page='/ops/recordings',
+  for(const edit of [a=>a.normal.selection.segment='demo',a=>a.normal.selection.channelId='9001',
+    a=>a.normal.selection.binding=digest('next'),a=>a.normal.selection.frame=31,a=>a.normal.selection.utcNs+='1',
+    a=>a.error.unknown.reason='timeline-gap',a=>a.error.gap.reason='timeline-unknown',a=>a.error.stale.segment='demo',
+    a=>a.error.fractional.channelId='9001',a=>a.normal.statuses[1].channels.pop(),a=>a.normal.dedicated[0].selected=original,
+    a=>a.normal.ranges[0].selected=original,(_,b)=>b.boundary.denials.pop(),a=>a.normal.range='bytes 200-1/50',a=>a.normal.ranges[1].page='/ops/recordings',
     a=>a.error.fractional.utcNs='0.5',a=>a.error.fractional.utcNs='1800000030500000000.5',
     a=>a.error.gap.notice=a.error.stale.uncertain.notice,
     a=>a.normal.ranges[0].url+='&offset=1',a=>a.boundary.switched.file.path+='.other',

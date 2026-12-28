@@ -711,6 +711,9 @@ async function diagnoseScreens(dir,row){
     store("screen-return.json",proof);
   }
   if(errors.length)throw new AggregateError(errors,"screen diagnostic failed");
+  const {deepStrictEqual}=await import("node:assert/strict");
+  const returned=JSON.parse(fs.readFileSync(path.join(dir,"screen-return.json")));
+  deepStrictEqual(returned,JSON.parse(JSON.stringify(proof)));
   const owners=new Map(ids.map(id=>[id,new Set()])),previous=new Map();
   for(const iteration of proof.cycles){
     const sample=JSON.parse(fs.readFileSync(path.join(dir,"cycle-"+iteration+".json")));
@@ -719,7 +722,7 @@ async function diagnoseScreens(dir,row){
       const raw=fs.readFileSync(path.join(dir,"cycle-"+iteration,id+".json"));
       const file="measurements/soak-"+iteration+"-va-events-"+id+".json";
       const pins=new Map([[file,crypto.createHash("sha256").update(raw).digest("hex")]]);
-      const screen=readDurationScreen(id,c,{durationScreens:proof,ports:{rtsp:ownedPorts[1]}},previous.get(id),
+      const screen=readDurationScreen(id,c,{durationScreens:returned,ports:{rtsp:ownedPorts[1]}},previous.get(id),
         owners.get(id),name=>name===file?raw:null,pins);
       assert(screen,"unregistered duration screen");
       previous.set(id,{screen});
@@ -729,12 +732,14 @@ async function diagnoseScreens(dir,row){
   const third=JSON.parse(fs.readFileSync(path.join(dir,"cycle-3.json")));
   const entry=third.features[ids[0]],last=previous.get(ids.at(-1)).screen;
   const raw=fs.readFileSync(path.join(dir,"cycle-3",ids[0]+".json"));
-  const {deepStrictEqual}=await import("node:assert/strict");
+  for(const [k,v] of Object.entries(returned.identity))deepStrictEqual(third[k],v);
+  deepStrictEqual(Object.keys(third.features),[ids[0]]);
   deepStrictEqual(third.beforeSeeds,last.afterSeeds);
   deepStrictEqual(third.afterSeeds,third.beforeSeeds);
   for(const state of [entry.before,entry.after])deepStrictEqual(state,{aliases:0,peers:0,sessions:0,resources:0,taps:0});
   assert(third.iteration===3 && third.invocation===invocation && third.primaryPid===proof.primaryPid &&
-    Object.entries(proof.identity).every(([k,v])=>third[k]===v) && BigInt(entry.startNs)>BigInt(last.finishNs) &&
+    [entry.startNs,entry.finishNs].every(t=>typeof t==="string" && /^[1-9]\d*$/.test(t)) &&
+    BigInt(entry.startNs)>BigInt(last.cycleFinishNs) &&
     BigInt(entry.finishNs)>BigInt(entry.startNs) && crypto.createHash("sha256").update(raw).digest("hex")===entry.rawSha256,
     "foreign third entry");
   compareDurationScreenCases(ids[0],JSON.parse(raw),third,owners.get(ids[0]));
