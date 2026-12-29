@@ -210,7 +210,7 @@ print(json.dumps({k:v for k,v in os.environ.items() if k in allowed}))`],
   const expected=['VMS-INTEGRATIONS','VMS-CLIENT-DASHBOARD','VMS-EVIDENCE','VMS-REVIEW','VMS-EVENTS',
     'VMS-CHANNELS','VMS-RULES','VMS-LIVE','VMS-OPS-DASHBOARD','VMS-TIMELINE','VMS-SEARCH','VMS-SEARCH-DETAIL',
     'SRC-002','SRC-003','SRC-004','SRC-005'];
-  let cache,live,fault,now=100n;
+  let cache,live,fault,solo=false,now=100n;
   const calls=[],dirs=[],fakeProcess={env,getuid:process.getuid,hrtime:{bigint:()=>++now}};
   function media(name,child){
     assert.equal(child.MEDIA_SERVER_RECORDING_ENABLED,'1');
@@ -274,8 +274,9 @@ print(json.dumps({k:v for k,v in os.environ.items() if k in allowed}))`],
     }
     for(const key of Object.keys(actual).filter(k=>k.startsWith('check')))modules[name][key]=async(_browser,handle,f,_restrict,...args)=>{
       const id=f.id;
-      assert.equal(id,expected[calls.filter(v=>expected.includes(v)).length%16]);
+      assert.equal(id,solo?'SRC-004':expected[calls.filter(v=>expected.includes(v)).length%16]);
       calls.push(id);
+      if(solo && fault==='foreign')return [{id:'SRC-005'}];
       if(id===fault)throw Error('screen failed');
       if(id==='VMS-EVENTS')assert.equal(args[0].conflicting.length,2);
       if(id==='VMS-REVIEW')assert(args[0].missing.id!==args[0].normal.id);
@@ -425,7 +426,30 @@ for minutes in (30,120):
     }
     assert(!live && cache && !fs.existsSync(cache) && !env.MEDIA_SERVER_GST_CACHE_DIR);
   }
-  assert.equal(new Set(dirs).size,7);
+  // 단독 선택은 전체 순번과 다르므로 실행 기능과 직렬화 대상이 같은지 함께 검사한다.
+  solo=true;
+  for(fault of [null,'foreign']){
+    calls.length=0;
+    const invocation=String(dirs.length+1).repeat(32);
+    const screens=await open(invocation,18111,{},[],binary);
+    const dir=path.join(work,invocation+'-solo');fs.mkdirSync(dir);
+    const file=path.join(dir,'SRC-004.json');
+    try{
+      const result=screens.whepDiagnostic(81,dir);
+      if(fault){
+        await assert.rejects(result,{code:'ERR_ASSERTION',screenFeature:'SRC-004'});
+        assert(!fs.existsSync(file));
+      }else{
+        const sample=await result;
+        assert.deepEqual(Object.keys(sample.features),['SRC-004']);
+        assert.equal(sample.features['SRC-004'].rawSha256,hash(file));
+        assert.deepEqual(read(file).map(row=>row.id),['SRC-004']);
+      }
+      assert.deepEqual(calls,['search-seed','review-seed','screen-server','SRC-004']);
+    }finally{await screens.close();}
+    assert(!live && !fs.existsSync(cache));
+  }
+  assert.equal(new Set(dirs).size,9);
 });
 
 test('duration 등록·복사·재조회와 비활성 원본을 두 회차와 부분 실패에서 보존한다',async t=>{

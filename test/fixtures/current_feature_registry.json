@@ -48376,7 +48376,8 @@
         "test/fixtures/ui_fulltest_case_manifest_policy_v4.json",
         "test/fixtures/v390_ui_native_exact_cases.json",
         "video/sample_h264.mp4",
-        "video/sample_h264_video_only.mp4"
+        "video/sample_h264_video_only.mp4",
+        "test/vms/whep_receive_test.cpp"
       ],
       "oracles": [
         "scripts/internal/verify_ops_source_registry_api.mjs",
@@ -48463,7 +48464,8 @@
         "scripts/internal/run_server_foreground.sh",
         "test/vms/events_browser.mjs",
         "test/vms/review_browser.mjs",
-        "test/vms/search_detail_browser.mjs"
+        "test/vms/search_detail_browser.mjs",
+        "test/vms/whep_receive_test.cpp"
       ],
       "uiCases": [
         {

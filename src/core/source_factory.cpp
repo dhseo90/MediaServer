@@ -1008,7 +1008,6 @@ public:
 
         const bool is_whep = source_spec_.kind == SourceSpec::Kind::Whep;
         const char* source_name = is_whep ? "WHEP" : "RTSP";
-        const char* source_log = is_whep ? "[whep-source]" : "[rtsp-source]";
 
         // 외부 RTSP는 source pipeline 시작 전에 host:port 도달성을 먼저 확인해 원인 분리를 쉽게 한다.
         if (!is_whep && !PreflightRtspSource(source_spec_.uri, error_message)) {
@@ -1042,8 +1041,7 @@ public:
                 g_object_set(source_, "protocols", GST_RTSP_LOWER_TRANS_TCP, nullptr);
             }
         }
-        pad_added_handler_id_ =
-            g_signal_connect(source_, "pad-added", G_CALLBACK(&RtspSourceWorker::OnPadAdded), this);
+        ConnectPads();
 
         running_.store(true);
         bus_thread_ = std::thread([this] { BusLoop(); });
@@ -1056,47 +1054,7 @@ public:
             return false;
         }
 
-        const int start_timeout_ms = is_whep ? std::max(app::GetAppConfig().rtsp_source_start_timeout_ms, 15000)
-                                             : app::GetAppConfig().rtsp_source_start_timeout_ms;
-        std::unique_lock lock(mu_);
-        // SDP pad 생성만으로는 부족하고, 실제 첫 sample까지 확인해야 downstream descriptor가 신뢰 가능하다.
-        const bool ready = cv_.wait_for(
-            lock,
-            std::chrono::milliseconds(start_timeout_ms),
-            [this] {
-            return !running_.load() || ready_sample_count_ > 0 || !source_error_.empty();
-        });
-        if (!ready || descriptor_.tracks.empty() || ready_sample_count_ == 0) {
-            if (error_message != nullptr) {
-                *error_message = source_error_.empty()
-                                     ? std::string("timed out waiting for ") + source_name + " source samples"
-                                     : source_error_;
-            }
-            lock.unlock();
-            Stop();
-            return false;
-        }
-
-        const auto settle_started_at = std::chrono::steady_clock::now();
-        const auto settle_limit =
-            settle_started_at + std::chrono::milliseconds(app::GetAppConfig().rtsp_track_settle_max_ms);
-        // video가 먼저 오고 audio가 늦게 붙는 RTSP source를 위해 짧은 track settle 시간을 둔다.
-        while (running_.load() && source_error_.empty()) {
-            const bool have_video = DescriptorHasKind(descriptor_, MediaKind::Video);
-            const bool have_audio = DescriptorHasKind(descriptor_, MediaKind::Audio);
-            const bool have_av = have_video && have_audio;
-            const auto quiet_deadline =
-                last_discovery_at_ + std::chrono::milliseconds(app::GetAppConfig().rtsp_track_settle_quiet_period_ms);
-            const auto wait_deadline = have_av ? std::min(quiet_deadline, settle_limit) : settle_limit;
-            // 두 번째 track이 도착하면 최초 상한 안에서 quiet 기한을 다시 계산한다.
-            if (std::chrono::steady_clock::now() >= wait_deadline) break;
-            cv_.wait_until(lock, wait_deadline);
-        }
-
-        std::cerr << source_log << " source ready uri=" << RedactUriForLog(source_spec_.uri)
-                  << " tracks=" << descriptor_.tracks.size() << "\n";
-        stream->SetDescriptor(descriptor_);
-        return true;
+        return AwaitSamples(stream, error_message);
 #else
         StreamDescriptor descriptor;
         descriptor.is_live = true;
@@ -1118,6 +1076,15 @@ public:
 
         std::lock_guard lifecycle_lock(lifecycle_mu_);
 
+        // 진행 중인 분기 생성을 마친 뒤 소유자를 끊는다. NULL 전이 중에는 콜백 잠금을 잡지 않는다.
+        if (pads_) {
+            std::lock_guard guard(pads_->mutex);
+            pads_->owner = nullptr;
+        }
+        if (source_ != nullptr && pad_removed_handler_id_ != 0) {
+            g_signal_handler_disconnect(source_, pad_removed_handler_id_);
+            pad_removed_handler_id_ = 0;
+        }
         if (source_ != nullptr && pad_added_handler_id_ != 0) {
             g_signal_handler_disconnect(source_, pad_added_handler_id_);
             pad_added_handler_id_ = 0;
@@ -1157,11 +1124,69 @@ private:
         return source_spec_.kind == SourceSpec::Kind::Whep ? "[whep-source]" : "[rtsp-source]";
     }
 
+    // 유한한 RTSP 입력은 샘플을 넘긴 뒤 정상 종료할 수 있다. WHEP는 준비 중 협상 실패도 확인한다.
+    bool AwaitSamples(const std::shared_ptr<core::SharedStream>& stream, std::string* error_message) {
+        const bool is_whep = source_spec_.kind == SourceSpec::Kind::Whep;
+        const char* source_name = SourceName();
+        const char* source_log = LogPrefix();
+        const int start_timeout_ms = is_whep ? std::max(app::GetAppConfig().rtsp_source_start_timeout_ms, 15000)
+                                             : app::GetAppConfig().rtsp_source_start_timeout_ms;
+        std::unique_lock lock(mu_);
+        // SDP pad 생성만으로는 부족하고, 실제 첫 sample까지 확인해야 downstream descriptor가 신뢰 가능하다.
+        const bool ready = cv_.wait_for(
+            lock,
+            std::chrono::milliseconds(start_timeout_ms),
+            [this] {
+            return !running_.load() || ready_sample_count_ > 0 || !source_error_.empty();
+        });
+        if (!ready || (is_whep && (!running_.load() || !source_error_.empty())) ||
+            descriptor_.tracks.empty() || ready_sample_count_ == 0) {
+            if (error_message != nullptr) {
+                *error_message = source_error_.empty()
+                                     ? std::string("timed out waiting for ") + source_name + " source samples"
+                                     : source_error_;
+            }
+            lock.unlock();
+            Stop();
+            return false;
+        }
+
+        const auto settle_started_at = std::chrono::steady_clock::now();
+        const auto settle_limit =
+            settle_started_at + std::chrono::milliseconds(app::GetAppConfig().rtsp_track_settle_max_ms);
+        // video가 먼저 오고 audio가 늦게 붙는 RTSP source를 위해 짧은 track settle 시간을 둔다.
+        while (running_.load() && source_error_.empty()) {
+            const bool have_video = DescriptorHasKind(descriptor_, MediaKind::Video);
+            const bool have_audio = DescriptorHasKind(descriptor_, MediaKind::Audio);
+            const bool have_av = have_video && have_audio;
+            const auto quiet_deadline =
+                last_discovery_at_ + std::chrono::milliseconds(app::GetAppConfig().rtsp_track_settle_quiet_period_ms);
+            const auto wait_deadline = have_av ? std::min(quiet_deadline, settle_limit) : settle_limit;
+            // 두 번째 track이 도착하면 최초 상한 안에서 quiet 기한을 다시 계산한다.
+            if (std::chrono::steady_clock::now() >= wait_deadline) break;
+            cv_.wait_until(lock, wait_deadline);
+        }
+
+        if (is_whep && (!running_.load() || !source_error_.empty())) {
+            if (error_message) *error_message = source_error_.empty() ? "source stopped" : source_error_;
+            lock.unlock();
+            Stop();
+            return false;
+        }
+        std::cerr << source_log << " source ready uri=" << RedactUriForLog(source_spec_.uri)
+                  << " tracks=" << descriptor_.tracks.size() << "\n";
+        stream->SetDescriptor(descriptor_);
+        return true;
+    }
+
     struct SinkBranch {
-        ~SinkBranch() { ReleaseUnparentedElements({sink, parser, depay, capsfilter, queue}); }
+        ~SinkBranch() {
+            if (input) gst_object_unref(input);
+            ReleaseUnparentedElements({sink, parser, depay, queue});
+        }
+        GstPad* input{nullptr};
         TrackInfo track;
         GstElement* queue{nullptr};
-        GstElement* capsfilter{nullptr};
         GstElement* depay{nullptr};
         GstElement* parser{nullptr};
         GstElement* sink{nullptr};
@@ -1169,8 +1194,70 @@ private:
         std::thread sample_thread;
     };
 
-    static void OnPadAdded(GstElement* /*src*/, GstPad* pad, gpointer user_data) {
-        static_cast<RtspSourceWorker*>(user_data)->HandlePadAdded(pad);
+    // 각 시작에 새 연결을 사용한다. 예전 고스트 패드가 남아도 재시작한 수신기로 진입하지 못한다.
+    struct PadDispatch {
+        std::mutex mutex;
+        RtspSourceWorker* owner{nullptr};
+    };
+    using Dispatch = std::shared_ptr<PadDispatch>;
+
+    void ConnectPads() {
+        ready_sample_count_ = 0;
+        pads_ = std::make_shared<PadDispatch>();
+        pads_->owner = this;
+        const auto release = [](gpointer ptr, GClosure*) { delete static_cast<Dispatch*>(ptr); };
+        pad_added_handler_id_ = g_signal_connect_data(source_, "pad-added", G_CALLBACK(OnPadAdded),
+                                                     new Dispatch(pads_), release, G_CONNECT_DEFAULT);
+        if (source_spec_.kind == SourceSpec::Kind::Whep) {
+            pad_removed_handler_id_ = g_signal_connect_data(source_, "pad-removed", G_CALLBACK(OnPadRemoved),
+                                                           new Dispatch(pads_), release, G_CONNECT_DEFAULT);
+        }
+    }
+
+    static void OnPadAdded(GstElement*, GstPad* pad, gpointer data) {
+        const auto state = *static_cast<Dispatch*>(data);
+        std::lock_guard guard(state->mutex);
+        if (state->owner) state->owner->HandlePadAdded(pad);
+    }
+
+    void FailWhep(const char* reason) {
+        std::lock_guard lock(mu_);
+        if (source_error_.empty()) source_error_ = reason;
+        running_.store(false);
+        cv_.notify_all();
+    }
+
+    static void OnPadRemoved(GstElement*, GstPad* pad, gpointer data) {
+        const auto state = *static_cast<Dispatch*>(data);
+        std::lock_guard guard(state->mutex);
+        auto* self = state->owner;
+        if (!self || !self->running_.load()) return;
+        // 이미 전달된 트랙을 다른 패드의 데이터로 이어 붙이지 않는다.
+        for (const auto& branch : self->branches_) {
+            if (branch->input == pad) self->FailWhep("WHEP track removed");
+        }
+    }
+
+    static GstPadProbeReturn OnWhepData(GstPad* pad, GstPadProbeInfo* info, gpointer data) {
+        const auto state = *static_cast<Dispatch*>(data);
+        std::lock_guard guard(state->mutex);
+        auto* self = state->owner;
+        if (!self || !self->running_.load() || !gst_object_has_as_parent(GST_OBJECT(pad), GST_OBJECT(self->source_)))
+            return GST_PAD_PROBE_REMOVE;
+
+        // 스트림 시작 등 선행 이벤트는 원래 순서를 유지한다. 첫 버퍼가 통과하기 전에 연결한다.
+        GstCaps* caps = nullptr;
+        if (GST_PAD_PROBE_INFO_TYPE(info) & GST_PAD_PROBE_TYPE_EVENT_DOWNSTREAM) {
+            GstEvent* event = GST_PAD_PROBE_INFO_EVENT(info);
+            if (GST_EVENT_TYPE(event) != GST_EVENT_CAPS) return GST_PAD_PROBE_OK;
+            gst_event_parse_caps(event, &caps);
+            if (caps) gst_caps_ref(caps);
+        } else {
+            caps = gst_pad_get_current_caps(pad);
+        }
+        if (!gst_pad_is_linked(pad)) self->AttachRtp(pad, caps);
+        else if (caps) gst_caps_unref(caps);
+        return GST_PAD_PROBE_REMOVE;
     }
 
     static const GstStructure* FindRtpCapsStructure(GstCaps* caps) {
@@ -1193,31 +1280,39 @@ private:
     }
 
     void HandlePadAdded(GstPad* pad) {
-        std::lock_guard lifecycle_lock(lifecycle_mu_);
-        if (!running_.load() || pipeline_ == nullptr || pad == nullptr) {
-            return;
-        }
-
-        // rtspsrc의 동적 RTP pad마다 depay/parser/appsink branch를 만들어 내부 패킷으로 변환한다.
-        GstCaps* caps = gst_pad_get_current_caps(pad);
-        if (caps == nullptr) {
+        if (!running_.load() || pipeline_ == nullptr || pad == nullptr || gst_pad_is_linked(pad)) return;
+        auto* caps = gst_pad_get_current_caps(pad);
+        if (source_spec_.kind == SourceSpec::Kind::Whep) {
+            // 패드 이름은 생성 순번이다. 질의 결과에는 미선택 코덱도 있어서 협상 근거로 쓰지 않는다.
+            std::cerr << LogPrefix() << " pad=" << GST_PAD_NAME(pad)
+                      << " ghost=" << GST_IS_GHOST_PAD(pad) << " current=" << (caps != nullptr) << "\n";
+            if (!caps) {
+                const auto types = static_cast<GstPadProbeType>(GST_PAD_PROBE_TYPE_EVENT_DOWNSTREAM |
+                    GST_PAD_PROBE_TYPE_BUFFER | GST_PAD_PROBE_TYPE_BUFFER_LIST);
+                if (!gst_pad_add_probe(pad, types, OnWhepData, new Dispatch(pads_),
+                                       [](gpointer p) { delete static_cast<Dispatch*>(p); }))
+                    FailWhep("WHEP caps observation unavailable");
+                return;
+            }
+        } else if (!FindRtpCapsStructure(caps)) {
+            if (caps) gst_caps_unref(caps);
             caps = gst_pad_query_caps(pad, nullptr);
         }
-        if (caps == nullptr) {
-            return;
-        }
+        AttachRtp(pad, caps);
+    }
 
-        const GstStructure* structure = FindRtpCapsStructure(caps);
-        if (structure == nullptr) {
-            gst_caps_unref(caps);
-            caps = gst_pad_query_caps(pad, nullptr);
-            structure = FindRtpCapsStructure(caps);
+    void AttachRtp(GstPad* pad, GstCaps* caps) {
+        std::unique_ptr<GstCaps, decltype(&gst_caps_unref)> owner(caps, gst_caps_unref);
+        const bool whep = source_spec_.kind == SourceSpec::Kind::Whep;
+        const auto* structure = FindRtpCapsStructure(caps);
+        if (whep && (!structure || !gst_caps_is_fixed(caps))) {
+            FailWhep("WHEP missing negotiated RTP caps");
+            return;
         }
         std::string media_name;
         std::string encoding_name;
         int clock_rate = 0;
         int channels = 0;
-        std::string inferred_link_caps;
         if (structure != nullptr) {
             const char* media_field = gst_structure_get_string(structure, "media");
             const char* encoding_field = gst_structure_get_string(structure, "encoding-name");
@@ -1229,33 +1324,9 @@ private:
             }
             gst_structure_get_int(structure, "clock-rate", &clock_rate);
             gst_structure_get_int(structure, "channels", &channels);
-        } else if (source_spec_.kind == SourceSpec::Kind::Whep) {
-            gchar* pad_name_raw = gst_pad_get_name(pad);
-            const std::string pad_name = pad_name_raw != nullptr ? pad_name_raw : "";
-            if (pad_name_raw != nullptr) {
-                g_free(pad_name_raw);
-            }
-            const bool audio_pad =
-                pad_name.rfind("audio", 0) == 0 ||
-                (pad_name.size() >= 2 && pad_name.substr(pad_name.size() - 2) == "_0");
-            if (audio_pad) {
-                media_name = "audio";
-                encoding_name = "OPUS";
-                clock_rate = 48000;
-                channels = 2;
-                inferred_link_caps =
-                    "application/x-rtp,media=(string)audio,encoding-name=(string)OPUS,"
-                    "payload=(int)96,clock-rate=(int)48000";
-            } else {
-                media_name = "video";
-                encoding_name = "H264";
-                clock_rate = 90000;
-                inferred_link_caps =
-                    "application/x-rtp,media=(string)video,encoding-name=(string)H264,"
-                    "payload=(int)103,clock-rate=(int)90000";
-            }
         }
         if (media_name.empty() || encoding_name.empty()) {
+            if (whep) FailWhep("WHEP empty RTP media or encoding");
             std::cerr << LogPrefix() << " ignoring RTP pad without media/encoding caps";
             if (caps != nullptr) {
                 gchar* caps_text = gst_caps_to_string(caps);
@@ -1265,7 +1336,6 @@ private:
                 }
             }
             std::cerr << "\n";
-            gst_caps_unref(caps);
             return;
         }
 
@@ -1278,45 +1348,36 @@ private:
         track.channels = channels;
         track.caps_string = DefaultCapsStringForTrack(track);
 
-        std::cerr << LogPrefix() << " pad added kind=" << media::ToString(track.kind)
-                  << " encoding=" << encoding_name
-                  << (inferred_link_caps.empty() ? "" : " inferred-caps=1") << "\n";
-
-        auto branch = CreateBranch(track);
-        if (branch == nullptr) {
-            std::cerr << LogPrefix() << " unsupported RTP track encoding=" << encoding_name << "\n";
-            gst_caps_unref(caps);
-            return;
-        }
-        if (!inferred_link_caps.empty()) {
-            branch->capsfilter = gst_element_factory_make("capsfilter", nullptr);
-            GstCaps* inferred_caps = gst_caps_from_string(inferred_link_caps.c_str());
-            if (branch->capsfilter == nullptr || inferred_caps == nullptr) {
-                if (inferred_caps != nullptr) {
-                    gst_caps_unref(inferred_caps);
-                }
-                std::cerr << LogPrefix() << " failed to create inferred RTP capsfilter\n";
-                gst_caps_unref(caps);
+        if (whep) {
+            int payload = -1;
+            const bool video = track.codec == CodecId::H264 || track.codec == CodecId::H265 || track.codec == CodecId::VP8;
+            if (track.codec == CodecId::Unknown || media_name != (video ? "video" : "audio") ||
+                clock_rate <= 0 || !gst_structure_get_int(structure, "payload", &payload) ||
+                payload < 0 || payload > 127 || DescriptorHasKind(descriptor_, track.kind)) {
+                FailWhep("WHEP unsupported or duplicate RTP track");
                 return;
             }
-            g_object_set(branch->capsfilter, "caps", inferred_caps, nullptr);
-            gst_caps_unref(inferred_caps);
+            std::cerr << LogPrefix() << " negotiated pad=" << GST_PAD_NAME(pad) << " payload=" << payload
+                      << " clock=" << clock_rate << " media=" << media_name << " encoding=" << encoding_name << "\n";
         }
+        std::cerr << LogPrefix() << " pad added kind=" << media::ToString(track.kind)
+                  << " encoding=" << encoding_name << "\n";
 
-        gst_bin_add(GST_BIN(pipeline_), branch->queue);
-        if (branch->capsfilter != nullptr) {
-            gst_bin_add(GST_BIN(pipeline_), branch->capsfilter);
+        auto branch = CreateBranch(track);
+        if (!branch) {
+            if (whep) FailWhep("WHEP unsupported RTP track");
+            std::cerr << LogPrefix() << " unsupported RTP track encoding=" << encoding_name << "\n";
+            return;
         }
+        if (whep) branch->input = GST_PAD(gst_object_ref(pad));
+        gst_bin_add(GST_BIN(pipeline_), branch->queue);
         gst_bin_add(GST_BIN(pipeline_), branch->depay);
         if (branch->parser != nullptr) {
             gst_bin_add(GST_BIN(pipeline_), branch->parser);
         }
         gst_bin_add(GST_BIN(pipeline_), branch->sink);
 
-        bool linked = branch->capsfilter != nullptr
-                          ? (gst_element_link(branch->queue, branch->capsfilter) &&
-                             gst_element_link(branch->capsfilter, branch->depay))
-                          : gst_element_link(branch->queue, branch->depay);
+        bool linked = gst_element_link(branch->queue, branch->depay);
         if (linked && branch->parser != nullptr) {
             linked = gst_element_link(branch->depay, branch->parser) && gst_element_link(branch->parser, branch->sink);
         } else if (linked) {
@@ -1328,37 +1389,15 @@ private:
             if (queue_sink_pad != nullptr) {
                 gst_object_unref(queue_sink_pad);
             }
-            if (branch->sink != nullptr) {
-                gst_bin_remove(GST_BIN(pipeline_), branch->sink);
-                branch->sink = nullptr;
-            }
-            if (branch->parser != nullptr) {
-                gst_bin_remove(GST_BIN(pipeline_), branch->parser);
-                branch->parser = nullptr;
-            }
-            if (branch->depay != nullptr) {
-                gst_bin_remove(GST_BIN(pipeline_), branch->depay);
-                branch->depay = nullptr;
-            }
-            if (branch->capsfilter != nullptr) {
-                gst_bin_remove(GST_BIN(pipeline_), branch->capsfilter);
-                branch->capsfilter = nullptr;
-            }
-            if (branch->queue != nullptr) {
-                gst_bin_remove(GST_BIN(pipeline_), branch->queue);
-                branch->queue = nullptr;
-            }
+            RemoveBranchElements(branch.get());
+            if (whep) FailWhep("WHEP failed to link RTP track");
             std::cerr << LogPrefix() << " failed to link track kind=" << media::ToString(track.kind)
                       << " codec=" << media::ToString(track.codec) << "\n";
-            gst_caps_unref(caps);
             return;
         }
         gst_object_unref(queue_sink_pad);
 
         gst_element_sync_state_with_parent(branch->queue);
-        if (branch->capsfilter != nullptr) {
-            gst_element_sync_state_with_parent(branch->capsfilter);
-        }
         gst_element_sync_state_with_parent(branch->depay);
         if (branch->parser != nullptr) {
             gst_element_sync_state_with_parent(branch->parser);
@@ -1370,8 +1409,8 @@ private:
         {
             std::lock_guard lock(mu_);
             if (!running_.load()) {
-                RemoveBranchElements(branch.get());
-                gst_caps_unref(caps);
+                // 반환 중이면 정지 경로가 소유한 파이프라인과 함께 해제한다.
+                branches_.push_back(std::move(branch));
                 return;
             }
             descriptor_.tracks.push_back(branch->track);
@@ -1389,7 +1428,6 @@ private:
         branch_ptr->sample_thread = std::thread([this, branch_ptr] { SampleLoop(branch_ptr); });
         cv_.notify_all();
 
-        gst_caps_unref(caps);
     }
 
     void RemoveBranchElements(SinkBranch* branch) {
@@ -1407,10 +1445,6 @@ private:
         if (branch->depay != nullptr) {
             gst_bin_remove(GST_BIN(pipeline_), branch->depay);
             branch->depay = nullptr;
-        }
-        if (branch->capsfilter != nullptr) {
-            gst_bin_remove(GST_BIN(pipeline_), branch->capsfilter);
-            branch->capsfilter = nullptr;
         }
         if (branch->queue != nullptr) {
             gst_bin_remove(GST_BIN(pipeline_), branch->queue);
@@ -1564,6 +1598,7 @@ private:
                         source_error_ += ": ";
                         source_error_ += dbg;
                     }
+                    running_.store(false);
                     cv_.notify_all();
                 }
                 std::cerr << LogPrefix() << " pipeline error: " << source_error_ << "\n";
@@ -1573,16 +1608,15 @@ private:
                 if (dbg != nullptr) {
                     g_free(dbg);
                 }
-                running_.store(false);
             } else if (GST_MESSAGE_TYPE(message) == GST_MESSAGE_EOS) {
                 {
                     std::lock_guard lock(mu_);
                     if (ready_sample_count_ == 0) {
                         source_error_ = std::string(SourceName()) + " source reached EOS before samples";
                     }
+                    running_.store(false);
                     cv_.notify_all();
                 }
-                running_.store(false);
             }
             gst_message_unref(message);
         }
@@ -1594,6 +1628,8 @@ private:
     StreamDescriptor descriptor_;
     GstElement* pipeline_{nullptr};
     GstElement* source_{nullptr};
+    Dispatch pads_;
+    gulong pad_removed_handler_id_{0};
     gulong pad_added_handler_id_{0};
     std::thread bus_thread_;
     std::mutex lifecycle_mu_;

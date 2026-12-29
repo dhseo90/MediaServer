@@ -433,13 +433,16 @@ def area_offline(root):
 def metadata_offline(root, fault, mode=api.METADATA_DIAGNOSTIC):
     """실제 두 임시 원장의 예약·감독·반환과 실패 보존을 외부 프로세스 대역으로 대조한다."""
     from unittest.mock import Mock, patch
-    screens = mode == api.SCREEN_DIAGNOSTIC
+    screens = mode in api.SCREEN_SELECTIONS
+    solo = mode == api.WHEP_DIAGNOSTIC
     group = root/'.media_server.test/v460-vms'
     unit = group/'VMS-ACCEPTANCE'
     private = unit/'metadata'
-    build = root/'build-gst-onnx'
+    build = unit/'isolated/native' if solo else root/'build-gst-onnx'
     for directory in (private,group/'VMS-BUNDLE',build,root/'video',root/'lib/gstreamer-1.0'):
         directory.mkdir(mode=0o700,parents=True)
+    if solo:
+        build.parent.chmod(0o700)
     binary = build/'media_server'
     browser = Path(sys.executable).resolve()
     def put(path, data):
@@ -449,6 +452,8 @@ def metadata_offline(root, fault, mode=api.METADATA_DIAGNOSTIC):
     side.write_text(str(root)+'\n')
     origin = dict(commit='c'*40,tree='d'*40)
     source = dict(commit='a'*40,tree='b'*40)
+    if solo:
+        origin = source
     ledger, feature = group/'VMS-BUNDLE/correction-record.json',unit/'feature-run.json'
     execution = api.runpy.run_path(str(HERE/'development_unit.py'))
     totals = dict.fromkeys(execution['EXECUTION_AREAS'],0)
@@ -457,7 +462,7 @@ def metadata_offline(root, fault, mode=api.METADATA_DIAGNOSTIC):
     chrome = dict(path=str(browser),sha256=hashlib.sha256(browser.read_bytes()).hexdigest())
     tools = {name:put(private/name,data) for name,data in [
         ('scope.json',{}),('official-env.json',dict(environment={},browser=chrome)),
-        ('official-build-inputs.json',dict(source=origin))]}
+        ('official-build-inputs.json',dict(source=origin,buildDirectory=str(build)))]}
     identity = dict(buildSource=origin,binary=put(binary,{}),sdk='e'*64,platform='test',cmakeCacheSha256='f'*64,
                     bindingSha256=hashlib.sha256(side.read_bytes()).hexdigest())
     measured = dict(identity,product=str(binary),prefix=str(root),source=source,ref='refs/heads/test')
@@ -467,14 +472,17 @@ def metadata_offline(root, fault, mode=api.METADATA_DIAGNOSTIC):
                     plugin=put(root/'lib/gstreamer-1.0/libgstwebrtc.dylib',{}),
                     profile=put(build/'official-build-profile.json',{})))
     if screens:
-        grant.update(media=[],conditional={mode:api.DURATION_SCREENS})
+        ids=['SRC-004'] if solo else api.DURATION_SCREENS
+        grant.update(media=[],conditional={mode:ids})
+        grant['diagnostic'].update(videoOnly=put(root/'video/sample_h264_video_only.mp4',{}),
+                                   whep=put(root/'lib/gstreamer-1.0/libgstwebrtchttp.dylib',{}))
     request = private/'approval.json'
     plan = dict(source,order=[mode],tools=tools,priorL2=1,maxL2=2,official=0,
                 approvalFile=str(request),approvalSha256=put(request,grant))
     planfile = private/'plan.json'
     digest = put(planfile,plan)
     if fault=='input':
-        put(root/'video/sample_h264.mp4',42)
+        put(root/('video/sample_h264_video_only.mp4' if solo else 'video/sample_h264.mp4'),42)
     identity_hash=identity['binary']
     monitor = Mock(births={101:1,102:2,103:3},products={101:str(binary)},images={103:(str(browser),b'fixture')},errors=[])
     monitor.host_limit.return_value = False
@@ -531,6 +539,8 @@ def metadata_offline(root, fault, mode=api.METADATA_DIAGNOSTIC):
                        icePort=54010,iceReturned=True,serverReturned=True,directoryReturned=True,cycles=[1,2])
             partial = fault in ('failure','partial-mixed')
             startup = fault in ('startup','startup-live','startup-foreign')
+            if solo:
+                proof['cycles']=[1]
             if startup:
                 proof['cycles']=[]
                 proof.pop('identity')
@@ -538,24 +548,25 @@ def metadata_offline(root, fault, mode=api.METADATA_DIAGNOSTIC):
                              httpPort=51004,rtspPort=51005,temporaryRoot=folder))
                 cleanup.update(runtimeEvidence=False,removedTemporaryArtifacts=[folder],portsClean=fault!='startup-live')
             elif partial:
-                proof.update(cycles=[1],failure=dict(feature=api.DURATION_SCREENS[1]))
-            else:
+                proof.update(cycles=[] if solo else [1],failure=dict(feature=ids[-1]))
+            elif not solo:
                 proof['nextEntry']=api.DURATION_SCREENS[0]
-            for n in ([] if startup else [1] if partial else [1,2,3]):
+            for n in ([] if startup or (solo and partial) else [1] if partial or solo else [1,2,3]):
                 directory=out/('cycle-'+str(n))
                 directory.mkdir(mode=0o700)
-                rows={key:dict(rawSha256=put(directory/(key+'.json'),[key,n])) for key in (api.DURATION_SCREENS if n<3 else api.DURATION_SCREENS[:1])}
+                rows={key:dict(rawSha256=put(directory/(key+'.json'),[key,n])) for key in (ids if n<3 else ids[:1])}
                 cycle=dict(identity,iteration=n,features=rows,primaryPid=101)
-                if (n==2 and fault=='mixed') or fault=='partial-mixed':
+                if (n==(1 if solo else 2) and fault=='mixed') or fault=='partial-mixed':
                     cycle['invocation']='f'*32
                 put(out/('cycle-'+str(n)+'.json'),cycle)
             if fault=='missing':
-                proof['cycles']=[1]
+                proof['cycles']=[] if solo else [1]
             if fault=='entry':
                 proof.pop('nextEntry')
             put(out/'screen-return.json',proof)
             if not failed:
-                records.append(dict(screenReadback=dict(ids=api.DURATION_SCREENS,cycles=[1,2],invocation=identity['invocation'],nextEntry=api.DURATION_SCREENS[0])))
+                records.append(dict(screenReadback=dict(ids=ids,cycles=[1],invocation=identity['invocation']) if solo else
+                    dict(ids=ids,cycles=[1,2],invocation=identity['invocation'],nextEntry=ids[0])))
         else:
             if fault in ('early','early-mixed'):
                 ports.pop()
@@ -666,12 +677,14 @@ assert.throws(()=>check(pins,{commit:plan.commit,tree:'1'.repeat(40)}));
             require(done['finalAcceptanceFocused']==[row] and row['cleanup']=='returned' and not done['ownedRun']
                     and row['result']=={'ok':'success','failure':'child-exit','startup':'child-exit','early':'child-exit','timeout':'time-limit'}[fault],'wrong return')
             if screens and fault in ('failure','startup'):
-                require(row['cycles']==([1] if fault=='failure' else []) and row['nextEntry'] is None,'unmeasured screen')
+                require(row['cycles']==([1] if fault=='failure' and not solo else []) and row['nextEntry'] is None,'unmeasured screen')
             if fault=='early':
                 require(row['failedPhase']=='selected-tap' and row['ports']==[51001,51002] and 'browser' not in row,'phantom child')
             if fault=='ok':
                 require(not row.get('commandResultOnly'),'missing return')
-                if screens:
+                if solo:
+                    require(row['cycles']==[1] and row['nextEntry'] is None,'wrong single WHEP return')
+                elif screens:
                     require(row['cycles']==[1,2] and row['nextEntry']==api.DURATION_SCREENS[0],'missing second cycle or entry')
                 elif mode=='safe-029':
                     require(row['assetEndpoints']==[5,6,7],'missing asset readback')
@@ -1203,7 +1216,7 @@ def offline():
             metadata_offline(root/fault,fault,api.SCREEN_DIAGNOSTIC)
         for fault in ('ok','input','mixed','missing','return','failure','timeout','owner','journal'):
             metadata_offline(root/fault,fault)
-            for mode in ('safe-029',api.SCREEN_DIAGNOSTIC):
+            for mode in ('safe-029',api.SCREEN_DIAGNOSTIC,api.WHEP_DIAGNOSTIC):
                 metadata_offline(root/(mode+'-'+fault),fault,mode)
         with patch.dict(os.environ, {'PATH':'/bin','GH_TOKEN':'fixture','DYLD_INSERT_LIBRARIES':'fixture',
                                      'MEDIA_SERVER_AUTH_USERS_FILE':'foreign'},clear=True):

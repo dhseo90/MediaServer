@@ -604,7 +604,7 @@ export async function releaseBrowserResources(failures,actions,preserve) {
 }
 
 // 장시간 감독기가 소유한 한 제품과 브라우저에서만 회차를 실행한다.
-export async function openDurationScreens(invocationId,localIcePort,primary,stunTrace) {
+export async function openDurationScreens(invocationId,localIcePort,primary,stunTrace,diagnosticBinary) {
   const live=await import('./live_browser.mjs');
   const timeline=await import('./timeline_browser.mjs');
   const workspace=await import('./search_browser.mjs');
@@ -640,7 +640,7 @@ export async function openDurationScreens(invocationId,localIcePort,primary,stun
     },source.checkDurationInput,'media']),
   ];
   const registry=currentRegistry(root);
-  const binary=fs.realpathSync(path.join(root,'build-gst-onnx/media_server'));
+  const binary=fs.realpathSync(diagnosticBinary ?? path.join(root,'build-gst-onnx/media_server'));
   const features=suites.map(([id,validate])=>{
     const feature=registry.find(f=>f.id===id);
     validate(feature);
@@ -731,7 +731,9 @@ export async function openDurationScreens(invocationId,localIcePort,primary,stun
       const scoped={...handle,runtime:{...runtime,runId:invocationId+'-'+iteration,durationIteration:iteration,screenDiagnostic:diagnostic,cycleFiles:channels.cycleFiles(folder,iteration),durationTileViewer:tileViewer,durationEventAccount:eventAccount,durationReviews:reviewHistory,durationPackages:packages,durationIntegrations:integrationHistory,durationPrimary:primary,durationStunTrace:stunTrace}};
       const beforeSeeds=seedRows();
       const result={...identity,primaryPid,iteration,beforeSeeds,features:{}};
-      for(const [index,[id,,check,type]] of steps.entries()){
+      for(const step of steps){
+        const [id,,check,type]=step;
+        const feature=features[suites.indexOf(step)];
         try{
           const before=await adminSession();
           const startNs=process.hrtime.bigint().toString();
@@ -744,11 +746,11 @@ export async function openDurationScreens(invocationId,localIcePort,primary,stun
               JSON.stringify({invocationId,iteration,id,context:serial,request:entry})+'\n',{mode:0o600}));
             return blocked;
           }:restrictNetwork;
-          const rows=await live.durationFiles.run(folder,()=>check(browser,scoped,features[index],isolate,...args));
+          const rows=await live.durationFiles.run(folder,()=>check(browser,scoped,feature,isolate,...args));
           // 장시간 감독이 회차별로 보존하는 화면 원본에 같은 선택의 만료·복구 기록도 남긴다.
           if(id==='VMS-SEARCH-DETAIL')rows[0].error.expiryLog=fs.readFileSync(path.join(artifacts,'search-detail-expiry.jsonl'),'utf8');
           if(id==='VMS-EVIDENCE')for(const item of [rows[0].normal.structured,rows[0].normal.scene])packages.push({id:item.id});
-          assert.deepEqual(rows.map(r=>r.id),features[index].definition.uiCases.map(r=>r.id));
+          assert.deepEqual(rows.map(r=>r.id),feature.definition.uiCases.map(r=>r.id));
           const finishNs=process.hrtime.bigint().toString();
           const after=await adminSession();
           assert.deepEqual(after,before);
@@ -766,6 +768,7 @@ export async function openDurationScreens(invocationId,localIcePort,primary,stun
     }
     // 두 회차가 끝난 뒤에만 첫 화면을 한 번 더 연다. 공식 회차에는 전체 목록만 전달한다.
     return {identity,close,cycle:(iteration,pid,dir)=>runScreens(iteration,pid,dir,suites,false),
+      whepDiagnostic:(pid,dir)=>runScreens(1,pid,dir,suites.filter(([id])=>id==='SRC-004'),true),
       diagnosticCycle:(iteration,pid,dir)=>{
         assert(iteration===1 || iteration===2 || iteration===3);
         return runScreens(iteration,pid,dir,iteration===3?suites.slice(0,1):suites,true);
@@ -1174,13 +1177,22 @@ async function focusedPlan(scopeFile, planFile, evidenceBinary, selected, replay
   const registry = currentRegistry(root);
   const modes = new Set(plan.order);
   assert.equal(modes.size, plan.order.length, 'duplicated focused selection');
-  if (['webrtc-va-metadata','safe-029','duration-screens'].some(m=>modes.has(m))) {
+  if (['webrtc-va-metadata','safe-029','duration-screens','src-004'].some(m=>modes.has(m))) {
     // 진단은 공식 UI 선택이나 전용 녹화와 묶지 않는다. 빌드의 원출처도 바꾸지 않는다.
     assert.deepEqual(plan.order,[selected]);
     assert.equal(selected,plan.order[0]);
     assert.deepEqual(plan.roleActionPlans,{});
-    const product=path.join(root,'build-gst-onnx/media_server');
+    const canonical=path.join(root,'build-gst-onnx/media_server');
+    const profile=read(path.join(path.dirname(planFile),'official-build-inputs.json'));
+    const product=['duration-screens','src-004'].includes(selected)?path.join(profile.buildDirectory,'media_server'):canonical;
     assert.equal(evidenceBinary,product);
+    if(product!==canonical){
+      assert.equal(path.dirname(path.dirname(profile.buildDirectory)),path.join(root,'.media_server.test/v460-vms/VMS-ACCEPTANCE'));
+      assert.equal(path.basename(profile.buildDirectory),'native');
+      assert.equal(profile.source.commit,source.commit);
+      assert.equal(profile.source.tree,source.tree);
+      assert.deepEqual(profile,read(path.join(profile.buildDirectory,'official-build-inputs.json')));
+    }else assert.notEqual(selected,'src-004');
     assert.equal(fs.realpathSync(product),product);
     const {commit,tree}=read(path.join(path.dirname(product),'official-build-inputs.json')).source;
     assert.match(commit,/^[0-9a-f]{40}$/);

@@ -1040,7 +1040,7 @@ async function receivedAV(video,record){
   return report;
 }
 
-async function viewVideo(page,base,admin,view,open,observe,record,flow,requireAV) {
+async function viewVideo(page,base,admin,view,open,observe,record,flow,requireAV,progress=false) {
   const before=await resources(admin,base);
   assert.deepEqual(before,{aliases:0,peers:0});
   await open();
@@ -1089,7 +1089,19 @@ async function viewVideo(page,base,admin,view,open,observe,record,flow,requireAV
     const observed=await video.evaluate(v=>({width:v.videoWidth,height:v.videoHeight,
       frames:v.getVideoPlaybackQuality().totalVideoFrames,mediaTime:v.currentTime}));
     assert(observed.width>0 && observed.height>0 && observed.frames>1);
-    const pair=await selectedPair(video,Date.now()+6000,view);
+    const deadline=Date.now()+6000;
+    if(progress){
+      // 같은 재생 객체에서 화면 표시와 재생 시각이 함께 전진해야 한다.
+      const next=await page.waitForFunction(({v,first})=>{
+        const frames=v.getVideoPlaybackQuality().totalVideoFrames;
+        const track=v.srcObject?.getVideoTracks()[0];
+        if(v.isConnected && track?.readyState==='live' && !track.muted &&
+           frames>first.frames && v.currentTime>first.mediaTime)return {frames,mediaTime:v.currentTime};
+      },{v:await video.elementHandle(),first:observed},{timeout:Math.max(1,deadline-Date.now())});
+      observed.next=await next.jsonValue();
+      await next.dispose();
+    }
+    const pair=await selectedPair(video,deadline,view);
     const active=await resources(admin,base);
     assert(active.aliases===1 && active.peers>=1);
     const health=await observe();
@@ -2438,7 +2450,7 @@ export async function checkDurationInput(browser,{runtime},feature,isolate,local
   const kind=kinds[feature.id],base=runtime.httpBase,upstream=runtime.durationPrimary;
   assert(kind && runtime.durationIteration && /^http:\/\/127\.0\.0\.1:\d+$/.test(upstream.http));
   const owner=await roleContext(browser,runtime,'operator',isolate);
-  let admin,publisher,input,proof;
+  let admin,publisher,input,proof,logOffset;
   const owned=[],failures=[];
   try{
     admin=await roleContext(browser,runtime,'admin',isolate);
@@ -2447,6 +2459,7 @@ export async function checkDurationInput(browser,{runtime},feature,isolate,local
     const flow=await observeLocalMedia(owner.context,runtime,localIcePort,owner.blocked);
     let locator;
     const label='duration-'+runtime.runId;
+    if(kind==='whep')logOffset=fs.statSync(runtime.serverLogPath).size;
     if(kind==='rtsp')locator='rtsp://127.0.0.1:'+upstream.rtsp+'/dhseo?file='+mediaFile+'&owner='+label;
     if(kind==='http'){input=await openOwnedInput(owner.context.request,base,true);locator=input.http;}
     if(kind==='whep')locator=upstream.http+'/whep?file=sample_h264_video_only.mp4&owner='+label;
@@ -2470,7 +2483,7 @@ export async function checkDurationInput(browser,{runtime},feature,isolate,local
         const item=body.sourceHealth.find(x=>x.sourceId===id);
         return item?.status==='live' && {sourceId:id,status:item.status};
       },'owned source never became live',5000);
-    },r=>{journal(dir,r);if(r.phase==='live-retirement')trace.push(r);},flow,kind==='webrtc');
+    },r=>{journal(dir,r);if(r.phase==='live-retirement')trace.push(r);},flow,kind==='webrtc',true);
     assert.equal(trace.length,1);
     proof={kind,registered,saved,locatorSha256:digest(locator),primaryHttp:upstream.http,primaryRtsp:upstream.rtsp,
       video,retirement:trace[0].deletions};
@@ -2483,6 +2496,17 @@ export async function checkDurationInput(browser,{runtime},feature,isolate,local
         item=>item.sourceId===label && item.active),'publisher remained active');
     }
     if(input)proof.file={sha256:input.fileSha256,requests:input.requests};
+    if(kind==='whep'){
+      const log=fs.readFileSync(runtime.serverLogPath).subarray(logOffset).toString('utf8');
+      const records=Array.from(log.matchAll(/\[whep-source\] negotiated pad=(\w+) payload=(\d+) clock=(\d+) media=(\w+) encoding=(\w+)/g));
+      assert.equal(records.length,1);
+      const [[line,pad,pt,rate,media,encoding]]=records;
+      const ready='[whep-source] sample ready kind=video codec=h264';
+      assert(log.indexOf(ready)>log.indexOf(line) && !log.includes('inferred-caps=1'));
+      proof.rtp={pad,payload:Number(pt),clock:Number(rate),media,encoding,sourceSha256:digest(line),
+        sample:'video/h264',view:id,alias:video.pair.aliasSha256};
+      journal(dir,{phase:'negotiated',...proof.rtp});
+    }
     await releasedSubscriptions(admin.context.request,base);
   }catch(error){failures.push(error);}
   finally{

@@ -24,9 +24,10 @@ with exact HTTP readback and cleanup. The command owns a throwaway local server 
 not perform external WHEP/TURN, UI, or long-run checks.
 `);
 }
-assertKnownOptions(rawArgs, ["h", "help", "http-base", "file", "webrtc-va-metadata-only","safe-029-only","duration-screens-only"]);
+assertKnownOptions(rawArgs, ["h", "help", "http-base", "file", "webrtc-va-metadata-only","safe-029-only","duration-screens-only","src-004-only"]);
 const assetsOnly=rawArgs.includes("--safe-029-only");
-const screensOnly=rawArgs.includes("--duration-screens-only");
+const whepOnly=rawArgs.includes("--src-004-only");
+const screensOnly=whepOnly || rawArgs.includes("--duration-screens-only");
 const metadataOnly=assetsOnly || screensOnly || rawArgs.includes("--webrtc-va-metadata-only");
 const diagnostic={plan:process.env.MEDIA_SERVER_METADATA_DIAGNOSTIC};
 if(metadataOnly && (rawArgs.length!==1 || !/^[a-f0-9]{64}$/.test(diagnostic.plan??"") ||
@@ -675,12 +676,13 @@ async function diagnoseScreens(dir,row){
     await ensureServerReady(ice.port);
     proof.primaryPid=managedServer.pid;
     const [http,rtsp]=ownedPorts;
-    screens=await openDurationScreens(invocation,ice.port,{http:httpBase,rtsp},trace);
+    screens=await openDurationScreens(invocation,ice.port,{http:httpBase,rtsp},trace,process.env.MEDIA_SERVER_BIN_PATH);
     proof.identity=screens.identity;
-    for(const iteration of [1,2,3]){
+    for(const iteration of whepOnly?[1]:[1,2,3]){
       const cycleDir=path.join(dir,"cycle-"+iteration);
       fs.mkdirSync(cycleDir,{mode:0o700});
-      const sample=await screens.diagnosticCycle(iteration,managedServer.pid,cycleDir);
+      const sample=whepOnly?await screens.whepDiagnostic(managedServer.pid,cycleDir):
+        await screens.diagnosticCycle(iteration,managedServer.pid,cycleDir);
       const selected=iteration===3?ids.slice(0,1):ids;
       assert(JSON.stringify(Object.keys(sample.features))===JSON.stringify(selected),"wrong diagnostic suite");
       store("cycle-"+iteration+".json",sample);
@@ -718,6 +720,25 @@ async function diagnoseScreens(dir,row){
   for(const iteration of proof.cycles){
     const sample=JSON.parse(fs.readFileSync(path.join(dir,"cycle-"+iteration+".json")));
     const c={screens:sample,iteration,pid:proof.primaryPid,port:ownedPorts[0],invocation};
+    // 단독 진단에는 라이브 사건이나 공식 회차 자격을 부여하지 않는다.
+    if(whepOnly){
+      deepStrictEqual(ids,["SRC-004"]);
+      deepStrictEqual(proof.cycles,[1]);
+      for(const [k,v] of Object.entries(returned.identity))deepStrictEqual(sample[k],v);
+      deepStrictEqual(Object.keys(sample.features),ids);
+      deepStrictEqual(sample.beforeSeeds,[]);
+      deepStrictEqual(sample.afterSeeds,[]);
+      const feature=sample.features[ids[0]];
+      for(const state of [feature.before,feature.after])deepStrictEqual(state,{aliases:0,peers:0,sessions:0,resources:0,taps:0});
+      const raw=fs.readFileSync(path.join(dir,"cycle-1","SRC-004.json"));
+      assert(sample.iteration===1 && sample.invocation===invocation && sample.primaryPid===proof.primaryPid &&
+        [feature.startNs,feature.finishNs].every(t=>typeof t==="string" && /^[1-9]\d*$/.test(t)) &&
+        BigInt(feature.finishNs)>BigInt(feature.startNs) && crypto.createHash("sha256").update(raw).digest("hex")===feature.rawSha256,
+        "foreign WHEP entry");
+      compareDurationScreenCases(ids[0],JSON.parse(raw),{...sample,primaryHttpPort:c.port,primaryRtspPort:ownedPorts[1]},owners.get(ids[0]));
+      console.log(JSON.stringify({screenReadback:{ids,cycles:proof.cycles,invocation}}));
+      return;
+    }
     for(const id of ids){
       const raw=fs.readFileSync(path.join(dir,"cycle-"+iteration,id+".json"));
       const file="measurements/soak-"+iteration+"-va-events-"+id+".json";
@@ -756,7 +777,7 @@ async function diagnoseMetadata(){
   const plan=path.join(privateRoot,"plan.json");
   const {row}=JSON.parse(fs.readFileSync(path.join(privateRoot,"pending-reservation.json")));
   assert(hash(fs.readFileSync(plan))===diagnostic.plan && row.plan===diagnostic.plan && row.kind==="diagnostic" &&
-    row.mode===(assetsOnly?"safe-029":screensOnly?"duration-screens":"webrtc-va-metadata") && row.state==="reserved-start" && row.output===dir &&
+    row.mode===(assetsOnly?"safe-029":whepOnly?"src-004":screensOnly?"duration-screens":"webrtc-va-metadata") && row.state==="reserved-start" && row.output===dir &&
     path.basename(dir)===row.mode && row.binarySha256===hash(fs.readFileSync(process.env.MEDIA_SERVER_BIN_PATH)),
     "missing matching metadata reservation");
   if(screensOnly)return diagnoseScreens(dir,row);

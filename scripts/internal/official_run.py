@@ -1042,10 +1042,14 @@ RECORDING_COMMANDS = {
 
 METADATA_DIAGNOSTIC = 'webrtc-va-metadata'
 SCREEN_DIAGNOSTIC = 'duration-screens'
+WHEP_DIAGNOSTIC = 'src-004'
 MEDIA_DIAGNOSTICS = {METADATA_DIAGNOSTIC, 'safe-029'}
 DURATION_SCREENS = ['VMS-INTEGRATIONS','VMS-CLIENT-DASHBOARD','VMS-EVIDENCE','VMS-REVIEW','VMS-EVENTS',
                     'VMS-CHANNELS','VMS-RULES','VMS-LIVE','VMS-OPS-DASHBOARD','VMS-TIMELINE','VMS-SEARCH',
                     'VMS-SEARCH-DETAIL','SRC-002','SRC-003','SRC-004','SRC-005']
+
+
+SCREEN_SELECTIONS = {SCREEN_DIAGNOSTIC: DURATION_SCREENS, WHEP_DIAGNOSTIC: ['SRC-004']}
 
 
 def focused_scope(plan, grant, feature, baseline, mode, plan_digest, approval_digest, scope=None):
@@ -1067,9 +1071,9 @@ def focused_scope(plan, grant, feature, baseline, mode, plan_digest, approval_di
         raise ValueError('inherited evidence cannot also be reserved or cited')
     if 'searchReference' in grant and 'v420-search' in modes:
         raise ValueError('search cannot be both reserved and cited')
-    if set(modes).intersection(MEDIA_DIAGNOSTICS | {SCREEN_DIAGNOSTIC}) and (
+    if set(modes).intersection(MEDIA_DIAGNOSTICS | set(SCREEN_SELECTIONS)) and (
             modes != [mode] or grant.get('kind') != 'diagnostic'
-            or (grant['conditional'] != {mode:DURATION_SCREENS} if mode == SCREEN_DIAGNOSTIC else grant['media'] != modes)
+            or (grant['conditional'] != {mode:SCREEN_SELECTIONS[mode]} if mode in SCREEN_SELECTIONS else grant['media'] != modes)
             or grant.get('diagnostic') is None or 'reuse.json' in plan['tools']
             or 'searchReference' in grant or 'stabilizationInvocation' in grant
             or feature['officialExecutions'] != grant['official'][0]):
@@ -1098,7 +1102,7 @@ def focused_scope(plan, grant, feature, baseline, mode, plan_digest, approval_di
     start_official = current[0].get('officialAtReservation', official) if current else official
     if (source != {'commit':grant['candidate'], 'tree':grant['tree']} or grant['noRetry'] is not True
             or not set(grant['media']).issubset({'ops-source-registry-api','storage-contracts-with-440',*MEDIA_DIAGNOSTICS})
-            or not set(grant['conditional']).issubset({'response-impact',SCREEN_DIAGNOSTIC})
+            or not set(grant['conditional']).issubset({'response-impact',*SCREEN_SELECTIONS})
             or plan['order'] != modes or len(modes) != len(set(modes)) or mode not in modes
             or limits.get('browserSeconds', 180) != 180
             or [initial, cap] != [plan['priorL2'], plan['maxL2']]
@@ -1732,13 +1736,18 @@ def screen_return(output, log, status, measured, temporary, observation, pins):
     ports.extend([identity['httpPort'],identity['rtspPort']])
     if len(set(ports))!=4 or any(type(p) is not int or not 0 < p < 65536 for p in ports):
         raise ValueError('screen diagnostic ports differ')
-    entry = DURATION_SCREENS[0]
+    solo = output.name == WHEP_DIAGNOSTIC
+    ids = SCREEN_SELECTIONS[output.name]
+    entry = ids[0]
     cycles = proof['cycles']
     has_entry = 'nextEntry' in proof
-    if (cycles not in ([],[1],[1,2]) or (has_entry and (cycles != [1,2] or proof['nextEntry'] != entry))
-            or (not status and ('failure' in proof or not has_entry
-                or one('screenReadback')['screenReadback'] !=
-                dict(ids=DURATION_SCREENS,cycles=[1,2],invocation=identity['invocation'],nextEntry=entry)))):
+    expected = dict(ids=ids,cycles=[1] if solo else [1,2],invocation=identity['invocation'])
+    if not solo:
+        expected['nextEntry'] = entry
+    if (cycles not in ([],[1],[1,2]) or (solo and (has_entry or len(cycles)>1))
+            or (has_entry and (cycles != [1,2] or proof['nextEntry'] != entry))
+            or (not status and ('failure' in proof or has_entry == solo or cycles != expected['cycles']
+                or one('screenReadback')['screenReadback'] != expected))):
         raise ValueError('incomplete screen diagnostic')
     # 중간 실패도 완료를 주장한 회차의 개별 원본을 대조한다. 부분 디렉터리는 완료로 세지 않는다.
     claimed = cycles + ([3] if has_entry else [])
@@ -1746,7 +1755,7 @@ def screen_return(output, log, status, measured, temporary, observation, pins):
         raise ValueError('screen diagnostic completion differs')
     for n in claimed:
         cycle = original('cycle-'+str(n)+'.json')
-        selected = DURATION_SCREENS if n < 3 else [entry]
+        selected = ids if n < 3 else [entry]
         if (any(cycle[k]!=v for k,v in identity.items()) or cycle['iteration']!=n or cycle['primaryPid']!=primary
                 or list(cycle['features'])!=selected
                 or any(item['rawSha256']!=pins[output.name+'/cycle-'+str(n)+'/'+key+'.json']
@@ -1761,7 +1770,7 @@ def focused_return(mode, output, log, status, grant, plan, source, binary_digest
     paths, ports, metadata = [], [], {}
     if mode in MEDIA_DIAGNOSTICS:
         paths, ports, metadata = metadata_return(output,log,status,*recording)
-    elif mode == SCREEN_DIAGNOSTIC:
+    elif mode in SCREEN_SELECTIONS:
         paths, ports, metadata = screen_return(output,log,status,*recording)
     elif mode == 'ops-source-registry-api':
         rows = [json.loads(line) for line in log.read_bytes().splitlines()
@@ -1964,10 +1973,20 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
             with path.open('rb') as raw:
                 if hashlib.file_digest(raw, 'sha256').hexdigest() != expected:
                     raise ValueError('focused input fingerprint differs: '+name)
-    diagnostic = mode in MEDIA_DIAGNOSTICS or mode == SCREEN_DIAGNOSTIC
+    diagnostic = mode in MEDIA_DIAGNOSTICS or mode in SCREEN_SELECTIONS
     if diagnostic and plan_path != private/'plan.json':
         raise ValueError('metadata child requires the approved plan.json')
     binary = root/'build-gst-onnx/media_server' if diagnostic else private/'native/media_server'
+    if mode in SCREEN_SELECTIONS:
+        # 두 진단은 같은 후보로 구성하고 봉인한 격리 빌드만 공유할 수 있다.
+        build = owned_dir(Path(read(owned_file(private/'official-build-inputs.json',private))[0]['buildDirectory']))
+        if build != binary.parent:
+            if (build.name != 'native' or build.parent.parent != unit or build.parent.stat().st_mode & 0o077
+                    or build.resolve(strict=True) != build or build.parent.stat().st_uid != os.getuid()):
+                raise ValueError('foreign isolated diagnostic build')
+            binary = owned_file(build/'media_server', build)
+        elif mode == WHEP_DIAGNOSTIC:
+            raise ValueError('WHEP requires the isolated candidate build')
     dedicated = mode in RECORDING_COMMANDS
     output = (area/'v3.9.0'/'ui-diagnostic-sweep'/('u7-'+plan['commit'][:12]+'-'+mode)
               if mode == 'response-impact' and mode in grant['conditional'] else private/mode)
@@ -1997,7 +2016,7 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
         if not browser.is_absolute() or not os.access(browser,os.X_OK):
             raise ValueError('approved focused browser is unavailable')
         env['CHROME_PATH'] = str(browser)
-        if mode in grant['conditional'] and mode != SCREEN_DIAGNOSTIC:
+        if mode in grant['conditional'] and mode not in SCREEN_SELECTIONS:
             registered = read(root/'test/vms/u7_response_impact.json')[0]['caseIds']
             if mode != 'response-impact' or grant['conditional'][mode] != registered:
                 raise ValueError('focused diagnostic selection differs from the fixed artifact')
@@ -2063,6 +2082,11 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
                          profile=binary.parent/'official-build-profile.json')
             identity = {k:measured[k] for k in ('binary','buildSource','bindingSha256','sdk','platform','cmakeCacheSha256')}
             identity['browser'] = chrome['sha256']
+            if mode in SCREEN_SELECTIONS:
+                paths.update(videoOnly=root/'video/sample_h264_video_only.mp4',
+                             whep=Path(measured['prefix'])/'lib/gstreamer-1.0/libgstwebrtchttp.dylib')
+                if binary.parent != root/'build-gst-onnx' and measured['buildSource'] != measured['source']:
+                    raise ValueError('isolated screen build must match the execution candidate')
             for key, target in paths.items():
                 with target.open('rb') as raw:
                     identity[key] = hashlib.file_digest(raw,'sha256').hexdigest()
@@ -2163,7 +2187,7 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
             original_env = env.copy()
             temporary = Path(tempfile.mkdtemp(prefix='ms46-',dir=Path('/tmp').resolve()))
             env['TMPDIR'] = str(temporary)
-            limit = 900 if mode in grant['conditional'] else 180
+            limit = 900 if mode in grant['conditional'] and mode != WHEP_DIAGNOSTIC else 180
             if dedicated:
                 limit = grant['limits']['recordingSeconds']
                 # 전용 실행기는 TMPDIR 직계의 빈 소유 디렉터리만 받는다. 종료 후 같은 볼륨에서 원본을 이동한다.

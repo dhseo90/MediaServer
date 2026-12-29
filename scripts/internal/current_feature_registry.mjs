@@ -1288,7 +1288,7 @@ export function compareDurationScreenCases(id,rows,s,owners){
     assert(rows.length===1 && a.id===key && a.role==='operator' && a.result==='PASS' && hashPattern.test(a.oracleSha256) &&
       n.kind===kind && /^\d+$/.test(item.id) && !owners.has('src/'+item.id) &&
       [item.sourceDigest,item.viewDigest,n.locatorSha256].every(x=>hashPattern.test(x)) &&
-      e.emptyLocatorWrites===0 && q.disabled.source && q.disabled.view &&
+      e.emptyLocatorWrites===0 && q.disabled.source===true && q.disabled.view===true &&
       n.primaryHttp==='http://127.0.0.1:'+s.primaryHttpPort && n.primaryRtsp===s.primaryRtspPort,'foreign input or missing retirement');
     assert.deepEqual(n.saved,{sourceId:item.id,viewId:item.id,viewSource:item.id,kind,enabled:true,locatorSha256:n.locatorSha256});
     owners.add('src/'+item.id);
@@ -1301,13 +1301,47 @@ export function compareDurationScreenCases(id,rows,s,owners){
     owners.add(n.retirement[0].alias);
     const label='duration-'+s.invocation+'-'+s.iteration;
     if(kind==='rtsp')assert.equal(n.locatorSha256,digest('rtsp://127.0.0.1:'+n.primaryRtsp+'/dhseo?file=sample_h264.mp4&owner='+label));
-    if(kind==='whep')assert.equal(n.locatorSha256,digest(n.primaryHttp+'/whep?file=sample_h264_video_only.mp4&owner='+label));
+    const shown=video.observed;
+    assert([shown,shown.next].every(point=>Number.isSafeInteger(point?.frames) &&
+      Number.isFinite(point.mediaTime) && point.mediaTime>=0) &&
+      [shown.width,shown.height,video.pair.decoded,video.pair.received].every(Number.isSafeInteger) &&
+      shown.next.frames>shown.frames && shown.next.mediaTime>shown.mediaTime &&
+      video.pair.aliasSha256===n.retirement[0].alias && video.returned.deleteRequested===true,'missing same-session frame progress');
+    if(kind==='whep'){
+      assert.equal(n.locatorSha256,digest(n.primaryHttp+'/whep?file=sample_h264_video_only.mp4&owner='+label));
+      const r=n.rtp;
+      assert(r && typeof r.pad==='string' && /^\w+$/.test(r.pad) && Number.isInteger(r.payload) && r.payload>=0 && r.payload<=127 &&
+        r.media==='video' && r.encoding==='H264' && r.clock===90000 && r.sample==='video/h264' &&
+        r.view===item.id && r.alias===video.pair.aliasSha256 &&
+        r.sourceSha256===digest('[whep-source] negotiated pad='+r.pad+' payload='+r.payload+' clock=90000 media=video encoding=H264'),
+        'foreign or missing negotiated video');
+    }
     if(kind==='http')assert(hashPattern.test(n.file.sha256) && n.file.requests.some(r=>r.method==='GET' && r.bytes>0 && [200,206].includes(r.status)));
     if(kind==='webrtc'){
-      const pub=n.publisher;
-      assert(n.locatorSha256===digest(label) && pub.sourceId===label && pub.active && pub.hasDescriptor && pub.hasVideo && pub.hasAudio &&
-        pub.created===201 && pub.deleted===200 && pub.absent===404 && pub.returned.peer==='closed' &&
-        pub.returned.tracks.length===2 && pub.returned.tracks.every(t=>t==='ended') && video.av,'missing publisher and consumer retirement');
+      // 게시자가 보낸 두 트랙과 같은 시청 세션에서 확인한 수신 진척을 각각 검증한다.
+      const pub=n.publisher,av=video.av;
+      const advanced=(result,keys)=>keys.every(key=>{
+        const first=result?.first?.[key],last=result?.progress?.[key];
+        const valid=key==='clock'?Number.isFinite:Number.isSafeInteger;
+        return valid(first) && valid(last) && first>=0 && last>first;
+      });
+      assert(n.locatorSha256===digest(label) && pub?.sourceId===label &&
+        [pub.active,pub.hasDescriptor,pub.hasVideo,pub.hasAudio].every(v=>v===true) &&
+        pub.created===201 && pub.deleted===200 && pub.absent===404 && pub.returned?.peer==='closed' &&
+        pub.returned.audio==='closed' && Array.isArray(pub.returned.tracks) && pub.returned.tracks.length===2 &&
+        pub.returned.tracks.every(t=>t==='ended') && pub.tracks?.length===2 &&
+        ['video/h264','audio/opus'].every((codec,i)=>{
+          const track=pub.tracks[i];
+          return track?.codec===codec && track.kind===codec.split('/')[0] && track.state==='live' &&
+            typeof track.mid==='string' && track.mid.length>0;
+        }) && pub.tracks[0].mid!==pub.tracks[1].mid &&
+        advanced(pub,['videoPackets','bytes','frames','audioPackets','audioBytes','clock']) &&
+        av?.complete===true && !av.error && !av.contextError && !av.disconnectError &&
+        av.returned==='closed' && av.signal?.closed===true && av.signal.windows?.length===2 &&
+        av.signal.windows.every(w=>w.match===true && w.muted===false && Number.isFinite(w.time)) &&
+        av.signal.windows[1].time>av.signal.windows[0].time &&
+        advanced(av,['decoded','videoReceived','videoInBytes','receivedAudio','audioReceived','audioInBytes']) &&
+        (!Object.hasOwn(av.first,'unconcealed') || advanced(av,['unconcealed'])),'missing publisher and consumer retirement');
     }
   }else if(key==='VMS-LIVE'){
     assert(rows.length===2 && role(a,'VIEWER','viewer') && role(b,'PREVIEW','admin'));
@@ -6015,9 +6049,10 @@ export function withFocusedReturn(root,planFile,plan,mode,source,scopeFile,input
       Number.isInteger(host.exit) && !host.cleanup.errors.length && !host.cleanup.signals.length &&
       !host.observerErrors.length && !host.residual.length,'foreign or unreturned focused owner');
     assert.deepEqual(host.command,owner.command);
-    if(['webrtc-va-metadata','safe-029','duration-screens'].includes(mode)){
+    if(['webrtc-va-metadata','safe-029','duration-screens','src-004'].includes(mode)){
       assert.deepEqual(plan.order,[mode]);
-      if(mode==='duration-screens'){
+      if(mode==='duration-screens'||mode==='src-004'){
+        assert.deepEqual(grant.conditional[mode],mode==='src-004'?['SRC-004']:screenOrder);
         assert.deepEqual(Object.keys(grant.conditional),[mode]);
         assert.deepEqual(grant.media,[]);
       }else assert.deepEqual(grant.media,[mode]);
@@ -8629,6 +8664,35 @@ export function executionRequirement(feature,area) {
 
 // 같은 제품에서 도구가 바뀐 경우 최초 관측과 변경 검토를 구분한다.
 // 단일 부모 이력의 모든 모드·blob을 대조한다. 중간 복원과 새 실행물은 별도 회귀다.
+// 녹화용 별도 실행 파일은 제품 아카이브를 입력으로만 사용한다. 생산자·링크·모드와
+// 독립 검토 전이를 모두 확인한다. 다른 모드의 입력 변경은 같은 증거로 인정하지 않는다.
+function separateSearchSeed(snapshot,file,parent,next){
+  if(file!=='test/vms/search_detail_seed.cpp')return false;
+  const at=(rev,name)=>snapshot.git('show',rev+':'+name).toString();
+  const before=at(parent,file),after=at(next,file);
+  for(const rev of [parent,next]){
+    const project=at(rev,'CMakeLists.txt'),runner=at(rev,'test/vms/search_detail_browser.mjs');
+    const builder=at(rev,'scripts/internal/recording_archive_fixture.py');
+    if(!project.includes('add_library(media_server_runtime STATIC') || /search_detail_seed|test\/vms|file\s*\(\s*GLOB/i.test(project) ||
+       !runner.includes("const archive = path.join(path.dirname(binary), 'libmedia_server_runtime.a');") ||
+       !runner.includes("const source = path.join(root, '"+file+"');") ||
+       !runner.includes("const tool = path.join(directory, 'search-seed');") ||
+       !runner.includes("'scripts/internal/recording_archive_fixture.py'), source, archive, '-o', tool]") ||
+       !runner.includes("sdkChildCommand(tool, [storage, String(anchor), ...(['events','pages','duration'].includes(mode) ? [mode] : [])]") ||
+       !builder.includes('*fixtures, *absolute_inputs(includes)') || !builder.includes('str(archive),') ||
+       !at(rev,file).includes('const bool duration = argc == 4 && std::string(argv[3]) == "duration";'))return false;
+  }
+  // 비교·선택·저장 경로가 바뀌는 수정은 보수적으로 보류한다. 조건부 본문도 원문 지문 검토 대상이다.
+  const cut='    if (!store.Finish(&error))';
+  const addition=after.indexOf('    std::ostringstream timeline;\n    if (duration) {\n');
+  const finish=after.indexOf(cut,addition);
+  if(addition<0 || finish<=addition || !after.slice(addition,finish).endsWith('\n    }\n'))return false;
+  const body=after.slice(addition,finish);
+  if(/^\s*#|^    }[^\n]*\n[\s\S]+/m.test(body))return false;
+  const prefix=after.slice(0,addition).replace('#include "recording/recording_search_reader.h"\n','').replace(/    \/\/ [^\n]*\n$/,'');
+  return prefix+after.slice(finish).replace('std::cout << "{" << timeline.str();','std::cout << "{";')===before;
+}
+
 export function reviewedRunDelta(root,from,to,features) {
   root=fs.realpathSync(root);
   const snapshot=snapshotFor(root),{git}=snapshot;
@@ -8650,7 +8714,7 @@ export function reviewedRunDelta(root,from,to,features) {
       if(file===attestationsFile || file==='docs/development-backlog.md')continue;
       // 도구·등록 변경은 원래 소유자 수를 줄이지 않고 게시한 독립 판정에서만 인정한다.
       const policy=file===definitionsFile || file===inventoryFile || file==='AGENTS.md' || /^docs\/[\w.-]+\.md$/.test(file);
-      const tool=file==='test/vms/linux_cgroup_consumer.patch' || /^(scripts\/internal|test\/vms)\/[\w.-]+\.(mjs|py|sh)$/.test(file) &&
+      const tool=separateSearchSeed(snapshot,file,parent,next) || file==='test/vms/linux_cgroup_consumer.patch' || /^(scripts\/internal|test\/vms)\/[\w.-]+\.(mjs|py|sh)$/.test(file) &&
         !/(?:sdk|build_profile|build_owner|official_test_environment|focused_sdk)/i.test(file);
       assert(policy||tool,'review changed execution inputs: product execution input changed: '+file);
       const history=paths.get(file)??[];

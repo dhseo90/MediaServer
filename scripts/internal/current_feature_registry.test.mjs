@@ -1832,18 +1832,47 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
     const h=digest('offline'),scope={invocation:'offline',iteration:1,primaryHttpPort:18001,primaryRtspPort:18554,recordingSha256:h};
     const locator=digest('duration-offline-1');
     const pub={sourceId:'duration-offline-1',active:true,hasDescriptor:true,hasVideo:true,hasAudio:true,created:201,deleted:200,absent:404,
-      returned:{peer:'closed',tracks:['ended','ended']}};
+      first:{videoPackets:1,bytes:100,frames:1,audioPackets:1,audioBytes:20,clock:0.1},
+      progress:{videoPackets:4,bytes:380,frames:3,audioPackets:7,audioBytes:166,clock:0.3},
+      tracks:[{kind:'video',codec:'video/h264',state:'live',mid:'0'},{kind:'audio',codec:'audio/opus',state:'live',mid:'1'}],
+      returned:{peer:'closed',audio:'closed',tracks:['ended','ended']}};
+    const av={complete:true,returned:'closed',signal:{closed:true,windows:[0.1,0.2].map(time=>({time,match:true,muted:false}))},
+      first:{decoded:1,videoReceived:2,videoInBytes:200,receivedAudio:100,audioReceived:1,audioInBytes:10},
+      progress:{decoded:3,videoReceived:6,videoInBytes:570,receivedAudio:340,audioReceived:3,audioInBytes:26}};
     const input={id:'SRC-005',role:'operator',result:'PASS',oracleSha256:h,error:{emptyLocatorWrites:0},
       boundary:{disabled:{source:true,view:true}},normal:{kind:'webrtc',saved:{sourceId:'91',viewId:'91',viewSource:'91',kind:'webrtc',enabled:true,locatorSha256:locator},
         registered:{id:'91',sourceDigest:h,viewDigest:h,mutations:[
           {method:'POST',route:'/ops/api/sources'},{method:'POST',route:'/ops/api/views'},{method:'PUT',route:'/ops/api/sources/91'}]},
         locatorSha256:locator,primaryHttp:'http://127.0.0.1:18001',primaryRtsp:18554,retirement:[{status:200,alias:h}],
-        video:{observed:{frames:10,width:320,height:180},pair:{decoded:10,received:30},sessionStatus:200,health:{sourceId:'91',status:'live'},
-          created:1,returned:{status:200,staleIceStatus:404},av:true},publisher:pub}};
+        video:{observed:{frames:10,mediaTime:1,next:{frames:12,mediaTime:1.1},width:320,height:180},pair:{decoded:10,received:30,aliasSha256:h},sessionStatus:200,health:{sourceId:'91',status:'live'},
+          created:1,returned:{status:200,staleIceStatus:404,deleteRequested:true},av},publisher:pub}};
     for(const id of ['SRC-005','MEDIA-004','MEDIA-009']){
+      for(const edit of [x=>delete x.publisher.first,x=>delete x.publisher.progress,x=>delete x.publisher.tracks,
+          x=>x.publisher.tracks[1].mid='0',x=>x.publisher.progress.frames=1,x=>x.video.av=true,
+          x=>x.video.av.complete=false,x=>x.video.av.returned='running',x=>x.video.av.progress.decoded=1,
+          x=>x.video.av.signal.windows.pop(),x=>x.publisher.progress.audioPackets='7']){
+        const bad=structuredClone(input);edit(bad.normal);
+        assert.throws(()=>compare(id,[bad],scope,new Set()),/publisher/);
+      }
       const seen=new Set();compare(id,[input],scope,seen);assert.throws(()=>compare(id,[input],scope,seen));
       const changed=structuredClone(input);changed.normal.video.health.sourceId='other';assert.throws(()=>compare(id,[changed],scope,new Set()));
       changed.normal.video.health.sourceId='91';changed.normal.publisher.returned.tracks.pop();assert.throws(()=>compare(id,[changed],scope,new Set()));
+    }
+    const whep=structuredClone(input),n=whep.normal;
+    whep.id='SRC-004';delete n.publisher;
+    n.kind=n.saved.kind='whep';
+    n.locatorSha256=n.saved.locatorSha256=digest(n.primaryHttp+'/whep?file=sample_h264_video_only.mp4&owner=duration-offline-1');
+    n.rtp={pad:'src_0',payload:117,clock:90000,media:'video',encoding:'H264',sample:'video/h264',view:'91',alias:h,
+      sourceSha256:digest('[whep-source] negotiated pad=src_0 payload=117 clock=90000 media=video encoding=H264')};
+    for(const id of ['SRC-004','MEDIA-010']){
+      compare(id,[whep],scope,new Set());
+      for(const change of [x=>delete x.rtp,x=>x.rtp.media='audio',x=>x.rtp.payload=103,x=>x.rtp.view='92',
+          x=>Object.assign(x.video.observed,{frames:'12',mediaTime:'12',next:{frames:'9',mediaTime:'9'}}),
+          x=>x.video.observed.next.frames=10,x=>x.video.observed.next.mediaTime=1,x=>x.video.pair.aliasSha256=digest('foreign')]){
+        const bad=structuredClone(whep);
+        change(bad.normal);
+        assert.throws(()=>compare(id,[bad],scope,new Set()),/negotiated video|frame progress/);
+      }
     }
   });
 
