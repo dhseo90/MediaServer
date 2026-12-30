@@ -31,7 +31,52 @@ const effectSelection={
   "user-cameras": "CLIENT-001 CLIENT-005 CLIENT-011 CLIENT-022 CLIENT-023 CLIENT-024 CLIENT-025 CLIENT-027 CLIENT-028 CLIENT-029 CLIENT-031 CLIENT-032 CLIENT-040 SAFE-031 SRC-038 UI-068 UI-072 UI-077 UI-083 UI-084 UI-103",
   "user-incidents": "UI-014 UI-039"
 };
-const follow=kind=>kind==='role-evidence'||kind==='effect-evidence';
+// 기존 축의 접근 전후와 채널 대조를 보완하는 요청만 배정한다.
+const incidentTargets={
+  "EVT-042":["#opsIncidentTimelineGraphRows [data-incident-timeline-node]"],
+  "EVT-043":["#opsIncidentBriefRows [data-incident-brief-card]"],
+  "EVT-044":["#opsSimilarIncidentRows [data-similar-incident-group]"],
+  "EVT-050":["#opsIncidentTriageBoardRows [data-incident-triage-card]"],
+  "EVT-051":["#opsIncidentDecisionScorecardRows [data-incident-decision-scorecard-event]"],
+  "EVT-052":["#opsOperationalActionPackRows [data-operational-action-pack-event]"],
+  "EVT-053":["#opsRuleWhatIfPreviewRows [data-rule-what-if-preview-event]"],
+  "EVT-054":["#opsOperatorOutcomeMemoryRows [data-operator-outcome-memory-event]"],
+  "EVT-055":["#opsIncidentActionReadinessQueueRows [data-incident-action-readiness-event]"],
+  "EVT-056":["#opsApprovalGatedRuleDraftReadinessRows [data-approval-gated-rule-draft-event]"],
+  "EVT-057":["#opsEvidenceIntakeFieldReadinessRows [data-evidence-intake-field-event]"],
+  "EVT-064":["#opsV320ResolutionQueue [data-v320-resolution-event]", "article[data-v320-resolution-detail]","[data-v320-resolution-timeline-marker]"],
+  "EVT-065":["#v320EvidenceQualityGrid[data-v320-evidence-quality]"],
+  "EVT-066":["#v320SourceReliabilityGrid[data-v320-source-reliability]"],
+  "EVT-067":["#v320AiReviewQualityGrid[data-v320-ai-review-quality]"],
+  "EVT-069":["#v320ActionReadinessChecklistGrid[data-v320-action-readiness-checklist]"],
+  "EVT-071":["#v330IncidentSourceCorrelationGrid[data-v330-incident-source-correlation]"],
+  "EVT-072":["#v330OperatorRecheckRecoveryQueueGrid[data-v330-operator-recheck-recovery-queue]"],
+  "UI-040":["#opsIncidentTimelineGraphRows [data-incident-timeline-node]"],
+  "UI-041":["#opsIncidentBriefRows [data-incident-brief-card]"],
+  "UI-042":["#opsSimilarIncidentRows [data-similar-incident-group]"],
+  "UI-050":["#opsIncidentTriageBoardRows [data-incident-triage-card]"],
+  "UI-051":["#opsIncidentDecisionScorecardRows [data-incident-decision-scorecard-event]"],
+  "UI-052":["#opsOperationalActionPackRows [data-operational-action-pack-event]"],
+  "UI-053":["#opsRuleWhatIfPreviewRows [data-rule-what-if-preview-event]"],
+  "UI-054":["#opsOperatorOutcomeMemoryRows [data-operator-outcome-memory-event]"],
+  "UI-055":["#opsIncidentActionReadinessQueueRows [data-incident-action-readiness-event]"],
+  "UI-057":["#opsEvidenceIntakeFieldReadinessRows [data-evidence-intake-field-event]"],
+  "UI-062":["#opsV320ResolutionQueue [data-v320-resolution-event]", "article[data-v320-resolution-detail]","[data-v320-resolution-timeline-marker]"],
+  "UI-063":["#v320EvidenceQualityGrid[data-v320-evidence-quality]"],
+  "UI-067":["#v320ActionReadinessChecklistGrid[data-v320-action-readiness-checklist]"],
+  "UI-069":["#v320ResolutionSearchMetricsGrid"],
+  "UI-071":["#v330OperatorRecheckRecoveryQueueGrid[data-v330-operator-recheck-recovery-queue]"]
+};
+const scopeSelection={
+  "user-rules": "RULE-049 RULE-053",
+  "user-incidents": "EVT-042 EVT-043 EVT-044 EVT-050 EVT-051 EVT-052 EVT-053 EVT-054 EVT-055 EVT-056 EVT-057 EVT-064 EVT-065 EVT-066 EVT-067 EVT-069 EVT-071 EVT-072 UI-040 UI-041 UI-042 UI-050 UI-051 UI-052 UI-053 UI-054 UI-055 UI-057 UI-062 UI-063 UI-067 UI-069 UI-071",
+  "user-people": "AUTH-004 AUTH-033 UI-007 UI-008",
+  "user-cameras": "CLIENT-022 UI-047",
+  "user-access": "SAFE-054"
+};
+const scoped=log=>log.observationOnly==='scope-evidence';
+const effectsEnabled=log=>log.observationOnly==='effect-evidence'||scoped(log);
+const follow=kind=>kind==='role-evidence'||kind==='effect-evidence'||kind==='scope-evidence';
 const segmented=kind=>kind==='axis-evidence'||follow(kind);
 export function criteria(root,mode){
   const bytes=fs.readFileSync(path.join(root,'paths.json')), planInput=JSON.parse(bytes);
@@ -63,7 +108,9 @@ export function criteria(root,mode){
     assert.deepEqual(areas.map(a=>a.id),supplement.ids);
     assert.deepEqual(planInput.areas,areas);
     if(supplement.observation!==undefined){
-      if(supplement.observation==='effect-evidence'){
+      if(supplement.observation==='scope-evidence'){
+        assert.deepEqual(supplement.ids,scopeSelection[mode]?.split(' '));
+      }else if(supplement.observation==='effect-evidence'){
         assert.deepEqual(supplement.ids,effectSelection[mode]?.split(' '));
       }else if(supplement.observation==='role-evidence'){
         assert.deepEqual(supplement.ids,roleSelection[mode]?.split(' '));
@@ -276,7 +323,10 @@ function tracePage(page,tab,log,work,fields){
     const q={n:log.requests.length+1,tab,action:log.actions.length,start:now(),url:redact(req.url()),type:req.resourceType(),
       method:req.method(),top:req.frame()===page.mainFrame(),redirect:byRequest.get(req.redirectedFrom())?.n};
     byRequest.set(req,q);requestIds.set(req,q.n);
-    if(!/login|password|invite|setup|request-access|reset-password/.test(q.url))q.sent=payload(req.postDataBuffer());
+    if(scoped(log)&&new URL(q.url).pathname==='/ops/api/onvif/import-draft'&&q.method==='POST'){
+      const bytes=req.postDataBuffer();
+      if(bytes)q.sent={size:bytes.length,sha256:digest(bytes),addressWithUserInfo:/rtsps?:\/\/[^/\s"]+@/i.test(bytes.toString())};
+    }else if(!/login|password|invite|setup|request-access|reset-password/.test(q.url))q.sent=payload(req.postDataBuffer());
     log.requests.push(q);
   });
   page.on('requestfailed',req=>{
@@ -295,7 +345,7 @@ function tracePage(page,tab,log,work,fields){
       (['xhr','fetch','media','document'].includes(q.type)||log.id==='VMS-BUNDLE'&&['script','stylesheet'].includes(q.type)||/image\/png|video\//.test(q.mime)||q.status>=400))
       work.push(bodyOf(res).then(bytes=>{
         q.privateScan=log.inspectBytes?.(bytes);
-        q.body=q.privateScan?.values?{sha256:digest(bytes),size:bytes.length}:payload(bytes);
+        q.body=q.privateScan?.values||scoped(log)&&bytes.includes('example:invalid@')?{sha256:digest(bytes),size:bytes.length}:payload(bytes);
         q.shape=boundaryShape(bytes,q.mime,fields);
         if(bytes.length&&(/^(image\/(?:png|jpeg)|video\/(?:mp4|webm))/.test(q.mime)||log.id==='VMS-BUNDLE'&&['script','stylesheet'].includes(q.type)))
           q.original=log.save('asset',bytes);}).catch(e=>{q.bodyError=failure(e);}));
@@ -318,7 +368,7 @@ async function picture(page,log,label,selector){
       const hit=document.elementFromPoint(x,y);
       return {x:r.x,y:r.y,width:r.width,height:r.height,clipped:e.scrollWidth>e.clientWidth+1,
         covered:hit?!e.contains(hit):null,disabled:e.matches(':disabled'),type:e.type,id:e.id,name:e.name,
-        value:/password|secret|invite|token|code/i.test(e.type+' '+e.name)?undefined:e.value,
+        value:e.id==='onvifProbeDraftInput'||/password|secret|invite|token|code/i.test(e.type+' '+e.name)?undefined:e.value,
         checked:e.checked,validation:e.validationMessage,attributes:Object.fromEntries([...e.attributes].filter(a=>/^(data-|aria-|role|href)/.test(a.name)).map(a=>[a.name,a.value])),
         text:e.innerText?.slice(0,300)};
     };
@@ -339,13 +389,44 @@ async function picture(page,log,label,selector){
           testid:e.dataset.testid,classes:e.className?.baseVal??e.className,tile:e.dataset.tile,review:e.dataset.eventId,
           tag:e.tagName,width:e.offsetWidth,height:e.offsetHeight})),
       theme:document.documentElement.dataset.theme,text:document.body.innerText,target,controls:[...document.querySelectorAll('button,input,select,textarea,a,video,[role=alert],[role=status]')].filter(e=>e.getClientRects().length).map(box)};
-  },{selector:selector||'',checkExposure:['display-binding','axis-evidence','role-evidence','effect-evidence'].includes(log.observationOnly)});
+  },{selector:selector||'',checkExposure:['display-binding','axis-evidence','role-evidence','effect-evidence','scope-evidence'].includes(log.observationOnly)});
+  if(scoped(log)&&['UI-047','SAFE-054'].includes(log.id)){
+    const raw=JSON.stringify(state);
+    if(raw.includes('example:invalid@')){
+      (log.withheld??=[]).push({label,at:now(),sha256:digest(raw)});
+      throw Error('합성 주소 반사로 화면 원본 비저장');
+    }
+  }
   if(log.inspectBytes){
     const screen=log.inspectBytes(Buffer.from(JSON.stringify(state)));
     assert.equal(screen.values,0,'private value in display');
   }
-  const shot=log.save('jpg',await page.screenshot({type:'jpeg',quality:78,timeout:3500,
-    mask:[page.locator('input[type=password],#invite-create-output,#request-invite-output')]}));
+  const mask='input[type=password],#invite-create-output,#request-invite-output,#onvifProbeDraftInput';
+  const check=inviteChecks.get(log);
+  const guarded=check||scoped(log)&&['UI-047','SAFE-054'].includes(log.id);
+  // 발급 출력과 초안 입력은 항상 가린다. 나머지 위치에 원문이 반사되면 촬영 전과 저장 직전에 차단한다.
+  const guard=async stage=>{
+    const test=check?.contains??(value=>value.includes('example:invalid@'));
+    const outside=await page.evaluate(mask=>{
+      const tree=document.body.cloneNode(true);
+      tree.querySelectorAll(mask+',script,style').forEach(e=>e.remove());
+      const fields=[...document.querySelectorAll('input,textarea,select')].filter(el=>
+        el.type!=='hidden'&&!el.closest(mask)&&el.getClientRects().length).map(el=>el.value);
+      const notes=[...tree.querySelectorAll('[title],[alt],[aria-label]')].flatMap(e=>[e.title,e.alt,e.getAttribute('aria-label')]);
+      return [tree.textContent,...fields,...notes].join('\\n');
+    },mask);
+    const reflected=test(outside)||test(JSON.stringify(clean(state)));
+    const item={label,stage,at:now(),tab:tabIds.get(page),reflected,sha256:digest(outside)};
+    (log.captureChecks??=[]).push(item);
+    if(reflected){
+      (log.withheld??=[]).push(item);
+      throw Error('지정한 가림 영역 밖의 원문으로 화면 저장 차단');
+    }
+  };
+  if(guarded)await guard('촬영 전');
+  const pixels=await page.screenshot({type:'jpeg',quality:78,timeout:3500,mask:[page.locator(mask)]});
+  if(guarded)await guard('저장 전');
+  const shot=log.save('jpg',pixels);
   log.screens.push({label,tab:tabIds.get(page),action:log.actions.length,at:now(),url:redact(page.url()),shot,state:clean(state)});
 }
 async function login(page,base,username,password){
@@ -516,7 +597,7 @@ function notebook(log,page,base){
       await reveal(control,sel);
     const masked=op==='fill'&&(sensitive.test(sel)||await control.evaluate(e=>e.type==='password'||
       /confirm|password|token|secret|setupcode/i.test(e.name+' '+e.id+' '+e.autocomplete)));
-    mark(op,sel+' ['+nth+']',masked?undefined:value);
+    mark(op,sel+' ['+nth+']',masked||sel==='#onvifProbeDraftInput'?undefined:value);
     if(op==='click')await control.click();
     else if(op==='fill')await control.fill(String(value));
     else if(op==='select')await control.selectOption(value);
@@ -571,6 +652,7 @@ function accessFacts(log,runtime,stage){
       return {username,role,enabled,mustChangePassword,scopes,viewId,used,status,createdAt,expiresAt,usedAt,decidedAt};
     });
   }
+  if(inviteChecks.has(log))snapshot.plaintextFound=inviteChecks.get(log).contains(raw);
   log.access??=[];log.access.push(snapshot);
 }
 async function writing(tab,id,label){
@@ -1378,7 +1460,7 @@ async function rules(ctx,a,retain=false){
     const scenario=extract(a,'eventMode')==='scenario'||n===102||a.id==='VMS-SCENARIOS';
     await select('#opsEventRuleModeSelect',scenario?'scenario':'event');
     await select('#opsEventRuleTypeSelect',extract(a,'eventType')||(scenario?'re-entry':'line-crossing'));
-    const effects=ctx.log.observationOnly==='effect-evidence';
+    const effects=effectsEnabled(ctx.log);
     if(effects&&n>=54&&n<=64)await observePreset(ctx,a);
     else if(extract(a,'preset'))await select('#opsEventRulePresetSelect',extract(a,'preset'));
     // 실행 시각을 늘리지 않고 시험 영상의 실제 궤적을 담는 기존 시나리오 입력을 지정한다.
@@ -1387,6 +1469,17 @@ async function rules(ctx,a,retain=false){
       const settings=n===49?{ReEntryWindow:12000,Cooldown:5000}:{Dwell:500,LoiteringPoints:2,LoiteringRadius:1,Cooldown:1000};
       for(const [key,value]of Object.entries(settings))await fill('#opsEventRule'+key+'Input',value);
       await internalRuleForm(ctx,'시나리오 기준 입력');
+    }
+    if(scoped(ctx.log)&&n===49){
+      await select('#opsEventRuleReEntryModeSelect','configured-zones');
+      await fill('#opsEventRuleRestrictedZonesInput','zone-a');
+      await fill('#opsEventRuleReEntryZonesInput','zone-b');
+      await internalRuleForm(ctx,'서로 다른 출발과 도착 영역');
+    }
+    if(scoped(ctx.log)&&n===53){
+      await fill('#opsEventRuleZoneThresholdInput',1);
+      await fill('#opsEventRuleZoneDwellInput',1000);
+      await internalRuleForm(ctx,'한 명 이상 연속 점유 입력');
     }
     if(extract(a,'direction')){
       const dir=extract(a,'eventType')==='intrusion-after-line-crossing'?'Trigger':'Line';
@@ -1485,7 +1578,7 @@ async function rules(ctx,a,retain=false){
   await see(edit);
   await snap('재조회 '+created);
   await internalRuleForm(ctx,'목록 복귀 후');
-  if(ctx.log.observationOnly==='effect-evidence')internal(ctx.log,ctx.auditRuntime,'저장 직후 '+created);
+  if(effectsEnabled(ctx.log))internal(ctx.log,ctx.auditRuntime,'저장 직후 '+created);
   await ctx.key(close,'Enter');
   // 시험 전용 서버 안에서 같은 화면에서 저장한 서식만 재생에 연결한다.
   if(retain){
@@ -1904,6 +1997,10 @@ async function acceptInvite(tab,issuer,output,name,pwd){
   await issuer.see(output);tab.log.accessPoint?.('초대 발급');
   const token=/[?&]token=([^\s]+)/.exec(await issuer.loc(output).innerText())?.[1];
   assert(token);
+  if(scoped(tab.log)){
+    checkInviteStorage(tab.log,token);
+    tab.log.accessPoint('발급 원장 대조');
+  }
   const enter=async()=>{
     tab.mark('발급한 초대 열기',name);
     await tab.page.goto(tab.base+'/invite/setup?token='+token);
@@ -2047,8 +2144,9 @@ async function account(ctx,a,roleTab,creds,bootstrap){
     await admin.go('/ops/users');
     const button='tr:has-text("'+name+'") [data-request-'+(a.id==='AUTH-038'?'reject':'approve')+']';
     await admin.see(button);log.accessPoint?.('신청 대기');await admin.snap('승인 전 대기',button);
-    if(['AUTH-036','AUTH-039','VMS-AUTH-3','VMS-REQUEST'].includes(a.id)){
+    if(['AUTH-036','AUTH-039','VMS-AUTH-3','VMS-REQUEST'].includes(a.id)||a.id==='UI-008'&&scoped(log)){
       const probe=await roleTab('anonymous','승인 전 세션 검사');
+      if(scoped(log))probe.mark('승인 전 로그인',name);
       await login(probe.page,probe.base,name,pwd);await probe.go('/client/live');await probe.snap('대기 중 로그인과 채널');
       return;
     }
@@ -2077,6 +2175,21 @@ async function account(ctx,a,roleTab,creds,bootstrap){
       const issuer=await roleTab('admin','별도 만료 초대');
       await expiredInvitation(issuer,await roleTab('anonymous','만료 초대 수신'),name+'x',pwd);
     });
+    if(scoped(log)){
+      await admin.see('#invite-create-output');
+      if(a.id==='AUTH-033'){
+        await invitationAudit(admin,name,ctx.auditRuntime);
+        return;
+      }
+      const issued=/[?&]token=([^\s]+)/.exec(await admin.loc('#invite-create-output').innerText())?.[1];
+      assert(issued,'발급 링크 확인 불가');
+      checkInviteStorage(log,issued);
+      const probe=await roleTab('anonymous','활성화 전 접근');
+      probe.mark('발급 후 활성화 전 로그인',name);
+      log.beforeInvite={tab:tabIds.get(probe.page),status:await login(probe.page,probe.base,name,pwd)};
+      await probe.go('/client/live');await finishReads(probe);await probe.snap('활성화 전 채널 접근','body');
+      log.accessPoint('초대 사용 전');
+    }
     await acceptInvite(ctx,admin,'#invite-create-output',name,pwd);
     await retire(admin,name);
     return;
@@ -2349,6 +2462,12 @@ async function visitManualDraft(ctx,a){
 // 한 화면에 세 조건의 동일한 실행 수를 복사하지 않고, 각 시도의 동작·응답·화면을 해당 탭에서 찾는다.
 // 수집하는 구간과 축의 대응만 고정한다. 실제 충족 여부는 원본 봉인 뒤에 별도로 판독한다.
 const stepDefinitions=[
+  [Object.keys(incidentTargets).filter(id=>id.startsWith('EVT-')).join(' '),['normal','error','boundary'],'운영자 사건 조회 '],
+  [Object.keys(incidentTargets).filter(id=>id.startsWith('UI-')).join(' '),['normal','error'],'운영자 사건 조회 '],
+  [scopeSelection['user-incidents'],['boundary'],'조건 복원과 재조회'],
+  [scopeSelection['user-incidents'],['error'],'시청자 사건 접근 대조'],
+  ['AUTH-004',['normal','boundary'],'인증 전후 동일 경로 대조'],
+  ['AUTH-033 UI-007 UI-008',['normal'],'인증 전후 동일 경로 대조'],
   [effectSelection['user-cameras'],['normal','boundary','error'],'시청자 요약 대조 '],
   ['CLIENT-001 CLIENT-005 CLIENT-011 CLIENT-022 SAFE-031',['normal','boundary','error'],'사용자 목록과 라이브 진입'],
   ['CLIENT-005',['normal','boundary'],'중지와 재연결 및 로그아웃'],
@@ -2420,6 +2539,15 @@ function observationStatus(log,entry){
   }))return '판정 대기';
   return entry.intervals.length?'시도·부분 원본':'해당 축 미관측';
 }
+// 발급자와 신청자가 서로 다른 탭에 있다. 주 탭 구간과 별개로 각 탭의 실제 요청과 표시를 기록한다.
+function relatedTabs(log,entry){
+  const inside=(tab,at)=>tab!==entry.tab&&BigInt(entry.start)<=BigInt(at)&&BigInt(at)<=BigInt(entry.end);
+  return log.tabs.filter(t=>t.tab!==entry.tab).map(({tab,role,title})=>({tab,role,title,
+    actions:log.actions.flatMap((a,i)=>a.tab===tab&&inside(tab,a.at)?[i+1]:[]),
+    requests:log.requests.filter(q=>q.tab===tab&&inside(tab,q.start)).map(q=>q.n),
+    screens:log.screens.filter(s=>s.tab===tab&&inside(tab,s.at)).map(s=>s.shot.name)
+  })).filter(row=>row.actions.length||row.requests.length||row.screens.length);
+}
 async function segment(ctx,reason,run){
   const axes=stepAxes(ctx.log.id,reason);
   const {log,page}=ctx,tab=tabIds.get(page);
@@ -2439,6 +2567,7 @@ async function segment(ctx,reason,run){
     entry.actions=log.actions.flatMap((act,i)=>act.tab===tab&&between(act.at)?[i+1]:[]);
     entry.requests=log.requests.filter(q=>q.tab===tab&&between(q.start)).map(q=>q.n);
     entry.screens=log.screens.filter(s=>s.tab===tab&&between(s.at)).map(s=>s.shot.name);
+    if(scoped(log))entry.related=relatedTabs(log,entry);
     log.progress('구간 원본',entry);
   }
 }
@@ -2495,12 +2624,81 @@ function setupInterval(log,axis){
     requests.some(q=>q.action===start&&q.method==='GET'&&q.path===target&&q.location&&q.status);
   return {target,axis,actions:steps,requests:requests.map(q=>q.n),bindings,complete,digest:digest(JSON.stringify(proof))};
 }
+// 사건을 새로 요청한 동작과 응답 이후의 촬영을 한 구간에 결속한다. 보이는 내용은 별도로 판독한다.
+function checkCards(log){
+  const targets=incidentTargets[log.id],cards=log.cards??[];
+  const expected=new Set();
+  for(const s of log.steps){
+    if(!s.reason.startsWith('운영자 사건 조회 ')&&s.reason!=='조건 복원과 재조회')continue;
+    const id=s.reason.startsWith('운영자 사건 조회 ')?s.reason.slice('운영자 사건 조회 '.length):'전체';
+    const channelId=id==='전체'?'':id;
+    const batch=cards.filter(card=>s.screens.includes(card.shot));
+    for(const card of batch){
+      assert(targets.includes(card.selector)&&card.tab===s.tab&&card.channelId===channelId);
+      assert(s.requests.includes(card.request)&&s.actions.includes(card.action)&&!expected.has(card.shot));
+      expected.add(card.shot);
+      const q=log.requests[card.request-1],screen=log.screens.find(im=>im.shot.name===card.shot);
+      const proof=log.correlations.find(x=>x.n===q.n);
+      assert(q.top&&!q.redirect&&q.method==='GET'&&new URL(q.url).pathname==='/ops/api/events/reviews');
+      assert(proof?.url===q.url&&proof.status===q.status&&proof.action===q.action&&s.actions.includes(q.action));
+      assert(proof.sha256===card.sha256&&card.sha256===q.body?.sha256&&/^[0-9a-f]{64}$/.test(card.sha256));
+      const params=new URL(q.url).searchParams;
+      const evidence=card.label==='증거 동시 보유'||(log.id==='UI-050'&&channelId==='9001'&&!card.label.endsWith('사건 근거'))?'both':'';
+      assert.equal(card.evidence,evidence);
+      for(const [key,value]of Object.entries({channelId,evidence,limit:'25',offset:'0'}))
+        assert.deepEqual(params.getAll(key),value?[value]:[]);
+      const page=new URL(screen.url);
+      assert.equal(page.pathname,'/ops/events');
+      assert.deepEqual(new URLSearchParams(page.hash.slice(1)).getAll('channel'),channelId?[channelId]:[]);
+      assert.equal(page.origin,new URL(q.url).origin);
+      assert.equal(screen.tab,s.tab);
+      assert(screen.label===card.label&&screen.action===card.action&&card.action>=q.action);
+      assert(BigInt(q.response)<=BigInt(screen.at)&&BigInt(screen.at)<=BigInt(card.at)&&BigInt(card.at)<=BigInt(s.end));
+      assert(!log.requests.some(r=>r.tab===s.tab&&r.n>q.n&&BigInt(r.start)<=BigInt(screen.at)&&
+        r.method==='GET'&&new URL(r.url).pathname==='/ops/api/events/reviews'));
+    }
+    if(s.ended){
+      const labels=[s.reason==='조건 복원과 재조회'?'전체 범위 복원':id+' 사건 근거'];
+      if(channelId==='9001'&&log.id.startsWith('UI-'))labels.push('증거 동시 보유');
+      if(channelId==='9001'&&['UI-050','EVT-050'].includes(log.id))
+        labels.push('LaneFilter needs-triage','PriorityFilter high','Sort event-time','PriorityFilter all','LaneFilter all','Sort priority');
+      for(const label of labels)assert.deepEqual(batch.filter(card=>card.label===label).map(c=>c.selector),targets);
+    }
+  }
+  assert.equal(expected.size,cards.length);
+}
+function checkProbes(log){
+  for(const [i,detail]of (log.probes??[]).entries()){
+    assert.equal(detail.reject,i===1);
+    assert(i<2&&detail.before<=detail.action&&BigInt(detail.observedUntil)>=BigInt(detail.at));
+    const posts=log.requests.filter(q=>q.tab===detail.tab&&q.method==='POST'&&
+      BigInt(q.start)>=BigInt(detail.at)&&BigInt(q.start)<=BigInt(detail.observedUntil));
+    assert.deepEqual(detail.posts,posts.map(q=>q.n));
+    const attempted=log.actions.slice(detail.before,detail.action).filter(x=>
+      x.tab===detail.tab&&x.action==='click'&&x.target.startsWith('#onvifProbeDraftApply '));
+    assert(attempted.length<=1);
+    if(!detail.ready)assert(detail.error&&!attempted.length&&!detail.request);
+    if(!detail.error)assert(detail.request&&detail.response);
+    if(detail.request){
+      assert(attempted.length===1&&BigInt(attempted[0].at)>=BigInt(detail.ready));
+      const q=posts.find(q=>q.n===detail.request);
+      assert(q?.top&&!q.redirect&&new URL(q.url).pathname==='/ops/api/onvif/import-draft');
+      assert(q.action>detail.before&&q.action<=detail.action&&q.status===detail.status);
+      if(detail.response)assert.equal(q.body?.sha256,detail.response);
+    }
+    for(const name of detail.shots??[])assert(log.screens.some(s=>s.tab===detail.tab&&s.shot.name===name&&
+      BigInt(s.at)>=BigInt(detail.observedUntil)&&s.action===detail.action));
+  }
+}
 function checkSteps(log){
+  if(scoped(log)&&log.probes)checkProbes(log);
+  if(scoped(log)&&incidentTargets[log.id])checkCards(log);
   assert(Array.isArray(log.steps),'missing independent action intervals');
   if(!log.steps.length)assert(log.errors.length>0,'no action or error recorded');
   const names=['normal','error','boundary'];
   for(const [i,s]of log.steps.entries()){
     assert.deepEqual(s.axes,stepAxes(log.id,s.reason));
+    if(scoped(log))assert.deepEqual(s.related,relatedTabs(log,s));
     assert(s.axes.length&&new Set(s.axes).size===s.axes.length&&s.axes.every(x=>names.includes(x)));
     assert(s.reason&&log.tabs[s.tab-1]?.tab===s.tab&&((s.ended===true)!==!!s.error));
     assert.equal(s.before,log.actions.filter(x=>BigInt(x.at)<BigInt(s.start)).length);
@@ -3257,7 +3455,7 @@ async function rulePlayback(ctx,a,env){
   }
   await segment(ctx,'규칙과 연결된 입력 목록',async()=>{
     await menuVisit(ctx,'/ops/rules');
-    if(log.observationOnly==='effect-evidence'){
+    if(effectsEnabled(log)){
       await click('#opsRulesRefresh');await finishReads(ctx);
       await snap('저장 전 목록','[data-testid="ops-rules-page"]');
       internal(log,env.handle.runtime,'입력 변경 전 규칙 목록');
@@ -3277,7 +3475,7 @@ async function rulePlayback(ctx,a,env){
     if(!bind)return;
     const selector='#opsVaRuleTemplateSeedSelect',edit='#opsRulesComposerEdit';
     if(a.id!=='RULE-045'){
-      const effects=log.observationOnly==='effect-evidence';
+      const effects=effectsEnabled(log);
       if(effects){
         await see(edit);assert(await loc(edit).isEnabled());
         await key(edit,'Enter');
@@ -3287,7 +3485,7 @@ async function rulePlayback(ctx,a,env){
       await ctx.select(selector,opened.template);
       await snap('서식과 도형 선택',selector);
       const geometry='#opsVaRuleGeometryDefaultBtn';
-      if(effects&&[41,42,43,49,52].includes(n)){
+      if(effects&&[41,42,43,49,52].includes(n)||n===53&&scoped(log)){
         // 서식을 바꾸면 화면의 좌표가 초기화된다. 같은 시험 뷰에 지정한 영역을 직접 재입력한다.
         const points='#opsVaRuleGeometryPointsInput';
         const shape=va.geometry;
@@ -3319,6 +3517,17 @@ async function rulePlayback(ctx,a,env){
     assert.equal(linked[0].templateStart.ruleId,opened.template);
     assert.equal(linked[0].source.file,source.file);
     assert.equal(data.rules.filter(v=>v.id===opened.template&&v.event.type===type).length,1);
+    if(scoped(log)){
+      const scenario=data.rules.find(x=>x.id===opened.template).scenario;
+      if(n===49){
+        assert.deepEqual(data.rules.filter(x=>x.id==='9288'),[log.referenceInput.zones.zone]);
+        assert.equal(linked[0].match.vaRule,rule);
+        assert.equal(scenario.reEntryMode,'configured-zones');
+        assert.deepEqual(scenario.restrictedZoneIds,['zone-a']);
+        assert.deepEqual(scenario.reEntryZoneIds,['zone-b']);
+      }
+      if(n===53)assert(scenario.occupancyThreshold===1&&scenario.minDwellTimeMs===1000);
+    }
     await snap('연결 후 규칙 재조회',selector);
     opened.linked=true;
   });
@@ -3341,7 +3550,10 @@ async function rulePlayback(ctx,a,env){
     const selected='[data-source-view="'+vid+'"][aria-selected=true]';
     await see(selected);
     try{
-      await key(selected,'Enter');
+      if(scoped(log)){
+        const session=await ctx.response(()=>key(selected,'Enter'),new RegExp('^/client/api/views/'+vid+'/webrtc/session$'),'POST');
+        opened.startRequest=requestIds.get(session.request());
+      }else await key(selected,'Enter');
       await frames(ctx,video);
       await snap('실제 규칙 재생',video);
       const el=await loc(video).elementHandle();
@@ -3371,7 +3583,13 @@ async function rulePlayback(ctx,a,env){
       opened.stopReason??='기록 관찰 기한';
       await el.dispose();
     }finally{
-      await click('#liveAllStop');await snap('재생 정지',video);
+      if(scoped(log)&&opened.startRequest){
+        await ctx.attempt('소유 재생 중지와 해제 응답',async()=>{
+          const stop=await ctx.response(()=>click('#liveAllStop'),new RegExp('^/client/api/views/'+vid+'/webrtc/session/[^/]+$'),'DELETE');
+          opened.stopRequest=requestIds.get(stop.request());
+        });
+      }else await click('#liveAllStop');
+      await snap('재생 정지',video);
       const end=fs.readFileSync(store);
       opened.after=digest(end);
       opened.appendOnly=end.subarray(0,first.length).equals(first);
@@ -3380,7 +3598,7 @@ async function rulePlayback(ctx,a,env){
   });
   await segment(ctx,'같은 실행의 사건 목록 대조',async()=>{
     await ctx.response(()=>go('/ops/events'),/^\/ops\/api\/events\/reviews$/);
-    if(log.observationOnly==='effect-evidence'){
+    if(effectsEnabled(log)){
       await finishReads(ctx);
       const rows=page.locator('#eventRecordRows');
       await see('#eventRecordRows');
@@ -3467,7 +3685,7 @@ async function liveSelection(ctx,a,env){
     if(a.id!=='CLIENT-005'){
       if(a.id==='CLIENT-022'){
         await response(()=>key(source,'Enter'),open,'POST');
-        try{await frames(ctx,video);await tileStatus(ctx);}
+        try{await frames(ctx,video);if(scoped(log))await overlayEvidence(ctx);else await tileStatus(ctx);}
         finally{await response(()=>click('#liveAllStop'),stop,'DELETE');}
       }
       return;
@@ -3790,7 +4008,324 @@ async function axisVisit(ctx,a,env,roleTab){
   throw Error('unmapped supplemental action '+a.id);
 }
 
+// 사건 원장에는 시험 서버 준비 중에만 다른 채널의 대조 행을 추가한다. 기존 바이트를 먼저 결속한다.
+function alternateIncident(folder){
+  const dir=path.dirname(folder),events=path.join(dir,'events.jsonl');
+  assert(path.basename(folder).startsWith('screen-media-')&&fs.lstatSync(folder).isDirectory());
+  assert(fs.lstatSync(dir).isDirectory()&&fs.lstatSync(path.join(dir,'registry')).isDirectory());
+  const stat=fs.lstatSync(events);
+  assert(stat.isFile()&&stat.nlink===1&&stat.uid===process.getuid());
+  const list=read(path.join(dir,'registry','sources.json')).sources;
+  const sources=list.filter(x=>x.sourceId==='9002');
+  assert.equal(sources.length,1);
+  const source=sources[0];
+  assert(source.enabled&&source.kind==='file'&&source.file==='va_four_scene_sample.mp4');
+  assert.equal(source.canonicalSourceKey,'file:'+source.file);
+  const bytes=fs.readFileSync(events),items=bytes.toString().trimEnd().split('\n').map(x=>JSON.parse(x));
+  assert.equal(bytes.at(-1),10);
+  assert.equal(items.length,7);
+  assert(items.every(e=>e.sourceId==='9001'&&e.channelId==='9001')&&new Set(items.map(x=>x.eventId)).size===7);
+  const model=items.find(e=>e.eventId==='desk-missing');
+  assert(model&&!model.clipPath&&!model.snapshotPath&&model.timeBasis==='media-pts-ms');
+  const row={...model,eventId:'desk-scope-other',sourceId:source.sourceId,channelId:source.sourceId,
+    streamId:source.canonicalSourceKey,trackId:72,zoneId:'scope-other',startTime:2000,updateTime:2500,endTime:2500};
+  assert(!items.some(x=>x.eventId===row.eventId));
+  const line=Buffer.from(JSON.stringify(row)+'\n');
+  fs.appendFileSync(events,line);
+  const after=fs.readFileSync(events);
+  assert(after.equals(Buffer.concat([bytes,line])));
+  return {before:digest(bytes),after:digest(after),row,originals:items.map(e=>e.eventId)};
+}
+
+// 조작별 요청을 독립적으로 찾고 판독에 필요한 카드의 실제 속성과 표시 범위를 남긴다.
+async function channelEvidence(ctx,a,roleTab){
+  const {log,page,go,click,snap,see,select,loc,reload,response,mark}=ctx;
+  const review=/^\/ops\/api\/events\/reviews$/;
+  const scope=log.draftInput.scope;
+  assert.equal(scope.after,log.draftInput.events);
+  const selectors=incidentTargets[a.id];
+  let current;
+  const query=async(action,channelId='',evidence='')=>{
+    const filters={limit:25,offset:0};
+    if(channelId)filters.channelId=channelId;
+    if(evidence)filters.evidence=evidence;
+    const r=await response(action,review,'GET',filters);
+    const params=new URL(r.url()).searchParams;
+    assert.deepEqual(params.getAll('channelId'),channelId?[channelId]:[]);
+    assert.deepEqual(params.getAll('evidence'),evidence?[evidence]:[]);
+    const request=requestIds.get(r.request());
+    const sha256=digest(await bodyOf(r));
+    current={channelId,evidence,request,sha256};
+    await finishReads(ctx);
+  };
+  const focus=async(label,selector)=>{
+    const control=loc(selector);
+    if(await control.count()&&await control.isVisible()){
+      mark('카드로 이동',selector);
+      await control.scrollIntoViewIfNeeded();
+    }
+    const items=await page.locator(selector).evaluateAll(nodes=>nodes.map(e=>{
+      const r=e.getBoundingClientRect(),x=Math.max(r.left,0),y=Math.max(r.top,0);
+      const right=Math.min(innerWidth,r.right),bottom=Math.min(innerHeight,r.bottom);
+      const hit=right>x&&bottom>y?document.elementFromPoint((x+right)/2,(y+bottom)/2):null;
+      return {visible:!!e.getClientRects().length&&getComputedStyle(e).visibility==='visible',
+        box:[r.x,r.y,r.width,r.height],inView:hit?e.contains(hit):false,
+        detail:e.closest('[data-v320-resolution-detail]')?.dataset.v320ResolutionDetail,
+        attributes:Object.fromEntries([...e.attributes].filter(t=>/^data-(event-semantic|v3|incident-|rule-what-if-|similar-|operat|approval-gated|evidence-intake)/.test(t.name)).map(t=>[t.name,t.value])),
+        text:e.innerText};
+    }));
+    const before=log.screens.length;
+    await snap(label,selector);
+    assert.equal(log.screens.length,before+1);
+    log.cards.push({...current,label,selector,items:clean(items),tab:tabIds.get(page),action:log.actions.length,
+      shot:log.screens.at(-1).shot.name,at:now()});
+  };
+  log.cards=[];
+  for(const channelId of ['',scope.row.channelId,'9001']){
+    const label=channelId||'전체';
+    await segment(ctx,'운영자 사건 조회 '+label,async()=>{
+      await go('/ops/events'+(channelId?'#channel='+channelId:''));
+      if(channelId)await reload();
+      await see('#opsEventsRefresh');
+      await finishReads(ctx);
+      await query(()=>click('#opsEventsRefresh'),channelId);
+      for(const target of selectors)await focus(label+' 사건 근거',target);
+      await snap(label+' 사건 목록','#eventRecordRows');
+      if(channelId==='9001'&&a.id.startsWith('UI-')){
+        await query(()=>select('#eventRecordsEvidenceSelect','both'),channelId,'both');
+        for(const target of selectors)await focus('증거 동시 보유',target);
+      }
+      if(channelId==='9001'&&['UI-050','EVT-050'].includes(a.id)){
+        for(const [key,value] of [['LaneFilter','needs-triage'],['PriorityFilter','high'],['Sort','event-time'],
+          ['PriorityFilter','all'],['LaneFilter','all'],['Sort','priority']]){
+          await query(()=>select('#opsIncidentTriage'+key,value),channelId,a.id==='UI-050'?'both':'');
+          await focus(key+' '+value,selectors[0]);
+        }
+      }
+    });
+  }
+  await segment(ctx,'조건 복원과 재조회',async()=>{
+    await go('/ops/events');
+    await reload();
+    await see('#opsEventsRefresh');await finishReads(ctx);
+    await query(()=>click('#opsEventsRefresh'));
+    for(const target of selectors)await focus('전체 범위 복원',target);
+  });
+  const viewer=await roleTab('viewer','시청자 경계 대조');
+  await segment(viewer,'시청자 사건 접근 대조',async()=>{
+    await viewer.go('/ops/events');
+    await finishReads(viewer);
+    await viewer.snap('운영 경로 접근 결과','body');
+    await viewer.go('/client/dashboard');
+    await finishReads(viewer);
+    await viewer.snap('시청자 표시 범위','body');
+    await viewer.go('/client/events');
+    await finishReads(viewer);
+    await viewer.snap('시청자에게 허용된 사건과 요약','.client-viewer-events');
+  });
+}
+
+async function scopeAccount(ctx,a,roleTab,creds,bootstrap){
+  const {log,go,snap}=ctx;
+  await segment(ctx,'인증 전후 동일 경로 대조',async()=>{
+    if(a.id==='AUTH-004'){
+      await go('/ops/dashboard');await finishReads(ctx);await snap('인증 전 보호 경로','body');
+    }
+    await go(a.route);
+    await finishReads(ctx);await snap('최초 문서',a.control);
+    await account(ctx,a,roleTab,creds,bootstrap);
+    if(a.id==='AUTH-004'){
+      await go('/ops/dashboard');await finishReads(ctx);await snap('인증 후 보호 경로','body');
+    }
+    await snap('인증 조작 이후','body');
+  });
+}
+
+// 합성 주소는 화면과 일지에 저장하지 않는다. 입력별 제출 결과와 가림 전의 노출 건수만 관찰한다.
+async function probeScope(ctx,a){
+  const {log,go,click,snap,loc,page,fill,select,response}=ctx;
+  await segment(ctx,'탐색 자료 적용 전후와 자격 증명 차단',async()=>{
+    if(a.route==='/ops'){await go('/ops');await snap('기본 진입','header.app-chrome');}
+    await menuVisit(ctx,'/ops/sources');
+    await finishReads(ctx);
+    if(a.id==='UI-047'){
+      const target='[data-testid="source-backup-recovery-handoff"]';
+      await ctx.attempt('백업 인계 카드',async()=>{
+        ctx.mark('카드로 이동',target);
+        await loc('#source-backup-handoff-status').scrollIntoViewIfNeeded();
+        await snap('조회 후 인계 표시',target);
+        await snap('조회 후 인계 상태','#source-backup-handoff-status');
+      });
+    }
+    await click('#add-channel');await select('#channel-form [name=kind]','onvif');
+    const control='#onvifProbeDraftInput',gate='#onvifCredentialGateStatus',status='#onvifProbeDraftStatus';
+    const fixture=fs.readFileSync('test/fixtures/onvif_probe_result_stub.json','utf8');
+    assert.equal(digest(fixture),'a11e153de1152a6f9886f552b3c47cb13037edbcba71b3e0b3d5f45f93b2e68e');
+    await finishReads(ctx);
+    await snap('공급자 준비',gate);
+    log.probes=[];
+    for(const reject of [false,true]){
+      await ctx.attempt(reject?'금지 주소 적용':'시험용 프로필 적용',async()=>{
+        const input=reject?fixture.replaceAll('rtsp://','rtsp://example:invalid@'):fixture;
+        const details={reject,tab:tabIds.get(page),before:log.actions.length,at:now(),input:digest(input)};
+        log.probes.push(details);
+        try{
+          await fill(control,input);
+          details.filled=log.actions.length;
+          if(!reject)await select('#onvifProbeProfileSelect','field-sub-h264');
+          details.ready=now();
+          const r=await response(()=>click('#onvifProbeDraftApply'),/^\/ops\/api\/onvif\/import-draft$/,'POST');
+          details.request=requestIds.get(r.request());
+          details.status=r.status();
+          const bytes=await bodyOf(r);
+          details.response=digest(bytes);
+          details.echoed=bytes.includes('example:invalid@');
+        }catch(e){
+          details.error=failure(e);
+          throw e;
+        }finally{
+          details.action=log.actions.length;
+          await ctx.attempt('적용 응답 수집',()=>finishReads(ctx));
+          const submitted=log.requests.filter(q=>q.tab===details.tab&&BigInt(q.start)>=BigInt(details.at)&&q.method==='POST');
+          details.posts=submitted.map(q=>q.n);
+          details.observedUntil=now();
+          const selectors=['[data-onvif-password]','[data-credential-ref-value]','#channel-form input[type=password]'];
+          details.selectors=selectors;
+          details.forbidden=await page.evaluate(list=>list.map(s=>document.querySelectorAll(s).length),selectors);
+          details.displayed=await page.evaluate(()=>[...document.querySelectorAll('body *')].some(e=>
+            e.id!=='onvifProbeDraftInput'&&[e.innerText,e.value,e.getAttribute('title')].some(t=>t?.includes?.('example:invalid@'))));
+          details.shots=[];
+          for(const target of [gate,status]){
+            await ctx.attempt('적용 후 상태',async()=>{
+              await loc(target).scrollIntoViewIfNeeded();
+              const before=log.screens.length;
+              await snap((reject?'주소 내 인증 표기':'선택 프로필')+' 적용 후',target);
+              if(before<log.screens.length)details.shots.push(log.screens.at(-1).shot.name);
+            });
+          }
+        }
+      });
+      await click('#onvifProbeDraftClear');
+      await snap('초안 해제',gate);
+    }
+  });
+}
+
+
+// 서로 다른 재생 세션을 하나의 이동으로 결합하지 않는다.
+// 같은 분석 문맥에서 참조할 도착 영역만 준비하고 재진입 시나리오는 사용자가 저장한 항목 하나만 켠다.
+function prepareSecondZone(folder){
+  const dir=path.join(path.dirname(folder),'registry'),file=path.join(dir,'analysis.json');
+  assert(path.basename(folder).startsWith('screen-media-')&&fs.lstatSync(dir).isDirectory());
+  const st=fs.lstatSync(file);
+  assert(st.isFile()&&st.uid===process.getuid()&&st.nlink===1);
+  const bytes=fs.readFileSync(file),document=JSON.parse(bytes);
+  const {rules,vaRules}=document;
+  const parent=rules.filter(x=>x.id==='9208'),source=vaRules.filter(x=>x.id==='9308');
+  assert(parent.length===1&&source.length===1);
+  assert.equal(source[0].templateStart.ruleId,parent[0].id);
+  assert.equal(source[0].analysis.profileId,'9102');
+  assert.equal(parent[0].event.type,'re-entry');
+  assert(!rules.some(x=>x.id==='9288'||x.match?.vaRule==='9308'));
+  const zone=structuredClone(parent[0]);
+  zone.id='9288';zone.name='도착 영역';zone.match.vaRule='9308';
+  zone.scenario.enabled=false;
+  zone.scenario.restrictedZoneIds=['zone-b'];
+  zone.event.region={type:'polygon',points:[{x:0.52,y:0.01},{x:0.99,y:0.01},{x:0.99,y:0.99},{x:0.52,y:0.99}]};
+  rules.push(zone);
+  const updated=JSON.stringify(document);
+  assert(fs.readFileSync(file).equals(bytes));
+  fs.writeFileSync(file,updated);
+  assert.equal(digest(fs.readFileSync(file)),digest(updated));
+  return {before:digest(bytes),after:digest(updated),zone};
+}
+
+async function overlayEvidence(ctx){
+  const switcher='#liveInfoOverlayToggle',video='[data-tile="0"] video';
+  const toggle=ctx.loc(switcher);
+  ctx.log.overlay=[];
+  const capture=async stage=>{
+    ctx.mark('영상 위치로 이동',video);
+    await ctx.loc(video).scrollIntoViewIfNeeded();
+    await tileStatus(ctx);
+    const overlay='[data-tile="0"] [data-role="info-overlay"]';
+    const geometry=await ctx.loc(overlay).evaluate(o=>{
+      const v=o.closest('[data-tile]').querySelector('video');
+      const describe=e=>{
+        const {x,y,width,height}=e.getBoundingClientRect(),style=getComputedStyle(e);
+        return {x,y,width,height,hidden:e.hidden,opacity:style.opacity,pointer:style.pointerEvents,
+          visible:e.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})};
+      };
+      const {video,info}={video:describe(v),info:describe(o)};
+      const overlap=(a,b,c,d,max)=>Math.max(0,Math.min(a+b,c+d,max)-Math.max(a,c,0));
+      const overlapPixels=overlap(video.x,video.width,info.x,info.width,innerWidth)*
+        overlap(video.y,video.height,info.y,info.height,innerHeight);
+      const visiblePixels=video.visible?overlap(video.x,video.width,0,innerWidth,innerWidth)*
+        overlap(video.y,video.height,0,innerHeight,innerHeight):0;
+      const covered=info.visible&&video.visible?overlapPixels:0;
+      return {video,info,overlapPixels,visiblePixels,covered,remaining:visiblePixels-covered,screen:[innerWidth,innerHeight],frames:v.getVideoPlaybackQuality().totalVideoFrames};
+    });
+    const start=ctx.log.screens.length;
+    await ctx.snap('정보 표시 '+stage,overlay);
+    assert.equal(ctx.log.screens.length,start+1);
+    ctx.log.overlay.push({stage,enabled:await toggle.isChecked(),...ctx.log.tileStatus,geometry,
+      snapshot:ctx.log.screens.at(-1).shot.name});
+  };
+  await capture('최초');
+  await ctx.click('label.live-info-toggle');
+  try{await capture('변경');}
+  finally{await ctx.click('label.live-info-toggle');await capture('복원');}
+}
+
+// 발급 탭의 저장소와 서버 감사 원문을 메모리에서 검사한다. 원문 값은 시험 기록에 복사하지 않는다.
+async function invitationAudit(admin,name,runtime){
+  const {page,log,loc}=admin;
+  const output=await loc('#invite-create-output').innerText();
+  const token=/[?&]token=([^\s]+)/.exec(output)?.[1];
+  assert(token,'발급 링크 확인 불가');
+  checkInviteStorage(log,token);
+  log.accessPoint('발급 원장 대조');
+  await finishReads(admin);
+  await admin.snap('발급 완료 확인','#invite-status');
+  const browser=await page.evaluate(()=>localStorage.getItem('mediaServerOpsAuditTrail.v1'));
+  const sources=runtime.stateFiles.filter(file=>path.basename(file)==='.media_server.ops_audit.jsonl');
+  assert.equal(sources.length,1);
+  const bytes=fs.readFileSync(sources[0]);
+  const rows=entries=>entries.filter(x=>x.area==='users'&&x.action==='invite-create'&&x.target==='invite:'+name);
+  const probes=raw=>({sha256:digest(raw),bytes:Buffer.byteLength(raw),contains:raw.includes(token)});
+  const ids=entries=>rows(entries).map(e=>digest(String(e.id)));
+  log.issuedAudit={at:now(),issuer:tabIds.get(page),
+    local:browser?{...probes(browser),ids:ids(JSON.parse(browser))}:null,
+    server:{...probes(bytes),ids:ids(bytes.toString().split('\n').filter(Boolean).map(row=>JSON.parse(row)))}};
+}
+const inviteChecks=new WeakMap();
+function checkInviteStorage(log,token){
+  const check=(usersFile,journal)=>{
+    const test=bytes=>({sha256:digest(bytes),contains:bytes.includes(token)});
+    const local=test(fs.readFileSync(usersFile)),progress=test(fs.readFileSync(journal));
+    const exposed=JSON.stringify(log).includes(token);
+    if(exposed)throw Error('초대 원문이 있어 일지 저장을 차단했습니다');
+    return {at:now(),local,progress,exposed};
+  };
+  check.contains=raw=>raw.includes(token);
+  inviteChecks.set(log,check);
+}
+
+async function scopedVisit(ctx,a,env,roleTab,creds,bootstrap){
+  if(a.batch==='user-incidents')return channelEvidence(ctx,a,roleTab);
+  if(a.batch==='user-people'){
+    ctx.auditRuntime=env.handle.runtime;
+    return scopeAccount(ctx,a,roleTab,creds,bootstrap);
+  }
+  if(a.batch==='user-rules')return ruleEffect(ctx,a,env,roleTab);
+  if(a.id==='CLIENT-022')return liveSelection(ctx,a,env);
+  assert(['SAFE-054','UI-047'].includes(a.id));
+  return probeScope(ctx,a);
+}
+
+
 async function visit(ctx,a,env,newTab,roleTab,creds,bootstrap){
+  if(scoped(ctx.log))return scopedVisit(ctx,a,env,roleTab,creds,bootstrap);
   if(ctx.log.observationOnly==='effect-evidence'){
     if(a.batch==='user-cameras'){
       if(['CLIENT-001','CLIENT-005','CLIENT-011','CLIENT-022','SAFE-031'].includes(a.id))return liveSelection(ctx,a,env);
@@ -3956,7 +4491,10 @@ export function userSession(root,mode){
       if(subset?.observation==='display-binding'&&mode==='user-rules')draftInput=prepareManualDraft(folder);
       if(segmented(subset?.observation)){
         if(mode==='user-rules')referenceInput=prepareReferences(folder,follow(subset.observation));
+        const scope=subset.observation==='scope-evidence'&&mode==='user-incidents'?alternateIncident(folder):undefined;
+        if(subset.observation==='scope-evidence'&&mode==='user-rules')referenceInput.zones=prepareSecondZone(folder);
         if(['user-rules','user-incidents'].includes(mode))draftInput=prepareManualDraft(folder,mode==='user-incidents');
+        if(scope)draftInput.scope=scope;
       }
       if(mode==='user-people')for(const id of ['auditauth0280','auditauth0290','auditauth0291'])
         fs.copyFileSync(path.join(folder,'sample_h264.mp4'),path.join(folder,id+'.mp4'),fs.constants.COPYFILE_EXCL);
@@ -4041,7 +4579,7 @@ export function userSession(root,mode){
             // 이전 신청 창의 제한으로 막힌 동작만 별도의 사전 결속된 묶음에서 관찰한다.
             if(['release-target','assignment-scope','control-followup'].includes(subset?.observation))log.observationOnly=subset.observation;
             if(subset?.observation==='access-window'&&a.id.startsWith('VMS-'))log.observationOnly=subset.observation;
-            if(['display-binding','axis-evidence','role-evidence','effect-evidence'].includes(subset?.observation)){
+            if(['display-binding','axis-evidence','role-evidence','effect-evidence','scope-evidence'].includes(subset?.observation)){
               if(segmented(subset.observation))log.steps=[];
               log.observationOnly=subset.observation;
               if(setupShots&&(!setupShots.scan||a.route==='/setup'||a.id==='UI-001')){
@@ -4090,6 +4628,7 @@ export function userSession(root,mode){
               o.status=observationStatus(log,o);
               delete o.actionCount;delete o.screenCount;delete o.requestCount;
             }
+            if(inviteChecks.has(log))log.inviteCheck=inviteChecks.get(log)(runtime.auth.usersFile,journal);
             const json=JSON.stringify(log);
             for(const s of Object.values(secrets))assert(!json.includes(s),'account secret in user trace');
             const r=file(dir,a.id+'.json',log);
