@@ -74,9 +74,14 @@ const scopeSelection={
   "user-cameras": "CLIENT-022 UI-047",
   "user-access": "SAFE-054"
 };
-const scoped=log=>log.observationOnly==='scope-evidence';
+const surfaceSelection={
+  'user-dashboard':['VMS-BUNDLE'],'user-incidents':['VMS-REVIEW'],
+  'user-people':['AUTH-004','AUTH-014','AUTH-015'],'user-cameras':['UI-047']
+};
+const surfaceOnly=log=>log.observationOnly==='surface-evidence';
+const scoped=log=>log.observationOnly==='scope-evidence'||surfaceOnly(log);
 const effectsEnabled=log=>log.observationOnly==='effect-evidence'||scoped(log);
-const follow=kind=>kind==='role-evidence'||kind==='effect-evidence'||kind==='scope-evidence';
+const follow=kind=>kind==='role-evidence'||kind==='effect-evidence'||kind==='scope-evidence'||kind==='surface-evidence';
 const segmented=kind=>kind==='axis-evidence'||follow(kind);
 export function criteria(root,mode){
   const bytes=fs.readFileSync(path.join(root,'paths.json')), planInput=JSON.parse(bytes);
@@ -108,7 +113,9 @@ export function criteria(root,mode){
     assert.deepEqual(areas.map(a=>a.id),supplement.ids);
     assert.deepEqual(planInput.areas,areas);
     if(supplement.observation!==undefined){
-      if(supplement.observation==='scope-evidence'){
+      if(supplement.observation==='surface-evidence'){
+        assert.deepEqual(supplement.ids,surfaceSelection[mode]);
+      }else if(supplement.observation==='scope-evidence'){
         assert.deepEqual(supplement.ids,scopeSelection[mode]?.split(' '));
       }else if(supplement.observation==='effect-evidence'){
         assert.deepEqual(supplement.ids,effectSelection[mode]?.split(' '));
@@ -389,7 +396,7 @@ async function picture(page,log,label,selector){
           testid:e.dataset.testid,classes:e.className?.baseVal??e.className,tile:e.dataset.tile,review:e.dataset.eventId,
           tag:e.tagName,width:e.offsetWidth,height:e.offsetHeight})),
       theme:document.documentElement.dataset.theme,text:document.body.innerText,target,controls:[...document.querySelectorAll('button,input,select,textarea,a,video,[role=alert],[role=status]')].filter(e=>e.getClientRects().length).map(box)};
-  },{selector:selector||'',checkExposure:['display-binding','axis-evidence','role-evidence','effect-evidence','scope-evidence'].includes(log.observationOnly)});
+  },{selector:selector||'',checkExposure:['display-binding','axis-evidence','role-evidence','effect-evidence','scope-evidence','surface-evidence'].includes(log.observationOnly)});
   if(scoped(log)&&['UI-047','SAFE-054'].includes(log.id)){
     const raw=JSON.stringify(state);
     if(raw.includes('example:invalid@')){
@@ -403,7 +410,7 @@ async function picture(page,log,label,selector){
   }
   const mask='input[type=password],#invite-create-output,#request-invite-output,#onvifProbeDraftInput';
   const check=inviteChecks.get(log);
-  const guarded=check||scoped(log)&&['UI-047','SAFE-054'].includes(log.id);
+  const guarded=check||log.tokenScreens||scoped(log)&&['UI-047','SAFE-054'].includes(log.id);
   // 발급 출력과 초안 입력은 항상 가린다. 나머지 위치에 원문이 반사되면 촬영 전과 저장 직전에 차단한다.
   const guard=async stage=>{
     const test=check?.contains??(value=>value.includes('example:invalid@'));
@@ -415,8 +422,9 @@ async function picture(page,log,label,selector){
       const notes=[...tree.querySelectorAll('[title],[alt],[aria-label]')].flatMap(e=>[e.title,e.alt,e.getAttribute('aria-label')]);
       return [tree.textContent,...fields,...notes].join('\\n');
     },mask);
-    const reflected=test(outside)||test(JSON.stringify(clean(state)));
-    const item={label,stage,at:now(),tab:tabIds.get(page),reflected,sha256:digest(outside)};
+    const stored=log.tokenScreens?log.inspectBytes(Buffer.from(outside)):undefined;
+    const reflected=!!stored?.values||test(outside)||test(JSON.stringify(clean(state)));
+    const item={label,stage,at:now(),tab:tabIds.get(page),reflected,sha256:digest(outside),stored};
     (log.captureChecks??=[]).push(item);
     if(reflected){
       (log.withheld??=[]).push(item);
@@ -2462,6 +2470,15 @@ async function visitManualDraft(ctx,a){
 // 한 화면에 세 조건의 동일한 실행 수를 복사하지 않고, 각 시도의 동작·응답·화면을 해당 탭에서 찾는다.
 // 수집하는 구간과 축의 대응만 고정한다. 실제 충족 여부는 원본 봉인 뒤에 별도로 판독한다.
 const stepDefinitions=[
+  ['VMS-BUNDLE',['normal'],'포털 키보드 탐색 '],
+  ['VMS-BUNDLE',['normal','boundary'],'역할별 정적 자료 '],
+  ['VMS-BUNDLE',['error'],'자산 거부 확인 '],
+  ['VMS-BUNDLE',['boundary'],'암호 변경 전 접근 '],
+  ['VMS-REVIEW',['normal'],'표본 열람과 질문 제출'],
+  ['VMS-REVIEW',['normal'],'같은 패키지 재진입'],
+  ['VMS-REVIEW',['error'],'검토 권한 거부'],
+  ['AUTH-014 AUTH-015',['normal','boundary'],'익명 문서 비노출'],
+  ['AUTH-014 AUTH-015',['normal','boundary'],'관리자 등록과 목록 재조회'],
   [Object.keys(incidentTargets).filter(id=>id.startsWith('EVT-')).join(' '),['normal','error','boundary'],'운영자 사건 조회 '],
   [Object.keys(incidentTargets).filter(id=>id.startsWith('UI-')).join(' '),['normal','error'],'운영자 사건 조회 '],
   [scopeSelection['user-incidents'],['boundary'],'조건 복원과 재조회'],
@@ -2691,6 +2708,7 @@ function checkProbes(log){
   }
 }
 function checkSteps(log){
+  if(surfaceOnly(log))checkSurface(log);
   if(scoped(log)&&log.probes)checkProbes(log);
   if(scoped(log)&&incidentTargets[log.id])checkCards(log);
   assert(Array.isArray(log.steps),'missing independent action intervals');
@@ -4197,7 +4215,10 @@ async function probeScope(ctx,a){
           details.shots=[];
           for(const target of [gate,status]){
             await ctx.attempt('적용 후 상태',async()=>{
-              await loc(target).scrollIntoViewIfNeeded();
+              if(surfaceOnly(log)){
+                (details.scroll??=[]).push({target,action:log.actions.length,at:now()});
+                await loc(target).evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+              }else await loc(target).scrollIntoViewIfNeeded();
               const before=log.screens.length;
               await snap((reject?'주소 내 인증 표기':'선택 프로필')+' 적용 후',target);
               if(before<log.screens.length)details.shots.push(log.screens.at(-1).shot.name);
@@ -4311,7 +4332,458 @@ function checkInviteStorage(log,token){
   inviteChecks.set(log,check);
 }
 
+// 실제 탐색과 같은 세션의 보조 전송을 분리한다. 리디렉션은 따라가지 않고 헤더는 허용한 값만 보존한다.
+async function surfaceRequest(tab,env,role,method,route){
+  const {log,page,base}=tab,context=page.context();
+  assert(/^\/(ops|client)\/(assets\/vms\/[\w./-]+|home|live)$/.test(route));
+  const target=new URL(route,base);
+  assert(target.origin===base&&target.hostname==='127.0.0.1'&&target.pathname===route);
+  const item={step:log.steps.length,tab:tabIds.get(page),role,method,route,start:now(),action:log.actions.length};
+  log.assetChecks.push(item);
+  let response;
+  try{
+    let headers;
+    if(method==='HEAD'){
+      const h=await env.readHead(context,base,route);
+      item.status=h.status;item.size=h.bodyBytes;headers=h.headers;
+    }else{
+      response=await context.request.fetch(target.href,{method,maxRedirects:0,timeout:5000});
+      assert.equal(response.url(),target.href);
+      item.status=response.status();headers=response.headers();
+      const bytes=await response.body();
+      item.size=bytes.length;item.sha256=digest(bytes);
+      if(method==='GET'&&item.status===200&&/\/assets\/vms\//.test(route)){
+        const expected=publicAssets(role).find(x=>x.route===route);
+        if(expected?.sha256===item.sha256)item.file=log.save('asset',bytes);
+      }
+      if(method==='POST'&&item.status===403)
+        item.passwordRequired=bytes.toString().includes('password change is required');
+    }
+    item.headers=Object.fromEntries(['content-length','content-type','cache-control','allow','x-content-type-options'].filter(k=>headers[k]).map(k=>[k,headers[k]]));
+    if(headers.location)item.passwordRedirect=headers.location==='/password/change';
+    item.end=now();
+  }catch(e){
+    item.error=failure(e);
+    throw e;
+  }finally{await response?.dispose();}
+}
+async function assetRoles(ctx,a,env,roleTab){
+  const {log}=ctx;
+  log.assetChecks=[];
+  const guest=await roleTab('anonymous','익명 자산 확인');
+  const admin=await roleTab('admin','변경 의무 입력 준비');
+  const userFile=env.handle.runtime.auth.usersFile;
+  for(const v of a.visit){
+    const operator=v.role==='operator',surface=operator?'ops':'client';
+    assert(operator||v.role==='viewer');
+    const tab=operator?ctx:await roleTab('viewer','시청자 자산과 포털');
+    const paths=env.roleAssets(surface).map(x=>x.url);
+    const entry=paths[0],base=path.posix.dirname(entry)+'/';
+    const other=env.roleAssets(operator?'client':'ops')[0].url;
+    await segment(tab,'포털 키보드 탐색 '+surface,async()=>{
+      await tab.go(v.route);
+      const link=tab.loc(v.control);
+      await link.waitFor({state:'attached'});
+      await tab.page.keyboard.press('Tab');tab.mark('키보드','Tab');
+      const item={role:v.role,route:v.route,tab:tabIds.get(tab.page),link:await link.evaluate(el=>({
+        focused:el===document.activeElement,href:el.getAttribute('href'),clip:getComputedStyle(el).clipPath,text:el.innerText
+      }))};
+      log.visits.push(item);
+      await tab.snap('본문 링크 노출',v.control);
+      assert(item.link.focused,'건너뛰기 링크에 도달하지 않음');
+      await tab.page.keyboard.press('Enter');tab.mark('키보드','Enter');
+      item.focus=await tab.page.evaluate(()=>document.activeElement.id);
+      await finishReads(tab);await tab.snap('본문 이동','#vms-main-content');
+    });
+    await segment(tab,'역할별 정적 자료 '+surface,async()=>{
+      for(const url of paths)for(const verb of ['GET','HEAD'])await surfaceRequest(tab,env,v.role,verb,url);
+      await surfaceRequest(tab,env,v.role,'POST',entry);
+      await tab.snap('제공 자료 확인','#vms-main-content');
+    });
+    await segment(tab,'자산 거부 확인 '+surface,async()=>{
+      for(const url of paths)await surfaceRequest(guest,env,'anonymous','GET',url);
+      if(!operator)for(const x of env.roleAssets('ops'))await surfaceRequest(tab,env,v.role,'GET',x.url);
+      const stale=entry.replace(/-[\w-]+\.js$/,'-previous.js');
+      assert.notEqual(stale,entry);
+      for(const url of [stale,base+'manifest.json',base+'nested/'+path.posix.basename(entry),base+path.posix.basename(other)])
+        await surfaceRequest(tab,env,v.role,'GET',url);
+      await tab.snap('거부 뒤 원래 포털','#vms-main-content');
+    });
+    // 준비 계정은 쓰기 전에 부재를 확인한다. 변경 의무가 있는 사용자의 로그인은 실제 화면에서 수행한다.
+    const name='auditasset'+surface,password=trialSecret(),role=v.role;
+    const owned=()=>read(userFile).users.filter(u=>u.username===name);
+    assert.equal(owned().length,0);
+    const change=await roleTab('anonymous','최초 암호 변경 '+role);
+    await segment(change,'암호 변경 전 접근 '+surface,async()=>{
+      let saved=false;
+      try{
+        const data={username:name,displayName:name,password,role,enabled:true,mustChangePassword:true};
+        if(!operator)data.viewId=env.handle.runtime.auth.defaultViewId;
+        const reply=await admin.page.context().request.post(admin.base+'/ops/api/users',{data,maxRedirects:0,timeout:5000});
+        try{
+          const status=reply.status();saved=status===201;
+          (log.assetAccounts??=[]).push({role,name,tab:tabIds.get(change.page),status,at:now()});
+          assert(saved,'입력 계정 준비 실패');
+          const rec=(await reply.json()).user;
+          assert(rec.username===name&&rec.role===role&&rec.mustChangePassword===true);
+        }finally{await reply.dispose();}
+        change.mark('최초 로그인',name);
+        await login(change.page,change.base,name,password);
+        await change.see('[name=currentPassword]');await change.snap('변경 의무 상태','[name=currentPassword]');
+        const who=await change.page.context().request.get(change.base+'/auth/whoami',{maxRedirects:0,timeout:5000});
+        try{
+          const principal=await who.json();
+          assert(who.status()===200&&principal.authenticated&&principal.username===name&&principal.role===role&&principal.passwordChangeRequired===true);
+          Object.assign(log.assetAccounts.at(-1),{verified:now(),required:true});
+        }finally{await who.dispose();}
+        for(const route of [v.route,...paths])for(const verb of ['GET','HEAD','POST'])
+          await surfaceRequest(change,env,role+'-change',verb,route);
+      }catch(e){
+        log.errors.push({step:'암호 변경 이전 최초 관측',message:failure(e),at:now()});
+        throw e;
+      }finally{
+        try{
+          const rows=owned();
+          if(rows.length){
+            assert(rows.length===1&&rows[0].role===role&&rows[0].displayName===name&&rows[0].mustChangePassword===true);
+            await retire(admin,name);
+            assert(owned().length===1&&!owned()[0].enabled);
+          }else assert(!saved,'생성한 계정이 정리 전에 사라짐');
+          log.restore.push({target:name,at:now(),returned:true});
+        }catch(e){
+          log.restore.push({target:name,at:now(),returned:false});
+          throw Object.assign(e,{cleanup:true});
+        }
+      }
+    });
+  }
+}
+
+
+// 접힌 프레임을 사람이 펼치는 동작과 서버에서 받아 그린 원본을 함께 남긴다.
+function reviewDetails(log,item){
+  return log.requests.filter(q=>q.tab===item.tab&&q.top&&!q.redirect&&q.method==='GET'&&q.status===200&&
+    new URL(q.url).pathname==='/ops/api/recordings/a-record-reviews/'+item.id&&
+    BigInt(q.start)>=BigInt(item.after)&&BigInt(q.response)<=BigInt(item.at));
+}
+// 표본 번호와 패키지 안의 자산 번호는 다를 수 있어 상세 응답이 지정한 주소를 따른다.
+function frameOrigin(log,index,tab,at){
+  const pack=log.packageInput,frame=pack.frames[index],base='/ops/api/recordings/a-record-packages/'+pack.id;
+  const current=log.requests.filter(q=>q.tab===tab&&q.top&&!q.redirect&&q.method==='GET'&&q.status===200&&
+    BigInt(q.start)>=BigInt(log.steps.find(s=>s.reason==='표본 열람과 질문 제출').start)&&BigInt(q.response)<=BigInt(at));
+  const detail=current.filter(q=>new URL(q.url).pathname===base).at(-1);
+  const info=detail?.body?.data,shown=info?.frames?.[index];
+  const url=shown?.imageUrl;
+  const images=current.filter(q=>q.original&&new URL(q.url).pathname===url&&BigInt(q.start)>=BigInt(detail.response));
+  const sample=log.reviewFrames.find(x=>x.index===index);
+  const matched=!!(info?.id===pack.id&&info.channelId==='9001'&&info.targetLabel===pack.track&&info.targetKey===pack.key&&
+    frame.index===index&&shown?.index===index&&shown.ptsNs===frame.ptsNs&&shown.observationState===frame.state&&
+    url?.startsWith(base+'/assets/')&&/^\d+$/.test(url.slice(base.length+8))&&images.length===1&&
+    images[0].original.sha256===frame.png&&frame.png===sample.view.sha256&&images[0].original.bytes===sample.view.bytes);
+  return {detail:detail?.n,requests:images.map(q=>q.n),matched};
+}
+async function panelSurface(ctx,a,env,roleTab){
+  const {log,page,select,click,snap,fill,see}=ctx;
+  const pack=env.reviewInput.normal;
+  const question='보존된 표본의 변화';
+  const result=async(label,after)=>{
+    await see('#opsAReviewResult h5',8000);
+    const key=await ctx.loc('#opsAReviewRows [aria-pressed=true]').getAttribute('data-review-id');
+    assert(/^vr-[a-f0-9]{64}$/.test(key));
+    await finishReads(ctx);
+    const visible=await ctx.loc('#opsAReviewResult').innerText();
+    const item={id:key,tab:tabIds.get(page),after,at:now(),text:digest(visible)};
+    (log.reviewHistory??=[]).push(item);
+    const before=log.screens.length;
+    await snap(label,'#opsAReviewResult');
+    if(log.screens.length===before+1)item.shot=log.screens[before].shot.name;
+    const requests=reviewDetails(log,item);
+    item.requests=requests.map(q=>q.n);
+    assert(item.shot&&visible.includes(question)&&visible.includes(key)&&visible.includes(pack.track)&&requests.length===1);
+    return item;
+  };
+  const open=async()=>{
+    await select('#opsEvidenceChannel','9001');await select('#opsEvidenceKind','A');
+    await click('[data-package-id="'+pack.id+'"]');
+    await see('#opsAReviewQuestion');
+  };
+  await segment(ctx,'표본 열람과 질문 제출',async()=>{
+    await ctx.go(a.route);
+    await menuVisit(ctx,'/ops/search');
+    await open();
+    log.packageInput=pack;
+    await ctx.attempt('보존 표본 펼침',()=>click('#opsAReviewPanel details summary'));
+    log.reviewFrames=[];
+    for(const index of [0,7]){
+      const id='#opsAFrame'+index,sample={index,start:now()};
+      log.reviewFrames.push(sample);
+      await ctx.attempt('보존 프레임과 실제 표시 '+index,async()=>{
+        await see(id+' img');
+        const img=ctx.loc(id+' img');
+        await img.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+        const view=await img.evaluate(async el=>{
+          await el.decode();
+          if(!el.src.startsWith('blob:'+location.origin+'/'))throw Error('표본 출처 불일치');
+          const bytes=await (await fetch(el.src)).arrayBuffer();
+          const hash=await crypto.subtle.digest('SHA-256',bytes);
+          return {width:el.naturalWidth,height:el.naturalHeight,bytes:bytes.byteLength,
+            sha256:[...new Uint8Array(hash)].map(n=>n.toString(16).padStart(2,'0')).join('')};
+        });
+        await finishReads(ctx);
+        Object.assign(sample,{view,at:now()});
+        Object.assign(sample,frameOrigin(log,index,tabIds.get(page),sample.at));
+        const before=log.screens.length;
+        await snap('표시 표본 '+index,id+' img');
+        if(log.screens.length===before+1)sample.shot=log.screens[before].shot.name;
+        assert(sample.shot&&sample.matched,'표본·저장 명세·응답·화면 대조 미충족');
+      });
+      sample.end=now();
+    }
+    await fill('#opsAReviewQuestion','보존된 표본의 변화');
+    await click('#opsAReviewPrepare');
+    await see('#opsAReviewConfirm');await snap('실행 전 명세','#opsAReviewPanel');
+    await click('#opsAReviewConfirm');
+    const after=now();
+    await click('#opsAReviewExecute');
+    await result('검토 응답',after);
+  });
+  await segment(ctx,'같은 패키지 재진입',async()=>{
+    await ctx.reload();await open();await finishReads(ctx);await snap('보존 이력','#opsAReviewPanel');
+    const original=log.reviewHistory?.[0];
+    assert(original,'재열람 대상 미확인');
+    const after=now();
+    await click('[data-review-id="'+original.id+'"]');
+    const again=await result('선택한 보존 결과',after);
+    assert.equal(again.id,original.id);
+  });
+  const viewer=await roleTab('viewer','검토 원본 권한 확인');
+  await segment(viewer,'검토 권한 거부',async()=>{
+    await viewer.go('/ops/search');await viewer.snap('검토 접근 거부','body');
+    log.protectedReads=[];
+    const base='/ops/api/recordings/a-record-packages';
+    assert(/^ep-[0-9a-f]{64}$/.test(pack.id));
+    for(const route of [base,base+'/'+pack.id,base+'/'+pack.id+'/assets/0','/ops/api/recordings/a-record-reviews?packageId='+pack.id]){
+      const response=await viewer.page.context().request.get(viewer.base+route,{maxRedirects:0,timeout:5000});
+      try{
+        const bytes=await response.body();
+        log.protectedReads.push({tab:tabIds.get(viewer.page),route,at:now(),status:response.status(),sha256:digest(bytes),size:bytes.length});
+      }finally{await response.dispose();}
+    }
+  });
+}
+// 시험 인증 원장은 메모리에서만 열고 실제 비밀값은 로그와 화면 모두에 남기지 않는다.
+async function tokenSurface(ctx,a,env,roleTab,creds){
+  const {log}=ctx,store=env.handle.runtime.auth.usersFile;
+  const name='audit'+a.id.replaceAll('-','').toLowerCase();
+  const probes=new Set();
+  const issued=()=>{
+    const raw=fs.readFileSync(store);
+    const data=JSON.parse(raw);
+    const users=data.users.filter(row=>row.username===creds.operator.username&&row.role==='operator'&&row.tokenHash);
+    const invites=(data.invites??[]).filter(row=>row.username===name&&!row.used&&row.tokenHash);
+    for(const row of [...data.users,...(data.invites??[])])if(row.tokenHash)probes.add(row.tokenHash);
+    return {sha256:digest(raw),known:probes.size,operator:users.length,invitation:invites.length,
+      subject:digest(a.id==='AUTH-014'?creds.operator.username:name)};
+  };
+  const measure=bytes=>{
+    const source=issued();
+    return {...source,...exposureCounts(bytes.toString('utf8'),[...probes])};
+  };
+  log.inspectBytes=measure;
+  log.tokenScreens=[];
+  const inspect=async(tab,stage,selector)=>{
+    await finishReads(tab);
+    const dom=measure(Buffer.from(await tab.page.content()));
+    const values=measure(Buffer.from(await tab.page.locator('input,textarea').evaluateAll(ns=>ns.map(n=>n.value).join('\n'))));
+    log.tokenScreens.push({stage,tab:tabIds.get(tab.page),at:now(),dom,values});
+    assert(dom.operator===1&&values.operator===1,'사용자 표식 없음');
+    if(a.id==='AUTH-015'&&stage.startsWith('발급'))assert(dom.invitation===1&&values.invitation===1,'발급 표식 없음');
+    assert(!dom.values&&!values.values,'화면 노출 확인으로 저장 보류');
+    await tab.snap(stage,selector);
+  };
+  await segment(ctx,'익명 문서 비노출',async()=>{
+    await ctx.go(a.route);await inspect(ctx,'비로그인 진입','body');
+  });
+  const admin=await roleTab('admin','사용자와 초대 관리');
+  await segment(admin,'관리자 등록과 목록 재조회',async()=>{
+    await menuVisit(admin,'/ops/users');
+    await inspect(admin,'쓰기 전 목록','#add-user-btn');
+    assert(!read(store).users.some(u=>u.username===name));
+    if(a.id==='AUTH-015'){
+      const f='#invite-create-form';
+      await admin.fill(f+' [name=username]',name);await admin.select(f+' [name=role]','viewer');
+      await admin.fill(f+' [name=viewId]',creds.view);
+      await admin.click(f+' [type=submit]');
+      await admin.see('#invite-create-output');
+      const token=/[?&]token=([^\s]+)/.exec(await admin.loc('#invite-create-output').innerText())?.[1];
+      assert(token,'발급 결과 없음');checkInviteStorage(log,token);
+      log.accessPoint('초대 발급');
+      await inspect(admin,'발급 직후','#invite-status');
+      await admin.reload();await admin.see(f);await inspect(admin,'발급 목록 복귀',f);
+    }else{
+      const marker=creds.operator.username;
+      assert(/^[a-z0-9_]+$/.test(marker));
+      log.markerSubject=digest(marker);
+      await admin.click('[data-user-view="'+marker+'"]');await admin.see('#user-close');
+      await inspect(admin,'표식 계정 상세','#user-form');
+      await admin.click('#user-close');
+      const pwd=trialSecret(),f='#user-form [name=';
+      await admin.click('#add-user-btn');
+      await admin.fill(f+'username]',name);await admin.select(f+'role]','operator');
+      await admin.fill(f+'displayName]',name);
+      await admin.fill(f+'password]',pwd);await admin.fill(f+'confirmPassword]',pwd);
+      const row='[data-user-view="'+name+'"]';
+      try{
+        await admin.click('#user-save-selected');await admin.see(row);
+        log.accessPoint('사용자 등록');
+        await inspect(admin,'신규 계정',row);await admin.reload();
+        await admin.click(row);await admin.see('#user-close');
+        await inspect(admin,'계정 상세','#user-form');
+      }catch(e){
+        log.errors.push({step:'사용자 등록 최초 오류',message:failure(e),at:now()});
+        throw e;
+      }finally{
+        try{
+          if(read(store).users.some(u=>u.username===name)){
+            await retire(admin,name);
+            assert(read(store).users.some(u=>u.username===name&&!u.enabled));
+            log.accessPoint('실습 계정 정지');
+          }
+        }catch(e){throw Object.assign(e,{cleanup:true});}
+      }
+    }
+  });
+}
+async function surfaceVisit(ctx,a,env,roleTab,creds,bootstrap){
+  if(a.id==='VMS-BUNDLE')return assetRoles(ctx,a,env,roleTab);
+  if(a.id==='VMS-REVIEW')return panelSurface(ctx,a,env,roleTab);
+  if(a.id==='AUTH-004')return scopeAccount(ctx,a,roleTab,creds,bootstrap);
+  if(a.id==='UI-047')return probeScope(ctx,a);
+  assert(['AUTH-014','AUTH-015'].includes(a.id));
+  return tokenSurface(ctx,a,env,roleTab,creds);
+}
+
+// 반환된 자료에서 별도 조회와 프레임의 출처를 확인한다. 여기서 합격을 결정하지 않는다.
+// 송신 요청의 자기 보고와 별도로 동결한 배포 명세와 공개 파일을 읽는다.
+function publicAssets(role){
+  const name=role==='operator'?'ops':role==='viewer'?'client':null;
+  if(!name)return [];
+  const base=path.join('frontend/dist',name),item=read(path.join(base,'.vite/manifest.json'))['src/'+name+'.tsx'];
+  assert(item.isEntry&&item.css.length);
+  return [...[item.file,...item.css].map(p=>path.join(base,p)),'frontend/THIRD_PARTY_NOTICES.txt'].map(file=>({
+    route:'/'+name+'/assets/vms/'+path.basename(file),sha256:digest(fs.readFileSync(file))
+  }));
+}
+function checkAssetSteps(log){
+  const guest=log.tabs.find(t=>t.role==='anonymous'&&t.title==='익명 자산 확인');
+  for(const [i,s]of log.steps.entries()){
+    const [kind,name]=s.reason.split(/ (?=ops$|client$)/);
+    if(!name||kind==='포털 키보드 탐색')continue;
+    const role=name==='ops'?'operator':'viewer',assets=publicAssets(role).map(x=>x.route);
+    const entry=assets[0],base=path.posix.dirname(entry)+'/';
+    const other=publicAssets(name==='ops'?'viewer':'operator').map(x=>x.route);
+    const expected=[];
+    const add=(url,methods,actor=role,tab=s.tab)=>methods.forEach(m=>expected.push([tab,actor,m,url]));
+    if(kind==='역할별 정적 자료'){
+      for(const url of assets)add(url,['GET','HEAD']);
+      add(entry,['POST']);
+    }else if(kind==='자산 거부 확인'){
+      for(const url of assets)add(url,['GET'],'anonymous',guest?.tab);
+      if(name==='client')for(const url of other)add(url,['GET']);
+      for(const url of [entry.replace(/-[\w-]+\.js$/,'-previous.js'),base+'manifest.json',
+        base+'nested/'+path.basename(entry),base+path.basename(other[0])])add(url,['GET']);
+    }else{
+      assert.equal(kind,'암호 변경 전 접근');
+      for(const url of [name==='ops'?'/ops/home':'/client/live',...assets])add(url,['GET','HEAD','POST'],role+'-change');
+    }
+    const sent=log.assetChecks.filter(x=>x.step===i+1).map(x=>[x.tab,x.role,x.method,x.route]);
+    assert.deepEqual(sent,s.error?expected.slice(0,sent.length):expected);
+  }
+}
+function checkSurface(log){
+  const find=(row,ts)=>log.steps.find(s=>(s.tab===row.tab||s.reason.startsWith('자산 거부 확인 '))&&
+    BigInt(s.start)<=BigInt(ts)&&BigInt(ts)<=BigInt(s.end));
+  const seen=new Set();
+  if(log.id==='VMS-BUNDLE')checkAssetSteps(log);
+  for(const x of log.assetChecks??[]){
+    const tab=log.tabs[x.tab-1],span=find(x,x.start);
+    assert(log.id==='VMS-BUNDLE'&&tab?.tab===x.tab&&span&&span===log.steps[x.step-1]&&['HEAD','GET','POST'].includes(x.method));
+    assert(/^\/(ops|client)\/(assets\/vms\/[\w.-]+(\/[\w.-]+)?|home|live)$/.test(x.route));
+    assert(!x.route.split('/').some(p=>p==='..'||p==='.'));
+    if(x.role.endsWith('-change')){
+      assert(tab.role==='anonymous'&&log.assetAccounts?.some(a=>a.tab===x.tab&&a.role+'-change'===x.role&&
+        a.required&&BigInt(a.verified)<=BigInt(x.start)));
+    }else assert(tab.role===x.role);
+    const key=[x.tab,x.method,x.route].join(' ');
+    assert(!seen.has(key));seen.add(key);
+    if(x.error){assert(span.error);continue;}
+    assert(Number.isInteger(x.status)&&Number.isSafeInteger(x.size)&&x.size>=0);
+    assert(BigInt(x.start)<=BigInt(x.end)&&BigInt(x.end)<=BigInt(span.end));
+    if(x.method!=='HEAD')assert(/^[a-f0-9]{64}$/.test(x.sha256));
+    if(x.method==='GET'&&x.status===200&&x.route.includes('/assets/vms/')){
+      const expected=publicAssets(x.role).find(item=>item.route===x.route);
+      if(expected?.sha256!==x.sha256){assert(!x.file);continue;}
+      assert(log.files.some(f=>f.name===x.file?.name&&f.bytes===x.size&&f.sha256===x.sha256));
+      assert(x.file.sha256===x.sha256&&x.file.bytes===x.size);
+    }
+  }
+  if(log.id==='VMS-REVIEW'&&!log.errors.length){
+    assert.deepEqual(log.reviewFrames.map(x=>x.index),[0,7]);
+    assert.equal(log.reviewHistory.length,2);
+    const [first,again]=log.reviewHistory;
+    assert(first.id===again.id&&BigInt(first.at)<BigInt(again.after));
+    for(const [i,h]of log.reviewHistory.entries()){
+      assert(find(h,h.at)?.reason===(i?'같은 패키지 재진입':'표본 열람과 질문 제출'));
+      const s=log.screens.find(s=>s.shot.name===h.shot&&s.tab===h.tab);
+      assert(s&&s.state.text.includes(h.id)&&s.state.text.includes('보존된 표본의 변화')&&s.state.text.includes('track-77'));
+      const rows=reviewDetails(log,h);
+      assert(rows.length===1&&rows[0].n===h.requests[0]&&h.requests.length===1);
+      const saved=rows[0].body.data;
+      assert(saved.id===h.id&&saved.packageId===log.packageInput.id&&saved.targetLabel==='track-77'&&saved.question==='보존된 표본의 변화');
+    }
+  }
+  for(const x of log.reviewFrames??[]){
+    const s=log.screens.find(s=>s.shot.name===x.shot);
+    if(!s){assert(log.errors.length);continue;}
+    const p=log.packageInput;
+    assert(log.id==='VMS-REVIEW'&&[0,7].includes(x.index)&&p?.track==='track-77'&&/^ep-[a-f0-9]{64}$/.test(p.id));
+    const span=find(s,x.at);
+    assert(span?.reason==='표본 열람과 질문 제출'&&BigInt(x.start)<=BigInt(x.at)&&BigInt(x.at)<=BigInt(s.at)&&
+      BigInt(s.at)<=BigInt(x.end)&&BigInt(x.end)<=BigInt(span.end)&&s.label==='표시 표본 '+x.index);
+    const origin=frameOrigin(log,x.index,s.tab,x.at);
+    assert.deepEqual([x.detail,x.requests,x.matched],[origin.detail,origin.requests,origin.matched]);
+    if(!x.matched)assert(log.errors.some(e=>e.step==='보존 프레임과 실제 표시 '+x.index));
+    for(const n of x.requests){
+      const f=log.requests.find(q=>q.n===n).original;
+      assert(log.files.some(file=>file.name===f.name&&file.sha256===f.sha256&&file.bytes===f.bytes));
+    }
+  }
+  if(['AUTH-014','AUTH-015'].includes(log.id)&&!log.errors.length){
+    assert.deepEqual(log.tokenScreens.map(s=>s.stage),['비로그인 진입','쓰기 전 목록',...(log.id==='AUTH-014'?
+      ['표식 계정 상세','신규 계정','계정 상세']:['발급 직후','발급 목록 복귀'])]);
+    const checks=log.captureChecks.filter(c=>c.stored);
+    for(const item of log.tokenScreens){
+      const pair=checks.filter(c=>c.tab===item.tab&&c.label===item.stage);
+      assert.deepEqual(pair.map(c=>c.stage),['촬영 전','저장 전']);
+      assert(pair.every(c=>!c.reflected&&c.stored.values===0&&c.stored.subject===item.dom.subject));
+    }
+  }
+  for(const item of log.tokenScreens??[]){
+    assert(['AUTH-014','AUTH-015'].includes(log.id)&&find(item,item.at));
+    for(const row of [item.dom,item.values]){
+      assert(/^[a-f0-9]{64}$/.test(row.sha256)&&[row.known,row.keys,row.values].every(n=>Number.isSafeInteger(n)&&n>=0));
+      if(!log.errors.length){
+        const invite=log.id==='AUTH-015'&&item.stage.startsWith('발급');
+        assert(row.operator===1&&row.invitation===Number(invite)&&row.known>=1+Number(invite));
+        assert.equal(row.subject,log.id==='AUTH-014'?log.markerSubject:digest('auditauth015'));
+      }
+    }
+  }
+}
+
+
 async function scopedVisit(ctx,a,env,roleTab,creds,bootstrap){
+  if(surfaceOnly(ctx.log))return surfaceVisit(ctx,a,env,roleTab,creds,bootstrap);
   if(a.batch==='user-incidents')return channelEvidence(ctx,a,roleTab);
   if(a.batch==='user-people'){
     ctx.auditRuntime=env.handle.runtime;
@@ -4486,6 +4958,7 @@ export function userSession(root,mode){
   const sourceFollowup=!!subset&&mode==='user-media'&&areas.every(a=>a.id.startsWith('SRC-'));
   const privacyFollowup=!!subset&&(mode==='user-dashboard'||mode==='user-access');
   return {
+    explicitSession:subset?.observation==='surface-evidence'&&mode==='user-people',
     setup:mode==='user-people'?args=>setupAdmin(bootstrap,args,setupShots):undefined,
     prepareFiles(folder){
       if(subset?.observation==='display-binding'&&mode==='user-rules')draftInput=prepareManualDraft(folder);
@@ -4493,7 +4966,7 @@ export function userSession(root,mode){
         if(mode==='user-rules')referenceInput=prepareReferences(folder,follow(subset.observation));
         const scope=subset.observation==='scope-evidence'&&mode==='user-incidents'?alternateIncident(folder):undefined;
         if(subset.observation==='scope-evidence'&&mode==='user-rules')referenceInput.zones=prepareSecondZone(folder);
-        if(['user-rules','user-incidents'].includes(mode))draftInput=prepareManualDraft(folder,mode==='user-incidents');
+        if(subset.observation!=='surface-evidence'&&['user-rules','user-incidents'].includes(mode))draftInput=prepareManualDraft(folder,mode==='user-incidents');
         if(scope)draftInput.scope=scope;
       }
       if(mode==='user-people')for(const id of ['auditauth0280','auditauth0290','auditauth0291'])
@@ -4579,7 +5052,7 @@ export function userSession(root,mode){
             // 이전 신청 창의 제한으로 막힌 동작만 별도의 사전 결속된 묶음에서 관찰한다.
             if(['release-target','assignment-scope','control-followup'].includes(subset?.observation))log.observationOnly=subset.observation;
             if(subset?.observation==='access-window'&&a.id.startsWith('VMS-'))log.observationOnly=subset.observation;
-            if(['display-binding','axis-evidence','role-evidence','effect-evidence','scope-evidence'].includes(subset?.observation)){
+            if(['display-binding','axis-evidence','role-evidence','effect-evidence','scope-evidence','surface-evidence'].includes(subset?.observation)){
               if(segmented(subset.observation))log.steps=[];
               log.observationOnly=subset.observation;
               if(setupShots&&(!setupShots.scan||a.route==='/setup'||a.id==='UI-001')){

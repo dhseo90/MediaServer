@@ -10,7 +10,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
-import { createHash, randomBytes } from "node:crypto";
+import crypto, { createHash, randomBytes } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -44,6 +44,7 @@ export async function startSelfContainedUiEnvironment({
   maxPortAttempts = 8,
   contractFixtureSecretValues = [],
   performLocalSetup,
+  explicitSession = false,
   localIcePort,
   observeShutdown = false,
   observeEventDrain = false,
@@ -71,6 +72,12 @@ export async function startSelfContainedUiEnvironment({
   assert(prepareRecordingInput === undefined || (!fixtureMode && typeof prepareRecordingInput === "function"),
     "recording input requires the owned product runtime");
   const state = createState({ rootDir, runId, fixtureMode, buildPath, timeoutMs, maxPortAttempts });
+  // 명시적인 세션 인증이 필요한 격리 실사용 경로에만 적용하고 기본 기동 선택은 유지한다.
+  assert(typeof explicitSession === "boolean" && (!explicitSession ||
+    (!fixtureMode && performLocalSetup && prepareRecordingInput && observeShutdown && durationRecording &&
+      Number.isInteger(localIcePort) && localIcePort > 0 && maxPortAttempts === 1)),
+  "explicit session requires an isolated user path");
+  state.explicitSession = explicitSession;
   // 미디어를 열지 않는 집중 실행도 동일한 자식 로그와 종료 기한을 판독한다.
   assert(typeof observeShutdown === "boolean" && !(fixtureMode && observeShutdown),
     "shutdown observation requires the owned product runtime");
@@ -489,7 +496,7 @@ function spawnOwnedServer(state, attempt) {
       MEDIA_SERVER_SKIP_BUILD: "1",
       MEDIA_SERVER_SKIP_ENV_CHECK: "1",
       MEDIA_SERVER_BIN_PATH: state.buildPath,
-      MEDIA_SERVER_AUTH_MODE: "auto",
+      MEDIA_SERVER_AUTH_MODE: state.explicitSession ? "session" : "auto",
       MEDIA_SERVER_AUTH_USERS_FILE: state.usersPath,
       MEDIA_SERVER_SOURCE_REGISTRY: state.sourcesPath,
       MEDIA_SERVER_PUBLISHED_VIEWS: state.viewsPath,
@@ -637,6 +644,27 @@ async function bootstrapAuthAndStorageStates(state, performLocalSetup) {
       const body = await response.json();
       assert(body?.user?.role === role && body?.user?.username === usernames[role], `${role} create readback mismatch`);
       assert(!/(?:passwordHash|passwordHistory|tokenHash)/.test(JSON.stringify(body)), `${role} create response leaked auth material`);
+    }
+    // 명시 세션 전용 격리 계정이다. 역할 준비가 끝나고 브라우저가 접근하기 전에 일회성 토큰의 해시만 심는다.
+    if (state.explicitSession) {
+      assert(ownsDirectory(state.acquisition) && state.usersPath === path.join(state.temporaryRoot, "auth-users.json"));
+      assert(fs.lstatSync(state.usersPath).isFile());
+      const raw = fs.readFileSync(state.usersPath);
+      const store = JSON.parse(raw);
+      const rows = store.users.filter(row => row.username === usernames.operator && row.role === "operator");
+      assert(rows.length === 1 && !rows[0].tokenHash);
+      const nonce = randomBytes(16), message = randomBytes(32);
+      const encode = bytes => bytes.toString("base64").replace(/=+$/, "");
+      try {
+        const mark = crypto.argon2Sync("argon2id", {message, nonce, parallelism:1, tagLength:32, memory:65536, passes:2});
+        rows[0].tokenHash = "$argon2id$v=19$m=65536,t=2,p=1$" + encode(nonce) + "$" + encode(mark);
+      } finally {
+        message.fill(0);
+      }
+      const scratch = path.join(state.temporaryRoot, "operator-seed.json");
+      fs.writeFileSync(scratch, JSON.stringify(store), {mode:0o600, flag:"wx"});
+      assert(fs.readFileSync(state.usersPath).equals(raw) && ownsDirectory(state.acquisition));
+      fs.renameSync(scratch, state.usersPath);
     }
     state.rolesSeeded = true;
   } finally {

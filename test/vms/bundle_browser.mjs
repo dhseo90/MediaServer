@@ -662,7 +662,7 @@ export async function openDurationScreens(invocationId,localIcePort,primary,stun
   }
   try{
     handle=await startSelfContainedUiEnvironment({rootDir:root,runId:invocationId,buildPath:binary,durationRecording:true,
-        performLocalSetup:userPath?.setup,
+        performLocalSetup:userPath?.setup, explicitSession:userPath?.explicitSession,
         localIcePort,maxPortAttempts:1,observeShutdown:true,localSceneIndex:true,localEvidence:true,localRecordReview:true,
         prepareRecordingInput:(directory,sources,media)=>{
           const prepare=(phase,fn)=>{
@@ -696,7 +696,7 @@ export async function openDurationScreens(invocationId,localIcePort,primary,stun
       binarySha256:hash(binary),recordingSha256:input.sha256,segment:input.segment,anchor:input.anchor,localIcePort,...(input.timeline && {timeline:input.timeline})};
     // 사용자 재현에서는 시드와 기동·반환만 공유한다. 등록 자동 조작과 성공 판독에는 진입하지 않는다.
     if(userPath)return {identity,close,collect:(dir,primaryPid)=>userPath.collect({primaryPid,browser,handle,identity,primary,input,reviewInput,eventInput,
-      restrictNetwork,localIcePort,stunTrace,dir})};
+      restrictNetwork,localIcePort,stunTrace,roleAssets,readHead,dir})};
     // 로그아웃이 실제 서버 세션을 폐기한 경우에만 같은 소유 계정의 저장 상태를 갱신한다.
     async function adminSession(){
       const stateFile=runtime.auth.storageStatePaths.admin;
