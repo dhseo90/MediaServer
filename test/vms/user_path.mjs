@@ -179,7 +179,7 @@ function tracePage(page,tab,log,work,fields){
       (['xhr','fetch','media','document'].includes(q.type)||log.id==='VMS-BUNDLE'&&['script','stylesheet'].includes(q.type)||/image\/png|video\//.test(q.mime)||q.status>=400))
       work.push(bodyOf(res).then(bytes=>{q.body=payload(bytes);
         q.shape=boundaryShape(bytes,q.mime,fields);
-        if(bytes.length&&(/^(image\/png|video\/mp4)/.test(q.mime)||log.id==='VMS-BUNDLE'&&['script','stylesheet'].includes(q.type)))
+        if(bytes.length&&(/^(image\/(?:png|jpeg)|video\/(?:mp4|webm))/.test(q.mime)||log.id==='VMS-BUNDLE'&&['script','stylesheet'].includes(q.type)))
           q.original=log.save('asset',bytes);}).catch(e=>{q.bodyError=failure(e);}));
   });
   page.on('pageerror',e=>log.pageErrors.push({tab,at:now(),message:failure(e)}));
@@ -239,7 +239,11 @@ async function setupAdmin(proof,{context,httpBase,setupCode,username,password}){
       page.locator('form[action="/setup"] button[type=submit]').click()]);
     Object.assign(proof,{status:res.status(),landing:new URL(page.url()).pathname,at:now(),role:'anonymous'});
     return res;
-  }finally{await page.close();}
+  }catch(error){
+    await page.close();
+    throw error;
+  }
+  // 성공한 탭은 호출자가 같은 응답의 이동 헤더를 확인한 뒤 관리자 문맥과 함께 반환한다.
 }
 
 
@@ -279,7 +283,7 @@ function notebook(log,page,base){
   };
   const use=async(sel,value,op='click',nth=0)=>{
     const control=page.locator(sel).nth(nth);
-    if(op==='click'&&/liveAllStop|delete-channel|user-set-enabled|data-user-action|data-delete-rule|data-clone-channel/.test(sel))
+    if(op==='click'&&/liveAllStop|liveSaveLayoutPreference|delete-channel|user-set-enabled|data-user-action|data-user-reset-password|data-ops-rule-action|data-delete-rule|data-clone-channel|data-request-|data-invite-/.test(sel))
       await reveal(control,sel);
     const masked=op==='fill'&&(sensitive.test(sel)||await control.evaluate(e=>e.type==='password'||
       /confirm|password|token|secret|setupcode/i.test(e.name+' '+e.id+' '+e.autocomplete)));
@@ -295,7 +299,7 @@ function notebook(log,page,base){
   const select=(sel,v)=>use(sel,v,'select');
   const key=(sel,v)=>use(sel,v,'key');
   const see=async(sel,timeout=4000)=>{
-    if(sel==='#liveAllStop')await reveal(loc(sel),sel,timeout);
+    if(/liveAllStop|user-set-enabled|user-reset-password|data-user-action-username|data-request-|data-invite-/.test(sel))await reveal(loc(sel),sel,timeout);
     await loc(sel).waitFor({state:'visible',timeout});
   };
   const snap=(name,sel)=>attempt('표시 '+name,()=>picture(page,log,name,sel));
@@ -359,9 +363,36 @@ async function writing(tab,id,label){
     await tab.reload();await tab.click('#opsAddProfileBtn');await tab.snap('룰 쓰기 재조회','#opsProfileRows');
   });
 }
+// 가입 정책의 동일 문자 반복, 연속 숫자와 자판 문자열을 피한다. 암호는 저장하지 않는다.
+function trialSecret(){
+  const groups=['ACDEFGHJLMNPQRTUVWXYZ','abcdefghjkmnpqrstuvwxyz','23456789','!?@%'];
+  return Array.from({length:32},(_,i)=>{
+    const g=groups[i%groups.length];
+    return g[crypto.randomInt(g.length)];
+  }).join('');
+}
+
+// 비활성화가 확정되면 편집 패널이 닫힌다. 목록의 완료 안내와 같은 채널의 원문을 남긴다.
+async function confirmDisable(ctx,id,button){
+  const start=ctx.log.requests.length;
+  await ctx.click(button);
+  await ctx.attempt('비활성화 완료 안내 '+id,()=>ctx.page.locator('#status')
+    .filter({hasText:/채널 삭제 완료|Channel disabled/}).waitFor({state:'visible',timeout:4000}));
+  const evidence=ctx.log.requests.slice(start).filter(q=>q.tab===tabIds.get(ctx.page)&&q.method==='DELETE'&&
+    ['/ops/api/sources/'+id,'/ops/api/views/'+id].includes(new URL(q.url,ctx.base).pathname));
+  ctx.log.progress('채널 비활성화 응답',{id,requests:evidence.map(q=>[q.n,q.status])});
+  await ctx.attempt('비활성화 결과 대조 '+id,async()=>{
+    for(const type of ['views','sources']){
+      const results=evidence.filter(q=>new URL(q.url,ctx.base).pathname==='/ops/api/'+type+'/'+id);
+      assert.equal(results.length,1,type+' 단일 삭제 요청 미확인');
+      assert.equal(results[0].status,200,type+' 삭제 응답 미확인');
+    }
+  });
+  await ctx.snap('채널 비활성화 안내 '+id,'#status');
+}
 async function twoViews(roleTab,a){
   const admin=await roleTab('admin','실습용 파일 채널 두 개와 시청권 배정');
-  const inputs=[],user='audit'+a.id.replaceAll('-','').toLowerCase(),pwd='Select@3'+crypto.randomBytes(11).toString('hex');
+  const inputs=[],user='audit'+a.id.replaceAll('-','').toLowerCase(),pwd=trialSecret();
   try{
     for(const index of [0,1]){
       await admin.go('/ops/sources');await admin.click('#add-channel');
@@ -393,7 +424,7 @@ async function twoViews(roleTab,a){
     for(const id of inputs)await admin.attempt('실습 채널 중지 '+id,async()=>{
       await admin.go('/ops/sources');
       const button='[data-delete-channel="'+id+'"]';
-      await admin.click(button);await admin.click(button);await admin.see('[data-channel-progress][data-state=confirmed]');
+      await admin.click(button);await confirmDisable(admin,id,button);
     });
   }
 }
@@ -430,9 +461,34 @@ async function frames(ctx,selector,progress=true){
     data.first=await readVideo();
     const requireAudio=log.id==='SRC-005',rtc=log.id==='SRC-004'||requireAudio;
     if(rtc)data.rxFirst=await receiver(page,el);
+    // 음소거된 화면의 수신 트랙에서 실제 복호화 표본만 읽는다. 송신 원음과 수신 통계는 따로 보존한다.
+    if(requireAudio&&data.rxFirst.some(x=>x.kind==='audio'))data.pcm=await el.evaluate(async v=>{
+      const track=v.srcObject?.getAudioTracks().find(t=>t.readyState==='live');
+      if(!track||!window.MediaStreamTrackProcessor)return {observed:false};
+      let reader;
+      try{reader=new MediaStreamTrackProcessor({track}).readable.getReader();}
+      catch(error){return {observed:false,error:error.name};}
+      const timer=setTimeout(()=>reader.cancel().catch(()=>{}),900);
+      const data={observed:false,id:track.id,muted:v.muted,blocks:[]};
+      try{
+        for(let i=0;i<30;i++){
+          const {done,value}=await reader.read();
+          if(done)break;
+          try{
+            const samples=new Float32Array(value.numberOfFrames);
+            value.copyTo(samples,{planeIndex:0,format:'f32-planar'});
+            const peak=samples.reduce((m,x)=>Math.max(m,Math.abs(x)),0);
+            data.blocks.push({time:value.timestamp,rate:value.sampleRate,frames:samples.length,peak});
+            data.observed=true;
+          }finally{value.close();}
+        }
+      }catch(e){data.error=e.name;}
+      finally{clearTimeout(timer);await reader.cancel().catch(()=>{});reader.releaseLock();}
+      return data;
+    }).catch(error=>({observed:false,error:error.name}));
     if(progress)await page.waitForFunction(({v,a,requireSound})=>v.isConnected&&v.currentTime>a.currentTime+(requireSound?1:0)&&
       v.getVideoPlaybackQuality().totalVideoFrames>a.frame+4,
-    {v:el,a:data.first,requireSound:requireAudio},{timeout:6500});
+    {v:el,a:data.first,requireSound:rtc},{timeout:6500});
     if(rtc){
       data.rxLast=await receiver(page,el);
       for(const kind of requireAudio?['video','audio']:['video']){
@@ -526,26 +582,32 @@ async function source(ctx,env,kind,clip,roleTab){
     assert(/^[1-9][0-9]*$/.test(id));
     facts.id=id;
     await fill(form+'displayName]','검증 '+kind+' '+id);
-    await click(save);
-    await snap('주소 미입력','#channel-validation');
+    const recovery=log.observationOnly==='source-return';
+    if(!recovery){
+      await click(save);
+      await snap('주소 미입력','#channel-validation');
+    }
     const field=kind==='webrtc'?'webrtcSourceId':kind+'Url';
     await fill(form+field+']',url);
     await click(save);
     await see(confirmed,6000);
     saved=true;
     internal(log,runtime,'저장 '+id);
-    if(kind==='rtsp')await attempt('중복 주소 입력',async()=>{
+    if(!recovery&&kind==='rtsp')await attempt('중복 주소 입력',async()=>{
       await go('/ops/sources');await click('#add-channel');await select(form+'kind]',kind);
       await fill(form+'displayName]','별도 주소 검토');await fill(form+'rtspUrl]',url);
-      await click(save);await snap('중복 저장 후','#channel-validation');
+      await ctx.response(()=>click(save),/^\/ops\/api\/sources$/,'POST');
+      await snap('중복 저장 후','#channel-validation');
       await reload();await snap('기존 주소 재조회');
     });
     await go('/ops/sources#channel='+id);
-    await click('#channel-edit-selected');
-    await fill(form+'zone]','동쪽 '+id);
-    await click(save);
-    await see(confirmed,6000);
-    await reload();
+    if(!recovery){
+      await click('#channel-edit-selected');
+      await fill(form+'zone]','동쪽 '+id);
+      await click(save);
+      await see(confirmed,6000);
+      await reload();
+    }
     await see('#channel-edit-selected');
     await snap('재조회 '+id);
     await click('[data-channel-watch][href="/client/live#view='+id+'"]');
@@ -556,6 +618,14 @@ async function source(ctx,env,kind,clip,roleTab){
     await snap('재생 '+id);
     await click('#liveAllStop');
     await snap('정지 '+id);
+    await attempt('채널 상태와 상세 '+id,async()=>{
+      const info=await roleTab('operator','운영자 현황 확인');
+      await info.go('/ops/dashboard');
+      await info.snap('동일 원본 상태 '+id);
+      await info.go('/ops/sources#channel='+id);
+      await info.see('#channel-edit-selected');
+      await info.snap('재생 후 상세 '+id);
+    });
     await attempt('활성 채널 시청자 범위 '+id,async()=>{
       const viewer=await roleTab('viewer','활성 시청자');
       await viewer.go('/client/live#view='+id);
@@ -564,7 +634,7 @@ async function source(ctx,env,kind,clip,roleTab){
       const editor=await roleTab('admin','시청 권한 배정');
       await editor.go('/ops/users');
       const name='channel'+id;
-      const pwd=crypto.randomBytes(12).toString('hex')+'Step#7';
+      const pwd=trialSecret();
       await editor.click('#add-user-btn');
       await editor.fill('#user-form [name=username]',name);
       await editor.fill('#user-form [name=password]',pwd);
@@ -591,14 +661,15 @@ async function source(ctx,env,kind,clip,roleTab){
     if(saved)await attempt('소유 채널 비활성화 '+id,async()=>{
       await go('/ops/sources');
       const remove='[data-delete-channel="'+id+'"]';
-      await click(remove);await click(remove);
-      await see(confirmed);
+      await click(remove);await confirmDisable(ctx,id,remove);
       await reload();
       await snap('비활성화 이후 '+id);
       internal(log,runtime,'복구 '+id);
       await go('/client/live');
       await see('#liveAllStop');
       facts.visibleAfter=await loc('[data-source-view="'+id+'"]').isVisible();
+      await snap('종료 뒤 라이브 목록 '+id);
+      await go('/ops/dashboard');await snap('종료 뒤 운영 현황 '+id);
     });
     if(pub){
       await attempt('송신 종료',async()=>{facts.senderEnd=clean(await pub.evaluate(()=>window.__sourceEffectsPublisherClose?.()));});
@@ -834,10 +905,13 @@ async function camera(ctx,a,roleTab){
   }
   if(!channelWrites.has(a.id)){
     await attempt('채널 상세',async()=>{
-      const row='[data-channel-watch]:visible';
+      const row='[data-view-channel]:visible';
       await see(row);
-      const link=await loc(row).getAttribute('href');
-      await go('/ops/sources#channel='+link.split('=').at(-1));
+      const id=await loc(row).getAttribute('data-view-channel');
+      assert(/^\d+$/.test(id));
+      await click('[data-view-channel="'+id+'"]');
+      await see('#channel-edit-selected');
+      await ctx.page.waitForURL(url=>url.hash==='#channel='+id,{timeout:4000});
       await snap('상세',a.control);
       if(/^SRC-0(31|6[5678])$/.test(a.id)){
         await click('#add-channel');await select(form+'kind]','onvif');await snap('연결 정보 없는 초안');await click('#channel-close');
@@ -870,7 +944,7 @@ async function camera(ctx,a,roleTab){
       const editor=await roleTab('admin','시청 권한 배정');
       await editor.go('/ops/users');
       const name='assigned'+id;
-      const pwd=crypto.randomBytes(12).toString('hex')+'Step#7';
+      const pwd=trialSecret();
       await editor.click('#add-user-btn');
       await editor.fill('#user-form [name=username]',name);
       await editor.fill('#user-form [name=password]',pwd);
@@ -901,8 +975,8 @@ async function camera(ctx,a,roleTab){
   });
   await go('/ops/sources');
   const del='[data-delete-channel="'+id+'"]';
-  await click(del);await snap('삭제 확인');await click(del);
-  await see(confirmed);await reload();await snap('삭제 후 재조회',del);
+  await click(del);await snap('삭제 확인');await confirmDisable(ctx,id,del);
+  await reload();await snap('삭제 후 재조회',del);
   await go('/client/live');await see('#liveAllStop');
   await snap('실시간 목록에서 제외','[data-source-view="'+id+'"]');
 }
@@ -939,6 +1013,18 @@ async function live(ctx,a){
   }
 }
 const extract=(a,k)=>new RegExp('(?:^|[, ])'+k+'=([^, ·]+)').exec(a.conditions[0].input)?.[1];
+// 화면을 떠나기 전에 같은 문서에 표시된 설정값을 남긴다.
+async function internalRuleForm(ctx,stage){
+  const form=await ctx.page.locator('#opsRulesComposerSave').evaluate(button=>{
+    const visible=e=>e.getClientRects().length&&getComputedStyle(e).visibility==='visible';
+    return {enabled:!button.disabled,fields:[...document.querySelectorAll('input,select')].filter(e=>e.type!=='password'&&
+      /^ops(VaRule|Profile|EventRule)/.test(e.id)&&visible(e)).map(e=>({
+      id:e.id,value:e.value,checked:e.checked,disabled:e.disabled,validation:e.validationMessage
+    }))};
+  });
+  ctx.log.forms??=[];
+  ctx.log.forms.push({stage,at:now(),action:ctx.log.actions.length,...form});
+}
 async function rules(ctx,a){
   const {page,click,fill,select,see,snap,loc,attempt,reload}=ctx;
   const n=a.id.startsWith('RULE-')?Number(a.id.slice(-3)):0;
@@ -950,14 +1036,19 @@ async function rules(ctx,a){
   const concept=profile?'profile':event?'event-template':'va';
   const view='[data-ops-rule-action="view-'+concept+'"]';
   if([1,2,3,7,14,15,21,25,40].includes(n)){
-    await click(view);await snap('저장 항목 상세');
     if(n===14||n===15){
-      await click(close);
+      const id=await loc(view).getAttribute('data-ops-rule-id');
+      assert(/^\d+$/.test(id));
+      const group='[data-ops-rule-copy-id="'+id+'"]';
+      const selected=await loc(group).getAttribute('data-ops-rule-copy-view');
       for(const kind of ['rtsp','whep','client'])await attempt('복사 '+kind,async()=>{
-        const button='[data-ops-rule-copy-kind="'+kind+'"]:visible';
-        await click(button);await snap('복사 '+kind,button);
+        const button=group+'[data-ops-rule-copy-view="'+selected+'"][data-ops-rule-copy-kind="'+kind+'"]:visible';
+        await click(button);
+        await page.getByText((kind==='client'?'WebRTC':kind.toUpperCase())+' URL 복사 완료',{exact:true}).first().waitFor({state:'visible'});
+        await snap('복사 '+kind,button);
       });
     }
+    await click(view);await snap('저장 항목 상세');
     return;
   }
   if([93,94,95,96,98,100,101].includes(n))return validationPanel(ctx,n);
@@ -996,34 +1087,57 @@ async function rules(ctx,a){
     await select('#opsEventRuleModeSelect',scenario?'scenario':'event');
     await select('#opsEventRuleTypeSelect',extract(a,'eventType')||(scenario?'re-entry':'line-crossing'));
     if(extract(a,'preset'))await select('#opsEventRulePresetSelect',extract(a,'preset'));
-    if(extract(a,'direction'))await select(n>=76&&n<=81?'#opsEventRuleTriggerDirectionSelect':'#opsEventRuleLineDirectionSelect',extract(a,'direction'));
-    for(const [k,id] of Object.entries({cooldownMs:'Cooldown',candidateMs:'Candidate',dwellTimeMs:'Dwell',reEntryWindowMs:'ReEntryWindow',
-      maxDelayAfterCrossingMs:'LineDelay',loiteringRadius:'LoiteringRadius',loiteringPoints:'LoiteringPoints',zoneThreshold:'ZoneThreshold',zoneDwellMs:'ZoneDwell'})){
+    if(extract(a,'direction')){
+      const dir=extract(a,'eventType')==='intrusion-after-line-crossing'?'Trigger':'Line';
+      await select('#opsEventRule'+dir+'DirectionSelect',extract(a,'direction'));
+    }
+    for(const [k,id] of Object.entries({cooldownMs:'Cooldown',candidateTimeMs:'Candidate',dwellTimeMs:'Dwell',reEntryWindowMs:'ReEntryWindow',
+      lineDelayMs:'LineDelay',loiteringRadius:'LoiteringRadius',loiteringPoints:'LoiteringPoints',zoneThreshold:'ZoneThreshold',zoneDwellMs:'ZoneDwell'})){
       const v=extract(a,k),field='#opsEventRule'+id+'Input';
       if(v&&await loc(field).isVisible()){
         await fill(field,'-1');await snap('범위 밖 '+k,field);await fill(field,v);
       }
     }
-    if(n===87)await click('#opsEventRuleLoiteringGroundPlaneToggle');
+    if(extract(a,'reEntryMode'))await select('#opsEventRuleReEntryModeSelect',extract(a,'reEntryMode'));
+    for(const [key,field] of [['restrictedZoneIds','RestrictedZones'],['targetZoneIds','TargetZones'],['reEntryZoneIds','ReEntryZones']]){
+      const list=new RegExp('(?:^|[, ])'+key+'=\\[([^\\]]+)\\]').exec(a.conditions[0].input)?.[1];
+      if(!list)continue;
+      const entry='#opsEventRule'+field+'Input';
+      await see(entry);await fill(entry,list);await snap('설정 구역 '+key,entry);
+    }
+    if(n===87){
+      const toggle='#opsEventRuleLoiteringGroundPlaneToggle';
+      await snap('반경 기준 변경 전',toggle);
+      await ctx.key(toggle,'Space');
+      await snap('반경 기준 변경 후',toggle);
+      assert.equal(await loc(toggle).isChecked(),extract(a,'groundPlane')==='true');
+    }
     if(await loc('#opsEventRuleConfidenceInput').isVisible()){
       await fill('#opsEventRuleConfidenceInput','1.01');await snap('상한 초과','#opsEventRuleConfidenceInput');
       await fill('#opsEventRuleConfidenceInput','0.37');
     }
   }else{
     await fill('#opsVaRuleNameInput',a.id+' 사용자 입력');
-    for(const [field,id] of [['Channel','9001'],['Profile','9101'],['TemplateSeed','9201']]){
+    for(const [field,id] of [['Channel','9001'],['Profile','9101'],['TemplateSeed',(a.id==='VMS-RULES'||n===13)?'9204':'9201']]){
       const selector='#opsVaRule'+field+'Select';
       await attempt('선택 '+field,async()=>{
         if(await loc(selector+' option[value=""]').count())await select(selector,'');
         await snap('선택 전 '+field,selector);
         const values=await page.locator(selector+' option').evaluateAll(els=>els.filter(e=>e.value&&!e.disabled).map(e=>e.value));
         assert(values.length);
-        await select(selector,values.includes(id)?id:values[0]);
+        assert(values.includes(id),'필수 참조 없음 '+field);
+        await select(selector,id);
       });
     }
     if(a.id==='VMS-RULES')await attempt('실영상 위 선분',()=>drawLine(ctx));
     if(extract(a,'tracker'))await select('#opsVaRuleTrackerSelect',extract(a,'tracker'));
-    if(extract(a,'reid'))await select('#opsVaRuleReidSelect',extract(a,'reid'));
+    if(extract(a,'reid')){
+      const sel='#opsVaRuleReidSelect';
+      if(await loc(sel).isDisabled()){
+        await snap('추적 방식에 따른 잠금',sel);
+        assert.equal(await loc(sel).inputValue(),extract(a,'reid'));
+      }else await select(sel,extract(a,'reid'));
+    }
     if(n===8)await select('#opsVaRuleEnabledInput','false');
     if(a.id!=='VMS-RULES')await attempt('도형',async()=>{
       await click('#opsVaRuleGeometryClearBtn');await snap('점 없음');await click('#opsVaRuleGeometryDefaultBtn');
@@ -1031,6 +1145,7 @@ async function rules(ctx,a){
     });
   }
   await snap('저장 직전',save);
+  await internalRuleForm(ctx,'저장 직전');
   if(await loc(save).isDisabled()){await click(close);return;}
   await click(save);
   await see(edit);
@@ -1040,17 +1155,27 @@ async function rules(ctx,a){
   if([5,8,19,23].includes(n)){
     await click(edit);
     if(profile)await fill('#opsProfileFpsInput','8');
-    else if(event)await fill('#opsEventRuleConfidenceInput','0.43');
+    else if(event){
+      await select('#opsEventRuleTypeSelect','enter');
+      await fill('#opsEventRuleConfidenceInput','0.43');
+    }
+    else if(n===8)await select('#opsVaRuleEnabledInput','true');
     else await fill('#opsVaRuleNameInput','저장 후 수정 '+created);
     await click(save);await see(edit);
   }
   await reload();await click('#opsAdd'+type+'Btn');
   const item=view+'[data-ops-rule-id="'+created+'"]';
-  await click(item);await snap('재조회 '+created);await click(close);
+  await click(item);
+  await see(edit);
+  await snap('재조회 '+created);
+  await internalRuleForm(ctx,'목록 복귀 후');
+  await ctx.key(close,'Enter');
   // 이 화면에서 직접 생성한 등록만 삭제 대상으로 삼는다.
   const del='[data-ops-rule-action="delete-'+concept+'"][data-ops-rule-id="'+created+'"]';
   await click(del);
-  if(await loc(del).isVisible())await click(del);
+  const endpoint=profile?'profiles':event?'rules':'va-rules';
+  await ctx.response(()=>click(del),new RegExp('^/lab/analysis/'+endpoint+'/'+created+'$'),'DELETE');
+  await loc(item).waitFor({state:'detached',timeout:4000});
   await snap('삭제 요청 이후',item);
 }
 
@@ -1067,7 +1192,7 @@ async function inspectTarget(ctx,a){
     await snap('상세 이동',a.control);
   }else log.targetRead=await c.innerText();
 }
-async function incident(ctx,a){
+async function incident(ctx,a,roleTab){
   const {click,loc,select,fill,snap,attempt,see,reload}=ctx;
   await attempt('사건 자료 로드',()=>see('[data-event-review-save]',1800));
   if(['UI-014','UI-037','EVT-021','EVT-037','EVT-061','EVT-068','VMS-EVENTS','VMS-REVIEW','UI-035'].includes(a.id)){
@@ -1115,8 +1240,20 @@ async function incident(ctx,a){
     await snap('알림 테스트',btn);
   });
   if(a.id==='EVT-049')await select('#eventRecordsEvidenceSelect',{index:1});
-  if(['EVT-027','UI-059','UI-060','SAFE-050','EVT-049','EVT-059'].includes(a.id))await eventActions(ctx);
+  if(['UI-043','UI-044','UI-052','EVT-052','UI-059','UI-060','EVT-049'].includes(a.id)){
+    const bundleOnly=['UI-043','UI-044','UI-052','EVT-052'].includes(a.id);
+    await eventActions(ctx,bundleOnly);
+    if(a.role==='operator')await attempt('별도 관리자 자료 열기',async()=>{
+      const admin=await roleTab('admin','운영자 제한과 구분한 관리자 자료 확인');
+      await admin.go('/ops/events');
+      await eventActions(admin,bundleOnly);
+    });
+  }
   await attempt('사건 화면 대상',()=>inspectTarget(ctx,a));
+  if(new URL(ctx.page.url()).pathname!==a.route){
+    await ctx.go(a.route);await see('#opsIncidentSearchInput');
+    await snap('상세 이동 뒤 사건 목록 복귀');
+  }
   const search='#opsIncidentSearchInput';
   await fill(search,'없는사건-'+a.id);await snap('일치 없음',search);
   await fill(search,'9001');await snap('필터',search);
@@ -1126,6 +1263,29 @@ async function vlm(ctx,a){
   const {click,fill,loc,select,see,snap,attempt,reload}=ctx;
   await see('#opsVlmPrivacyMode');
   await attempt('설치 후보',()=>see('[data-vlm-option-id]'));
+  if(ctx.log.observationOnly==='cloud-guard'){
+    // 설정을 바꾸면 결과가 숨겨진다. 해당 조건의 새 요청과 화면 복귀를 모두 기다린다.
+    const choice=async(sel,value,privacyMode,cloudOptIn)=>{
+      await ctx.response(()=>select(sel,value),/^\/ops\/api\/vlm\/install-connection\/dry-run$/,'GET',{privacyMode,cloudOptIn});
+      await see('[data-vlm-option-id]');
+    };
+    const local='local-only',external='cloud-allowed',no='not-acknowledged',yes='acknowledged';
+    const cloud='[data-vlm-option-id^="cloud-"]',guard='#opsVlmPrivacyGuardList';
+    const privacy='#opsVlmPrivacyMode',consent='#opsVlmCloudOptIn';
+    await click('[data-vlm-option-id^="local-"]:enabled');
+    await snap('로컬',guard);
+    await choice(privacy,external,external,no);await see(cloud);
+    await snap('동의 전',cloud);
+    await choice(consent,yes,external,yes);await see(cloud);
+    await snap('동의 후 선택 전',cloud);
+    await click(cloud);
+    await snap('동의 후 검토 전',guard);
+    await click('#opsVlmExternalTransferWarningAck');await snap('경고 확인',guard);
+    await click('#opsVlmProviderLoggingReviewed');await snap('제공자 검토',guard);
+    await choice(consent,no,external,no);await snap('동의 해제',cloud);
+    await choice(privacy,local,local,no);await snap('로컬 복귀',guard);
+    return;
+  }
   await select('#opsVlmPrivacyMode','local-only');await snap('로컬',a.control);
   if(['SAFE-024','UI-022','UI-024','UI-027','UI-111','VMS-INTEGRATIONS'].includes(a.id)){
     await select('#opsVlmPrivacyMode','cloud-allowed');
@@ -1288,7 +1448,7 @@ async function concurrentTiles(ctx,source){
 }
 async function changeRequired(admin,roleTab,name,initial){
   const {go,click,fill,select,see,loc,log}=admin;
-  const replacement='Jf9#'+crypto.randomBytes(13).toString('hex');
+  const replacement=trialSecret();
   await go('/ops/users');
   await click('#add-user-btn');
   const f='#user-form [name=';
@@ -1344,7 +1504,7 @@ async function acceptInvite(tab,issuer,output,name,pwd){
   }
   tab.log.accessPoint?.('초대 사용');
   await enter();
-  const different='Zz9!'+crypto.randomBytes(11).toString('hex');
+  const different=trialSecret();
   await tab.fill('[name=password]',different);await tab.fill('[name=confirm]',different);
   await tab.click('[data-testid=auth-invite-setup-form] [type=submit]');await tab.snap('이미 사용한 초대 재제출');
   tab.log.accessPoint?.('재제출');
@@ -1393,7 +1553,7 @@ async function alerts(tab){
 async function account(ctx,a,roleTab,creds,bootstrap){
   const {loc,click,fill,select,snap,see,go,log,attempt,reload}=ctx;
   const name='audit'+(a.account||a.id).replaceAll('-','').toLowerCase();
-  const pwd='Step3!qR'+crypto.randomBytes(10).toString('hex');
+  const pwd=trialSecret();
   if(a.route==='/setup'){
     log.bootstrap=bootstrap;
     await snap('이미 설정된 서버');await go('/login');return;
@@ -1498,14 +1658,14 @@ async function account(ctx,a,roleTab,creds,bootstrap){
     await click('[data-user-reset-password="'+name+'"]');
     await fill('#user-reset-password',pwd);await fill('#user-reset-password-confirm',pwd);
     await ctx.response(()=>click('#user-reset-password-button'),/\/reset-password$/,'POST');await snap('암호 재사용');
-    const temporary='Rx9!'+crypto.randomBytes(11).toString('hex');
+    const temporary=trialSecret();
     await fill('#user-reset-password',temporary);await fill('#user-reset-password-confirm',temporary);
     await ctx.response(()=>click('#user-reset-password-button'),/\/reset-password$/,'POST');await snap('암호 초기화');
     await prior.reload();await prior.snap('기존 세션 회수');
     const next=await roleTab('anonymous','초기화 후 사용자');
     await login(next.page,next.base,name,pwd);await next.snap('이전 암호 거부');
     await login(next.page,next.base,name,temporary);await next.snap('임시 암호 변경 의무');
-    const fresh='9Xk!'+crypto.randomBytes(12).toString('hex');
+    const fresh=trialSecret();
     await next.fill('[name=currentPassword]',temporary);await next.fill('[name=password]',fresh);await next.fill('[name=confirm]',fresh);
     await next.click('[data-testid=auth-password-change-form] [type=submit]');await next.snap('초기화 후 변경');
     await login(next.page,next.base,name,fresh);await next.go('/ops/dashboard');await next.snap('새 암호 로그인');
@@ -1526,29 +1686,39 @@ async function account(ctx,a,roleTab,creds,bootstrap){
 }
 
 
-async function restrictedEvent(tab,env,roleTab,creds){
-  const {attempt,click,fill,snap,see}=tab;
-  const admin=await roleTab('admin','이벤트 접근 종료');
-  const target='[data-user-action-username="'+creds.operator.username+'"]';
-  await admin.go('/ops/users');
-  const deny=target+'[data-user-set-enabled=false]',restore=target+'[data-user-set-enabled=true]';
-  await admin.see(deny);
-  await fill('#eventFilter','desk-both');
-  await click('[data-open-event="desk-both"]');
-  await click('#eventSnapshot');await snap('접근 회수 전','#eventSnapshot');
-  await admin.click(deny);
-  await admin.click(deny);
+// 기본 운영자의 거부와 해당 채널만 추가 허용한 시험 계정의 접근 회수를 분리한다.
+async function restrictedEvent(roleTab){
+  const admin=await roleTab('admin','이벤트 접근 회수 담당');
+  const name='auditphoto9001',pwd=trialSecret(),form='#user-form [name=';
+  await admin.go('/ops/users');await admin.click('#add-user-btn');
+  await admin.fill(form+'username]',name);await admin.fill(form+'displayName]',name);
+  await admin.select(form+'role]','operator');
+  await admin.fill('#user-scopes-input','ops:read\nsource:read:9001');
+  await admin.fill(form+'password]',pwd);await admin.fill(form+'confirmPassword]',pwd);
+  if(await admin.loc(form+'mustChangePassword]').isChecked())await admin.click(form+'mustChangePassword]');
+  await admin.click('#user-save-selected');await admin.see('[data-user-view="'+name+'"]');
+  const tab=await roleTab('anonymous','채널 읽기 운영자');
+  let ready=false;
   try{
-    await admin.see(restore);
-    await attempt('승인 철회 알림',()=>see('body > [role=alert] a[href="/ops/events"]',6500));
-    await snap('접근 종료 직후');
-    await tab.reload();await snap('회수 상태 재접속');
+    tab.mark('로그인',name);
+    tab.log.photoOperator={tab:tabIds.get(tab.page),status:await login(tab.page,tab.base,name,pwd)};
+    await tab.go('/ops/events');
+    await tab.fill('#eventFilter','desk-both');await tab.click('[data-open-event="desk-both"]');
+    await tab.response(()=>tab.click('#eventSnapshot'),/^\/ops\/api\/events\/media$/,'GET',{
+      kind:'snapshot',eventId:'desk-both',channelId:'9001'
+    });
+    await tab.see('#eventPreview img');
+    await tab.snap('채널 권한 회수 전','#eventPreview img');
+    ready=true;
   }finally{
-    await admin.reload();await admin.see(target);
-    if(await admin.loc(restore).isVisible())await admin.click(restore);
-    await admin.see(deny);await admin.snap('운영자 복구');
-    await login(tab.page,tab.base,creds.operator.username,creds.operator.password);
-    await tab.go('/ops/events');await snap('복구 후 사건 접근');
+    await retire(admin,name);
+  }
+  if(ready){
+    await tab.attempt('권한 회수 후 사진과 화면 반환',async()=>{
+      await tab.page.locator('#eventPreview img').waitFor({state:'detached',timeout:6500});
+      await tab.snap('권한 회수 뒤 미디어');
+    });
+    await tab.reload();await tab.snap('권한 회수 뒤 재접속');
   }
 }
 async function channelExtra(ctx,a,roleTab){
@@ -1623,6 +1793,17 @@ async function visit(ctx,a,env,newTab,roleTab,creds,bootstrap){
   if(a.route==='/ops/recordings')await attempt('최초 조회',()=>loc('#opsRecordingChannelFilter option[value="9001"]').waitFor({state:'attached'}));
   if(await loc('#themeToggleBtn:visible').isVisible()&&await loc('html').getAttribute('data-theme')!==a.theme)await click('#themeToggleBtn:visible');
   await snap('진입',a.control);
+  if(a.batch==='user-rules'&&a.conditions[1].requirement.startsWith('전송 금지:')){
+    await attempt('명시된 조회 전용 경로',async()=>{
+      const reader=await roleTab(a.role,'변경 전 조회 전용');
+      await reader.go(a.route);
+      await reader.see('#opsRulesRefresh');
+      await reader.click('#opsRulesRefresh');
+      await reader.snap('읽기 전용 새로고침',a.control);
+      await reader.reload();await reader.see('#opsRulesRefresh');
+      await reader.snap('읽기 전용 재진입',a.control);
+    });
+  }
   if(a.batch==='user-media'){
     if(a.id==='VMS-TIMELINE')await timeline(ctx,env.input);
     else if(a.route==='/ops/search')await recording(ctx,env,a,newTab);
@@ -1634,7 +1815,7 @@ async function visit(ctx,a,env,newTab,roleTab,creds,bootstrap){
   }else if(a.batch==='user-people')await account(ctx,a,roleTab,creds,bootstrap);
   else if(a.route==='/ops/sources')await camera(ctx,a,roleTab);
   else if(a.route==='/client/live')await live(ctx,a);
-  else if(a.route==='/ops/events')await incident(ctx,a);
+  else if(a.route==='/ops/events')await incident(ctx,a,roleTab);
   else if(a.route==='/ops/rules')await rules(ctx,a);
   else if(a.route==='/ops/vlm')await vlm(ctx,a);
   else if(a.id==='UI-005')await click('form[action="/logout"] button');
@@ -1645,7 +1826,7 @@ async function visit(ctx,a,env,newTab,roleTab,creds,bootstrap){
         [24,33].includes(k)?'/ops/vlm':[54,69].includes(k)?'/ops/sources':
         /timeline|incident|사건|승인|alert|event|외부 전송/i.test(a.conditions[0].requirement)?'/ops/events':'/ops/dashboard';
       await go(extra);
-      if(a.id==='SAFE-024')await vlm(ctx,a);
+      if(a.id==='SAFE-024')return vlm(ctx,a);
     }
     await attempt('표시와 확장',()=>inspectTarget(ctx,a));
     const filter='select:visible:not(:disabled):not(.language-select)';
@@ -1653,7 +1834,11 @@ async function visit(ctx,a,env,newTab,roleTab,creds,bootstrap){
     if(await loc(filter).isVisible()&&await page.locator(filter).first().locator('option').count()>1)
       await ctx.select(filter,{index:1});
     if(await loc(button).isVisible())await click(button);
-    if(a.id==='SAFE-050')await eventActions(ctx);
+    if(a.id==='SAFE-050'){
+      await go('/ops/events');await eventActions(ctx);
+      const admin=await roleTab('admin','관리자 공개용 묶음 확인');
+      await admin.go('/ops/events');await eventActions(admin);
+    }
     await snap('필터와 새로고침',a.control);
     mark('좁은 화면','320×760');
     await page.setViewportSize({width:320,height:760});
@@ -1679,6 +1864,10 @@ async function observeVideo(page){
 export function userSession(root,mode){
   const {areas,key}=criteria(root,mode);
   const bootstrap={};
+  // 보완 묶음에서는 앞선 입력 오류·수정·역할 관측을 다시 소비하지 않는다.
+  const subset=read(path.join(root,'approval.json')).supplement;
+  const sourceFollowup=!!subset&&mode==='user-media'&&areas.every(a=>a.id.startsWith('SRC-'));
+  const privacyFollowup=!!subset&&(mode==='user-dashboard'||mode==='user-access');
   return {
     setup:mode==='user-people'?args=>setupAdmin(bootstrap,args):undefined,
     prepareFiles(folder){
@@ -1758,11 +1947,13 @@ export function userSession(root,mode){
             }
             internal(log,runtime,'시작');
             const ctx=await roleTab(a.role,'주 화면');
+            const privacyOnly=privacyFollowup&&(a.route==='/ops/vlm'||a.id==='SAFE-024');
+            if(sourceFollowup||privacyOnly)log.observationOnly=sourceFollowup?'source-return':'cloud-guard';
             await ctx.attempt('주 조작',()=>visit(ctx,a,env,name=>roleTab(a.role,name),roleTab,creds,bootstrap));
             if(/^VMS-(TIMELINE|SEARCH|SEARCH-DETAIL|EVIDENCE|SHELL|SCENARIOS|RULES)$/.test(a.id))
               await ctx.attempt('폭과 언어',()=>appearance(ctx,a.id));
             if(['CLIENT-002','MEDIA-017','VMS-LIVE'].includes(a.id))await ctx.attempt('다중 타일',()=>twoViews(roleTab,a));
-            await ctx.attempt('역할 및 초안',()=>channelExtra(ctx,a,roleTab));
+            if(!log.observationOnly)await ctx.attempt('역할 및 초안',()=>channelExtra(ctx,a,roleTab));
             if(['EVT-024','EVT-048','VMS-OPS-DASHBOARD'].includes(a.id))await ctx.attempt('상태 추세',()=>dashboardRefresh(ctx,a));
             await ctx.attempt('표시 종료',()=>ctx.snap('조작 이후',a.control));
             if(!['/login','/invite/setup','/password/change','/setup'].includes(a.route)){
@@ -1771,7 +1962,7 @@ export function userSession(root,mode){
               });
             }
             internal(log,runtime,'새로고침 후');
-            await extraVisits(a,ctx,roleTab,creds,bootstrap,env);
+            if(!log.observationOnly)await extraVisits(a,ctx,roleTab,creds,bootstrap,env);
           }catch(e){
             log.errors.push({step:'준비 또는 종료',message:failure(e)});
             if(e.cleanup)fatal=e;
@@ -1849,27 +2040,66 @@ async function checkAsset(ctx,selector,i){
   });
   ctx.log.assets.push(details);
 }
-async function eventActions(ctx){
-  const {attempt,click,fill,see,snap,loc}=ctx;
-  await attempt('사건 필터',async()=>{
+async function eventActions(ctx,bundleOnly=false){
+  const {attempt,click,fill,see,snap,loc,select,page,log}=ctx;
+  const admin=log.tabs[tabIds.get(page)-1].role==='admin';
+  if(!bundleOnly)await attempt('사건 필터',async()=>{
     await fill('#eventFilter','desk-both');
     await click('[data-open-event="desk-both"]');await snap('선택 사건');
   });
-  for(const sel of ['#eventSnapshot','#eventClip','button[data-recording-kind="original"]']){
+  // 사진, 클립과 녹화 원본은 표시 요소와 권한 조건이 다르다. 거부와 재생은 별도로 수집한다.
+  for(const sel of bundleOnly?[]:['#eventSnapshot','#eventClip','button[data-recording-kind="original"]']){
     await attempt(sel,async()=>{
-      if(await loc(sel).isEnabled())await click(sel);
-      await snap(sel,sel);
-      if(await loc('video:visible').isVisible())await frames(ctx,'video:visible',false);
+      if(sel.startsWith('button')&&!admin&&!await loc(sel).isVisible()){
+        await snap('녹화 목록 권한 응답','#eventMessage');
+        return;
+      }
+      if(!await loc(sel).isEnabled()){await snap('열 수 없는 자료',sel);return;}
+      if(sel.startsWith('button'))await click(sel);
+      else await ctx.response(()=>click(sel),/^\/ops\/api\/events\/media$/,'GET',{
+        kind:sel==='#eventSnapshot'?'snapshot':'clip',eventId:'desk-both'
+      });
+      await see('#eventMessage:is([data-state=ready],[data-state=denied],[data-state=error])');
+      await snap(sel,'#eventMessage');
+      if(await loc('#eventMessage').getAttribute('data-state')!=='ready')return;
+      if(sel==='#eventSnapshot'){
+        const img=loc('#eventPreview img');
+        await see('#eventPreview img');
+        await snap('선택 사건 사진','#eventPreview img');
+        log.imageFacts??=[];
+        log.imageFacts.push(await img.evaluate(i=>({width:i.naturalWidth,height:i.naturalHeight,complete:i.complete})));
+      }else{
+        const video='#eventPreview video';
+        await see(video);
+        if(await loc(video).evaluate(v=>v.paused))await ctx.key(video,'Space');
+        await frames(ctx,video);
+        await snap('선택 사건 재생',video);
+      }
     });
   }
-  await attempt('사진 없는 자료',async()=>{
-    await fill('#eventFilter','');await click('[data-open-event="desk-missing"]');
+  if(!bundleOnly)await attempt('사진 없는 자료',async()=>{
+    await fill('#eventFilter','');
+    if(await loc('#eventEvidenceFilter').inputValue()!=='')await select('#eventEvidenceFilter','');
+    await click('[data-open-event="desk-missing"]');
     await snap('사건 교체','#eventSnapshot');
   });
-  await attempt('공개용 묶음 받기',async()=>{
-    await see('button[data-release-safe-evidence-bundle]:visible');
-    await click('button[data-release-safe-evidence-bundle]:visible');
-    await snap('발급 후');
+  // 같은 이름의 버튼이 두 목록에 있다. 사건을 지정하고 각 목록의 사용자 조작을 따로 기록한다.
+  for(const parent of ['#opsOperationalActionPackRows','#eventRecordRows'])await attempt('공개용 묶음 받기 '+parent,async()=>{
+    const button=parent+' button[data-release-safe-evidence-bundle][data-evidence-bundle*="desk-both"]:visible';
+    await see(button);
+    const target=loc(button);
+    assert.equal(await page.locator(button).count(),1);
+    const facts=JSON.parse(await target.getAttribute('data-evidence-bundle'));
+    assert.equal(facts.eventId,'desk-both');assert.equal(String(facts.releaseSafe),'1');
+    await target.scrollIntoViewIfNeeded();
+    await snap('발급 전 '+parent,button.slice(0,-8));
+    const download=page.waitForEvent('download',{timeout:7500}).catch(()=>null);
+    const issued=await ctx.response(()=>click(button),/^\/lab\/analysis\/events\/evidence\/bundle-token$/,'GET',{eventId:'desk-both'});
+    if(issued.ok()){
+      await snap('발급 응답 '+parent);
+      if(!await download)throw Error('공개용 다운로드 전달 미관측');
+    }
+    await snap('발급 후 '+parent);
   });
 }
 async function reviewPanel(ctx,env){
@@ -1947,7 +2177,7 @@ async function extraVisits(a,ctx,roleTab,creds,bootstrap,env){
       }else if(a.id==='VMS-OPS-DASHBOARD')await click(v.control);
       else if(a.id==='VMS-EVENTS'){
         await eventActions(tab);
-        if(v.role==='operator')await restrictedEvent(tab,env,roleTab,creds);
+        if(v.role==='operator')await restrictedEvent(roleTab);
       }
       else if(a.id==='VMS-LIVE'&&v.role==='admin'){
         for(let n=0;n<2;n++){
