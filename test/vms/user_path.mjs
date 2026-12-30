@@ -45,7 +45,10 @@ export function criteria(root,mode){
     assert.deepEqual(areas.map(a=>a.id),supplement.ids);
     assert.deepEqual(planInput.areas,areas);
     if(supplement.observation!==undefined){
-      if(supplement.observation==='access-window'){
+      if(supplement.observation==='assignment-scope'){
+        assert.equal(mode,'user-people');
+        assert.deepEqual(supplement.ids,['VMS-USERS']);
+      }else if(supplement.observation==='access-window'){
         assert.equal(mode,'user-people');
         assert.deepEqual(supplement.ids,['AUTH-023','VMS-AUTH','VMS-USERS']);
       }else{
@@ -1419,7 +1422,10 @@ async function drawLine(ctx,points=[[0.19,0.21],[0.82,0.73]]){
   await click('#opsVaRulePreviewStartBtn');
   try{
     await attempt('편집 영상 재생',()=>frames(ctx,player));
-    await click('#opsVaRuleGeometryClearBtn');
+    // 다각형 초안이 이미 비어 있으면 두 번째 비우기는 비활성이다. 그린 점 수는 매번 표시에서 확인한다.
+    const counter=loc('#opsVaRuleGeometryPointCountText');
+    if(!await loc('#opsVaRuleGeometryClearBtn').isDisabled())await click('#opsVaRuleGeometryClearBtn');
+    assert.match((await counter.innerText()).trim(),/^0\//);
     await loc('#opsVaRuleGeometryPreview').scrollIntoViewIfNeeded();
     const bounds=await loc(player).evaluate(v=>{
       const b=v.getBoundingClientRect(),scale=Math.min(b.width/v.videoWidth,b.height/v.videoHeight);
@@ -1427,9 +1433,10 @@ async function drawLine(ctx,points=[[0.19,0.21],[0.82,0.73]]){
       return [b.x+(b.width-w)/2,b.y+(b.height-h)/2,w,h];
     });
     assert(bounds.every(Number.isFinite)&&bounds[2]>0&&bounds[3]>0);
-    for(const [u,v] of points){
+    for(const [index,[u,v]] of points.entries()){
       mark('영상 좌표',player,{u,v,bounds});
       await page.mouse.click(bounds[0]+u*bounds[2],bounds[1]+v*bounds[3]);
+      assert.equal((await counter.innerText()).trim().split('/')[0],String(index+1));
       await snap(points.length>2?'영상 위 다각형':'영상 위 선분','#opsVaRuleGeometryPointCountText');
     }
   }finally{await click('#opsVaRulePreviewStopBtn');}
@@ -1533,22 +1540,76 @@ async function acceptInvite(tab,issuer,output,name,pwd){
   tab.log.invited??=[];tab.log.invited.push({name,status,tab:tabIds.get(tab.page)});
   await tab.go('/client/live');await tab.see('#liveAllStop');await tab.snap('초대 후 채널 범위');
 }
-async function scopes(admin,roleTab,name,pwd,view){
+// 초대와 승인 요청은 다시 만들지 않는다. 새 격리 계정의 채널 범위만 변경하고 각 로그인 결과를 분리한다.
+async function assignmentScope(admin,roleTab,view){
+  const {click,fill,select,loc,see,snap}=admin;
+  const name='auditscope'+crypto.randomBytes(4).toString('hex'),pwd=trialSecret(),form='#user-form [name=';
+  const prefix='[data-user-action-username="'+name+'"]';
+  const enabled=prefix+'[data-user-set-enabled=false]',disabled=prefix+'[data-user-set-enabled=true]';
+  await click('#add-user-btn');
+  await fill(form+'username]',name);await fill(form+'displayName]',name);
+  await select(form+'role]','viewer');
+  await click('[data-assignment-view][value="'+view+'"]');
+  await click('#apply-view-scope-template');
+  await fill(form+'password]',pwd);await fill(form+'confirmPassword]',pwd);
+  if(await loc(form+'mustChangePassword]').isChecked())await click(form+'mustChangePassword]');
+  try{
+    await click('#user-save-selected');
+    await see('[data-user-view="'+name+'"]');
+    const before=await roleTab('anonymous','채널 배정 확인');
+    before.mark('새 세션',name);await login(before.page,before.base,name,pwd);
+    await before.go('/client/live');await before.see('[data-source-view="'+view+'"]');await before.snap('배정 확인');
+    await scopes(admin,roleTab,name,pwd,view,true);
+    const target=await roleTab('anonymous','중지 전 세션');
+    target.mark('새 세션',name);await login(target.page,target.base,name,pwd);await target.go('/client/live');
+    await target.see('[data-source-view="'+view+'"]');await target.snap('중지 전');
+    await click(enabled);await click(enabled);await see(disabled);
+    await target.go('/client/live');await target.snap('중지한 계정의 이전 세션');
+    await click(disabled);await see(enabled);
+    const fresh=await roleTab('anonymous','재활성 세션');
+    fresh.mark('새 세션',name);await login(fresh.page,fresh.base,name,pwd);await fresh.go('/client/live');
+    await fresh.see('[data-source-view="'+view+'"]');await fresh.snap('재활성 후 채널');
+  }finally{
+    // 첫 행 관찰이 실패해도 소유 계정의 중지를 시도한다. 정리 오류로 앞선 오류를 대체하지 않는다.
+    await admin.attempt('배정 실습 계정 중지',async()=>{
+      await admin.go('/ops/users');
+      await see('[data-user-view="'+name+'"]');
+      if(await loc(enabled).count()){
+        await click(enabled);await click(enabled);
+      }
+      await see(disabled);await snap('실습 계정 중지');
+    });
+  }
+}
+async function scopes(admin,roleTab,name,pwd,view,assignmentOnly=false){
   const {see,click,select,reload,snap,loc}=admin;
   const row='[data-user-view="'+name+'"]',assignment='[data-assignment-view][value="'+view+'"]';
-  for(const state of ['회수','복구','연동']){
+  for(const state of assignmentOnly?['회수','복구']:['회수','복구','연동']){
     await reload();await see(row);await click(row);await click('#user-edit-selected');
     if(state==='연동'){
       await select('#user-form [name=role]','integrator');
       await click('#apply-view-scope-template');await snap('연동 권한 템플릿');
-    }else if(await loc(assignment).isChecked()===(state==='회수'))await click(assignment);
+    }else{
+      if(await loc(assignment).isChecked()===(state==='회수'))await click(assignment);
+      // 선택 해제만으로는 이전에 저장한 명시 권한이 바뀌지 않는다. 변경된 채널 범위를 입력란에 적용한다.
+      assert.equal(await loc(assignment).isChecked(),state==='복구');
+      await click('#apply-view-scope-template');
+      await snap(state+' 채널 범위 적용','#user-scopes-input');
+    }
     await click('#user-save-selected');
     await loc('#user-detail-panel').waitFor({state:'hidden'});
     await reload();await see(row);await snap(state+' 사용자 재조회',row);
     const user=await roleTab('anonymous',state+' 확인');
     user.mark('새 세션',name);
-    await login(user.page,user.base,name,pwd);await user.go('/client/live');await user.snap(state+' 후 채널');
-    await user.go('/ops/users');await user.snap(state+' 사용자 권한 경계');
+    await login(user.page,user.base,name,pwd);await user.go('/client/live');
+    if(assignmentOnly){
+      // 회수 시 빈 상태와 복구 시 채널 표시를 기다리되 반대 결과도 그대로 보존한다.
+      await user.attempt(state+' 결과 표시',()=>user.see('#detail a[href="/client/request-access"]:visible, #detail [data-source-view]:visible'));
+    }
+    await user.snap(state+' 후 채널');
+    if(!assignmentOnly){
+      await user.go('/ops/users');await user.snap(state+' 사용자 권한 경계');
+    }
   }
 }
 async function alerts(tab){
@@ -1820,6 +1881,10 @@ async function visit(ctx,a,env,newTab,roleTab,creds,bootstrap){
   if(await loc('#themeToggleBtn:visible').isVisible()&&await loc('html').getAttribute('data-theme')!==a.theme)await click('#themeToggleBtn:visible');
   await snap('진입',a.control);
   if(ctx.log.observationOnly==='access-window')return;
+  if(ctx.log.observationOnly==='assignment-scope'){
+    await assignmentScope(ctx,roleTab,creds.view);
+    return;
+  }
   if(ctx.log.observationOnly==='release-target'){
     if(a.route!=='/ops/events')await go('/ops/events');
     await eventActions(ctx,true);
@@ -1984,7 +2049,7 @@ export function userSession(root,mode){
             const ctx=await roleTab(a.role,'주 화면');
             const privacyOnly=privacyFollowup&&(a.route==='/ops/vlm'||a.id==='SAFE-024');
             // 이전 신청 창의 제한으로 막힌 동작만 별도의 사전 결속된 묶음에서 관찰한다.
-            if(subset?.observation==='release-target')log.observationOnly='release-target';
+            if(['release-target','assignment-scope'].includes(subset?.observation))log.observationOnly=subset.observation;
             if(subset?.observation==='access-window'&&a.id.startsWith('VMS-'))log.observationOnly=subset.observation;
             if(sourceFollowup||privacyOnly)log.observationOnly=sourceFollowup?'source-return':'cloud-guard';
             await ctx.attempt('주 조작',()=>visit(ctx,a,env,name=>roleTab(a.role,name),roleTab,creds,bootstrap));
