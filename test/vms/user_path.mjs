@@ -5,6 +5,7 @@ import http from 'node:http';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {once} from 'node:events';
+import {execFileSync} from 'node:child_process';
 
 const digest=b=>crypto.createHash('sha256').update(b).digest('hex');
 const read=p=>JSON.parse(fs.readFileSync(p));
@@ -45,7 +46,16 @@ export function criteria(root,mode){
     assert.deepEqual(areas.map(a=>a.id),supplement.ids);
     assert.deepEqual(planInput.areas,areas);
     if(supplement.observation!==undefined){
-      if(supplement.observation==='display-binding'){
+      if(supplement.observation==='axis-evidence'){
+        const targets={'user-media':['SRC-002','SRC-004','SRC-005','SRC-003'],
+          'user-people':['AUTH-005','AUTH-006','AUTH-012','AUTH-013','UI-001','UI-002'],
+          'user-incidents':['EVT-049','UI-014','UI-032','UI-035','UI-039','UI-045','UI-046'],
+          'user-rules':['RULE-041','RULE-042','RULE-043','RULE-044','RULE-045','RULE-046','RULE-047','RULE-048','RULE-049','RULE-050','RULE-051','RULE-052','RULE-053','RULE-093','RULE-094','RULE-096','UI-036','UI-056','UI-110'],
+          'user-access':['SAFE-054','UI-018','UI-021'],
+          'user-cameras':['SRC-066','UI-047','UI-109'],
+          'user-dashboard':['UI-009','UI-020','UI-025','UI-028','UI-029','UI-030','UI-034']};
+        assert.deepEqual(supplement.ids,targets[mode]);
+      }else if(supplement.observation==='display-binding'){
         const targets={'user-cameras':['CLIENT-014','CLIENT-015','CLIENT-016','CLIENT-017'],
           'user-people':['AUTH-005','AUTH-006','UI-002','VMS-AUTH'],'user-dashboard':['UI-026','UI-028'],
           'user-rules':['RULE-104','RULE-111','SAFE-038','UI-036']};
@@ -91,9 +101,10 @@ export function readCollection(dir,proof,mode){
   const feature=cycle.features[mode], batch=JSON.parse(load(mode+'.json',feature.rawSha256));
   assert.equal(batch.criteria,key);
   assert.equal(batch.mode,mode);
-  load('progress.jsonl',batch.progress);
+  const journal=load('progress.jsonl',batch.progress);
   assert.equal(batch.invocation,proof.invocation);
   assert.deepEqual(batch.records.map(r=>r.id),areas.map(a=>a.id));
+  let sharedSetup;
   for(const [i,r] of batch.records.entries()){
     const log=JSON.parse(load(r.id+'.json',r.sha256));
     assert.equal(log.id,r.id);
@@ -101,6 +112,42 @@ export function readCollection(dir,proof,mode){
     assert.equal(log.criteria,key);
     assert.deepEqual(log.keys,areas[i].conditions.map(c=>c.key));
     assert(log.actions.length||log.errors.length);
+    if(read(path.join(path.dirname(dir),'approval.json')).supplement?.observation==='axis-evidence'){
+      assert.equal(log.observationOnly,'axis-evidence');
+      const spans=journal.toString('utf8').trim().split('\n').map(line=>JSON.parse(line))
+        .filter(row=>row.invocation===log.invocation&&row.id===log.id&&row.stage==='구간 원본');
+      assert.deepEqual(spans.map(row=>row.what),log.steps);
+      checkSteps(log);
+      const pictures=[...log.screens,...(log.bootstrap?.screens??[])].map(s=>s.shot);
+      const files=log.files.filter(f=>f.name.endsWith('.jpg'));
+      assert.equal(new Set(pictures.map(p=>p.name)).size,pictures.length);
+      assert.deepEqual(pictures.map(p=>p.name).sort(),files.map(p=>p.name).sort());
+      for(const item of pictures){
+        assert.deepEqual(files.find(f=>f.name===item.name),item);
+        const bytes=load(item.name,item.sha256);
+        assert(item.name.startsWith(log.id+'-')&&bytes.length===item.bytes&&bytes.readUInt16BE()===0xffd8&&bytes.readUInt16BE(bytes.length-2)===0xffd9);
+        // 임의의 시작·종료 표식이나 손상된 스캔 데이터를 화면 파일로 인정하지 않는다.
+        const pixels=execFileSync('ffmpeg',['-hide_banner','-nostdin','-v','error','-xerror','-err_detect','explode',
+          '-f','mjpeg','-i','pipe:0','-vf','scale=2:2','-pix_fmt','gray','-fps_mode','passthrough','-f','rawvideo','pipe:1'],
+          {input:bytes,timeout:4000,stdio:['pipe','pipe','pipe']});
+        assert.equal(pixels.length,4);
+      }
+      if(log.bootstrap){
+        const common={...log.bootstrap,screens:log.bootstrap.screens.map(({shot,...entry})=>entry)};
+        if(!sharedSetup)checkBootstrap(common,dir,log.criteria);
+        sharedSetup??=common;
+        assert.deepEqual(sharedSetup,common);
+      }
+      if(log.rulePlay?.events)assert(log.files.some(f=>f.name===log.rulePlay.events.name&&f.sha256===log.rulePlay.events.sha256));
+      if(log.rulePlay?.shared){
+        const prior=log.rulePlay.shared;
+        assert(log.id==='RULE-045'&&prior.id==='RULE-044'&&i>0);
+        assert.deepEqual(prior,batch.records[i-1]);
+        const original=JSON.parse(load(prior.id+'.json',prior.sha256));
+        for(const field of ['rule','view','type','source','template','listView'])assert.equal(original.rulePlay[field],log.rulePlay[field]);
+        assert.equal(original.invocation,log.invocation);
+      }
+    }
     assert.deepEqual(log.observations.map(o=>[o.key,o.definition]),areas[i].conditions.map(c=>[c.key,digest(JSON.stringify(c))]));
     assert(BigInt(feature.startNs)<=BigInt(log.start)&&BigInt(log.start)<=BigInt(log.end)&&BigInt(log.end)<=BigInt(feature.finishNs));
     for(const x of log.files)assert.equal(load(x.name,x.sha256).length,x.bytes);
@@ -160,6 +207,17 @@ function boundaryShape(bytes,mime,fields){
   }catch{
     result.format=/html/i.test(mime)?'html':'text';
     check(s);
+    if(result.format==='html'){
+      result.locations={};
+      for(const match of s.matchAll(/(?:rtsp[s]?|whep|file):\/\/[^\s"<>]+/gi)){
+        const i=match.index,head=s.slice(0,i).toLowerCase();
+        const script=head.lastIndexOf('<script')>head.lastIndexOf('</script>');
+        const sample=/\bplaceholder\s*=\s*["']$/i.test(head);
+        const kind=script?'script':sample?'placeholder':'other';
+        const entry=result.locations[kind]??=[];
+        entry.push({i,sha256:digest(match[0])});
+      }
+    }
     for(const match of s.matchAll(/["']([\w.-]+)["']\s*[:=]/g))mark(match[1],'key');
   }
   return result;
@@ -206,7 +264,9 @@ function tracePage(page,tab,log,work,fields){
       mime:h['content-type'],length:h['content-length'],range:h['content-range'],location:h.location&&redact(h.location)});
     if(![301,302,303,307,308].includes(q.status)&&!/event-stream/.test(q.mime)&&
       (['xhr','fetch','media','document'].includes(q.type)||log.id==='VMS-BUNDLE'&&['script','stylesheet'].includes(q.type)||/image\/png|video\//.test(q.mime)||q.status>=400))
-      work.push(bodyOf(res).then(bytes=>{q.body=payload(bytes);
+      work.push(bodyOf(res).then(bytes=>{
+        q.privateScan=log.inspectBytes?.(bytes);
+        q.body=q.privateScan?.values?{sha256:digest(bytes),size:bytes.length}:payload(bytes);
         q.shape=boundaryShape(bytes,q.mime,fields);
         if(bytes.length&&(/^(image\/(?:png|jpeg)|video\/(?:mp4|webm))/.test(q.mime)||log.id==='VMS-BUNDLE'&&['script','stylesheet'].includes(q.type)))
           q.original=log.save('asset',bytes);}).catch(e=>{q.bodyError=failure(e);}));
@@ -250,7 +310,11 @@ async function picture(page,log,label,selector){
           testid:e.dataset.testid,classes:e.className?.baseVal??e.className,tile:e.dataset.tile,review:e.dataset.eventId,
           tag:e.tagName,width:e.offsetWidth,height:e.offsetHeight})),
       theme:document.documentElement.dataset.theme,text:document.body.innerText,target,controls:[...document.querySelectorAll('button,input,select,textarea,a,video,[role=alert],[role=status]')].filter(e=>e.getClientRects().length).map(box)};
-  },{selector:selector||'',checkExposure:log.observationOnly==='display-binding'});
+  },{selector:selector||'',checkExposure:['display-binding','axis-evidence'].includes(log.observationOnly)});
+  if(log.inspectBytes){
+    const screen=log.inspectBytes(Buffer.from(JSON.stringify(state)));
+    assert.equal(screen.values,0,'private value in display');
+  }
   const shot=log.save('jpg',await page.screenshot({type:'jpeg',quality:78,timeout:3500,
     mask:[page.locator('input[type=password],#invite-create-output,#request-invite-output')]}));
   log.screens.push({label,tab:tabIds.get(page),action:log.actions.length,at:now(),url:redact(page.url()),shot,state:clean(state)});
@@ -265,19 +329,35 @@ async function login(page,base,username,password){
 }
 async function setupAdmin(proof,{context,httpBase,setupCode,username,password},setupShots){
   const page=await context.newPage();
+  const probes=[setupCode,password,password+'x'],pending=[];
+  const inspect=setupShots?.scan;
+  let closeTrace;
+  const action=(kind,target)=>{
+    if(proof.actions){proof.actions.push({at:now(),kind,target});record({action:proof.actions.at(-1)});}
+  };
   let index=0;
   const record=data=>{
-    if(setupShots)file(setupShots.dir,'setup-'+(++index)+'.json',{criteria:setupShots.key,at:now(),...data});
+    if(!setupShots)return;
+    const ref=file(setupShots.dir,'setup-'+(++index)+'.json',{criteria:setupShots.key,at:now(),...data});
+    if(inspect)(proof.files??=[]).push(ref);
   };
   try{
     // 설정은 서버에 한 번만 허용된다. 이후에 같은 주소를 열면 로그인 화면으로 이동한다.
     const capture=async stage=>{
       const form='[data-testid="auth-setup-form"]';
       const count=async selector=>page.locator(selector+':visible').count();
-      const entry={stage,at:now(),route:new URL(page.url()).pathname,width:page.viewportSize().width,
+      const entry={stage,at:now(),action:proof.actions.length,route:new URL(page.url()).pathname,width:page.viewportSize().width,
         grid:await count(form+'.auth-form-grid'),submit:await count(form+' button[type=submit]'),
         admin:await count(form+' [name=username][readonly][value=admin]'),policy:await count(form+' [data-testid="auth-password-policy"]'),
         login:await count('[data-testid="auth-login-form"] button[type=submit]')};
+      if(inspect){
+        entry.markup=exposureCounts(await page.content(),probes);
+        entry.visible=exposureCounts(await page.locator('body').innerText(),probes);
+        if(entry.markup.values||entry.visible.values){
+          record({stage,entry});
+          throw Error('private setup value in response or display');
+        }
+      }
       const bytes=await page.screenshot({type:'jpeg',quality:78,mask:[page.locator('input')],timeout:3500});
       const initial=file(setupShots.dir,'setup-screen-'+setupShots.length+'.jpg',bytes);
       record({entry,initial});
@@ -286,34 +366,71 @@ async function setupAdmin(proof,{context,httpBase,setupCode,username,password},s
     if(setupShots){
       proof.requests=[];
       record({stage:'최초 설정 시작'});
-      page.on('response',response=>{
-        const request=response.request(),url=new URL(response.url());
-        proof.requests.push({at:now(),method:request.method(),path:url.pathname,status:response.status(),
-          local:url.origin===httpBase,document:request.isNavigationRequest(),main:request.frame()===page.mainFrame()});
-        record({request:proof.requests.at(-1)});
-      });
+      const byRequest=new Map();
+      proof.actions=[];
+      const requested=request=>{
+        const url=new URL(request.url()),prior=byRequest.get(request.redirectedFrom());
+        const item={start:now(),n:proof.requests.length+1,method:request.method(),path:url.pathname,redirect:prior?.n,
+          action:proof.actions.length,local:url.origin===httpBase,document:request.isNavigationRequest(),main:request.frame()===page.mainFrame()};
+        byRequest.set(request,item);
+        proof.requests.push(item);
+        record({request:item});
+      };
+      const responded=response=>{
+        const item=byRequest.get(response.request());
+        if(!item)return;
+        Object.assign(item,{at:now(),status:response.status()});
+        if(inspect&&item.local&&item.document&&item.main){
+          const value=response.headers().location||'';
+          item.location=exposureCounts(value,probes);
+          if(value){
+            const target=new URL(value,response.url());
+            item.sameOrigin=target.origin===httpBase;
+            item.destination=['/','/ops','/setup','/login'].includes(target.pathname)?target.pathname:'기타';
+          }
+        }
+        record({response:item});
+        if(inspect&&item.local&&item.document&&item.main){
+          if(item.status>=300&&item.status<400)return;
+          pending.push(bodyOf(response).then(bytes=>{
+            item.bytes=bytes.length;item.sha256=digest(bytes);
+            item.inspection=exposureCounts(bytes.toString('utf8'),probes);
+          },e=>{item.bodyError=failure(e);}).then(()=>record({item})));
+        }
+      };
+      page.on('request',requested);page.on('response',responded);
+      closeTrace=()=>{page.off('request',requested);page.off('response',responded);};
       await page.setViewportSize({width:390,height:844});
-      await page.goto(httpBase+'/ops');
-      if(new URL(page.url()).pathname!=='/setup')await page.goto(httpBase+'/setup');
+      if(inspect){action('주소','/');await page.goto(httpBase+'/');}
+      action('주소','/ops');await page.goto(httpBase+'/ops');
+      if(new URL(page.url()).pathname!=='/setup'){action('주소','/setup');await page.goto(httpBase+'/setup');}
       await capture('최초 진입');
-      const weak=crypto.randomUUID().slice(0,4);
+      const weak=crypto.randomUUID().slice(0,inspect?7:4);
+      if(inspect)probes.push(weak);
+      action('제출','강도 미달');
       for(const [k,v] of Object.entries({setupCode,password:weak,confirm:weak}))await page.locator('[name='+k+']').fill(v);
       await Promise.all([page.waitForResponse(r=>r.url()===httpBase+'/setup'&&r.request().method()==='POST'),
         page.locator('form[action="/setup"] button[type=submit]').click()]);
       await capture('강도 미달');
     }else await page.goto(httpBase+'/setup');
     assert.equal(await page.locator('[name=username]').inputValue(),username);
+    action('제출','암호 확인 불일치');
     for(const [k,v] of Object.entries({setupCode,password,confirm:password+'x'}))await page.locator('[name='+k+']').fill(v);
     const [invalid]=await Promise.all([page.waitForResponse(r=>r.url()===httpBase+'/setup'&&r.request().method()==='POST'),
       page.locator('form[action="/setup"] button[type=submit]').click()]);
     if(setupShots)await capture('암호 확인 불일치');
-    proof.mismatch={status:invalid.status(),at:now(),visible:await page.locator('[role=status],.message').first().innerText()};
+    const visible=await page.locator('[role=status],.message').first().innerText();
+    proof.mismatch={status:invalid.status(),at:now(),visible:inspect&&exposureCounts(visible,probes).values?'[비공개]':visible};
+    action('제출','최초 관리자 설정');
     for(const [k,v] of Object.entries({setupCode,password,confirm:password}))await page.locator('[name='+k+']').fill(v);
     const [res]=await Promise.all([page.waitForResponse(r=>r.url()===httpBase+'/setup'&&r.request().method()==='POST'),
       page.locator('form[action="/setup"] button[type=submit]').click()]);
     if(setupShots){
       await page.waitForURL(httpBase+'/login',{waitUntil:'domcontentloaded'});
+      await page.waitForLoadState('load');
       await capture('로그인 복귀');
+      closeTrace();
+      await Promise.all(pending);
     }
     Object.assign(proof,{status:res.status(),landing:new URL(page.url()).pathname,at:now(),role:'anonymous'});
     return res;
@@ -464,13 +581,16 @@ async function confirmDisable(ctx,id,button){
   const evidence=ctx.log.requests.slice(start).filter(q=>q.tab===tabIds.get(ctx.page)&&q.method==='DELETE'&&
     ['/ops/api/sources/'+id,'/ops/api/views/'+id].includes(new URL(q.url,ctx.base).pathname));
   ctx.log.progress('채널 비활성화 응답',{id,requests:evidence.map(q=>[q.n,q.status])});
-  await ctx.attempt('비활성화 결과 대조 '+id,async()=>{
+  const verify=async()=>{
     for(const type of ['views','sources']){
       const results=evidence.filter(q=>new URL(q.url,ctx.base).pathname==='/ops/api/'+type+'/'+id);
       assert.equal(results.length,1,type+' 단일 삭제 요청 미확인');
       assert.equal(results[0].status,200,type+' 삭제 응답 미확인');
     }
-  });
+  };
+  if(ctx.log.observationOnly==='axis-evidence'){
+    try{await verify();}catch(e){throw Object.assign(e,{cleanup:true});}
+  }else await ctx.attempt('비활성화 결과 대조 '+id,verify);
   await ctx.snap('채널 비활성화 안내 '+id,'#status');
 }
 async function twoViews(roleTab,a){
@@ -596,6 +716,8 @@ async function upstream(primary,clip,log,kind){
   const server=http.createServer(async(req,res)=>{
     const row={method:req.method,path:digest(req.url),at:now()};
     entries.push(row);
+    res.once('finish',()=>{row.status=res.statusCode;row.flushed=now();});
+    res.once('close',()=>{row.closed=now();});
     try{
       if(kind==='http'&&req.url==='/file.mp4'&&['GET','HEAD'].includes(req.method)){
         const match=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range||'');
@@ -982,8 +1104,20 @@ async function camera(ctx,a,roleTab){
     if(await loc(form+'enabled]').isVisible()&&await loc(form+'enabled]').isChecked())await click(form+'enabled]');
     await ctx.response(()=>click(save),new RegExp('/onvif/channels/'+id+'$'),'PUT');
     await see(confirmed);await reload();
-    await go('/ops/sources#channel='+id);await see('#channel-edit-selected');await snap('ONVIF 채널 재조회');
+    if(ctx.log.observationOnly==='axis-evidence'){
+      await click('[data-view-channel="'+id+'"]');
+    }else await go('/ops/sources#channel='+id);
+    await see('#channel-edit-selected');await snap('ONVIF 채널 재조회');
     await click('#channel-edit-selected');await snap('저장 URI',form+'onvifStreamUrl]');
+    if(ctx.log.observationOnly==='axis-evidence'){
+      assert.equal(await loc(form+'channelId]').inputValue(),id);
+      assert(!await loc(form+'enabled]').isChecked());
+      await fill(form+'displayName]',a.id+' 이름 변경 '+id);
+      await ctx.response(()=>click(save),new RegExp('/onvif/channels/'+id+'$'),'PUT');
+      await see(confirmed);await reload();
+      await click('[data-view-channel="'+id+'"]');await click('#channel-edit-selected');
+      await snap('수정 후 동일 채널',form+'displayName]');
+    }
     await go('/ops/sources');await reload();await snap('소스와 뷰 목록');
     return;
   }
@@ -1644,7 +1778,10 @@ async function concurrentTiles(ctx,source){
   await Promise.all([0,1].map(i=>frames(ctx,'[data-tile="'+i+'"] video')));
   await snap('동시 두 타일');
 }
-async function changeRequired(admin,roleTab,name,initial){
+async function changeRequired(admin,roleTab,name,initial,historyFile){
+  const historyOnly=!!historyFile;
+  const records=()=>read(historyFile).users.filter(u=>u.username===name);
+  if(historyOnly)assert.equal(records().length,0,'이미 있는 계정을 준비 대상으로 사용할 수 없습니다');
   const {go,click,fill,select,see,loc,log}=admin;
   const replacement=trialSecret();
   await go('/ops/users');
@@ -1654,22 +1791,23 @@ async function changeRequired(admin,roleTab,name,initial){
   await fill(f+'displayName]',name);
   await fill(f+'password]',initial);await fill(f+'confirmPassword]',initial);
   if(!await loc(f+'mustChangePassword]').isChecked())await click(f+'mustChangePassword]');
-  await click('#user-save-selected');await see('[data-user-view="'+name+'"]');
   try{
-    const first=await roleTab('anonymous','변경 전 세션'),next=await roleTab('anonymous','변경 의무');
-    for(const tab of [first,next]){
+    await click('#user-save-selected');await see('[data-user-view="'+name+'"]');
+    const first=historyOnly?null:await roleTab('anonymous','변경 전 세션'),next=await roleTab('anonymous','변경 의무');
+    for(const tab of [first,next].filter(Boolean)){
       tab.mark('최초 로그인',name);
       await login(tab.page,tab.base,name,initial);
       await tab.see('[name=currentPassword]');
       await tab.snap('변경 의무');
     }
-    for(const confirm of [replacement+'x',replacement]){
+    for(const confirm of historyOnly?[replacement]:[replacement+'x',replacement]){
       await next.fill('[name=currentPassword]',initial);
       await next.fill('[name=password]',replacement);
       await next.fill('[name=confirm]',confirm);
       await next.click('[data-testid=auth-password-change-form] [type=submit]');
       await next.snap(confirm===replacement?'변경 후':'확인 불일치');
     }
+    if(historyOnly)return;
     await first.go('/ops/users');await first.snap('기존 세션 변경 후 재접속');
     for(const [value,title] of [[initial,'이전 암호'],[replacement,'변경한 암호']]){
       const probe=await roleTab('anonymous',title);
@@ -1678,7 +1816,23 @@ async function changeRequired(admin,roleTab,name,initial){
       log.reauth??=[];log.reauth.push({name,title,status,tab:tabIds.get(probe.page)});
       await probe.go('/ops/dashboard');await probe.snap(title+' 접근');
     }
-  }finally{await retire(admin,name);}
+  }catch(e){
+    if(historyOnly)log.errors.push({step:'이력 준비 최초 오류',at:now(),action:log.actions.length,message:failure(e)});
+    throw e;
+  }finally{
+    if(!historyOnly)await retire(admin,name);
+    else try{
+      // 저장 응답과 화면 갱신 사이에 중단된 경우에도 소유 계정의 반환 상태를 따로 대조한다.
+      await retire(admin,name);
+      const users=records();
+      assert.equal(users.length,1);
+      assert.equal(users[0].enabled,false);
+      log.restore.push({stage:'이력 전용 사용자 중지',at:now(),returned:true});
+    }catch(e){
+      log.restore.push({stage:'이력 전용 사용자 중지',at:now(),returned:false,message:failure(e)});
+      throw Object.assign(e,{cleanup:true});
+    }
+  }
 }
 async function retire(admin,name){
   await admin.go('/ops/users');
@@ -2047,7 +2201,7 @@ async function dashboardRefresh(ctx,a){
   });
 }
 // 서버 기동 전 소유한 녹화 실습 사건에 로컬 검토 후보 하나만 연결한다. 설정 저장과 모델 호출은 하지 않는다.
-function prepareManualDraft(folder){
+function prepareManualDraft(folder,detail=false){
   const dir=path.dirname(folder);
   assert(path.basename(folder).startsWith('screen-media-')&&fs.lstatSync(folder).isDirectory());
   const events=path.join(dir,'events.jsonl');
@@ -2063,6 +2217,10 @@ function prepareManualDraft(folder){
     ruleSuggestion:{kind:'line-crossing',candidateId:eventId+'-candidate',manualReviewRequired:true,autoApply:false,
       targetRoute:'/ops/rules',suggestedAction:'manual-save-in-ops-rules',rationale:'운영자 확인 필요',
       draftRule:{eventType:'line-crossing',classes:['person'],minConfidence:0.8,minDurationMs:1000,direction:'any'}}};
+  if(detail){
+    row.falsePositiveHints=['반사광 여부'];
+    row.operatorReviewQuestions=['통행 방향을 확인했습니까?'];
+  }
   const bytes=JSON.stringify(row)+'\n';
   fs.writeFileSync(path.join(dir,'events.vlm-observations.jsonl'),bytes,{flag:'wx',mode:0o600});
   return {row,digest:digest(bytes),events:digest(fs.readFileSync(events))};
@@ -2105,7 +2263,993 @@ async function visitManualDraft(ctx,a){
       return {field:s,value:control?.value,visible:!!control?.getClientRects().length};
     }));
 }
+// 한 화면에 세 조건의 동일한 실행 수를 복사하지 않고, 각 시도의 동작·응답·화면을 해당 탭에서 찾는다.
+// 수집하는 구간과 축의 대응만 고정한다. 실제 충족 여부는 원본 봉인 뒤에 별도로 판독한다.
+const stepDefinitions=[
+  ['UI-021',['boundary','error'],'운영자 진입과 메뉴'],
+  ['UI-009 UI-020 UI-021',['normal','error','boundary'],'운영자 화면 '],
+  ['UI-009 UI-020 UI-021',['normal','boundary'],'운영자 배치 '],
+  ['UI-020 UI-021',['normal','boundary'],'시청자 메뉴에서 재생'],
+  ['UI-020 UI-021',['normal','boundary'],'시청자 영상 '],
+  ['UI-020 UI-021',['boundary'],'시청자 정지와 반환'],
+  ['UI-025 UI-028 UI-029 UI-030 UI-034',['boundary','error'],'설치 후보와 프로필 진입'],
+  ['UI-025',['normal','error','boundary'],'하드웨어 '],
+  ['UI-034',['normal','error','boundary'],'직접 입력한 초안에 평가 후보 반영'],
+  ['UI-028 UI-029 UI-030',['normal','boundary'],'비활성 상태 사용자 저장'],
+  ['UI-028 UI-029 UI-030',['normal','error','boundary'],'새 문서에서 저장 상태만 조회'],
+  ['UI-028 UI-029 UI-030',['boundary'],'사용자가 저장한 행의 삭제와 목록 복귀'],
+  ['AUTH-012 AUTH-013',['normal','error','boundary'],'목록·상세·새 문서에서 동일 사용자 확인'],
+  ['SRC-003 SRC-004 SRC-005',['error'],'주소 없는 상태의 제출과 차단'],
+  ['SRC-003 SRC-004 SRC-005',['error','boundary'],'저장과 실제 연결 가능 여부 분리'],
+  ['SRC-003 SRC-004 SRC-005',['error'],'발행 또는 수신이 없는 로컬 입력 재생'],
+  ['UI-014 UI-039',['boundary'],'대상 사건과 목록 진입'],
+  ['UI-039',['normal','error'],'검색 조건 '],
+  ['UI-039',['boundary'],'필터 새 문서 복귀'],
+  ['UI-014',['normal'],'동일 사건의 검토 상태와 분류 입력'],
+  ['UI-056',['normal','boundary','error'],'사건의 승인 보류 링크에서 수동 초안 진입'],
+  ['RULE-093 RULE-094 RULE-096 UI-110',['boundary','error'],'메뉴에서 규칙 목록'],
+  ['RULE-093 RULE-094 RULE-096 UI-110',['normal','error'],'카탈로그 재조회와 검증 목록'],
+  ['UI-110',['normal','boundary'],'같은 사건의 수동 승인 후보와 검증 결과'],
+  ['RULE-093 RULE-094 RULE-096',['normal','error','boundary'],'참조 검사 '],
+  ['EVT-049 UI-032 UI-035 UI-045 UI-046',['normal','boundary','error'],'연결 사건과 검토 대상'],
+  ['UI-045',['normal'],'요약문 검색과 검토 후보'],
+  ['UI-046',['normal'],'일치하는 사건의 수동 초안 경로'],
+  ['UI-035',['normal','boundary'],'검토 저장 '],
+  ['SRC-002',['boundary'],'입력만 있는 채널에서 연결 복구'],
+  ['RULE-041 RULE-042 RULE-043 RULE-044 RULE-045 RULE-046 RULE-047 RULE-048 RULE-049 RULE-050 RULE-051 RULE-052 RULE-053',['normal','error','boundary'],'규칙과 연결된 입력 목록'],
+  ['RULE-041 RULE-042 RULE-043 RULE-044 RULE-045 RULE-046 RULE-047 RULE-048 RULE-049 RULE-050 RULE-051 RULE-052 RULE-053',['normal'],'실제 분석 영상과 신규 사건'],
+  ['RULE-041 RULE-042 RULE-043 RULE-044 RULE-045 RULE-046 RULE-047 RULE-048 RULE-049 RULE-050 RULE-051 RULE-052 RULE-053',['normal'],'같은 실행의 사건 목록 대조'],
+  ['UI-001',['normal','error','boundary'],'설정 후 홈 원문과 로그인 이동'],
+  ['UI-002 AUTH-005 AUTH-006',['boundary'],'설정 완료 후 익명 사용자 접근'],
+  ['UI-018',['normal','error','boundary'],'이전 또는 미등록 화면 '],
+  ['SAFE-054 UI-047',['normal','error','boundary'],'탐색 자료 적용 전후와 자격 증명 차단'],
+  ['SRC-066 UI-109',['normal','boundary'],'동일 채널과 뷰 생성·편집 후 재조회'],
+  ['UI-036',['normal','error','boundary'],'목록 필터·후보 적용 후 저장 전 취소'],
+];
+function stepAxes(id,reason){
+  const matches=stepDefinitions.filter(([ids,,label])=>ids.split(' ').includes(id)&&
+    (label.endsWith(' ')?reason.startsWith(label):reason===label));
+  assert.equal(matches.length,1,'unknown visit '+id+' '+reason);
+  return matches[0][1];
+}
+function observationStatus(log,entry){
+  if(entry.setup)return entry.setup.complete?'판정 대기':'시도·부분 원본';
+  if(entry.intervals.some(i=>{
+    const s=log.steps[i];
+    return s.ended&&s.screens.length;
+  }))return '판정 대기';
+  return entry.intervals.length?'시도·부분 원본':'해당 축 미관측';
+}
+async function segment(ctx,reason,run){
+  const axes=stepAxes(ctx.log.id,reason);
+  const {log,page}=ctx,tab=tabIds.get(page);
+  const entry={axes,reason,tab,start:now(),before:log.actions.length};
+  log.steps.push(entry);
+  try{
+    await run();
+    entry.ended=true;
+  }catch(e){
+    entry.error=failure(e);
+    if(e.cleanup)throw e;
+    log.errors.push({step:reason,message:entry.error,at:now(),action:log.actions.length});
+  }finally{
+    entry.end=now();
+    entry.after=log.actions.length;
+    const between=at=>BigInt(entry.start)<=BigInt(at)&&BigInt(at)<=BigInt(entry.end);
+    entry.actions=log.actions.flatMap((act,i)=>act.tab===tab&&between(act.at)?[i+1]:[]);
+    entry.requests=log.requests.filter(q=>q.tab===tab&&between(q.start)).map(q=>q.n);
+    entry.screens=log.screens.filter(s=>s.tab===tab&&between(s.at)).map(s=>s.shot.name);
+    log.progress('구간 원본',entry);
+  }
+}
+// 최초 계정 설정은 시험 탭이 열리기 전에 서버당 한 번만 발생한다. 설정 원본과 이후 탐색 구간은 분리한다.
+function checkBootstrap(proof,dir,criteria){
+  const requests=[],actions=[],screens=[];
+  for(const [i,ref]of proof.files.entries()){
+    assert.equal(ref.name,'setup-'+(i+1)+'.json');
+    const p=path.join(dir,ref.name);
+    assert(fs.lstatSync(p).isFile());
+    const bytes=fs.readFileSync(p);
+    assert(bytes.length===ref.bytes&&digest(bytes)===ref.sha256);
+    const row=JSON.parse(bytes);
+    assert.equal(row.criteria,criteria);
+    if(row.action)actions.push(row.action);
+    if(row.entry)screens.push({...row.entry,initial:row.initial});
+    if(row.request){assert.equal(row.request.n,requests.length+1);requests.push(row.request);}
+    const next=row.response||row.item;
+    if(next){
+      const prev=requests[next.n-1];
+      assert(prev);
+      for(const field of Object.keys(prev))assert.deepEqual(next[field],prev[field]);
+      requests[next.n-1]=next;
+    }
+  }
+  assert.deepEqual(actions,proof.actions);
+  assert.deepEqual(screens,proof.screens);
+  assert.deepEqual(requests,proof.requests);
+}
+function setupInterval(log,axis){
+  if(!['UI-001','UI-002','AUTH-005','AUTH-006'].includes(log.id)||axis==='boundary'&&log.id==='UI-001')return;
+  const proof=log.bootstrap;
+  assert(proof?.role==='anonymous'&&proof.actions.length&&proof.screens.length&&proof.requests.length);
+  for(const [i,r]of proof.requests.entries()){
+    assert(r.n===i+1&&proof.actions[r.action-1]&&BigInt(proof.actions[r.action-1].at)<=BigInt(r.start));
+    if(r.redirect&&r.main&&r.document&&r.local)assert(r.redirect<r.n&&proof.requests[r.redirect-1].destination===r.path);
+  }
+  const target=log.id==='UI-001'?'/':'/ops';
+  const start=proof.actions.findIndex(a=>a.target===target)+1;
+  assert(start>0);
+  const all=proof.actions.flatMap((a,i)=>i+1>=start?[i+1]:[]);
+  const submits=all.filter(i=>proof.actions[i-1].kind==='제출');
+  const steps=axis==='error'?all:all.filter(i=>!submits.includes(i)||i===submits.at(-1)||log.id==='UI-002'&&axis==='normal');
+  const requests=proof.requests.filter(q=>steps.includes(q.action));
+  const screens=proof.screens.filter(s=>steps.includes(s.action));
+  const bindings=screens.map(s=>{
+    const relevant=requests.filter(q=>q.action===s.action&&q.local&&q.document&&q.main&&q.path===s.route&&q.at&&
+      BigInt(q.at)<=BigInt(s.at)&&q.inspection&&q.sha256&&q.bytes>0);
+    return {stage:s.stage,n:relevant.map(q=>q.n),action:s.action,shot:s.shot.name};
+  });
+  const need=axis==='error'||log.id==='UI-002'&&axis==='normal'?['최초 진입','강도 미달','암호 확인 불일치','로그인 복귀']:['최초 진입','로그인 복귀'];
+  const complete=need.every(stage=>bindings.some(x=>x.stage===stage&&x.n.length===1))&&submits.length===3&&
+    steps.filter(i=>submits.includes(i)).every(i=>requests.filter(q=>q.action===i&&q.path==='/setup'&&q.method==='POST'&&q.status&&q.location).length===1)&&
+    requests.some(q=>q.action===start&&q.method==='GET'&&q.path===target&&q.location&&q.status);
+  return {target,axis,actions:steps,requests:requests.map(q=>q.n),bindings,complete,digest:digest(JSON.stringify(proof))};
+}
+function checkSteps(log){
+  assert(Array.isArray(log.steps),'missing independent action intervals');
+  if(!log.steps.length)assert(log.errors.length>0,'no action or error recorded');
+  const names=['normal','error','boundary'];
+  for(const [i,s]of log.steps.entries()){
+    assert.deepEqual(s.axes,stepAxes(log.id,s.reason));
+    assert(s.axes.length&&new Set(s.axes).size===s.axes.length&&s.axes.every(x=>names.includes(x)));
+    assert(s.reason&&log.tabs[s.tab-1]?.tab===s.tab&&((s.ended===true)!==!!s.error));
+    assert.equal(s.before,log.actions.filter(x=>BigInt(x.at)<BigInt(s.start)).length);
+    assert.equal(s.after,log.actions.filter(x=>BigInt(x.at)<=BigInt(s.end)).length);
+    assert(BigInt(log.start)<=BigInt(s.start)&&BigInt(s.start)<=BigInt(s.end)&&BigInt(s.end)<=BigInt(log.end));
+    if(i)assert(BigInt(log.steps[i-1].end)<=BigInt(s.start));
+    const between=at=>BigInt(s.start)<=BigInt(at)&&BigInt(at)<=BigInt(s.end);
+    assert.deepEqual(s.actions,log.actions.flatMap((act,j)=>act.tab===s.tab&&between(act.at)?[j+1]:[]));
+    assert.deepEqual(s.requests,log.requests.filter(q=>q.tab===s.tab&&between(q.start)).map(q=>q.n));
+    assert.deepEqual(s.screens,log.screens.filter(x=>x.tab===s.tab&&between(x.at)).map(x=>x.shot.name));
+    for(const n of s.requests){
+      const q=log.requests[n-1];
+      assert(q.n===n&&q.tab===s.tab&&q.action>=s.before&&q.action<=s.after);
+    }
+  }
+  for(const entry of log.observations){
+    const axis=entry.key.split('/').at(-1);
+    assert.deepEqual(entry.intervals,log.steps.flatMap((s,i)=>s.axes.includes(axis)?[i]:[]));
+    assert.deepEqual(entry.setup,setupInterval(log,axis));
+    assert.equal(entry.status,observationStatus(log,entry));
+  }
+}
+// 접근이 요구되는 화면은 실제 역할별 메뉴를 클릭한다. 링크 누락을 주소 이동으로 보충하지 않는다.
+async function menuVisit(ctx,route){
+  const {page,log,loc,see,click,mark,base,response}=ctx;
+  if(page.url()==='about:blank')await ctx.go(log.tabs[tabIds.get(page)-1].role==='viewer'?'/client/dashboard':'/ops/home');
+  const nav='nav.image-nav-tabs',toggle='button.vms-nav-toggle';
+  await see('header.app-chrome[data-vms-shell]');
+  if(!await loc(nav).isVisible()){
+    await click(toggle);
+    await see(nav);
+  }
+  const selector=nav+' a[href="'+route+'"]';
+  const links=await page.locator(nav+' a').evaluateAll(nodes=>nodes.map(x=>({
+    href:x.getAttribute('href'),label:x.innerText.trim(),visible:!!x.getClientRects().length,current:x.getAttribute('aria-current')
+  })));
+  const record={tab:tabIds.get(page),from:new URL(page.url()).pathname,route,links,at:now()};
+  (log.menus??=[]).push(record);
+  assert.equal(await page.locator(selector).count(),1,'missing or repeated role link '+route);
+  const link=loc(selector);
+  assert(await link.isVisible()&&new URL(await link.getAttribute('href'),base).origin===base);
+  const res=await response(async()=>{
+    mark('메뉴',route);record.action=log.actions.length;
+    await link.click();
+  },new RegExp('^'+route+'$'));
+  record.request=requestIds.get(res.request());
+  assert(res.request().isNavigationRequest());
+  await page.waitForURL(base+route,{waitUntil:'domcontentloaded'});
+  await see('header.app-chrome[data-vms-shell]');
+}
+async function geometry(ctx,width,theme,route,viewer){
+  const {page,log,click,snap,see,mark,loc}=ctx;
+  mark('화면 폭',route,width);
+  await page.setViewportSize({width,height:900});
+  await see('header.app-chrome[data-vms-shell="'+(width<=860?'compact':'wide')+'"]');
+  if(await loc('html').getAttribute('data-theme')!==theme)await click('#themeToggleBtn');
+  await page.waitForFunction(t=>document.documentElement.dataset.theme===t,theme,{timeout:3000});
+  if(viewer){
+    await see('[data-tile="0"] video');
+    await frames(ctx,'[data-tile="0"] video');
+  }
+  const layout=await page.evaluate(()=>{
+    const groups={
+      menu:'header.app-chrome, nav.image-nav-tabs',table:'table',form:'form',
+      control:'button, input, select, textarea, nav a',video:'video',text:'th, td, label, h1, h2, p, [role=status]'
+    };
+    const rows=[];
+    for(const [kind,sel]of Object.entries(groups)){
+      for(const x of document.querySelectorAll(sel)){
+        const r=x.getBoundingClientRect(),style=getComputedStyle(x);
+        if(!r.width||!r.height||style.visibility!=='visible'||!Number(style.opacity))continue;
+        let parent=x.parentElement,scroller;
+        while(parent&&parent!==document.body){
+          const overflow=getComputedStyle(parent).overflowX;
+          if(['auto','scroll'].includes(overflow)&&parent.scrollWidth>parent.clientWidth){
+            const rect=parent.getBoundingClientRect();
+            scroller={x:rect.x,right:rect.right,width:rect.width};break;
+          }
+          parent=parent.parentElement;
+        }
+        const cx=r.x+r.width/2,cy=r.y+r.height/2,hit=document.elementFromPoint(cx,cy);
+        rows.push({kind,id:x.id,tag:x.tagName,x:r.x,y:r.y,width:r.width,height:r.height,scroller,
+          client:x.clientWidth,scroll:x.scrollWidth,overflow:style.overflowX,hit:hit?x.contains(hit):null,
+          video:kind==='video'?{width:x.videoWidth,height:x.videoHeight,ready:x.readyState,time:x.currentTime}:undefined});
+      }
+    }
+    return {path:location.pathname,width:innerWidth,documentWidth:document.documentElement.scrollWidth,
+      theme:document.documentElement.dataset.theme,rows};
+  });
+  (log.geometry??=[]).push({tab:tabIds.get(page),at:now(),action:log.actions.length,route,width,theme,layout});
+  await snap(route+' '+width+' '+theme,'header.app-chrome');
+}
+async function workspaces(ctx,a,roleTab){
+  const mobile=a.id==='UI-021',small=[320,390,760],large=[1180,1600];
+  const widths=mobile?small:large;
+  const routes=a.id==='UI-009'?['/ops/home']:['/ops/dashboard','/ops/home','/ops/recordings','/ops/events'];
+  if(mobile)await segment(ctx,'운영자 진입과 메뉴',async()=>{
+    await ctx.go('/ops');await ctx.snap('기본 진입','header.app-chrome');
+  });
+  for(const route of routes){
+    await segment(ctx,'운영자 화면 '+route,async()=>{
+      // 사건은 제품 상단 메뉴에서 제공되지 않는 별도 진단 경로다.
+      if(route==='/ops/events')await ctx.go(route);
+      else await menuVisit(ctx,route);
+      if(route==='/ops/recordings')await ctx.loc('#opsRecordingChannelFilter option[value="9001"]').waitFor({state:'attached'});
+      if(route==='/ops/dashboard')await ctx.see('.ops-workspace-diagnostic-grid');
+    });
+    for(const width of a.id==='UI-009'?[...small,...large]:widths){
+      if(new URL(ctx.page.url()).pathname!==route)break;
+      await segment(ctx,'운영자 배치 '+route+' '+width,
+        ()=>geometry(ctx,width,width===390||width===1180?'dark':'light',route,false));
+    }
+  }
+  if(a.id==='UI-009')return;
+  const view=await roleTab('viewer','시청자 재생 중 폭 전환');
+  await segment(view,'시청자 메뉴에서 재생',async()=>{
+    await menuVisit(view,'/client/live');
+    await view.see('[data-source-view]:visible');
+    const source=view.loc('[data-source-view]:visible');
+    ctx.log.viewSelection=await source.getAttribute('data-source-view');
+    await view.key('[data-source-view]:visible','Enter');
+    await view.see('[data-tile="0"] video');
+  });
+  try{
+    for(const width of widths)await segment(view,'시청자 영상 '+width,
+      ()=>geometry(view,width,width===390||width===1180?'dark':'light','/client/live',true));
+  }finally{
+    await segment(view,'시청자 정지와 반환',async()=>{
+      await view.click('#liveAllStop');await view.snap('정지한 타일','[data-tile="0"] video');
+    });
+  }
+}
+// 표시 시험에 필요한 활성·대체 상태만 사전 준비한다. 저장과 재조회는 사용자가 누르는 버튼으로 별도 수행한다.
+async function prepareProfiles(ctx,owned,api){
+  const catalog=await api('GET','/ops/api/vlm/evaluation-results',null,[200]);
+  const candidate=catalog.profileCandidates.find(x=>x.id==='eval-qwen8b-event-review-default');
+  assert(candidate?.provenanceRef.candidateDigest&&catalog.catalogRevision);
+  const modes=['active','fallback'];
+  for(const status of modes){
+    const active=status==='active',id='axis-display-'+status;
+    const endpoint='/ops/api/vlm/profiles/'+id;
+    await api('GET',endpoint,null,[404]);
+    const effects={runtimeVlmCallPerformed:false,cloudProviderApiCalled:false,credentialStored:false,sidecarStored:false,
+      eventPostPayloadChanged:false,webrtcDataChannelSchemaChanged:false,sseMetadataSchemaChanged:false,
+      wsMetadataSchemaChanged:false,rtspOrWebrtcMediaPathChanged:false,viewerClientExposureAdded:false};
+    const policy=active?'local-runtime':'disabled';
+    const profile={schema:'media-server.vlm-profile.v1',id,
+      selectedOptionId:'local-qwen3-vl-8b',model:'Qwen/Qwen3-VL-8B-Instruct',runtime:active?'ollama':'not-configured',
+      provider:'user-supplied-local-runtime',privacyMode:'local-only',cloudOptInAcknowledged:false,
+      promptProfile:{id:'event-review-default',version:'v1',language:'ko-en'},
+      activation:{enabled:active,status,fallbackProfileId:active?'':'axis-display-active',disabledReason:''},
+      evaluation:{candidateId:active?candidate.id:'',expectedCatalogRevision:active?catalog.catalogRevision:'',
+        expectedProvenanceDigest:active?candidate.provenanceRef.candidateDigest:''},
+      runtimeContract:{schema:'media-server.vlm-runtime-opt-in-contract.v1',targetStep:'V210-S01',mode:policy,status:policy,
+        defaultEnabled:false,operatorOptInRequired:true,operatorOptInAcknowledged:active,runtimeCallAllowed:false,
+        providerCallAllowed:false,providerFieldSmokeRequired:false,
+        sideEffects:{...effects,modelArtifactDownloaded:false,modelArtifactBundled:false}},
+      storageScope:'profile-storage-only',sourceStep:'V390-REVIEW4-65',contractInvariants:effects};
+    owned.push(endpoint);
+    await api('PUT',endpoint,profile,[200,201]);
+    const {vlmProfile:value}=await api('GET',endpoint,null,[200]);
+    assert(value?.id===id&&value.activation.status===status&&value.runtimeContract.runtimeCallAllowed===false&&
+      value.runtimeContract.providerCallAllowed===false,'unsafe or incomplete initial profile');
+  }
+}
+async function profileObservation(ctx,a){
+  const {log,page,base,click,loc,see,snap,fill,select,reload,response}=ctx;
+  const owned=[];
+  const api=async(method,route,data,allowed,stage='사전 준비')=>{
+    assert(route.startsWith('/ops/api/vlm/')&&new URL(route,base).origin===base);
+    const item={stage,method,route,start:now(),input:data&&digest(JSON.stringify(data))};
+    (log.preparation??=[]).push(item);
+    const res=await page.request.fetch(base+route,{method,headers:{Origin:base},maxRedirects:0,
+      ...(data?{data}:{}),timeout:5000});
+    try{
+      const b=await res.body();
+      Object.assign(item,{end:now(),status:res.status(),sha256:digest(b)});
+      assert(allowed.includes(item.status),'profile preparation status '+item.status);
+      if(item.status===404||method==='DELETE')return;
+      const body=JSON.parse(b);
+      if(body.vlmProfile)item.profile=clean(body.vlmProfile);
+      return body;
+    }finally{await res.dispose();}
+  };
+  const id=a.id==='UI-029'?'ui-029-review4-fixture':'axis-'+a.id.toLowerCase()+'-disabled';
+  const row='[data-vlm-profile-row="'+id+'"]',del='[data-delete-vlm-profile="'+id+'"]';
+  const endpoint='/ops/api/vlm/profiles/'+id;
+  const get=async()=>{
+    await see('[data-vlm-option-id="local-qwen3-vl-8b"]');
+    await see('#opsVlmSaveProfile');
+  };
+  try{
+
+    if(['UI-028','UI-030'].includes(a.id)){
+      try{await prepareProfiles(ctx,owned,api);}
+      catch(e){log.errors.push({step:'프로필 표시용 데이터 준비',message:failure(e),at:now()});}
+    }
+    await segment(ctx,'설치 후보와 프로필 진입',async()=>{
+      await ctx.go('/ops/vlm');await get();await snap('설치와 평가 후보','#opsVlmOptionRows');
+    });
+    if(a.id==='UI-025'){
+      const hardware='#opsVlmHardwareClass';
+      const states=await loc(hardware).locator('option').evaluateAll(ops=>ops.map(x=>x.value));
+      log.hardware=states;
+      for(const value of states){
+        if(await loc(hardware).inputValue()===value)continue;
+        await segment(ctx,'하드웨어 '+value,async()=>{
+          await response(()=>select(hardware,value),/^\/ops\/api\/vlm\/install-connection\/dry-run$/,'GET',{hardwareClass:value});
+          await snap('지원 범위 '+value,'#opsVlmDecisionText');
+        });
+      }
+      return;
+    }
+    if(a.id==='UI-034'){
+      await segment(ctx,'직접 입력한 초안에 평가 후보 반영',async()=>{
+        const pick='[data-vlm-evaluation-candidate-id="eval-qwen8b-event-review-default"]';
+        await see(pick);
+        await click('[data-vlm-option-id="local-qwen3-vl-4b"]');
+        await fill('#opsVlmProfileId',id);
+        await fill('#opsVlmDisabledReason','operator-review');
+        await snap('평가 전',pick);
+        await click(pick);
+        await snap('평가 후','#opsVlmEvaluationSelectionSummary');
+        await reload();await get();await snap('미저장 복귀','#opsVlmProfileRows');
+      });
+      return;
+    }
+    await api('GET',endpoint,null,[404]);owned.push(endpoint);
+    await segment(ctx,'비활성 상태 사용자 저장',async()=>{
+      await click('[data-vlm-option-id="local-qwen3-vl-8b"]');
+      await fill('#opsVlmProfileId',id);
+      await select('#opsVlmActivationStatus','disabled');
+      await fill('#opsVlmDisabledReason','operator-disabled');
+      assert(!await loc('#opsVlmProfileEnabled').isChecked());
+      await snap('저장 직전','#opsVlmSaveProfile');
+      await response(()=>click('#opsVlmSaveProfile'),new RegExp('^'+endpoint+'$'),'PUT');
+      await see(row);await snap('저장 결과',row);
+    });
+    await segment(ctx,'새 문서에서 저장 상태만 조회',async()=>{
+      await response(reload,/^\/ops\/api\/vlm\/profiles$/);
+      await get();await see(row);
+      await snap('재조회 목록','#opsVlmProfileRows');
+      log.profileRows=await page.locator('[data-vlm-profile-row]').evaluateAll(nodes=>nodes.map(x=>({
+        id:x.dataset.vlmProfileRow,cells:Array.from(x.cells,c=>c.innerText),visible:x.getClientRects().length>0})));
+      if(a.id==='UI-028'){
+        await click('#opsVlmProfileEnabled');await snap('체크 후 저장 목록',row);
+        await click('#opsVlmProfileEnabled');await snap('체크 복원',row);
+      }
+    });
+    await segment(ctx,'사용자가 저장한 행의 삭제와 목록 복귀',async()=>{
+      await click(del);await snap('삭제 확인',del);
+      await response(()=>click(del),new RegExp('^'+endpoint+'$'),'DELETE');
+      await loc(row).waitFor({state:'detached'});
+      await reload();await get();await snap('삭제 후 목록','#opsVlmProfileRows');
+    });
+  }finally{
+    const problems=[];
+    for(const endpoint of owned.reverse()){
+      try{
+        const prior=await api('GET',endpoint,null,[200,404],'복원 전 확인');
+        if(prior){
+          assert.equal(prior.vlmProfile?.id,endpoint.split('/').at(-1));
+          await api('DELETE',endpoint,null,[200],'시험 데이터 복원');
+          await api('GET',endpoint,null,[404],'복원 후 확인');
+        }
+      }catch(e){problems.push(e);}
+    }
+    if(problems.length)throw Object.assign(problems[0],{cleanup:true});
+  }
+}
+// 계정 저장소의 비공개 값은 대조하는 동안에만 사용한다. 원문 대신 위치별 일치 건수만 기록한다.
+function exposureCounts(text,secrets){
+  return {keys:(text.match(/\b(passwordHash|passwordHistory|tokenHash|sessionSecret)\b/gi)||[]).length,
+    values:secrets.filter(value=>value&&[value,encodeURIComponent(value),value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')]
+      .some(literal=>text.includes(literal))).length};
+}
+async function accountScope(ctx,env){
+  const {log,click,loc,page,see,snap}=ctx;
+  const raw=fs.readFileSync(env.handle.runtime.auth.usersFile);
+  const {users}=JSON.parse(raw);
+  const values=new Set();
+  for(const u of users)for(const value of [u.passwordHash,...(u.passwordHistory||[])])if(typeof value==='string'&&value.length)values.add(value);
+  const target=log.id==='AUTH-013'?users.find(u=>u.username==='audithistory013'&&u.passwordHash&&u.passwordHistory?.length):
+    users.find(u=>u.username==='admin'&&u.passwordHash);
+  assert(target&&values.size);
+  const username=target.username;
+  assert(/^[a-zA-Z0-9_-]+$/.test(username));
+  const row='[data-user-view="'+username+'"]';
+  const bound={role:target.role,who:digest(username),hashPresent:!!target.passwordHash,history:target.passwordHistory?.length,
+    file:digest(raw),checks:[]};
+  log.accountProbe=bound;
+  log.inspectBytes=bytes=>exposureCounts(bytes.toString('utf8'),[...values]);
+  const check=async stage=>{
+    const html=await page.content();
+    const input=await page.locator('input, textarea').evaluateAll(nodes=>nodes.map(e=>e.value).join('\n'));
+    const result={stage,at:now(),action:log.actions.length,markup:exposureCounts(html,[...values]),fields:exposureCounts(input,[...values])};
+    bound.checks.push(result);
+    if(!result.markup.values&&!result.fields.values)await snap(stage,row);
+  };
+  await segment(ctx,'목록·상세·새 문서에서 동일 사용자 확인',async()=>{
+    await menuVisit(ctx,'/ops/users');
+    await see(row);await check('사용자 목록');
+    await click(row);await see('#user-close');await check('계정 상세');
+    bound.sameUser=await loc('#user-form [name=username]').inputValue()===username;
+    await click('#user-close');
+    await ctx.response(ctx.reload,/^\/ops\/api\/users$/);
+    await see(row);await check('목록 복귀');
+  });
+}
+// 같은 번호의 보존 행이 있으면 새 시험의 소유 자원으로 간주하지 않는다.
+function assertNoOwned(ctx,env,id){
+  internal(ctx.log,env.handle.runtime,'등록 전 '+id);
+  const state=ctx.log.internal.at(-1).result;
+  assert(!state.sources.value.sources.some(x=>x.sourceId===id)&&!state.views.value.views.some(x=>x.viewId===id));
+}
+async function returnOwned(ctx,env,id){
+  const {log}=ctx;
+  const active=stage=>{
+    internal(log,env.handle.runtime,stage+' '+id);
+    const state=log.internal.at(-1).result;
+    return [state.sources.value.sources.filter(x=>x.sourceId===id),state.views.value.views.filter(x=>x.viewId===id)]
+      .map(rows=>{assert(rows.length<2);return rows.length===1&&rows[0].enabled!==false;});
+  };
+  try{
+    await ctx.go('/ops/sources');await ctx.see('#add-channel');
+    const [source,view]=active('정리 직전');
+    const row='[data-delete-channel="'+id+'"]';
+    if(source||view){
+      await ctx.see(row);await ctx.click(row);await confirmDisable(ctx,id,row);
+      await ctx.reload();await ctx.snap('시험 원본 반환 '+id);
+    }
+    assert.deepEqual(active('정리 후'),[false,false]);
+    log.restore.push({stage:'시험 채널 '+id,at:now(),source,view,returned:true});
+  }catch(e){
+    log.restore.push({stage:'시험 채널 '+id,at:now(),message:failure(e),returned:false});
+    throw Object.assign(e,{cleanup:true});
+  }
+}
+async function unavailableSource(ctx,env,kind){
+  const {log,page,loc,snap,see,select,fill,click,key}=ctx;
+  const form='#channel-form [name=',save='#channel-save-selected';
+  let id,test,owned=false;
+  try{
+    await segment(ctx,'주소 없는 상태의 제출과 차단',async()=>{
+      await menuVisit(ctx,'/ops/sources');await click('#add-channel');await select(form+'kind]',kind);
+      await fill(form+'displayName]','미연결 시험 '+kind);
+      id=await loc(form+'channelId]').inputValue();
+      assert(/^\d+$/.test(id));
+      assertNoOwned(ctx,env,id);
+      owned=true;
+      await click(save);await snap('필수 입력 차단','#channel-validation');
+    });
+    if(!owned||!log.steps.at(-1).ended)return;
+    assert.equal(await loc(form+'channelId]').inputValue(),id);
+    assertNoOwned(ctx,env,id);
+    const unavailable='unavailable-'+crypto.randomUUID();
+    test=kind==='webrtc'?null:await upstream(env.primary,'sample_h264.mp4',log,'http');
+    const address=test?new URL('/'+unavailable+(kind==='http'?'.mp4':'/whep'),test.url).href:unavailable;
+    const field=kind==='webrtc'?'webrtcSourceId':kind+'Url';
+    const result={id,kind,plannedMissing:true,expectedPath:test?digest(new URL(address).pathname):null,attempted:false};
+    log.inputs.push(result);
+    await segment(ctx,'저장과 실제 연결 가능 여부 분리',async()=>{
+      await fill(form+field+']',address);
+      result.attempted=true;
+      await click(save);await see('[data-channel-progress][data-state="confirmed"]',6000);
+      await snap('저장 후 수신 전');
+      await ctx.reload();
+      const selectRow='[data-view-channel="'+id+'"]';
+      await see(selectRow);
+      await click(selectRow);await see('#channel-edit-selected');
+      await snap('저장 후 재조회',selectRow);
+      internal(log,env.handle.runtime,'미연결 원본 '+id);
+    });
+    if(result.attempted)await segment(ctx,'발행 또는 수신이 없는 로컬 입력 재생',async()=>{
+      await menuVisit(ctx,'/client/live');
+      const control='[data-source-view="'+id+'"]';
+      await see(control);await click(control);
+      const chosen=control+'[aria-selected=true]';
+      await see(chosen);
+      const video='[data-tile="0"] video';
+      // 클릭으로 이미 시작했으면 같은 타일의 요청을 중복 생성하지 않는다.
+      const pattern=new RegExp('^/client/api/views/'+id+'/webrtc/session$');
+      if(!log.requests.some(r=>r.method==='POST'&&pattern.test(new URL(r.url,ctx.base).pathname)))
+        await ctx.response(()=>key(chosen,'Enter'),pattern,'POST');
+      const row=log.requests.find(r=>r.method==='POST'&&pattern.test(new URL(r.url,ctx.base).pathname));
+      if(row){
+        await page.waitForFunction(sel=>{
+          const item=document.querySelector(sel);
+          return item&&(/오류|실패|연결할 수|준비되지|실패했|400|error|unavailable/i.test(item.innerText)||item.querySelector('video')?.videoWidth);
+        },'[data-tile="0"]',{timeout:5000}).catch(()=>{result.displayPending=true;});
+        result.play=row.n;
+      }
+      result.video=await page.locator(video).evaluateAll(nodes=>nodes.map(v=>({width:v.videoWidth,ready:v.readyState,
+        frames:v.getVideoPlaybackQuality().totalVideoFrames,tracks:v.srcObject?.getTracks().length})));
+      await snap('재생 시도 결과',video);
+      await click('#liveAllStop');await snap('재생 중단');
+    });
+  }finally{
+    try{
+      if(owned)await returnOwned(ctx,env,id);
+    }catch(e){throw Object.assign(e,{cleanup:true});}
+    finally{if(test)try{await test.close();}catch(e){throw Object.assign(e,{cleanup:true});}}
+  }
+}
+// 같은 결과가 다시 나와도 이전 렌더링과 구분하려고 질의 직전의 첫 자식을 추적한다.
+async function searchDisplay(ctx,action,expected,candidates=false){
+  const {page,log,loc}=ctx;
+  const id=candidates?'opsVlmSummaryCandidate':'opsIncidentSearch';
+  const target='#'+id+'Rows',summary='#'+id+'Summary';
+  const before=await loc(target).evaluateHandle(e=>e.firstChild);
+  try{
+    const r=await ctx.response(action,/^\/ops\/api\/events\/reviews$/,'GET',expected);
+    const body=await bodyOf(r),memory=JSON.parse(body).memorySearch;
+    const review=memory.vlmSummaryCandidateReview,raw=candidates?review.sourceCandidateReport.candidates:memory.hits;
+    assert(Array.isArray(raw));
+    const ids=raw.map(x=>candidates?x.eventId||x.observationId:x.documentId);
+    assert(ids.every(Boolean));
+    const query=expected.q||memory.query;
+    assert(query&&(!candidates||!review.error));
+    const attr=candidates?'data-vlm-summary-candidate-event':'data-incident-memory-hit';
+    const item={at:now(),request:requestIds.get(r.request()),responseSha256:digest(body),target,ids,query};
+    (log.searchDisplays??=[]).push(item);
+    const expectedText='query "' +query+'" · '+ids.length+(candidates?' VLM summary candidate':' hit');
+    await page.waitForFunction(({before,target,summary,attr,ids,expectedText})=>{
+      const root=document.querySelector(target),label=document.querySelector(summary);
+      if(!root?.firstChild||before===root.firstChild||!label?.innerText.startsWith(expectedText)||!root.getClientRects().length)return false;
+      const rows=Array.from(root.querySelectorAll('['+attr+']'));
+      return rows.length===ids.length&&rows.every((row,i)=>row.getClientRects().length&&row.getAttribute(attr)===ids[i])&&
+        (rows.length>0||root.innerText.includes('없습니다'));
+    },{before,target,summary,attr,ids,expectedText},{timeout:4000});
+    item.renderedAt=now();
+    item.summary=await loc(summary).innerText();
+    item.rows=await page.locator(target+' ['+attr+']:visible').evaluateAll((els,key)=>els.map(e=>e.getAttribute(key)),attr);
+    assert.deepEqual(item.rows,ids);
+    return r;
+  }finally{await before.dispose();}
+}
+async function incidentInputs(ctx,a){
+  const {snap,click,see,loc,select,fill,response,reload,log}=ctx;
+  const id='desk-both',row='[data-event-review-row][data-event-id="'+id+'"]';
+  const save=row+' [data-event-review-save]';
+  await segment(ctx,'대상 사건과 목록 진입',async()=>{
+    await ctx.go('/ops/events');await see(save);
+    await snap('사건별 검토 행',save);
+  });
+  if(a.id==='UI-039'){
+    for(const [field,name,value]of [['Input','q','desk-both'],['SourceFilter','sourceId','9001'],
+      ['StartTime','startTimeMs','1'],['EndTime','endTimeMs','2000000000000'],
+      ['StatusFilter','incidentStatus','in-progress'],['RuleFilter','ruleId','9301']]){
+      const sel='#opsIncidentSearch'+field;
+      await segment(ctx,'검색 조건 '+name,async()=>{
+        const r=await searchDisplay(ctx,()=>field==='StatusFilter'?select(sel,value):fill(sel,value),{[name]:value});
+        await see('#opsIncidentSearchSummary');
+        await snap('조건 적용 '+name,'#opsIncidentSearchSummary');
+        (log.matches??=[]).push({field,n:requestIds.get(r.request()),at:now(),
+          summary:await loc('#opsIncidentSearchSummary').innerText(),
+          hits:await ctx.page.locator('[data-incident-memory-hit] mark:visible').evaluateAll(els=>els.map(e=>({
+            documentId:e.closest('[data-incident-memory-hit]').dataset.incidentMemoryHit,text:e.innerText})))});
+      });
+    }
+    await segment(ctx,'필터 새 문서 복귀',async()=>{await reload();await see(save);await snap('필터 초기화',row);});
+    return;
+  }
+  const key=k=>row+' [data-event-review-field="'+k+'"]';
+  await segment(ctx,'동일 사건의 검토 상태와 분류 입력',async()=>{
+    await select(key('reviewStatus'),'reviewing');
+    await select(key('classification'),'false-positive');
+    await fill(key('note'),'현장 검토 '+a.id);
+    await fill(key('incidentId'),'incident-axis-014');
+    await select(key('incidentStatus'),'in-progress');
+    await fill(key('actionTarget'),'operator-triage-'+a.id);
+    await snap('저장 직전',save);
+    await response(()=>click(save),/^\/ops\/api\/events\/reviews\/desk-both$/,'PUT');
+    await response(reload,/^\/ops\/api\/events\/reviews$/);
+    await see(save);await snap('새 문서의 같은 사건',row);
+  });
+}
+// 실행 전 새로 생성한 격리 레지스트리에 시험 전용 참조만 추가한다. 다른 실행의 저장 파일은 열지 않는다.
+function prepareReferences(folder){
+  const registry=path.join(path.dirname(folder),'registry');
+  assert(path.basename(folder).startsWith('screen-media-')&&fs.lstatSync(registry).isDirectory());
+  const files={},owned={};
+  const imports=path.join(folder,'imports');
+  fs.mkdirSync(imports,{mode:0o700});
+  for(const name of ['va_tracking_event_1280x720_30fps_h264.mp4','va_tracking_event_long_1280x720_30fps_h264.mp4']){
+    const source=path.join('video','imports',name),dest=path.join(imports,name);
+    assert(fs.lstatSync(source).isFile());
+    fs.copyFileSync(source,dest,fs.constants.COPYFILE_EXCL);
+    owned[name]=digest(fs.readFileSync(source));
+    assert.equal(digest(fs.readFileSync(dest)),owned[name]);
+  }
+  for(const key of ['sources','views','analysis']){
+    const p=path.join(registry,key+'.json');
+    assert(fs.lstatSync(p).isFile()&&fs.lstatSync(p).nlink===1);
+    const bytes=fs.readFileSync(p);
+    files[key]=JSON.parse(bytes);
+    owned[key]={before:digest(bytes)};
+  }
+  const {profiles,rules,vaRules}=files.analysis,{sources}=files.sources,{views}=files.views;
+  const add=(rows,field,from,id,props)=>{
+    const matches=rows.filter(x=>x[field]===from);
+    assert.equal(matches.length,1);
+    assert(!rows.some(x=>x[field]===id));
+    const item={...structuredClone(matches[0]),[field]:id,...props};
+    rows.push(item);
+    return item;
+  };
+  // 연결 전용 행이므로 원본의 조회·변경과 구분한다. 송신이나 자동 실행은 구성하지 않는다.
+  add(profiles,'id','9101','9694',{name:'비활성 프로필',enabled:false});
+  add(rules,'id','9201','9794',{name:'비활성 템플릿',enabled:false});
+  for(const [id,profile,template]of [['9893','9693','9201'],['9883','9101','9793'],['9894','9694','9201'],['9884','9101','9794']]){
+    const row=add(vaRules,'id','9301',id,{name:'참조 점검 '+id,enabled:false});
+    row.analysis.profileId=profile;
+    row.templateStart.ruleId=template;
+  }
+  assert(!profiles.some(x=>x.id==='9693')&&!rules.some(x=>x.id==='9793'));
+  for(const [id,rule,active]of [['94096','9896',true],['94097','9897',false]]){
+    const file='channel-'+id+'.mp4',label='격리 채널 '+id;
+    fs.copyFileSync(path.join(folder,'sample_h264.mp4'),path.join(folder,file),fs.constants.COPYFILE_EXCL);
+    add(sources,'sourceId','9001',id,{displayName:label,file,canonicalSourceKey:'file:'+file,enabled:active,recording:undefined});
+    add(views,'viewId','9001',id,{displayName:label,sourceId:id,defaultRuleId:rule,allowedRuleIds:[rule],enabled:!active});
+    add(vaRules,'id','9301',rule,{name:'비활성 검증 '+id,source:{kind:'file',file},enabled:false});
+  }
+  for(const [key,data]of Object.entries(files)){
+    const p=path.join(registry,key+'.json');
+    const bytes=JSON.stringify(data);
+    assert.equal(digest(fs.readFileSync(p)),owned[key].before);
+    fs.writeFileSync(p,bytes);
+    owned[key].after=digest(bytes);
+    assert.equal(digest(fs.readFileSync(p)),owned[key].after);
+  }
+  return owned;
+}
+async function ruleReferences(ctx,a){
+  const {page,loc,click,see,response,snap,log}=ctx;
+  if(a.id==='UI-056'){
+    await segment(ctx,'사건의 승인 보류 링크에서 수동 초안 진입',
+      async()=>{
+        await ctx.go('/ops/events');
+        await visitManualDraft(ctx,{id:'RULE-104',control:'[data-approval-gated-rule-draft-route]'});
+        await snap('검증 요약과 승인 상태','.ops-approval-gated-rule-draft-card');
+      });
+    return;
+  }
+  await segment(ctx,'메뉴에서 규칙 목록',async()=>{
+    await menuVisit(ctx,'/ops/rules');
+    await see('#opsRulesRefresh');
+    await page.locator('[data-ops-rule-id="9301"]').first().waitFor({state:'attached'});
+    await snap('규칙 화면과 초기 참조','#opsRulesValidationList');
+  });
+  await segment(ctx,'카탈로그 재조회와 검증 목록',async()=>{
+    await response(()=>click('#opsRulesRefresh'),/^\/ops\/api\/rules\/catalog$/);
+    await see('#opsRulesValidationList');
+    log.matrix=await loc('#opsRulesValidationList').innerText();
+    await snap('일치하지 않는 참조','#opsRulesValidationList');
+  });
+  if(a.id==='UI-110'){
+    await segment(ctx,'같은 사건의 수동 승인 후보와 검증 결과',async()=>{
+      await see('[data-vlm-rule-draft-index="0"]');
+      await snap('저장 전 승인과 적용 경로','[data-vlm-rule-draft-card="0"]');
+      await click('#opsVlmRuleDraftRefresh');
+      await snap('재조회한 승인 후보','#opsVlmRuleDraftBridgeStatus');
+    });
+    return;
+  }
+  const ids={'RULE-093':['9893','9883'],'RULE-094':['9894','9884'],'RULE-096':['9896','9897']}[a.id];
+  for(const id of ids)await segment(ctx,'참조 검사 '+id,async()=>{
+    await ctx.reload();await click('#opsAddVaRuleBtn');
+    const item='[data-ops-rule-action="view-va"][data-ops-rule-id="'+id+'"]';
+    await see(item);await click(item);
+    await see('#opsRulesComposerEdit');await click('#opsRulesComposerEdit');
+    await see('#opsRulesComposerSave');
+    await internalRuleForm(ctx,'저장 전 '+id);
+    await snap('편집 참조 '+id,'#opsRulesComposerSave');
+    // 의도적으로 다른 참조로 대체하지 않고 화면이 제공한 원래 값과 저장 거부를 기록한다.
+    const save=loc('#opsRulesComposerSave');
+    const initial=log.forms.at(-1).fields;
+    const value=field=>initial.find(x=>x.id==='opsVaRule'+field+'Select')?.value;
+    const expected={'9893':['Profile','9693'],'9883':['TemplateSeed','9793'],
+      '9894':['Profile','9694'],'9884':['TemplateSeed','9794'],'9896':['Channel','94096'],'9897':['Channel','94097']}[id];
+    const current=value(expected[0]);
+    if(await save.isEnabled()&&(current===expected[1]||current===''&&expected[0]==='TemplateSeed'))await click('#opsRulesComposerSave');
+    await snap('저장 가능 여부 '+id,'#opsRulesValidationList');
+    await internalRuleForm(ctx,'검사 뒤 '+id);
+  });
+}
+async function reviewCard(ctx,a){
+  const {page,log,loc,snap,select,fill,click,response,reload,see}=ctx;
+  const row='[data-event-review-row][data-event-id="desk-both"]';
+  const field=k=>row+' [data-event-review-field="'+k+'"]',save=row+' [data-event-review-save]';
+  await segment(ctx,'연결 사건과 검토 대상',async()=>{
+    await ctx.go('/ops/events');await see(save);
+    await snap('기준 사건의 검토 카드',row);
+    if(a.id==='EVT-049'){
+      await response(()=>select('#eventRecordsEvidenceSelect','snapshot'),/^\/ops\/api\/events\/status$/,'GET',{evidence:'snapshot'});
+      await see(row);
+      await snap('스냅샷 필터 적용','#eventRecordsEvidenceSelect');
+      return;
+    }
+    const sel=row+' [data-testid="ops-vlm-event-review-card"]';
+    await see(sel);
+    log.card=await loc(sel).innerText();
+    log.semantic=await page.locator(row+' [data-event-semantic-field]').evaluateAll(nodes=>nodes.map(x=>({
+      field:x.dataset.eventSemanticField,value:x.innerText,shown:!!x.getClientRects().length})));
+    await snap('시험 관측과 설명',sel);
+  });
+  if(a.id==='UI-045'){
+    await segment(ctx,'요약문 검색과 검토 후보',async()=>{
+      await searchDisplay(ctx,()=>fill('#opsIncidentSearchInput','라인'),{q:'라인'},true);
+      await see('#opsVlmSummaryCandidateRows');
+      await snap('실제 후보와 일치 문구','#opsVlmSummaryCandidateRows');
+    });
+  }
+  if(a.id==='UI-046'){
+    await segment(ctx,'일치하는 사건의 수동 초안 경로',async()=>{
+      const sel=row+' [data-incident-rule-draft-route]';
+      await see(sel);await snap('사건의 초안 링크',sel);
+      const url=new URL(await loc(sel).getAttribute('href'),ctx.base);
+      assert(url.origin===ctx.base&&url.pathname==='/ops/rules');
+      await click(sel);await page.waitForURL(url.href);
+      const cards=page.locator('[data-vlm-rule-draft-card]').filter({has:page.locator('.chip',{hasText:/^desk-both$/})});
+      await snap('초안 경로 도착','#opsVlmRuleDraftBridgeStatus');
+      await cards.first().waitFor({state:'visible',timeout:4000});
+      assert.equal(await cards.count(),1);
+      const index=await cards.getAttribute('data-vlm-rule-draft-card');
+      assert(/^\d+$/.test(index));
+      const control='[data-vlm-rule-draft-index="'+index+'"]';
+      assert(await cards.locator(control).isVisible());
+      log.draftCard={at:now(),event:'desk-both',index,text:await cards.innerText()};
+      await snap('이동한 초안','[data-vlm-rule-draft-card="'+index+'"]');
+    });
+  }
+  if(a.id!=='UI-035')return;
+  for(const [action,target]of [['accept','summary'],['dismiss','falsePositiveHints'],['review-needed','operatorReviewQuestions']]){
+    await segment(ctx,'검토 저장 '+action,async()=>{
+      await select(field('vlmActionTarget'),target);
+      await select(field('vlmAction'),action);
+      const note='수동 검토 '+action;
+      await fill(field('vlmActionNote'),note);
+      await snap('조작한 행',save);
+      await response(()=>click(save),/^\/ops\/api\/events\/reviews\/desk-both$/,'PUT');
+      await response(reload,/^\/ops\/api\/events\/reviews$/);
+      await see(save);
+      await snap('다시 연 검토 행 '+action,row);
+    });
+  }
+}
+// 단독 입력은 새 격리 서버에만 만들며, 누락 연결의 복구와 재생에는 브라우저의 저장·시청 버튼만 쓴다.
+async function repairSource(ctx,env){
+  const {log,base,page,see,click,snap,loc,reload,key}=ctx;
+  const id='95802',route='/ops/api/sources',row='[data-view-channel="'+id+'"]';
+  const input={sourceId:id,displayName:'단독 입력 '+id,kind:'rtsp',enabled:true,tags:[],
+    ownerGroup:'',site:'',group:'',floor:'',zone:'',recording:{enabled:false,continuousMaxBytes:10737418240,
+      continuousMaxAgeMs:604800000,eventMaxBytes:10737418240,eventMaxAgeMs:604800000,storagePath:'',revision:1},
+    rtspUrl:'rtsp://127.0.0.1:'+env.primary.rtsp+'/dhseo?file=sample_h264.mp4&owner='+crypto.randomUUID()};
+  const before=log.internal.at(-1).result;
+  assert(!before.sources.value.sources.some(x=>x.sourceId===id)&&!before.views.value.views.some(x=>x.viewId===id));
+  let created=false;
+  try{
+    const res=await page.request.post(base+route,{data:input,headers:{Origin:base},maxRedirects:0,timeout:5000});
+    try{
+      created=[200,201].includes(res.status());
+      log.preparation=[{stage:'단독 입력 준비',at:now(),route,method:'POST',input,status:res.status(),sha256:digest(await res.body())}];
+    }finally{await res.dispose();}
+    internal(log,env.handle.runtime,'입력 단독');
+    await segment(ctx,'입력만 있는 채널에서 연결 복구',async()=>{
+      assert(created);
+      await menuVisit(ctx,'/ops/sources');await see(row);
+      await click(row);await click('#channel-edit-selected');
+      assert.equal(await loc('#channel-form [name=channelId]').inputValue(),id);
+      await snap('연결 없이 재진입','#channel-save-selected');
+      await click('#channel-save-selected');await see('[data-channel-progress][data-state="confirmed"]',6000);
+      await reload();await click(row);await snap('복구 후 상세','#channel-edit-selected');
+      internal(log,env.handle.runtime,'연결 확인');
+      await click('[data-channel-watch][href="/client/live#view='+id+'"]');
+      const chosen='[data-source-view="'+id+'"][aria-selected=true]';
+      await see(chosen);await key(chosen,'Enter');
+      try{await frames(ctx,'[data-tile="0"] video');await snap('복구 후 영상');}
+      finally{await click('#liveAllStop');}
+    });
+  }finally{
+    await returnOwned(ctx,env,id);
+  }
+}
+// 창을 연 채로 기존 승인된 시험 채널의 규칙 출력을 확인하고, 진입 전 사건은 새 관측에서 제외한다.
+async function rulePlayback(ctx,a,env){
+  const {log,page,click,see,snap,loc,key,go}=ctx;
+  const n=Number(a.id.slice(-3)),rule=String(9300+(n<45?n-40:n-41));
+  const start=log.internal[0].result;
+  const va=start.analysis.value.vaRules.find(x=>x.id===rule);
+  const template=start.analysis.value.rules.find(x=>x.id===va.templateStart.ruleId);
+  const source=start.sources.value.sources.find(x=>x.file===va.source.file);
+  const view=start.views.value.views.find(x=>x.sourceId===source.sourceId&&x.allowedRuleIds.includes(rule));
+  const type=extract(a,'eventType');
+  assert(view&&template.event.type===type);
+  const vid=view.viewId;
+  const opened={at:now(),rule,template:template.id,type,view:vid,source:source.sourceId};
+  log.rulePlay=opened;
+  await segment(ctx,'규칙과 연결된 입력 목록',async()=>{
+    await menuVisit(ctx,'/ops/rules');
+    await click('#opsAddVaRuleBtn');
+    const button='[data-ops-rule-copy-id="'+rule+'"][data-ops-rule-copy-kind="client"]';
+    await see(button);
+    const actual=await loc(button).getAttribute('data-ops-rule-copy-view');
+    opened.listView=actual;
+    await snap('등록 규칙과 뷰',button);
+    await click('[data-ops-rule-action="view-va"][data-ops-rule-id="'+rule+'"]');
+    await snap('저장된 분석 설정','#opsVaRuleNameInput');
+  });
+  if(opened.listView!==vid)throw Error('등록 규칙의 표시 뷰 불일치');
+  if(a.id==='RULE-045'){
+    // 같은 재생에서 나온 선 교차와 방향 설정은 다른 조건으로 읽되 영상을 다시 시작하지 않는다.
+    const prior=env.sameLine;
+    assert(prior&&prior.rule===rule&&prior.view===vid&&prior.template===template.id&&prior.type===type);
+    opened.shared=prior.record;
+    return;
+  }
+  const video='[data-tile="0"] video';
+  await segment(ctx,'실제 분석 영상과 신규 사건',async()=>{
+    const store=env.handle.runtime.eventStoragePath;
+    const first=fs.readFileSync(store);
+    opened.before=digest(first);
+    // 규칙 출력 URL로 진입한 뒤 재생은 선택된 소스의 키 입력으로 요청한다.
+    await go('/client/live#view='+vid+'&mode=va-rule&rule='+rule);
+    const selected='[data-source-view="'+vid+'"][aria-selected=true]';
+    await see(selected);
+    try{
+      await key(selected,'Enter');
+      await frames(ctx,video);
+      await snap('실제 규칙 재생',video);
+      const el=await loc(video).elementHandle();
+      // 기존 사건 관찰 기한 안에서 새로 추가된 동일 종류의 기록과 실제 재생 상태를 함께 보존한다.
+      const deadline=performance.now()+36000;
+      opened.samples=[];
+      do{
+        const media=await el.evaluate(v=>({time:v.currentTime,frames:v.getVideoPlaybackQuality().totalVideoFrames,
+          ended:v.ended,active:v.srcObject?.active,connected:v.isConnected}));
+        const all=fs.readFileSync(store);
+        assert(all.subarray(0,first.length).equals(first),'사건 기록 교체');
+        const hits=[];
+        for(const line of all.subarray(first.length).toString().split('\n').slice(0,-1)){
+          if(!line)continue;
+          const event=JSON.parse(line);
+          if(event.eventType!==type||!event.eventId)continue;
+          hits.push({id:event.eventId,sha256:digest(line),track:event.trackId,rule:event.metadata?.ruleId||
+            event.metadata?.eventRuleId||event.ruleId,phase:event.scenarioPhase,stream:event.streamId});
+        }
+        opened.progress=media;
+        opened.samples.push({at:now(),bytes:all.length,media,hits});
+        if(hits.some(x=>x.track>0&&x.stream&&[rule,template.id].some(key=>String(x.rule).split(':').at(-1)===key)
+            &&(n<48||x.phase==='confirmed'))){opened.stopReason='해당 규칙 사건 기록';break;}
+        if(media.ended||!media.connected||media.active===false){opened.stopReason='영상 종료';break;}
+        await new Promise(resolve=>setTimeout(resolve,100));
+      }while(performance.now()<deadline);
+      opened.stopReason??='기록 관찰 기한';
+      await el.dispose();
+    }finally{
+      await click('#liveAllStop');await snap('재생 정지',video);
+      const end=fs.readFileSync(store);
+      opened.after=digest(end);
+      opened.appendOnly=end.subarray(0,first.length).equals(first);
+      if(opened.appendOnly&&end.length>first.length)opened.events=log.save('events',end.subarray(first.length));
+    }
+  });
+  await segment(ctx,'같은 실행의 사건 목록 대조',async()=>{
+    await ctx.response(()=>go('/ops/events'),/^\/ops\/api\/events\/reviews$/);
+    await snap('발생 이력','#eventRecordSummary');
+  });
+}
+
+async function axisVisit(ctx,a,env,roleTab){
+  if(a.id==='SRC-002')return repairSource(ctx,env);
+  if(/^RULE-0(4[1-9]|5[0-3])$/.test(a.id))return rulePlayback(ctx,a,env);
+  if(['RULE-093','RULE-094','RULE-096','UI-056','UI-110'].includes(a.id))return ruleReferences(ctx,a);
+  if(['EVT-049','UI-032','UI-035','UI-045','UI-046'].includes(a.id))return reviewCard(ctx,a);
+  const {log,page,loc,see,snap,click,go}=ctx;
+  if(a.id==='UI-020'||a.id==='UI-021'||a.id==='UI-009')return workspaces(ctx,a,roleTab);
+  if(['UI-025','UI-028','UI-029','UI-030','UI-034'].includes(a.id))return profileObservation(ctx,a);
+  if(['AUTH-012','AUTH-013'].includes(a.id)){
+    if(a.id==='AUTH-013'){
+      // 이력은 계정 준비에만 사용한다. 검사 대상인 허용 목록·상세 조회와 섞지 않는다.
+      const at=now();
+      await changeRequired(ctx,roleTab,'audithistory013',trialSecret(),env.handle.runtime.auth.usersFile);
+      log.preparation=[{stage:'격리 시험 계정 이력',start:at,end:now(),until:log.actions.length}];
+    }
+    return accountScope(ctx,env);
+  }
+  if(['UI-014','UI-039'].includes(a.id))return incidentInputs(ctx,a);
+  if(a.batch==='user-media')return unavailableSource(ctx,env,{'SRC-003':'http','SRC-004':'whep','SRC-005':'webrtc'}[a.id]);
+  if(a.id==='UI-001'){
+    await segment(ctx,'설정 후 홈 원문과 로그인 이동',async()=>{
+      await go('/');await snap('익명 홈 재진입','[data-testid="auth-login-form"]');
+    });
+    return;
+  }
+  if(a.route==='/setup'){
+    await segment(ctx,'설정 완료 후 익명 사용자 접근',async()=>{
+      await go('/setup');await snap('설정 이후 진입','[data-testid="auth-login-form"]');
+    });
+    return;
+  }
+  if(a.id==='UI-018'){
+    for(const route of ['/lab','/lab/index.html','/unlisted-step3-page'])await segment(ctx,'이전 또는 미등록 화면 '+route,async()=>{await go(route);await snap('직접 경로 결과 '+route,'body');});
+    return;
+  }
+  if(a.id==='SAFE-054'||a.id==='UI-047'){
+    await segment(ctx,'탐색 자료 적용 전후와 자격 증명 차단',async()=>{
+      if(a.route==='/ops'){await go(a.route);await snap('기본 진입','header.app-chrome');}
+      await menuVisit(ctx,'/ops/sources');
+      await click('#add-channel');await ctx.select('#channel-form [name=kind]','onvif');
+      const field='#onvifProbeDraftInput',gate='#onvifCredentialGateStatus';
+      await snap('초기 인증 공급자',gate);
+      const fixture=fs.readFileSync('test/fixtures/onvif_probe_result_stub.json','utf8');
+      assert.equal(digest(fixture),'a11e153de1152a6f9886f552b3c47cb13037edbcba71b3e0b3d5f45f93b2e68e');
+      await ctx.fill(field,fixture);
+      await ctx.select('#onvifProbeProfileSelect','field-sub-h264');
+      await click('#onvifProbeDraftApply');await snap('시험용 프로필 적용',gate);
+      await click('#onvifProbeDraftClear');
+      await ctx.fill(field,fixture.replaceAll('rtsp://','rtsp://example:invalid@'));
+      await snap('주소 내 인증 표기 차단','#onvifProbeDraftStatus');
+      await click('#onvifProbeDraftClear');await snap('초안 해제',gate);
+    });
+    return;
+  }
+  if(['SRC-066','UI-109'].includes(a.id)){
+    await segment(ctx,'동일 채널과 뷰 생성·편집 후 재조회',async()=>{
+      await menuVisit(ctx,'/ops/sources');await camera(ctx,a,roleTab);
+    });
+    return;
+  }
+  if(a.id==='UI-036'){
+    await segment(ctx,'목록 필터·후보 적용 후 저장 전 취소',async()=>{
+      await menuVisit(ctx,'/ops/rules');await visitManualDraft(ctx,a);
+      // 폼이 직접 조회하지 않은 경우 별도 읽기를 메뉴 동작의 결과로 인정하지 않는다.
+      const r=await page.request.get(ctx.base+'/lab/analysis/rules',{maxRedirects:0,timeout:5000});
+      try{
+        const bytes=await r.body();
+        log.auxiliary={stage:'저장 전 보조 조회',method:'GET',route:'/lab/analysis/rules',at:now(),
+          tab:tabIds.get(page),status:r.status(),sha256:digest(bytes),size:bytes.length};
+      }finally{await r.dispose();}
+      await snap('저장 전 편집 종료','#opsRulesComposerSave');
+    });
+    return;
+  }
+  throw Error('unmapped supplemental action '+a.id);
+}
+
 async function visit(ctx,a,env,newTab,roleTab,creds,bootstrap){
+  if(ctx.log.observationOnly==='axis-evidence')return axisVisit(ctx,a,env,roleTab);
   const {go,attempt,snap,loc,click,see,page,mark}=ctx;
   await go(ctx.log.observationOnly==='display-binding'&&a.id==='RULE-104'?'/ops/events':a.route);
   if(a.route==='/ops/recordings')await attempt('최초 조회',()=>loc('#opsRecordingChannelFilter option[value="9001"]').waitFor({state:'attached'}));
@@ -2253,9 +3397,9 @@ export function userSession(root,mode){
   const bootstrap={};
   // 보완 묶음에서는 앞선 입력 오류·수정·역할 관측을 다시 소비하지 않는다.
   const subset=read(path.join(root,'approval.json')).supplement;
-  let draftInput;
-  const setupShots=subset?.observation==='display-binding'&&mode==='user-people'
-    ?Object.assign([],{dir:path.join(root,mode),key}):undefined;
+  let draftInput,referenceInput;
+  const setupShots=['display-binding','axis-evidence'].includes(subset?.observation)&&mode==='user-people'
+    ?Object.assign([],{dir:path.join(root,mode),key,scan:subset.observation==='axis-evidence'}):undefined;
   if(setupShots)assert(fs.lstatSync(setupShots.dir).isDirectory());
   const sourceFollowup=!!subset&&mode==='user-media'&&areas.every(a=>a.id.startsWith('SRC-'));
   const privacyFollowup=!!subset&&(mode==='user-dashboard'||mode==='user-access');
@@ -2263,6 +3407,10 @@ export function userSession(root,mode){
     setup:mode==='user-people'?args=>setupAdmin(bootstrap,args,setupShots):undefined,
     prepareFiles(folder){
       if(subset?.observation==='display-binding'&&mode==='user-rules')draftInput=prepareManualDraft(folder);
+      if(subset?.observation==='axis-evidence'){
+        if(mode==='user-rules')referenceInput=prepareReferences(folder);
+        if(['user-rules','user-incidents'].includes(mode))draftInput=prepareManualDraft(folder,mode==='user-incidents');
+      }
       if(mode==='user-people')for(const id of ['auditauth0280','auditauth0290','auditauth0291'])
         fs.copyFileSync(path.join(folder,'sample_h264.mp4'),path.join(folder,id+'.mp4'),fs.constants.COPYFILE_EXCL);
       for(const a of areas.filter(a=>['CLIENT-002','MEDIA-017','VMS-LIVE'].includes(a.id)))
@@ -2309,7 +3457,7 @@ export function userSession(root,mode){
             page.setDefaultTimeout(mode==='user-media'?5500:1750);
             page.setDefaultNavigationTimeout(7500);
             await page.setViewportSize(a.viewport);
-            if(mode==='user-media')await observeVideo(page);
+            if(mode==='user-media'||(subset?.observation==='axis-evidence'&&role==='viewer'))await observeVideo(page);
             const tab=log.tabs.length+1;
             const item={tab,role,title,loginId:holder.loginId};
             log.tabs.push(item);
@@ -2338,18 +3486,19 @@ export function userSession(root,mode){
               log.original=log.save('original',bytes);
             }
             if(draftInput)log.draftInput=draftInput;
+            if(referenceInput)log.referenceInput=referenceInput;
             internal(log,runtime,'시작');
             const ctx=await roleTab(a.role,'주 화면');
             const privacyOnly=privacyFollowup&&(a.route==='/ops/vlm'||a.id==='SAFE-024');
             // 이전 신청 창의 제한으로 막힌 동작만 별도의 사전 결속된 묶음에서 관찰한다.
             if(['release-target','assignment-scope','control-followup'].includes(subset?.observation))log.observationOnly=subset.observation;
             if(subset?.observation==='access-window'&&a.id.startsWith('VMS-'))log.observationOnly=subset.observation;
-            if(subset?.observation==='display-binding'){
+            if(['display-binding','axis-evidence'].includes(subset?.observation)){
+              if(subset.observation==='axis-evidence')log.steps=[];
               log.observationOnly=subset.observation;
-              if(setupShots){
+              if(setupShots&&(!setupShots.scan||a.route==='/setup'||a.id==='UI-001')){
                 // 하나의 설정 관측을 공유하는 조건은 같은 요청과 원본 지문을 참조한다.
-                if(!bootstrap.screens)bootstrap.screens=setupShots.map(({entry,bytes})=>({...entry,shot:log.save('jpg',bytes)}));
-                log.bootstrap=bootstrap;
+                log.bootstrap={...bootstrap,screens:setupShots.map(({entry,bytes})=>({...entry,shot:log.save('jpg',bytes)}))};
               }
             }else if(sourceFollowup||privacyOnly)log.observationOnly=sourceFollowup?'source-return':'cloud-guard';
             await ctx.attempt('주 조작',()=>visit(ctx,a,env,name=>roleTab(a.role,name),roleTab,creds,bootstrap));
@@ -2383,10 +3532,18 @@ export function userSession(root,mode){
               actionCount:log.actions.length,screenCount:log.screens.length,requestCount:log.requests.length,
               stages:log.internal.map(x=>x.stage),firstError:log.errors[0],reason:log.errors.length?log.errors.map(e=>e.step):!log.screens.length?['화면 원본 없음']:[],restoration:log.restore.length,
               status:log.screens.length?'판정 대기':'선행 근거 부족'}));
+            if(log.steps)for(const o of log.observations){
+              o.intervals=log.steps.flatMap((step,i)=>step.axes.includes(o.key.split('/').at(-1))?[i]:[]);
+              o.setup=setupInterval(log,o.key.split('/').at(-1));
+              o.status=observationStatus(log,o);
+              delete o.actionCount;delete o.screenCount;delete o.requestCount;
+            }
             const json=JSON.stringify(log);
             for(const s of Object.values(secrets))assert(!json.includes(s),'account secret in user trace');
             const r=file(dir,a.id+'.json',log);
-            records.push({id:a.id,sha256:r.sha256});log.progress('부분 원본',r);
+            const record={id:a.id,sha256:r.sha256};
+            if(a.id==='RULE-044'&&log.rulePlay)env.sameLine={...log.rulePlay,record};
+            records.push(record);log.progress('부분 원본',r);
           }
           if(fatal)throw fatal;
         }
