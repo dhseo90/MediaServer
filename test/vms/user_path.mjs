@@ -44,6 +44,17 @@ export function criteria(root,mode){
     areas=areas.filter(a=>supplement.ids.includes(a.id));
     assert.deepEqual(areas.map(a=>a.id),supplement.ids);
     assert.deepEqual(planInput.areas,areas);
+    if(supplement.observation!==undefined){
+      if(supplement.observation==='access-window'){
+        assert.equal(mode,'user-people');
+        assert.deepEqual(supplement.ids,['AUTH-023','VMS-AUTH','VMS-USERS']);
+      }else{
+        assert.equal(supplement.observation,'release-target');
+        assert(['user-access','user-incidents'].includes(mode));
+        const targets=mode==='user-access'?['SAFE-050']:['EVT-049','EVT-052','UI-043','UI-044','UI-052','UI-059','UI-060','VMS-EVENTS'];
+        assert.deepEqual(supplement.ids,targets);
+      }
+    }
   }
   assert(areas.length);
   return {areas,key};
@@ -1114,7 +1125,7 @@ async function rules(ctx,a){
     }
     if(await loc('#opsEventRuleConfidenceInput').isVisible()){
       await fill('#opsEventRuleConfidenceInput','1.01');await snap('상한 초과','#opsEventRuleConfidenceInput');
-      await fill('#opsEventRuleConfidenceInput','0.37');
+      await fill('#opsEventRuleConfidenceInput',extract(a,'minConfidence')||'0.37');
     }
   }else{
     await fill('#opsVaRuleNameInput',a.id+' 사용자 입력');
@@ -1140,7 +1151,15 @@ async function rules(ctx,a){
     }
     if(n===8)await select('#opsVaRuleEnabledInput','false');
     if(a.id!=='VMS-RULES')await attempt('도형',async()=>{
-      await click('#opsVaRuleGeometryClearBtn');await snap('점 없음');await click('#opsVaRuleGeometryDefaultBtn');
+      await click('#opsVaRuleGeometryClearBtn');await snap('점 없음');
+      // 좌표가 지정된 시험은 기본 도형으로 바꾸지 않고 실제 영상 위에서 순서대로 점을 찍는다.
+      const input=a.conditions[0].input;
+      if(input.includes('polygon=')){
+        const points=JSON.parse(/polygon=(\[\[.*?\]\])/.exec(input)?.[1]);
+        assert(points.length>=3&&points.every(p=>Array.isArray(p)&&p.length===2&&
+          p.every(v=>Number.isFinite(v)&&v>=0&&v<=1)));
+        await drawLine(ctx,points);
+      }else await click('#opsVaRuleGeometryDefaultBtn');
       if(n===12||n===13){await click('#opsVaRuleGeometryDeleteLastBtn');await snap('최소점');await click('#opsVaRuleGeometryUndoBtn');}
     });
   }
@@ -1394,7 +1413,7 @@ async function appearance(ctx,label){
     if(before!==await loc('html').getAttribute('data-theme')&&await loc('#themeToggleBtn:visible').isVisible())await ctx.click('#themeToggleBtn:visible');
   }
 }
-async function drawLine(ctx){
+async function drawLine(ctx,points=[[0.19,0.21],[0.82,0.73]]){
   const player='#opsVaRulePreviewVideo';
   const {page,click,snap,loc,mark,attempt}=ctx;
   await click('#opsVaRulePreviewStartBtn');
@@ -1408,10 +1427,10 @@ async function drawLine(ctx){
       return [b.x+(b.width-w)/2,b.y+(b.height-h)/2,w,h];
     });
     assert(bounds.every(Number.isFinite)&&bounds[2]>0&&bounds[3]>0);
-    for(const [u,v] of [[0.19,0.21],[0.82,0.73]]){
+    for(const [u,v] of points){
       mark('영상 좌표',player,{u,v,bounds});
       await page.mouse.click(bounds[0]+u*bounds[2],bounds[1]+v*bounds[3]);
-      await snap('영상 위 선분','#opsVaRuleGeometryPointCountText');
+      await snap(points.length>2?'영상 위 다각형':'영상 위 선분','#opsVaRuleGeometryPointCountText');
     }
   }finally{await click('#opsVaRulePreviewStopBtn');}
 }
@@ -1623,12 +1642,19 @@ async function account(ctx,a,roleTab,creds,bootstrap){
       await click('#user-edit-selected');
       await snap('마지막 관리자 보호','#user-form [name=enabled]');
       await select('#user-form [name=role]','operator');
-      await click('#user-save-selected');
-      await snap('마지막 관리자 역할 변경 거부');
+      // 두 요청 각각의 실제 응답과 상태 표시를 분리해 보관한다.
+      const observeDenial=async(action,pattern,method,label)=>{
+        const result=await ctx.response(action,pattern,method);
+        const body=await bodyOf(result).catch(()=>null);
+        const message=body&&JSON.parse(body.toString('utf8')).error;
+        if(message)await attempt(label+' 표시 시점',()=>ctx.page.getByText(message,{exact:true}).first().waitFor({state:'visible'}));
+        await snap(label);
+      };
+      await observeDenial(()=>click('#user-save-selected'),/^\/ops\/api\/users\/admin$/,'PUT','마지막 관리자 역할 변경 거부');
       await reload();
       const button='[data-user-action-username="admin"][data-user-set-enabled=false]';
-      await click(button);await click(button);
-      await snap('마지막 관리자 비활성화 거부');
+      await click(button);
+      await observeDenial(()=>click(button),/^\/ops\/api\/users\/admin\/disable$/,'POST','마지막 관리자 비활성화 거부');
       return;
     }
     await click('#user-close');await click('#user-audit-refresh');return;
@@ -1793,6 +1819,15 @@ async function visit(ctx,a,env,newTab,roleTab,creds,bootstrap){
   if(a.route==='/ops/recordings')await attempt('최초 조회',()=>loc('#opsRecordingChannelFilter option[value="9001"]').waitFor({state:'attached'}));
   if(await loc('#themeToggleBtn:visible').isVisible()&&await loc('html').getAttribute('data-theme')!==a.theme)await click('#themeToggleBtn:visible');
   await snap('진입',a.control);
+  if(ctx.log.observationOnly==='access-window')return;
+  if(ctx.log.observationOnly==='release-target'){
+    if(a.route!=='/ops/events')await go('/ops/events');
+    await eventActions(ctx,true);
+    const peer=await roleTab(a.role==='operator'?'admin':'operator','별도 발급 권한 확인');
+    await peer.go('/ops/events');
+    await eventActions(peer,true);
+    return;
+  }
   if(a.batch==='user-rules'&&a.conditions[1].requirement.startsWith('전송 금지:')){
     await attempt('명시된 조회 전용 경로',async()=>{
       const reader=await roleTab(a.role,'변경 전 조회 전용');
@@ -1948,6 +1983,9 @@ export function userSession(root,mode){
             internal(log,runtime,'시작');
             const ctx=await roleTab(a.role,'주 화면');
             const privacyOnly=privacyFollowup&&(a.route==='/ops/vlm'||a.id==='SAFE-024');
+            // 이전 신청 창의 제한으로 막힌 동작만 별도의 사전 결속된 묶음에서 관찰한다.
+            if(subset?.observation==='release-target')log.observationOnly='release-target';
+            if(subset?.observation==='access-window'&&a.id.startsWith('VMS-'))log.observationOnly=subset.observation;
             if(sourceFollowup||privacyOnly)log.observationOnly=sourceFollowup?'source-return':'cloud-guard';
             await ctx.attempt('주 조작',()=>visit(ctx,a,env,name=>roleTab(a.role,name),roleTab,creds,bootstrap));
             if(/^VMS-(TIMELINE|SEARCH|SEARCH-DETAIL|EVIDENCE|SHELL|SCENARIOS|RULES)$/.test(a.id))
@@ -1962,7 +2000,7 @@ export function userSession(root,mode){
               });
             }
             internal(log,runtime,'새로고침 후');
-            if(!log.observationOnly)await extraVisits(a,ctx,roleTab,creds,bootstrap,env);
+            if(!log.observationOnly||log.observationOnly==='access-window')await extraVisits(a,ctx,roleTab,creds,bootstrap,env);
           }catch(e){
             log.errors.push({step:'준비 또는 종료',message:failure(e)});
             if(e.cleanup)fatal=e;
@@ -2085,7 +2123,8 @@ async function eventActions(ctx,bundleOnly=false){
   });
   // 같은 이름의 버튼이 두 목록에 있다. 사건을 지정하고 각 목록의 사용자 조작을 따로 기록한다.
   for(const parent of ['#opsOperationalActionPackRows','#eventRecordRows'])await attempt('공개용 묶음 받기 '+parent,async()=>{
-    const button=parent+' button[data-release-safe-evidence-bundle][data-evidence-bundle*="desk-both"]:visible';
+    // 다른 사건도 같은 사진을 가리킬 수 있으므로 파일 경로가 아닌 사건 키의 정확한 값을 선택한다.
+    const button=parent+' button[data-release-safe-evidence-bundle][data-evidence-bundle*=\'"eventId":"desk-both"\']:visible';
     await see(button);
     const target=loc(button);
     assert.equal(await page.locator(button).count(),1);
@@ -2094,7 +2133,7 @@ async function eventActions(ctx,bundleOnly=false){
     await target.scrollIntoViewIfNeeded();
     await snap('발급 전 '+parent,button.slice(0,-8));
     const download=page.waitForEvent('download',{timeout:7500}).catch(()=>null);
-    const issued=await ctx.response(()=>click(button),/^\/lab\/analysis\/events\/evidence\/bundle-token$/,'GET',{eventId:'desk-both'});
+    const issued=await ctx.response(()=>click(button),/^\/lab\/analysis\/events\/evidence\/bundle-token$/,'GET',{eventId:'desk-both',releaseSafe:'1'});
     if(issued.ok()){
       await snap('발급 응답 '+parent);
       if(!await download)throw Error('공개용 다운로드 전달 미관측');
@@ -2129,13 +2168,17 @@ async function extraVisits(a,ctx,roleTab,creds,bootstrap,env){
   const visits=[...a.visit];
   if(a.role!=='anonymous'&&!visits.some(v=>v.role==='viewer'&&v.route===a.route))
     visits.push({role:'viewer',route:a.route.startsWith('/client')?'/ops/sources':a.route,control:'거부'});
+  const accessOnly=log.observationOnly==='access-window';
   for(const [i,v] of visits.entries()){
+    if(accessOnly&&!(a.id==='VMS-AUTH'&&[1,3].includes(i)||a.id==='VMS-USERS'&&i===0))continue;
     const item={index:i,role:v.role,route:v.route,control:v.control};
     log.visits.push(item);
     await attempt('역할 '+i+' '+v.role+v.route,async()=>{
       assert(['viewer','operator','admin','anonymous'].includes(v.role)&&/^\/[a-z/-]+$/.test(v.route));
       const primary=v.role===a.role&&v.route===a.route&&i<a.visit.length;
-      const tab=primary?ctx:await roleTab(v.role,'역할 전환 '+i);
+      // 로그인 오류와 복구를 관찰할 탭은 먼저 로그인하면 폼을 볼 수 없다.
+      const loginForm=a.id==='VMS-AUTH'&&v.route==='/login'&&v.role==='viewer';
+      const tab=primary?ctx:await roleTab(loginForm?'anonymous':v.role,'역할 전환 '+i);
       item.start=log.actions.length;
       if(!primary)await tab.go(v.route);
       const {loc,click,key,see,go,fill,snap,page}=tab;
@@ -2161,11 +2204,23 @@ async function extraVisits(a,ctx,roleTab,creds,bootstrap,env){
       }else if(a.id==='VMS-AUTH'){
         if(i===0)item.bootstrap=bootstrap;
         if(i===1){
-          await go('/login');
+          assert(loginForm);
           await fill('[name=username]',creds.viewer.username);
           await fill('[name=password]','Wrong#'+crypto.randomUUID());
-          await click('[type=submit]');await snap('인증 실패 후');
-          item.recovered=await login(page,ctx.base,creds.viewer.username,creds.viewer.password);
+          const submit='form[action="/login"] button[type=submit], [data-testid="auth-login-form"] button[type=submit]';
+          const rejected=await tab.response(()=>click(submit),/^\/login$/,'POST');
+          item.rejected=rejected.status();await snap('인증 실패 후');
+          if(item.rejected!==401)return;
+          await fill('[name=username]',creds.viewer.username);
+          await fill('[name=password]',creds.viewer.password);
+          const from=log.requests.length;
+          const [reply]=await Promise.all([page.waitForResponse(r=>r.url()===ctx.base+'/login'&&
+            r.request().method()==='POST'&&r.request().frame()===page.mainFrame()&&!r.request().redirectedFrom()),
+            click(submit)]);
+          const posts=log.requests.slice(from).filter(q=>q.tab===tabIds.get(page)&&q.method==='POST'&&q.url===ctx.base+'/login');
+          assert.deepEqual(posts.map(q=>q.n),[requestIds.get(reply.request())]);
+          item.recovered=reply.status();
+          if(item.recovered===302)await page.waitForURL(ctx.base+'/client/live');
         }
         if(i>=2&&i<=4)await account(tab,{...v,id:'VMS-AUTH-'+i},roleTab,creds,bootstrap);
         if(i===5)await click(v.control);
@@ -2192,7 +2247,9 @@ async function extraVisits(a,ctx,roleTab,creds,bootstrap,env){
       }else if(a.id==='VMS-REVIEW'&&primary)await reviewPanel(tab,env);
       else if(a.id==='VMS-INTEGRATIONS'&&v.role==='operator')await alerts(tab);
       else if(a.id==='VMS-USERS'&&i===0){
-        for(const [id,accountId] of [['AUTH-038','usersdeny'],['AUTH-037','usersapprove'],['AUTH-034','usersdirect']])
+        const steps=[['AUTH-038','usersdeny'],['AUTH-037','usersapprove']];
+        if(!accessOnly)steps.push(['AUTH-034','usersdirect']);
+        for(const [id,accountId] of steps)
           await tab.attempt(accountId,async()=>{
             const guest=id==='AUTH-034'?await roleTab('anonymous','직접 초대'):tab;
             await account(guest,{id,account:accountId,role:v.role,route:guest===tab?'/ops/users':'/invite/setup'},roleTab,creds,bootstrap);
