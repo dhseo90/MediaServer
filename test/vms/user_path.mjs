@@ -45,7 +45,11 @@ export function criteria(root,mode){
     assert.deepEqual(areas.map(a=>a.id),supplement.ids);
     assert.deepEqual(planInput.areas,areas);
     if(supplement.observation!==undefined){
-      if(supplement.observation==='assignment-scope'){
+      if(supplement.observation==='control-followup'){
+        const targets={'user-media':['VMS-SEARCH'],'user-rules':['RULE-016','RULE-069'],'user-cameras':['CLIENT-010','CLIENT-020'],
+          'user-dashboard':['UI-005','VMS-BUNDLE','VMS-SHELL'],'user-access':['SAFE-042']};
+        assert.deepEqual(supplement.ids,targets[mode]);
+      }else if(supplement.observation==='assignment-scope'){
         assert.equal(mode,'user-people');
         assert.deepEqual(supplement.ids,['VMS-USERS']);
       }else if(supplement.observation==='access-window'){
@@ -998,7 +1002,24 @@ async function live(ctx,a){
   const {click,see,loc,select,attempt,key,snap,reload}=ctx;
   await see('#liveAllStop');
   const source='[data-source-view]:visible',video='[data-tile="0"] video';
-  if(await loc(source).count()){
+  if(a.id==='CLIENT-020'){
+    const tile='[data-tile="0"] ',switcher=tile+'[data-action="toggle-playback"]';
+    const resource=/^\/client\/api\/views\/[^/]+\/webrtc\/session$/,session=/^\/client\/api\/views\/[^/]+\/webrtc\/session\/[^/]+$/;
+    // 타일의 개별 동작마다 새 요청과 표시를 저장한다. 서버 응답만으로 재생을 판단하지 않는다.
+    for(const [label,act,playing] of [
+      ['배치',()=>key(source,'Enter'),true],['중지',()=>click(switcher),false],
+      ['시작',()=>click(switcher),true],['재연결',()=>click(tile+'[data-action="restart"]'),true],
+      ['최종 중지',()=>click(switcher),false]
+    ]){
+      if(label==='재연결'){
+        await ctx.response(()=>ctx.response(act,session,'DELETE'),resource,'POST');
+      }else await ctx.response(act,playing?resource:session,playing?'POST':'DELETE');
+      if(playing)await attempt(label,()=>frames(ctx,video));
+      await snap('타일 '+label,switcher);
+    }
+    return;
+  }
+  if(a.id!=='CLIENT-010'&&await loc(source).count()){
     await key(source,'Enter');
     await attempt('영상 재생 확인',()=>frames(ctx,video));
     await snap('재생 상태',a.control);
@@ -1013,9 +1034,22 @@ async function live(ctx,a){
     }
     if(await loc('#liveInfoOverlayToggle').isVisible())await click('#liveInfoOverlayToggle');
     if(a.id==='CLIENT-021')await click(a.control);
-    if(['CLIENT-009','VMS-LIVE'].includes(a.id))await click('#liveSaveLayoutPreference');
+    if(a.id==='CLIENT-010'){
+      const path=/^\/client\/api\/preferences\/live-layout$/;
+      await snap('저장 요청 전','#liveGridSize');
+      await ctx.response(()=>click('#liveSaveLayoutPreference'),path,'PUT');
+      await snap('저장 응답 후','#liveGridSize');
+      // 로컬 설정 잔존과 서버 복원을 구별하기 위해 저장 뒤 다른 값을 선택하고 저장하지 않는다.
+      const density='#liveDensity',saved=await loc(density).inputValue();
+      await select(density,saved==='compact'?'comfortable':'compact');
+      await snap('미저장 밀도',density);
+      await ctx.response(reload,path);
+      await see('#liveAllStop');
+      await snap('서버 설정 복원','#liveGridSize');
+    }else if(['CLIENT-009','VMS-LIVE'].includes(a.id))await click('#liveSaveLayoutPreference');
     await snap('레이아웃');
   });
+  if(a.id==='CLIENT-010')return;
   await click('#liveAllStop');
   await snap('정지',video);
   await reload();await see('#liveAllStop');await snap('레이아웃 재조회','#liveGridSize');
@@ -1042,7 +1076,7 @@ async function internalRuleForm(ctx,stage){
 async function rules(ctx,a){
   const {page,click,fill,select,see,snap,loc,attempt,reload}=ctx;
   const n=a.id.startsWith('RULE-')?Number(a.id.slice(-3)):0;
-  const profile=n===3||(n>=22&&n<=33),event=n===2||n>=16&&n<=21||n>=41&&n<=91||[102,103].includes(n)||a.id==='VMS-SCENARIOS';
+  const profile=n===3||(n>=22&&n<=33),event=n===2||n>=17&&n<=21||n>=41&&n<=91||[102,103].includes(n)||a.id==='VMS-SCENARIOS';
   const type=profile?'Profile':event?'EventRule':'VaRule';
   const save='#opsRulesComposerSave',close='#opsRulesComposerClose',edit='#opsRulesComposerEdit';
   await click('#opsAdd'+type+'Btn');
@@ -1109,7 +1143,14 @@ async function rules(ctx,a){
       lineDelayMs:'LineDelay',loiteringRadius:'LoiteringRadius',loiteringPoints:'LoiteringPoints',zoneThreshold:'ZoneThreshold',zoneDwellMs:'ZoneDwell'})){
       const v=extract(a,k),field='#opsEventRule'+id+'Input';
       if(v&&await loc(field).isVisible()){
-        await fill(field,'-1');await snap('범위 밖 '+k,field);await fill(field,v);
+        await fill(field,'-1');await snap('범위 밖 '+k,field);
+        if(n===69&&k==='cooldownMs'){
+          for(const value of ['0','500']){
+            await fill(field,value);
+            await snap('간격 '+value,field);
+          }
+        }
+        await fill(field,v);
       }
     }
     if(extract(a,'reEntryMode'))await select('#opsEventRuleReEntryModeSelect',extract(a,'reEntryMode'));
@@ -1396,6 +1437,71 @@ async function roleBoundary(admin,a,roleTab,name,pwd,view){
     }finally{await retire(admin,id);}
   });
 }
+// 같은 검색 결과를 그대로 둔 채 폭·언어 전환 직후와 글꼴·배치 안정 뒤를 각각 관측한다.
+async function searchWidths(ctx,input){
+  const {page,log,select,loc,see,click,fill,response,mark}=ctx;
+  const language='header .language-select:visible';
+  const original=page.viewportSize(),previous=await loc(language).inputValue(),theme=await loc('html').getAttribute('data-theme');
+  log.searchWidths=[];
+  const setTheme=async expected=>{
+    if(await loc('html').getAttribute('data-theme')!==expected)await click('#themeToggleBtn:visible');
+  };
+  try{
+    await query(ctx,input,'track-pages');
+    for(const visual of [false,true])await ctx.attempt(visual?'장면 폭 대조':'목록 폭 대조',async()=>{
+      if(visual){
+        await click('#opsSearchToVisual');await fill('#opsVisualText','A moving ball');
+        await fill('#opsVisualThreshold','-1');
+        await response(()=>click('#opsVisualSubmit'),/\/visual-search$/);
+      }
+      const panel=visual?'#opsVisualRows':'#opsSearchRows';
+      const button=panel+' [data-hit-id]',row=button+'[aria-pressed="true"]',title=panel+' [data-search-detail] h3';
+      await see(button);await click(button);await see(title);
+      const hit=await loc(row).getAttribute('data-hit-id');
+      const read=()=>page.evaluate(([row,title])=>{
+        const box=selector=>{
+          const el=document.querySelector(selector);
+          if(!el)return null;
+          const {x,y,width,height}=el.getBoundingClientRect();
+          const points=[0.1,0.5,0.9].map(t=>el.contains(document.elementFromPoint(x+width*t,y+height/2)));
+          return {x,y,width,height,points,text:el.innerText,hit:el.dataset.hitId,clipped:el.scrollWidth>el.clientWidth+1};
+        };
+        return {width:innerWidth,lang:document.documentElement.lang,theme:document.documentElement.dataset.theme,
+          scroll:scrollY,overflow:document.documentElement.scrollWidth-innerWidth,row:box(row),title:box(title)};
+      },[row,title]);
+      const capture=async(stage,width,lang,expected)=>{
+        const before=await read(),at=now();
+        const shot=log.save('png',await page.screenshot({timeout:3500}));
+        log.searchWidths.push({stage,visual,hit,width,lang,expected,before,at,shot,after:await read(),end:now(),action:log.actions.length});
+      };
+      for(const [width,lang,color] of [[1600,'ko','light'],[1180,'en','dark'],[760,'ko','dark'],[390,'en','light'],[320,'en','dark']]){
+        await ctx.attempt('폭 '+width,async()=>{
+          mark('폭',panel,width);await page.setViewportSize({width,height:1000});
+          await setTheme(color);await select(language,lang);
+          await capture('전환',width,lang,color);
+          await page.waitForFunction(([l,c])=>document.documentElement.lang.startsWith(l)&&
+            document.documentElement.dataset.theme===c&&document.fonts.status==='loaded',[lang,color],{timeout:1800});
+          // 실제 휠 이동 전에 같은 배치가 연속으로 관측되는지 저장한다.
+          const pair=async stage=>{
+            await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+            await capture(stage,width,lang,color);
+          };
+          await pair('안정');
+          for(const [part,sel] of [['선택 행',row],['상세 제목',title]]){
+            const bounds=await loc(sel).boundingBox();
+            assert(bounds);
+            const delta=Math.round(bounds.y+bounds.height/2-500);
+            mark('휠',sel,delta);await page.mouse.move(3,500);await page.mouse.wheel(0,delta);
+            await pair(part);
+          }
+        });
+      }
+    });
+  }finally{
+    await page.setViewportSize(original);await select(language,previous);await setTheme(theme);
+  }
+}
+
 async function appearance(ctx,label){
   const {page,select,mark,snap,loc}=ctx;
   const original=page.viewportSize();
@@ -1881,6 +1987,23 @@ async function visit(ctx,a,env,newTab,roleTab,creds,bootstrap){
   if(await loc('#themeToggleBtn:visible').isVisible()&&await loc('html').getAttribute('data-theme')!==a.theme)await click('#themeToggleBtn:visible');
   await snap('진입',a.control);
   if(ctx.log.observationOnly==='access-window')return;
+  if(ctx.log.observationOnly==='control-followup'&&a.id==='VMS-SEARCH')return searchWidths(ctx,env.input);
+  if(ctx.log.observationOnly==='control-followup'&&a.id.startsWith('VMS-'))return;
+  if(a.id==='SAFE-042'){
+    await go('/ops/events');
+    // 통합 등록이나 시험 전송 없이 폼의 비전송 미리보기와 그 뒤 자동 조회만 수집한다.
+    const host='[data-vms-integrations="alerts"][data-state="ready"]';
+    await see(host+' [role="status"]');
+    await ctx.select('#alertDeliveryKind','webhook');
+    for(const [name,value] of Object.entries({Id:'local-preview',Label:'미리보기',RetryMax:2,RetryBackoff:750,
+      Endpoint:'https://alerts.example.invalid/local-preview'}))await ctx.fill('#alertDelivery'+name,value);
+    await snap('모의 전 이력','#alertDeliveryDryRun');
+    await ctx.response(()=>ctx.response(()=>click('#alertDeliveryDryRun'),/^\/ops\/api\/alerts\/deliveries\/dry-run$/,'POST'),
+      /^\/ops\/api\/alerts\/deliveries$/);
+    await see(host+' [role="status"]');
+    await snap('모의 후 이력','#alertDeliveryPayloadPreview');
+    return;
+  }
   if(ctx.log.observationOnly==='assignment-scope'){
     await assignmentScope(ctx,roleTab,creds.view);
     return;
@@ -1918,7 +2041,13 @@ async function visit(ctx,a,env,newTab,roleTab,creds,bootstrap){
   else if(a.route==='/ops/events')await incident(ctx,a,roleTab);
   else if(a.route==='/ops/rules')await rules(ctx,a);
   else if(a.route==='/ops/vlm')await vlm(ctx,a);
-  else if(a.id==='UI-005')await click('form[action="/logout"] button');
+  else if(a.id==='UI-005'){
+    await click('form[action="/logout"] button');
+    await page.waitForURL(ctx.base+'/login*',{waitUntil:'domcontentloaded'});
+    await snap('로그아웃 직후');
+    await go(a.route);
+    await snap('같은 탭 보호 주소 재진입');
+  }
   else{
     if(a.route==='/ops'){
       const k=Number(a.id.slice(-3));
@@ -2049,11 +2178,11 @@ export function userSession(root,mode){
             const ctx=await roleTab(a.role,'주 화면');
             const privacyOnly=privacyFollowup&&(a.route==='/ops/vlm'||a.id==='SAFE-024');
             // 이전 신청 창의 제한으로 막힌 동작만 별도의 사전 결속된 묶음에서 관찰한다.
-            if(['release-target','assignment-scope'].includes(subset?.observation))log.observationOnly=subset.observation;
+            if(['release-target','assignment-scope','control-followup'].includes(subset?.observation))log.observationOnly=subset.observation;
             if(subset?.observation==='access-window'&&a.id.startsWith('VMS-'))log.observationOnly=subset.observation;
             if(sourceFollowup||privacyOnly)log.observationOnly=sourceFollowup?'source-return':'cloud-guard';
             await ctx.attempt('주 조작',()=>visit(ctx,a,env,name=>roleTab(a.role,name),roleTab,creds,bootstrap));
-            if(/^VMS-(TIMELINE|SEARCH|SEARCH-DETAIL|EVIDENCE|SHELL|SCENARIOS|RULES)$/.test(a.id))
+            if(!log.observationOnly&&/^VMS-(TIMELINE|SEARCH|SEARCH-DETAIL|EVIDENCE|SHELL|SCENARIOS|RULES)$/.test(a.id))
               await ctx.attempt('폭과 언어',()=>appearance(ctx,a.id));
             if(['CLIENT-002','MEDIA-017','VMS-LIVE'].includes(a.id))await ctx.attempt('다중 타일',()=>twoViews(roleTab,a));
             if(!log.observationOnly)await ctx.attempt('역할 및 초안',()=>channelExtra(ctx,a,roleTab));
@@ -2065,7 +2194,7 @@ export function userSession(root,mode){
               });
             }
             internal(log,runtime,'새로고침 후');
-            if(!log.observationOnly||log.observationOnly==='access-window')await extraVisits(a,ctx,roleTab,creds,bootstrap,env);
+            if(!log.observationOnly||log.observationOnly==='access-window'||log.observationOnly==='control-followup'&&['VMS-SHELL','VMS-BUNDLE'].includes(a.id))await extraVisits(a,ctx,roleTab,creds,bootstrap,env);
           }catch(e){
             log.errors.push({step:'준비 또는 종료',message:failure(e)});
             if(e.cleanup)fatal=e;
@@ -2235,6 +2364,7 @@ async function extraVisits(a,ctx,roleTab,creds,bootstrap,env){
     visits.push({role:'viewer',route:a.route.startsWith('/client')?'/ops/sources':a.route,control:'거부'});
   const accessOnly=log.observationOnly==='access-window';
   for(const [i,v] of visits.entries()){
+    if(log.observationOnly==='control-followup'&&(i>=a.visit.length||a.id==='VMS-SHELL'&&v.role!=='operator'))continue;
     if(accessOnly&&!(a.id==='VMS-AUTH'&&[1,3].includes(i)||a.id==='VMS-USERS'&&i===0))continue;
     const item={index:i,role:v.role,route:v.route,control:v.control};
     log.visits.push(item);
@@ -2260,11 +2390,23 @@ async function extraVisits(a,ctx,roleTab,creds,bootstrap,env){
         }
         await see(v.control);
         await key(v.control,'Enter');
-        if(v.role==='operator')await go('/ops/events');
+        if(v.role==='operator'){
+          await page.waitForURL(tab.base+'/ops/search',{waitUntil:'domcontentloaded'});
+          await see('#opsSearchSubmit');
+          await snap('검색 도착','#opsSearchSubmit');
+          await go('/ops/events');
+        }
         if(v.role==='admin')await click('.account-menu .account-shortcut');
       }else if(a.id==='VMS-BUNDLE'){
+        const link=loc(v.control);
+        await link.waitFor({state:'attached'});
+        // 특정 요소에 강제로 초점을 주지 않고 실제 키 입력이 도달한 링크를 관찰한다.
         await page.keyboard.press('Tab');tab.mark('키보드','Tab');
-        await key(v.control,'Enter');
+        item.link=await link.evaluate(el=>({focused:el===document.activeElement,href:el.getAttribute('href'),
+          clip:getComputedStyle(el).clipPath,text:el.innerText}));
+        await snap('탭으로 이동',v.control);
+        if(!item.link.focused)throw Error('Tab did not focus the entry link');
+        await page.keyboard.press('Enter');tab.mark('키보드','Enter');
         item.focus=await page.evaluate(()=>document.activeElement.id);
       }else if(a.id==='VMS-AUTH'){
         if(i===0)item.bootstrap=bootstrap;
