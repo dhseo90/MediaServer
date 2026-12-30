@@ -1058,6 +1058,10 @@ const shutdownStages = new Set([
   "http-drain", "rtsp-loop-join", "source-branch-join", "source-sample-join", "source-bus-join",
   "source-monitor-join", "subscriber-join", "source-worker-stop", "structured", "writer-finalize",
   "writer-eos", "observation-join", "snapshot-expiry-join", "event-bridge-join", "visual-worker-join",
+  // 종료 신호와 겹친 시각 검색 및 녹화 검색의 고정 구간도 같은 종료 기록에 남긴다.
+  "index-rebuild", "visual-search", "image-session-run", "text-session-run",
+  "Capture", "RetentionRebase", "BuildOwned", "ApplyDelta", "PlaybackCandidates", "PlaybackDocuments",
+  "PlaybackBuildOwned", "SourceCurrentness", "Refresh", "WithPlayback", "SnapshotBegin", "CurrentnessJson",
 ]);
 
 // 종료 probe의 2048행과 신호 한 건만 보존한다. 일반 로그와 임의 문자열은 복사하지 않는다.
@@ -1080,7 +1084,11 @@ function readShutdownTrace(file, pid) {
     for (const line of text.split("\n").slice(0, -1)) {
       if (line.startsWith("[shutdown-loss]")) truncated = true;
       const match = /^\[(shutdown|shutdown-signal)\] (\{.*\})$/.exec(line);
-      if (!match) continue;
+      if (!match) {
+        // 종료 전용 줄이 중간에서 끊겨도 일반 로그로 흘려보내지 않는다.
+        if (/^\[shutdown(?:-signal)?\]/.test(line)) truncated = true;
+        continue;
+      }
       let row;
       try { row = JSON.parse(match[2]); }
       catch { truncated = true; continue; }

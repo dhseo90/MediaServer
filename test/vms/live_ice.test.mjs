@@ -56,6 +56,27 @@ test('shutdown evidence retains only owned signal and known phases, including un
   assert.deepEqual(readShutdownTrace(file,27),{events,truncated:true});
 });
 
+// 종료 신호가 인덱스 갱신·검색 중 도착하면 진행 중인 구간의 끝만 남을 수도 있다.
+test('owned shutdown distinguishes concurrent search phases from data loss',t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'live-search-stop-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true}));
+  const file=path.join(dir,'server.log');
+  const signal='[shutdown-signal] {"ns":1,"signal":15,"pid":27}';
+  const phases=['index-rebuild','visual-search','image-session-run','text-session-run',
+    'Capture','RetentionRebase','BuildOwned','ApplyDelta','PlaybackCandidates','PlaybackDocuments',
+    'PlaybackBuildOwned','SourceCurrentness','Refresh','WithPlayback','SnapshotBegin','CurrentnessJson'];
+  const wanted=phases.map((stage,i)=>({ns:i+2,stage,edge:'end',id:100+i,value:0}));
+  wanted.push({ns:99,stage:'storage-finish',edge:'end',id:40,value:0});
+  const lines=wanted.map(entry=>'[shutdown] '+JSON.stringify({...entry,extra:'not retained'}));
+  fs.writeFileSync(file,[signal,...lines,''].join('\n'));
+  assert.deepEqual(readShutdownTrace(file,27),{events:[{ns:1,signal:15},...wanted],truncated:false});
+  for(const invalid of [lines[0].replace('index-rebuild','index-rebuilt'),lines[0].replace('end','bogus'),
+                       '[shutdown-loss] write',lines[0].slice(0,-1)]){
+    fs.writeFileSync(file,[signal,...lines,invalid,''].join('\n'));
+    assert.equal(readShutdownTrace(file,27).truncated,true);
+  }
+});
+
 test('empty polls and per-media completion preserve surrounding candidates', () => {
   const tcp = 'candidate:2 1 TCP 100 127.0.0.1 9 typ host tcptype active';
   const batch = [item(host), item(''), item(tcp,1), item('',1)];

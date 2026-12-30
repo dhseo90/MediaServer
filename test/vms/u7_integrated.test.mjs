@@ -334,8 +334,15 @@ print(json.dumps({k:v for k,v in os.environ.items() if k in allowed}))`],
   const open=load(section(bundle,'export async function openDurationScreens(','async function runBrowser(').replaceAll('await import(','await moduleFor('),
     'openDurationScreens',{...scope,root,hash,digest,currentRegistry:()=>registry,moduleFor:n=>modules[n],
       resolveAcceptanceRoleSecrets:()=>({viewer:'offline'}),startSelfContainedUiEnvironment:start,
-      stopSelfContainedUiEnvironment:ui.stopSelfContainedUiEnvironment,verifyProductShutdown:c=>assert.equal(c.status,'PASS'),
-      resolvePlaywrightModule:()=>({playwright:{chromium:{launch:({env})=>{assert(!env.MEDIA_SERVER_GST_CACHE_DIR);return browser;}}}}),
+      stopSelfContainedUiEnvironment:ui.stopSelfContainedUiEnvironment,verifyProductShutdown:c=>{
+        assert.equal(c.status,'PASS');
+        if(fault==='shutdown-proof'||fault==='both-failed')throw Error('incomplete shutdown');
+      },
+      resolvePlaywrightModule:()=>({playwright:{chromium:{launch:({env})=>{
+        assert(!env.MEDIA_SERVER_GST_CACHE_DIR);
+        if(fault==='both-failed')throw Error('browser unavailable');
+        return browser;
+      }}}}),
       ownedUiChromeArgs:()=>[],restrictNetwork:()=>{},fs:{...fs,realpathSync:file=>file===path.join(root,'build-gst-onnx/media_server')?binary:fs.realpathSync(file)}});
   // 표본을 요청하는 실제 부모의 pipe 처리와 정리 판정까지 실행한다. 자식의 종료만 대역으로 전달한다.
   const {EventEmitter}=await import('node:events');
@@ -450,6 +457,28 @@ for minutes in (30,120):
     assert(!live && !fs.existsSync(cache));
   }
   assert.equal(new Set(dirs).size,9);
+  // 실측 종료 검사가 실패해도 검사 전에 얻은 물리 반환 원본은 동일 실행에 남긴다.
+  fault='shutdown-proof';
+  const proof={},screens=await open('a'.repeat(32),18111,{},[],binary,{prepareFiles(){}});
+  await assert.rejects(screens.close(row=>{proof.cleanup=row;}),/incomplete shutdown/);
+  assert.equal(proof.cleanup.status,'PASS');
+  assert.equal(proof.cleanup.temporaryArtifactsRemoved,true);
+  assert(!live && !fs.existsSync(cache));
+  assert.equal(new Set(dirs).size,10);
+  // 브라우저 준비와 제품 종료가 모두 실패했을 때도 최초 오류와 확보한 반환 원본을 잃지 않는다.
+  fault='both-failed';
+  await assert.rejects(open('b'.repeat(32),18111,{},[],binary,{prepareFiles(){}}),error=>{
+    assert(error instanceof AggregateError);
+    const [first,stop]=error.errors;
+    assert.equal(first.message,'browser unavailable');
+    assert.equal(first.screenPhase,'screen-browser');
+    assert.equal(first.cleanup.status,'PASS');
+    assert(first.uiEnvironment.actualRuntimeEvidence&&first.cleanup.temporaryArtifactsRemoved);
+    assert.equal(stop.message,'incomplete shutdown');
+    return true;
+  });
+  assert(!live && !fs.existsSync(cache));
+  assert.equal(new Set(dirs).size,11);
 });
 
 test('duration 등록·복사·재조회와 비활성 원본을 두 회차와 부분 실패에서 보존한다',async t=>{

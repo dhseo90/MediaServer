@@ -648,11 +648,13 @@ export async function openDurationScreens(invocationId,localIcePort,primary,stun
     return feature;
   });
   let input,reviewInput,eventInput,handle,browser,folder;
-  async function close(){
+  async function close(recordReturn){
     const results=await Promise.allSettled([Promise.resolve().then(()=>browser?.close())]);
     let cleanup;
     try{
       cleanup=await stopSelfContainedUiEnvironment(handle);
+      // 물리 반환과 제품 종료 기한을 분리한다. 잘린 종료 기록은 그대로 실패한다.
+      if(userPath&&recordReturn)recordReturn(cleanup);
       if(handle)verifyProductShutdown(cleanup);
     }finally{handle?.releaseSecrets();}
     if(results[0].status==='rejected')throw results[0].reason;
@@ -783,9 +785,10 @@ export async function openDurationScreens(invocationId,localIcePort,primary,stun
     if(handle){
       error.screenPhase='screen-browser';
       error.uiEnvironment=handle.attestation;
-      try{error.cleanup=await close();}
+      try{error.cleanup=await close(row=>{error.cleanup=row;});}
       catch(cleanup){
-        error.cleanup={status:'FAIL'};
+        // 사용자 화면 준비 실패 후에도 종료 검사 전에 수집한 반환 정보는 최초 오류에 남긴다.
+        error.cleanup??={status:'FAIL'};
         throw new AggregateError([error,cleanup],'Duration screen setup and cleanup failed');
       }
     }

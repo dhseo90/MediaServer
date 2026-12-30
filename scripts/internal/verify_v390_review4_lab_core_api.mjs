@@ -693,16 +693,30 @@ async function diagnoseScreens(dir,row){
     }
   }catch(error){
     // 화면 환경을 넘겨받기 전에 실패하면 생산자가 확인한 실제 반환과 획득 범위만 기록한다.
-    if(!screens && error.cleanup && error.uiEnvironment?.runtimeDescriptor){
-      const {runId,serverPid,httpPort,rtspPort,temporaryRoot}=error.uiEnvironment.runtimeDescriptor;
+    const combined=userMode && !screens && error instanceof AggregateError &&
+      error.errors.length===2 && error.errors[0]?.screenPhase==="screen-browser";
+    const first=combined?error.errors[0]:error;
+    if(!screens && first.cleanup && first.uiEnvironment?.runtimeDescriptor){
+      const {runId,serverPid,httpPort,rtspPort,temporaryRoot}=first.uiEnvironment.runtimeDescriptor;
       proof.startup={runId,serverPid,httpPort,rtspPort,temporaryRoot};
-      proof.cleanup=error.cleanup;
+      proof.cleanup=first.cleanup;
     }
-    proof.failure={stage:error.screenPhase,feature:error.screenFeature,child:error.screenChild,
-      reason:crypto.createHash("sha256").update(String(error.message)).digest("hex")};
+    proof.failure={stage:first.screenPhase,feature:first.screenFeature,child:first.screenChild,
+      reason:crypto.createHash("sha256").update(String(first.message)).digest("hex")};
+    if(combined)proof.closeFailure={stage:"screen-close",
+      reason:crypto.createHash("sha256").update(String(error.errors[1]?.message)).digest("hex")};
     errors.push(error);
   }finally{
-    if(screens)await release(async()=>{proof.cleanup=await screens.close();});
+    if(screens)await release(async()=>{
+      try{
+        proof.cleanup=await screens.close(cleanup=>{proof.cleanup=cleanup;});
+      }catch(error){
+        // 수집 단계에서 이미 실패했더라도 종료 검사 오류와 확보된 반환 원본을 함께 보존한다.
+        proof.closeFailure={stage:"screen-close",reason:crypto.createHash("sha256").update(String(error.message)).digest("hex")};
+        proof.failure??=proof.closeFailure;
+        throw error;
+      }
+    });
     if(ice)await release(async()=>{await ice.close();proof.iceReturned=true;});
     await release(async()=>{
       await finishOwnedApi(managedServer,ownedPorts,3000,output);
