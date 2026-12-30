@@ -45,7 +45,12 @@ export function criteria(root,mode){
     assert.deepEqual(areas.map(a=>a.id),supplement.ids);
     assert.deepEqual(planInput.areas,areas);
     if(supplement.observation!==undefined){
-      if(supplement.observation==='control-followup'){
+      if(supplement.observation==='display-binding'){
+        const targets={'user-cameras':['CLIENT-014','CLIENT-015','CLIENT-016','CLIENT-017'],
+          'user-people':['AUTH-005','AUTH-006','UI-002','VMS-AUTH'],'user-dashboard':['UI-026','UI-028'],
+          'user-rules':['RULE-104','RULE-111','SAFE-038','UI-036']};
+        assert.deepEqual(supplement.ids,targets[mode]);
+      }else if(supplement.observation==='control-followup'){
         const targets={'user-media':['VMS-SEARCH'],'user-rules':['RULE-016','RULE-069'],'user-cameras':['CLIENT-010','CLIENT-020'],
           'user-dashboard':['UI-005','VMS-BUNDLE','VMS-SHELL'],'user-access':['SAFE-042']};
         assert.deepEqual(supplement.ids,targets[mode]);
@@ -99,6 +104,12 @@ export function readCollection(dir,proof,mode){
     assert.deepEqual(log.observations.map(o=>[o.key,o.definition]),areas[i].conditions.map(c=>[c.key,digest(JSON.stringify(c))]));
     assert(BigInt(feature.startNs)<=BigInt(log.start)&&BigInt(log.start)<=BigInt(log.end)&&BigInt(log.end)<=BigInt(feature.finishNs));
     for(const x of log.files)assert.equal(load(x.name,x.sha256).length,x.bytes);
+    for(const {shot,initial} of log.bootstrap?.screens??[]){
+      assert.equal(path.basename(initial.name),initial.name);
+      const first=path.join(dir,initial.name);
+      assert(fs.lstatSync(first).isFile()&&initial.sha256===shot.sha256&&initial.bytes===shot.bytes);
+      assert(fs.readFileSync(first).equals(load(shot.name,shot.sha256)));
+    }
     for(const c of log.correlations){
       const q=log.requests[c.n-1];
       assert(q&&q.n===c.n&&q.top&&!q.redirect&&q.status===c.status&&q.url===c.url&&c.candidates.includes(c.n));
@@ -212,7 +223,7 @@ function tracePage(page,tab,log,work,fields){
   })().catch(e=>log.errors.push(failure(e)))));
 }
 async function picture(page,log,label,selector){
-  const state=await page.evaluate(selector=>{
+  const state=await page.evaluate(({selector,checkExposure})=>{
     const box=e=>{
       const r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
       const hit=document.elementFromPoint(x,y);
@@ -222,15 +233,24 @@ async function picture(page,log,label,selector){
         checked:e.checked,validation:e.validationMessage,attributes:Object.fromEntries([...e.attributes].filter(a=>/^(data-|aria-|role|href)/.test(a.name)).map(a=>[a.name,a.value])),
         text:e.innerText?.slice(0,300)};
     };
+    // 본문 검색만으로 전용 진단 요소의 부재를 추론하지 않는다. 속성값은 남기지 않는다.
+    const exposure=checkExposure&&location.pathname==='/client/live'?[
+      'details[data-debug]','pre.raw-json','[data-debug-counter]','[data-source-url]',
+      '[data-bbox-diagnostics]','[data-raw-detection]','#opsRulesComposerSave','[data-rule-editor]','[data-profile-editor]'
+    ].map(selector=>{
+      const nodes=[...document.querySelectorAll(selector)];
+      return {selector,total:nodes.length,visible:nodes.filter(e=>getComputedStyle(e).visibility==='visible'&&
+        Array.from(e.getClientRects()).some(rect=>rect.width>0&&rect.height>0)).length};
+    }):undefined;
     let target;
     try{const el=selector&&document.querySelector(selector);if(el)target=box(el);}catch{}
-    return {title:document.title,lang:document.documentElement.lang,width:innerWidth,height:innerHeight,scrollWidth:document.body.scrollWidth,
+    return {exposure,title:document.title,lang:document.documentElement.lang,width:innerWidth,height:innerHeight,scrollWidth:document.body.scrollWidth,
       markers:[...document.querySelectorAll('[data-testid],.client-viewer-events,body.ops-shell,[data-event-review-row],[data-tile]')]
         .filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility==='visible').map(e=>({
           testid:e.dataset.testid,classes:e.className?.baseVal??e.className,tile:e.dataset.tile,review:e.dataset.eventId,
           tag:e.tagName,width:e.offsetWidth,height:e.offsetHeight})),
       theme:document.documentElement.dataset.theme,text:document.body.innerText,target,controls:[...document.querySelectorAll('button,input,select,textarea,a,video,[role=alert],[role=status]')].filter(e=>e.getClientRects().length).map(box)};
-  },selector||'');
+  },{selector:selector||'',checkExposure:log.observationOnly==='display-binding'});
   const shot=log.save('jpg',await page.screenshot({type:'jpeg',quality:78,timeout:3500,
     mask:[page.locator('input[type=password],#invite-create-output,#request-invite-output')]}));
   log.screens.push({label,tab:tabIds.get(page),action:log.actions.length,at:now(),url:redact(page.url()),shot,state:clean(state)});
@@ -243,22 +263,67 @@ async function login(page,base,username,password){
     page.locator('form[action="/login"] button[type=submit], [data-testid=auth-login-form] button[type=submit]').first().click()]);
   return r.status();
 }
-async function setupAdmin(proof,{context,httpBase,setupCode,username,password}){
+async function setupAdmin(proof,{context,httpBase,setupCode,username,password},setupShots){
   const page=await context.newPage();
+  let index=0;
+  const record=data=>{
+    if(setupShots)file(setupShots.dir,'setup-'+(++index)+'.json',{criteria:setupShots.key,at:now(),...data});
+  };
   try{
-    await page.goto(httpBase+'/setup');
+    // 설정은 서버에 한 번만 허용된다. 이후에 같은 주소를 열면 로그인 화면으로 이동한다.
+    const capture=async stage=>{
+      const form='[data-testid="auth-setup-form"]';
+      const count=async selector=>page.locator(selector+':visible').count();
+      const entry={stage,at:now(),route:new URL(page.url()).pathname,width:page.viewportSize().width,
+        grid:await count(form+'.auth-form-grid'),submit:await count(form+' button[type=submit]'),
+        admin:await count(form+' [name=username][readonly][value=admin]'),policy:await count(form+' [data-testid="auth-password-policy"]'),
+        login:await count('[data-testid="auth-login-form"] button[type=submit]')};
+      const bytes=await page.screenshot({type:'jpeg',quality:78,mask:[page.locator('input')],timeout:3500});
+      const initial=file(setupShots.dir,'setup-screen-'+setupShots.length+'.jpg',bytes);
+      record({entry,initial});
+      setupShots.push({entry:{...entry,initial},bytes});
+    };
+    if(setupShots){
+      proof.requests=[];
+      record({stage:'최초 설정 시작'});
+      page.on('response',response=>{
+        const request=response.request(),url=new URL(response.url());
+        proof.requests.push({at:now(),method:request.method(),path:url.pathname,status:response.status(),
+          local:url.origin===httpBase,document:request.isNavigationRequest(),main:request.frame()===page.mainFrame()});
+        record({request:proof.requests.at(-1)});
+      });
+      await page.setViewportSize({width:390,height:844});
+      await page.goto(httpBase+'/ops');
+      if(new URL(page.url()).pathname!=='/setup')await page.goto(httpBase+'/setup');
+      await capture('최초 진입');
+      const weak=crypto.randomUUID().slice(0,4);
+      for(const [k,v] of Object.entries({setupCode,password:weak,confirm:weak}))await page.locator('[name='+k+']').fill(v);
+      await Promise.all([page.waitForResponse(r=>r.url()===httpBase+'/setup'&&r.request().method()==='POST'),
+        page.locator('form[action="/setup"] button[type=submit]').click()]);
+      await capture('강도 미달');
+    }else await page.goto(httpBase+'/setup');
     assert.equal(await page.locator('[name=username]').inputValue(),username);
     for(const [k,v] of Object.entries({setupCode,password,confirm:password+'x'}))await page.locator('[name='+k+']').fill(v);
     const [invalid]=await Promise.all([page.waitForResponse(r=>r.url()===httpBase+'/setup'&&r.request().method()==='POST'),
       page.locator('form[action="/setup"] button[type=submit]').click()]);
+    if(setupShots)await capture('암호 확인 불일치');
     proof.mismatch={status:invalid.status(),at:now(),visible:await page.locator('[role=status],.message').first().innerText()};
     for(const [k,v] of Object.entries({setupCode,password,confirm:password}))await page.locator('[name='+k+']').fill(v);
     const [res]=await Promise.all([page.waitForResponse(r=>r.url()===httpBase+'/setup'&&r.request().method()==='POST'),
       page.locator('form[action="/setup"] button[type=submit]').click()]);
+    if(setupShots){
+      await page.waitForURL(httpBase+'/login',{waitUntil:'domcontentloaded'});
+      await capture('로그인 복귀');
+    }
     Object.assign(proof,{status:res.status(),landing:new URL(page.url()).pathname,at:now(),role:'anonymous'});
     return res;
   }catch(error){
-    await page.close();
+    // 촬영 도중의 최초 오류와 탭 정리 결과를 분리해 이미 기록한 요청과 화면을 보존한다.
+    try{record({stage:'최초 설정 중단',error:error.name});}catch{}
+    try{await page.close();}catch(closeError){
+      try{record({stage:'탭 정리 실패',error:closeError.name});}catch{}
+    }
+    try{record({stage:'탭 반환 확인',closed:page.isClosed()});}catch{}
     throw error;
   }
   // 성공한 탭은 호출자가 같은 응답의 이동 헤더를 확인한 뒤 관리자 문맥과 함께 반환한다.
@@ -449,6 +514,7 @@ async function twoViews(roleTab,a){
 function internal(log,runtime,stage){
   if(log.accessPoint)log.accessPoint(stage);
   const entries={...runtime.registrySeedPayloadPaths,events:runtime.eventStoragePath};
+  if(log.draftInput)entries.draft=path.join(path.dirname(runtime.eventStoragePath),'events.vlm-observations.jsonl');
   for(const f of runtime.stateFiles.filter(f=>!f.includes('users')&&f!==runtime.auth.usersFile)){
     if(!Object.values(entries).includes(f))entries[path.basename(f)]=f;
   }
@@ -1980,12 +2046,104 @@ async function dashboardRefresh(ctx,a){
     ctx.log.refresh??=[];ctx.log.refresh.push({started,finished:now(),button,url:redact(page.url())});
   });
 }
+// 서버 기동 전 소유한 녹화 실습 사건에 로컬 검토 후보 하나만 연결한다. 설정 저장과 모델 호출은 하지 않는다.
+function prepareManualDraft(folder){
+  const dir=path.dirname(folder);
+  assert(path.basename(folder).startsWith('screen-media-')&&fs.lstatSync(folder).isDirectory());
+  const events=path.join(dir,'events.jsonl');
+  assert(fs.lstatSync(events).isFile());
+  const records=fs.readFileSync(events,'utf8').split('\n').filter(Boolean).map(line=>JSON.parse(line));
+  const matches=records.filter(e=>e.eventId==='desk-both'&&e.sourceId==='9001'&&e.channelId==='9001');
+  assert.equal(matches.length,1);
+  const {eventId,sourceId}=matches[0];
+  const row={schema:'media-server.vlm-observation.v1',observationId:eventId+'-observation',eventId,sourceId,
+    inputType:'event-record',inputEvidenceRefs:{},provider:'local-fixture',model:'none',privacyMode:'local-only',
+    promptProfile:'user-audit',createdAt:Date.now(),summary:'수동 검토용 라인 통과',eventExplanation:'실습용 초안',
+    storageScope:'vlm-observation-store-only',falsePositiveHints:[],operatorReviewQuestions:[],latencyMs:0,
+    ruleSuggestion:{kind:'line-crossing',candidateId:eventId+'-candidate',manualReviewRequired:true,autoApply:false,
+      targetRoute:'/ops/rules',suggestedAction:'manual-save-in-ops-rules',rationale:'운영자 확인 필요',
+      draftRule:{eventType:'line-crossing',classes:['person'],minConfidence:0.8,minDurationMs:1000,direction:'any'}}};
+  const bytes=JSON.stringify(row)+'\n';
+  fs.writeFileSync(path.join(dir,'events.vlm-observations.jsonl'),bytes,{flag:'wx',mode:0o600});
+  return {row,digest:digest(bytes),events:digest(fs.readFileSync(events))};
+}
+async function visitManualDraft(ctx,a){
+  const {page,click,snap,go,see,loc,select,response,log}=ctx;
+  const {eventId}=log.draftInput.row;
+  if(a.id==='RULE-104'){
+    const selector='[data-approval-gated-rule-draft-event="'+eventId+'"] '+a.control;
+    await see(selector);
+    const link=loc(selector);
+    await link.scrollIntoViewIfNeeded();
+    await snap('승인 전 사건',selector);
+    const target=new URL(await link.getAttribute('href'),ctx.base);
+    assert(target.origin===ctx.base&&target.pathname==='/ops/rules'&&target.searchParams.get('draftEventId')===eventId);
+    await click(selector);
+    await page.waitForURL(target.href,{waitUntil:'domcontentloaded'});
+    await see('.ops-approval-gated-rule-draft-card');
+    await snap('승인 대기 초안','.ops-approval-gated-rule-draft-card');
+    return;
+  }
+  const draft='[data-vlm-rule-draft-index="0"]';
+  await see(draft);
+  if(a.id==='UI-036'){
+    const route=/^\/ops\/api\/vlm\/rule-suggestion-drafts$/;
+    await response(()=>click('#opsVlmRuleDraftRefresh'),route,'GET',{limit:'10'});
+    await response(()=>select('#opsVlmRuleDraftKindSelect','line-crossing'),route,'GET',{limit:'10',suggestionKind:'line-crossing'});
+  }
+  await see(draft);
+  await loc(draft).scrollIntoViewIfNeeded();
+  await snap('폼 적용 전',draft);
+  assert.equal(await page.locator(a.control).count(),1);
+  assert((await loc('[data-vlm-rule-draft-card="0"]').innerText()).includes(eventId));
+  await click(draft);
+  await loc('#opsRulesStatus').filter({hasText:eventId}).waitFor({state:'visible',timeout:4000});
+  await snap('폼 적용 뒤','#opsRulesDetailPanel');
+  log.draftForm=await page.locator('#opsRulesDetailPanel').evaluate(panel=>
+    ['TypeSelect','ConfidenceInput','MinDurationInput','LineDirectionSelect'].map(s=>{
+      const control=panel.querySelector('#opsEventRule'+s);
+      return {field:s,value:control?.value,visible:!!control?.getClientRects().length};
+    }));
+}
 async function visit(ctx,a,env,newTab,roleTab,creds,bootstrap){
   const {go,attempt,snap,loc,click,see,page,mark}=ctx;
-  await go(a.route);
+  await go(ctx.log.observationOnly==='display-binding'&&a.id==='RULE-104'?'/ops/events':a.route);
   if(a.route==='/ops/recordings')await attempt('최초 조회',()=>loc('#opsRecordingChannelFilter option[value="9001"]').waitFor({state:'attached'}));
   if(await loc('#themeToggleBtn:visible').isVisible()&&await loc('html').getAttribute('data-theme')!==a.theme)await click('#themeToggleBtn:visible');
   await snap('진입',a.control);
+  if(ctx.log.observationOnly==='display-binding'){
+    if(a.route==='/client/live'){
+      await see('#liveAllStop');
+      await snap('재생 전');
+      await ctx.key('[data-source-view]:visible','Enter');
+      try{
+        await frames(ctx,'[data-tile="0"] video');
+        await snap('수신 중','[data-tile="0"] video');
+      }finally{
+        await click('#liveAllStop');
+      }
+      await snap('정지 이후');
+      await ctx.reload();await see('#liveAllStop');await snap('같은 사용자 재진입');
+    }else if(a.route==='/ops/vlm'){
+      // 선택 자체의 효과만 관찰한다. 사용 설정을 바꾸고 되돌릴 때도 저장이나 모델 호출은 하지 않는다.
+      await see('[data-vlm-option-id]');
+      await see(a.control);
+      await snap('지정 입력 전',a.control);
+      await click(a.control);
+      await snap('지정 입력 후',a.control);
+      if(a.control==='#opsVlmProfileEnabled'){
+        await click(a.control);
+        await snap('활성 입력 복원',a.control);
+      }
+    }else if(a.batch==='user-rules'){
+      await visitManualDraft(ctx,a);
+    }else if(a.id==='AUTH-006'){
+      const admin=await roleTab('admin','설정 후 사용자 목록');
+      await admin.go('/ops/users');await admin.see('[data-testid="ops-users-page"]');
+      await admin.snap('설정된 관리자');
+    }
+    return;
+  }
   if(ctx.log.observationOnly==='access-window')return;
   if(ctx.log.observationOnly==='control-followup'&&a.id==='VMS-SEARCH')return searchWidths(ctx,env.input);
   if(ctx.log.observationOnly==='control-followup'&&a.id.startsWith('VMS-'))return;
@@ -2095,11 +2253,16 @@ export function userSession(root,mode){
   const bootstrap={};
   // 보완 묶음에서는 앞선 입력 오류·수정·역할 관측을 다시 소비하지 않는다.
   const subset=read(path.join(root,'approval.json')).supplement;
+  let draftInput;
+  const setupShots=subset?.observation==='display-binding'&&mode==='user-people'
+    ?Object.assign([],{dir:path.join(root,mode),key}):undefined;
+  if(setupShots)assert(fs.lstatSync(setupShots.dir).isDirectory());
   const sourceFollowup=!!subset&&mode==='user-media'&&areas.every(a=>a.id.startsWith('SRC-'));
   const privacyFollowup=!!subset&&(mode==='user-dashboard'||mode==='user-access');
   return {
-    setup:mode==='user-people'?args=>setupAdmin(bootstrap,args):undefined,
+    setup:mode==='user-people'?args=>setupAdmin(bootstrap,args,setupShots):undefined,
     prepareFiles(folder){
+      if(subset?.observation==='display-binding'&&mode==='user-rules')draftInput=prepareManualDraft(folder);
       if(mode==='user-people')for(const id of ['auditauth0280','auditauth0290','auditauth0291'])
         fs.copyFileSync(path.join(folder,'sample_h264.mp4'),path.join(folder,id+'.mp4'),fs.constants.COPYFILE_EXCL);
       for(const a of areas.filter(a=>['CLIENT-002','MEDIA-017','VMS-LIVE'].includes(a.id)))
@@ -2174,13 +2337,21 @@ export function userSession(root,mode){
               assert.equal(digest(bytes),env.input.sha256);
               log.original=log.save('original',bytes);
             }
+            if(draftInput)log.draftInput=draftInput;
             internal(log,runtime,'시작');
             const ctx=await roleTab(a.role,'주 화면');
             const privacyOnly=privacyFollowup&&(a.route==='/ops/vlm'||a.id==='SAFE-024');
             // 이전 신청 창의 제한으로 막힌 동작만 별도의 사전 결속된 묶음에서 관찰한다.
             if(['release-target','assignment-scope','control-followup'].includes(subset?.observation))log.observationOnly=subset.observation;
             if(subset?.observation==='access-window'&&a.id.startsWith('VMS-'))log.observationOnly=subset.observation;
-            if(sourceFollowup||privacyOnly)log.observationOnly=sourceFollowup?'source-return':'cloud-guard';
+            if(subset?.observation==='display-binding'){
+              log.observationOnly=subset.observation;
+              if(setupShots){
+                // 하나의 설정 관측을 공유하는 조건은 같은 요청과 원본 지문을 참조한다.
+                if(!bootstrap.screens)bootstrap.screens=setupShots.map(({entry,bytes})=>({...entry,shot:log.save('jpg',bytes)}));
+                log.bootstrap=bootstrap;
+              }
+            }else if(sourceFollowup||privacyOnly)log.observationOnly=sourceFollowup?'source-return':'cloud-guard';
             await ctx.attempt('주 조작',()=>visit(ctx,a,env,name=>roleTab(a.role,name),roleTab,creds,bootstrap));
             if(!log.observationOnly&&/^VMS-(TIMELINE|SEARCH|SEARCH-DETAIL|EVIDENCE|SHELL|SCENARIOS|RULES)$/.test(a.id))
               await ctx.attempt('폭과 언어',()=>appearance(ctx,a.id));
@@ -2188,7 +2359,8 @@ export function userSession(root,mode){
             if(!log.observationOnly)await ctx.attempt('역할 및 초안',()=>channelExtra(ctx,a,roleTab));
             if(['EVT-024','EVT-048','VMS-OPS-DASHBOARD'].includes(a.id))await ctx.attempt('상태 추세',()=>dashboardRefresh(ctx,a));
             await ctx.attempt('표시 종료',()=>ctx.snap('조작 이후',a.control));
-            if(!['/login','/invite/setup','/password/change','/setup'].includes(a.route)){
+            const revisited=log.observationOnly==='display-binding'&&a.route==='/client/live';
+            if(!revisited&&!['/login','/invite/setup','/password/change','/setup'].includes(a.route)){
               await ctx.attempt('다시 열기',async()=>{
                 await ctx.reload();await ctx.snap('새로고침',a.control);
               });
