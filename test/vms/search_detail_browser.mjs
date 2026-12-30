@@ -19,6 +19,11 @@ const play = detail + ' button[data-play-original]';
 const player = detail + ' video';
 // 실제 저장 경로는 공개 관측·설정에 직렬화하지 않는다.
 const originals = new WeakMap();
+// 같은 준비 객체로 등록한 소유 원본의 위치만 일시 부재 실험에 넘긴다.
+export function ownedSearchOriginal(input) {
+  assert(originals.has(input));
+  return {...originals.get(input)};
+}
 const widths = [[1600,'ko','light'],[320,'ko','dark'],[390,'en','light'],[760,'ko','light'],[1180,'en','dark'],[1600,'en','dark']];
 
 export function validateSearchCases(feature) {

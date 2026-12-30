@@ -604,7 +604,7 @@ export async function releaseBrowserResources(failures,actions,preserve) {
 }
 
 // 장시간 감독기가 소유한 한 제품과 브라우저에서만 회차를 실행한다.
-export async function openDurationScreens(invocationId,localIcePort,primary,stunTrace,diagnosticBinary) {
+export async function openDurationScreens(invocationId,localIcePort,primary,stunTrace,diagnosticBinary,userPath) {
   const live=await import('./live_browser.mjs');
   const timeline=await import('./timeline_browser.mjs');
   const workspace=await import('./search_browser.mjs');
@@ -660,6 +660,7 @@ export async function openDurationScreens(invocationId,localIcePort,primary,stun
   }
   try{
     handle=await startSelfContainedUiEnvironment({rootDir:root,runId:invocationId,buildPath:binary,durationRecording:true,
+        performLocalSetup:userPath?.setup,
         localIcePort,maxPortAttempts:1,observeShutdown:true,localSceneIndex:true,localEvidence:true,localRecordReview:true,
         prepareRecordingInput:(directory,sources,media)=>{
           const prepare=(phase,fn)=>{
@@ -671,6 +672,7 @@ export async function openDurationScreens(invocationId,localIcePort,primary,stun
           const seed=fs.mkdtempSync(path.join(directory,'review-source-'));
           reviewInput=prepare('review-seed',()=>review.prepareRecordingInput(seed,sources,binary,media));
           folder=channels.prepareDurationFiles(directory,media);
+          userPath?.prepareFiles(folder);
           const target=path.join(directory,'recordings','evidence-packages');
           fs.mkdirSync(target,{recursive:true,mode:0o700});
           for(const p of [reviewInput.normal,reviewInput.missing]){
@@ -690,6 +692,9 @@ export async function openDurationScreens(invocationId,localIcePort,primary,stun
     assert.equal(browser.version(),dep.browserVersion);
     const identity={invocation:invocationId,pid:runtime.serverPid,httpPort:runtime.httpPort,rtspPort:runtime.rtspPort,
       binarySha256:hash(binary),recordingSha256:input.sha256,segment:input.segment,anchor:input.anchor,localIcePort,...(input.timeline && {timeline:input.timeline})};
+    // 사용자 재현에서는 시드와 기동·반환만 공유한다. 등록 자동 조작과 성공 판독에는 진입하지 않는다.
+    if(userPath)return {identity,close,collect:(dir,primaryPid)=>userPath.collect({primaryPid,browser,handle,identity,primary,input,reviewInput,eventInput,
+      restrictNetwork,localIcePort,stunTrace,dir})};
     // 로그아웃이 실제 서버 세션을 폐기한 경우에만 같은 소유 계정의 저장 상태를 갱신한다.
     async function adminSession(){
       const stateFile=runtime.auth.storageStatePaths.admin;
@@ -1177,22 +1182,29 @@ async function focusedPlan(scopeFile, planFile, evidenceBinary, selected, replay
   const registry = currentRegistry(root);
   const modes = new Set(plan.order);
   assert.equal(modes.size, plan.order.length, 'duplicated focused selection');
-  if (['webrtc-va-metadata','safe-029','duration-screens','src-004'].some(m=>modes.has(m))) {
+  const independent=/^user-(media|cameras|people|rules|incidents|dashboard|access)$/.test(selected);
+  if(independent){
+    const {criteria}=await import('./user_path.mjs');
+    criteria(path.dirname(planFile),selected);
+  }
+  if (independent||['webrtc-va-metadata','safe-029','duration-screens','src-004'].some(m=>modes.has(m))) {
     // 진단은 공식 UI 선택이나 전용 녹화와 묶지 않는다. 빌드의 원출처도 바꾸지 않는다.
     assert.deepEqual(plan.order,[selected]);
     assert.equal(selected,plan.order[0]);
     assert.deepEqual(plan.roleActionPlans,{});
     const canonical=path.join(root,'build-gst-onnx/media_server');
     const profile=read(path.join(path.dirname(planFile),'official-build-inputs.json'));
-    const product=['duration-screens','src-004'].includes(selected)?path.join(profile.buildDirectory,'media_server'):canonical;
+    const product=independent||['duration-screens','src-004'].includes(selected)?path.join(profile.buildDirectory,'media_server'):canonical;
     assert.equal(evidenceBinary,product);
     if(product!==canonical){
       assert.equal(path.dirname(path.dirname(profile.buildDirectory)),path.join(root,'.media_server.test/v460-vms/VMS-ACCEPTANCE'));
       assert.equal(path.basename(profile.buildDirectory),'native');
-      assert.equal(profile.source.commit,source.commit);
-      assert.equal(profile.source.tree,source.tree);
+      if(!independent){
+        assert.equal(profile.source.commit,source.commit);
+        assert.equal(profile.source.tree,source.tree);
+      }
       assert.deepEqual(profile,read(path.join(profile.buildDirectory,'official-build-inputs.json')));
-    }else assert.notEqual(selected,'src-004');
+    }else assert(!independent && selected!=='src-004');
     assert.equal(fs.realpathSync(product),product);
     const {commit,tree}=read(path.join(path.dirname(product),'official-build-inputs.json')).source;
     assert.match(commit,/^[0-9a-f]{40}$/);

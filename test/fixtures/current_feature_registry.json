@@ -55828,7 +55828,8 @@
         "scripts/internal/recording_ui_after_playback.mjs",
         "scripts/internal/verify_recording_current_ui_seed.sh",
         "scripts/internal/recording_current_ui_seed.cpp",
-        "scripts/internal/recording_auth_preparation.mjs"
+        "scripts/internal/recording_auth_preparation.mjs",
+        "test/vms/user_path.mjs"
       ],
       "fixtures": [
         "frontend/bundle-lock.json",
@@ -56149,7 +56150,8 @@
         "scripts/internal/recording_ui_after_playback.mjs",
         "scripts/internal/run_recording_ui_acceptance.mjs",
         "scripts/internal/recording_auth_preparation.mjs",
-        "scripts/internal/recording_auth_preparation.test.mjs"
+        "scripts/internal/recording_auth_preparation.test.mjs",
+        "test/vms/user_path.mjs"
       ],
       "uiCases": [],
       "normalByArea": {

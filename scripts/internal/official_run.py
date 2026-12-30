@@ -1049,7 +1049,10 @@ DURATION_SCREENS = ['VMS-INTEGRATIONS','VMS-CLIENT-DASHBOARD','VMS-EVIDENCE','VM
                     'VMS-SEARCH-DETAIL','SRC-002','SRC-003','SRC-004','SRC-005']
 
 
-SCREEN_SELECTIONS = {SCREEN_DIAGNOSTIC: DURATION_SCREENS, WHEP_DIAGNOSTIC: ['SRC-004']}
+# 독립 재현은 대상과 증거가 서로 다른 일곱 묶음으로 고정한다. 공식 실행에는 연결하지 않는다.
+USER_PATHS = {'user-'+key for key in ('media','cameras','people','rules','incidents','dashboard','access')}
+SCREEN_SELECTIONS = {SCREEN_DIAGNOSTIC: DURATION_SCREENS, WHEP_DIAGNOSTIC: ['SRC-004'],
+                     **{key:[key] for key in USER_PATHS}}
 
 
 def focused_scope(plan, grant, feature, baseline, mode, plan_digest, approval_digest, scope=None):
@@ -1078,6 +1081,10 @@ def focused_scope(plan, grant, feature, baseline, mode, plan_digest, approval_di
             or 'searchReference' in grant or 'stabilizationInvocation' in grant
             or feature['officialExecutions'] != grant['official'][0]):
         raise ValueError('metadata requires one independent diagnostic')
+    if mode in USER_PATHS and (not re.fullmatch('[0-9a-f]{64}',plan['tools'].get('paths.json',''))
+            or grant.get('userPaths') != plan['tools']['paths.json'] or inherited or selected
+            or grant['limits'].get('screenSeconds') != 900):
+        raise ValueError('independent user path scope differs')
     limits = grant.get('limits', {})
     stabilization = grant.get('stabilizationInvocation')
     if stabilization is not None and (not isinstance(stabilization, str) or not re.fullmatch(r'[a-f0-9]{32}', stabilization)):
@@ -1736,7 +1743,7 @@ def screen_return(output, log, status, measured, temporary, observation, pins):
     ports.extend([identity['httpPort'],identity['rtspPort']])
     if len(set(ports))!=4 or any(type(p) is not int or not 0 < p < 65536 for p in ports):
         raise ValueError('screen diagnostic ports differ')
-    solo = output.name == WHEP_DIAGNOSTIC
+    solo = output.name == WHEP_DIAGNOSTIC or output.name in USER_PATHS
     ids = SCREEN_SELECTIONS[output.name]
     entry = ids[0]
     cycles = proof['cycles']
@@ -1761,6 +1768,18 @@ def screen_return(output, log, status, measured, temporary, observation, pins):
                 or any(item['rawSha256']!=pins[output.name+'/cycle-'+str(n)+'/'+key+'.json']
                        for key,item in cycle['features'].items())):
             raise ValueError('screen diagnostic case or cycle differs')
+    if output.name in USER_PATHS and claimed:
+        # 수집 종료를 개별 조건의 합격으로 해석하지 않는다. 반환 원본의 대상과 바이트를 다시 대조한다.
+        batch = original('cycle-1/'+output.name+'.json')
+        plan = json.loads((output.parent/'plan.json').read_bytes())
+        criteria = (output.parent/'paths.json').read_bytes()
+        digest = hashlib.sha256(criteria).hexdigest()
+        expected_ids = [r['id'] for r in json.loads(criteria)['areas'] if r['batch']==output.name]
+        if (not expected_ids or batch['mode']!=output.name or batch['invocation']!=proof['invocation']
+                or batch['criteria']!=digest or digest!=plan['tools']['paths.json']
+                or [v['id'] for v in batch['records']]!=expected_ids
+                or any(v['sha256']!=pins[output.name+'/cycle-1/'+v['id']+'.json'] for v in batch['records'])):
+            raise ValueError('independent observation record differs')
     return [state,folder], ports, dict(screenInvocation=proof['invocation'],cycles=proof['cycles'],nextEntry=proof.get('nextEntry'),
                                 server=server,screen=screen,browsers=chrome)
 
@@ -1985,7 +2004,7 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
                     or build.resolve(strict=True) != build or build.parent.stat().st_uid != os.getuid()):
                 raise ValueError('foreign isolated diagnostic build')
             binary = owned_file(build/'media_server', build)
-        elif mode == WHEP_DIAGNOSTIC:
+        elif mode == WHEP_DIAGNOSTIC or mode in USER_PATHS:
             raise ValueError('WHEP requires the isolated candidate build')
     dedicated = mode in RECORDING_COMMANDS
     output = (area/'v3.9.0'/'ui-diagnostic-sweep'/('u7-'+plan['commit'][:12]+'-'+mode)
@@ -2085,7 +2104,7 @@ def focused_run(root, plan_path, plan_hash, mode, check=False):
             if mode in SCREEN_SELECTIONS:
                 paths.update(videoOnly=root/'video/sample_h264_video_only.mp4',
                              whep=Path(measured['prefix'])/'lib/gstreamer-1.0/libgstwebrtchttp.dylib')
-                if binary.parent != root/'build-gst-onnx' and measured['buildSource'] != measured['source']:
+                if mode not in USER_PATHS and binary.parent != root/'build-gst-onnx' and measured['buildSource'] != measured['source']:
                     raise ValueError('isolated screen build must match the execution candidate')
             for key, target in paths.items():
                 with target.open('rb') as raw:

@@ -434,7 +434,8 @@ def metadata_offline(root, fault, mode=api.METADATA_DIAGNOSTIC):
     """실제 두 임시 원장의 예약·감독·반환과 실패 보존을 외부 프로세스 대역으로 대조한다."""
     from unittest.mock import Mock, patch
     screens = mode in api.SCREEN_SELECTIONS
-    solo = mode == api.WHEP_DIAGNOSTIC
+    journey = mode in api.USER_PATHS
+    solo = mode == api.WHEP_DIAGNOSTIC or journey
     group = root/'.media_server.test/v460-vms'
     unit = group/'VMS-ACCEPTANCE'
     private = unit/'metadata'
@@ -452,7 +453,7 @@ def metadata_offline(root, fault, mode=api.METADATA_DIAGNOSTIC):
     side.write_text(str(root)+'\n')
     origin = dict(commit='c'*40,tree='d'*40)
     source = dict(commit='a'*40,tree='b'*40)
-    if solo:
+    if solo and not journey:
         origin = source
     ledger, feature = group/'VMS-BUNDLE/correction-record.json',unit/'feature-run.json'
     execution = api.runpy.run_path(str(HERE/'development_unit.py'))
@@ -472,7 +473,10 @@ def metadata_offline(root, fault, mode=api.METADATA_DIAGNOSTIC):
                     plugin=put(root/'lib/gstreamer-1.0/libgstwebrtc.dylib',{}),
                     profile=put(build/'official-build-profile.json',{})))
     if screens:
-        ids=['SRC-004'] if solo else api.DURATION_SCREENS
+        ids=api.SCREEN_SELECTIONS[mode]
+        if journey:
+            tools['paths.json']=put(private/'paths.json',dict(areas=[dict(batch=mode,id='SRC-004')]))
+            grant.update(userPaths=tools['paths.json'],limits=dict(screenSeconds=900))
         grant.update(media=[],conditional={mode:ids})
         grant['diagnostic'].update(videoOnly=put(root/'video/sample_h264_video_only.mp4',{}),
                                    whep=put(root/'lib/gstreamer-1.0/libgstwebrtchttp.dylib',{}))
@@ -555,6 +559,11 @@ def metadata_offline(root, fault, mode=api.METADATA_DIAGNOSTIC):
                 directory=out/('cycle-'+str(n))
                 directory.mkdir(mode=0o700)
                 rows={key:dict(rawSha256=put(directory/(key+'.json'),[key,n])) for key in (ids if n<3 else ids[:1])}
+                if journey:
+                    leaf=put(directory/'SRC-004.json',dict(key='SRC-004'))
+                    batch=dict(mode=mode,invocation=identity['invocation'],criteria=grant['userPaths'],
+                               records=[dict(id='SRC-004',sha256=leaf)])
+                    rows[mode]['rawSha256']=put(directory/(mode+'.json'),batch)
                 cycle=dict(identity,iteration=n,features=rows,primaryPid=101)
                 if (n==(1 if solo else 2) and fault=='mixed') or fault=='partial-mixed':
                     cycle['invocation']='f'*32
@@ -1216,7 +1225,7 @@ def offline():
             metadata_offline(root/fault,fault,api.SCREEN_DIAGNOSTIC)
         for fault in ('ok','input','mixed','missing','return','failure','timeout','owner','journal'):
             metadata_offline(root/fault,fault)
-            for mode in ('safe-029',api.SCREEN_DIAGNOSTIC,api.WHEP_DIAGNOSTIC):
+            for mode in ('safe-029',api.SCREEN_DIAGNOSTIC,api.WHEP_DIAGNOSTIC,'user-media'):
                 metadata_offline(root/(mode+'-'+fault),fault,mode)
         with patch.dict(os.environ, {'PATH':'/bin','GH_TOKEN':'fixture','DYLD_INSERT_LIBRARIES':'fixture',
                                      'MEDIA_SERVER_AUTH_USERS_FILE':'foreign'},clear=True):

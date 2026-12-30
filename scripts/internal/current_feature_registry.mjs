@@ -6049,10 +6049,12 @@ export function withFocusedReturn(root,planFile,plan,mode,source,scopeFile,input
       Number.isInteger(host.exit) && !host.cleanup.errors.length && !host.cleanup.signals.length &&
       !host.observerErrors.length && !host.residual.length,'foreign or unreturned focused owner');
     assert.deepEqual(host.command,owner.command);
-    if(['webrtc-va-metadata','safe-029','duration-screens','src-004'].includes(mode)){
+    const independent=/^user-(media|cameras|people|rules|incidents|dashboard|access)$/.test(mode);
+    if(independent||['webrtc-va-metadata','safe-029','duration-screens','src-004'].includes(mode)){
       assert.deepEqual(plan.order,[mode]);
-      if(mode==='duration-screens'||mode==='src-004'){
-        assert.deepEqual(grant.conditional[mode],mode==='src-004'?['SRC-004']:screenOrder);
+      if(independent||mode==='duration-screens'||mode==='src-004'){
+        assert.deepEqual(grant.conditional[mode],independent?[mode]:mode==='src-004'?['SRC-004']:screenOrder);
+        if(independent)assert.equal(grant.userPaths,plan.tools['paths.json']);
         assert.deepEqual(Object.keys(grant.conditional),[mode]);
         assert.deepEqual(grant.media,[]);
       }else assert.deepEqual(grant.media,[mode]);
