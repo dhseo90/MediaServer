@@ -16,10 +16,13 @@ const file=(dir,name,data)=>{
   return {name,sha256:digest(bytes),bytes:bytes.length};
 };
 export function criteria(root,mode){
-  const bytes=fs.readFileSync(path.join(root,'paths.json')), table=JSON.parse(bytes);
+  const bytes=fs.readFileSync(path.join(root,'paths.json')), planInput=JSON.parse(bytes);
   const key=digest(bytes);
   assert.equal(read(path.join(root,'plan.json')).tools['paths.json'],key);
-  assert.equal(read(path.join(root,'approval.json')).userPaths,key);
+  const approval=read(path.join(root,'approval.json')),supplement=approval.supplement;
+  assert.equal(approval.userPaths,key);
+  const table=supplement===undefined?planInput:JSON.parse(planInput.original);
+  if(supplement!==undefined)assert.equal(digest(planInput.original),supplement.criteria);
   const ids=read('test/fixtures/current_feature_registry.json').features.filter(f=>f.areas.includes('actual-ui')).map(f=>f.id);
   assert.equal(ids.length,440);
   assert.deepEqual(table.areas.map(x=>x.id).sort(),ids.sort());
@@ -32,7 +35,16 @@ export function criteria(root,mode){
     assert.deepEqual(a.conditions.map(c=>c.key).sort(),['boundary','error','normal'].map(k=>a.id+'/actual-ui/'+k));
     for(const c of a.conditions)for(const f of ['source','requirement','forbidden','input','method','judge','restore'])assert(c[f]?.trim());
   }
-  const areas=table.areas.filter(a=>a.batch===mode);
+  // 보완 실행도 전체 기준표를 유지하고 사전 승인에 명시된 영향 대상만 방문한다.
+  let areas=table.areas.filter(a=>a.batch===mode);
+  if(supplement!==undefined){
+    assert.equal(supplement.mode,mode);
+    assert(/^[a-f0-9]{64}$/.test(supplement.firstMap));
+    assert(Array.isArray(supplement.ids)&&supplement.ids.length<areas.length);
+    areas=areas.filter(a=>supplement.ids.includes(a.id));
+    assert.deepEqual(areas.map(a=>a.id),supplement.ids);
+    assert.deepEqual(planInput.areas,areas);
+  }
   assert(areas.length);
   return {areas,key};
 }
@@ -131,6 +143,16 @@ function terms(a){
   }
   return keys;
 }
+// 응답 헤더를 받은 뒤 본문이 끝나지 않아도 다른 사용자 조작과 반환을 가로막지 않는다.
+const reads=new WeakMap();
+function bodyOf(res){
+  if(!reads.has(res)){
+    let timer;
+    const until=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('response body incomplete')),5000);});
+    reads.set(res,Promise.race([res.body(),until]).finally(()=>clearTimeout(timer)));
+  }
+  return reads.get(res);
+}
 function tracePage(page,tab,log,work,fields){
   tabIds.set(page,tab);
   const byRequest=new Map();
@@ -155,7 +177,7 @@ function tracePage(page,tab,log,work,fields){
       mime:h['content-type'],length:h['content-length'],range:h['content-range'],location:h.location&&redact(h.location)});
     if(![301,302,303,307,308].includes(q.status)&&!/event-stream/.test(q.mime)&&
       (['xhr','fetch','media','document'].includes(q.type)||log.id==='VMS-BUNDLE'&&['script','stylesheet'].includes(q.type)||/image\/png|video\//.test(q.mime)||q.status>=400))
-      work.push(res.body().then(bytes=>{q.body=payload(bytes);
+      work.push(bodyOf(res).then(bytes=>{q.body=payload(bytes);
         q.shape=boundaryShape(bytes,q.mime,fields);
         if(bytes.length&&(/^(image\/png|video\/mp4)/.test(q.mime)||log.id==='VMS-BUNDLE'&&['script','stylesheet'].includes(q.type)))
           q.original=log.save('asset',bytes);}).catch(e=>{q.bodyError=failure(e);}));
@@ -237,7 +259,7 @@ function notebook(log,page,base){
   const loc=sel=>page.locator(sel).first();
   const go=async route=>{
     const link=loc('a[href="'+route+'"]:visible');
-    if(route!==new URL(page.url()).pathname && await link.isVisible()&&new URL(page.url()).origin===base){
+    if(page.viewportSize()?.width>=768&&route!==new URL(page.url()).pathname && await link.isVisible()&&new URL(page.url()).origin===base){
       mark('메뉴',route);
       await link.click();
     }else{
@@ -246,8 +268,19 @@ function notebook(log,page,base){
     }
     await page.waitForLoadState('domcontentloaded');
   };
+  // 접힌 작업 메뉴의 항목은 실제 요약 버튼을 눌러 노출한 후에만 조작한다.
+  const reveal=async(control,sel,timeout)=>{
+    await control.waitFor({state:'attached',timeout});
+    const menu=control.locator('xpath=ancestor::details[not(@open)][1]');
+    if(await menu.count()){
+      mark('메뉴 펼치기',sel);
+      await menu.locator(':scope > summary').click({timeout});
+    }
+  };
   const use=async(sel,value,op='click',nth=0)=>{
     const control=page.locator(sel).nth(nth);
+    if(op==='click'&&/liveAllStop|delete-channel|user-set-enabled|data-user-action|data-delete-rule|data-clone-channel/.test(sel))
+      await reveal(control,sel);
     const masked=op==='fill'&&(sensitive.test(sel)||await control.evaluate(e=>e.type==='password'||
       /confirm|password|token|secret|setupcode/i.test(e.name+' '+e.id+' '+e.autocomplete)));
     mark(op,sel+' ['+nth+']',masked?undefined:value);
@@ -261,7 +294,10 @@ function notebook(log,page,base){
   const fill=(sel,v)=>use(sel,v,'fill');
   const select=(sel,v)=>use(sel,v,'select');
   const key=(sel,v)=>use(sel,v,'key');
-  const see=async(sel,timeout=4000)=>loc(sel).waitFor({state:'visible',timeout});
+  const see=async(sel,timeout=4000)=>{
+    if(sel==='#liveAllStop')await reveal(loc(sel),sel,timeout);
+    await loc(sel).waitFor({state:'visible',timeout});
+  };
   const snap=(name,sel)=>attempt('표시 '+name,()=>picture(page,log,name,sel));
   const reload=async()=>{mark('새로고침',redact(page.url()));await page.reload({waitUntil:'domcontentloaded'});};
   const response=async(action,pattern,method='GET',expected={})=>{
@@ -278,7 +314,8 @@ function notebook(log,page,base){
       await action();
       const r=await answered;
       if(!r)throw Error('no matching response '+pattern);
-      const body=await r.body().catch(()=>null);
+      log.progress('응답 헤더',{action:log.actions.length,n:requestIds.get(r.request()),status:r.status()});
+      const body=await bodyOf(r).catch(()=>null);
       assert.equal(matched.size,1,'ambiguous automatic and manual response');
       assert(matched.has(r.request())&&!r.request().redirectedTo()&&r.request().url()===r.url()&&requestIds.has(r.request()));
       log.correlations.push({action:log.actions.length,n:requestIds.get(r.request()),expected,url:redact(r.url()),status:r.status(),
@@ -354,7 +391,7 @@ async function twoViews(roleTab,a){
     }finally{await retire(admin,user);}
   }finally{
     for(const id of inputs)await admin.attempt('실습 채널 중지 '+id,async()=>{
-      await admin.go('/ops/sources#channel='+id);
+      await admin.go('/ops/sources');
       const button='[data-delete-channel="'+id+'"]';
       await admin.click(button);await admin.click(button);await admin.see('[data-channel-progress][data-state=confirmed]');
     });
@@ -393,9 +430,9 @@ async function frames(ctx,selector,progress=true){
     data.first=await readVideo();
     const requireAudio=log.id==='SRC-005',rtc=log.id==='SRC-004'||requireAudio;
     if(rtc)data.rxFirst=await receiver(page,el);
-    if(progress)await page.waitForFunction(({v,a})=>v.isConnected&&v.currentTime>a.currentTime&&
+    if(progress)await page.waitForFunction(({v,a,requireSound})=>v.isConnected&&v.currentTime>a.currentTime+(requireSound?1:0)&&
       v.getVideoPlaybackQuality().totalVideoFrames>a.frame+4,
-    {v:el,a:data.first},{timeout:6500});
+    {v:el,a:data.first,requireSound:requireAudio},{timeout:6500});
     if(rtc){
       data.rxLast=await receiver(page,el);
       for(const kind of requireAudio?['video','audio']:['video']){
@@ -552,7 +589,7 @@ async function source(ctx,env,kind,clip,roleTab){
     });
   }finally{
     if(saved)await attempt('소유 채널 비활성화 '+id,async()=>{
-      await go('/ops/sources#channel='+id);
+      await go('/ops/sources');
       const remove='[data-delete-channel="'+id+'"]';
       await click(remove);await click(remove);
       await see(confirmed);
@@ -647,7 +684,9 @@ async function recording(ctx,env,area,newTab){
       await snap('다음 페이지');
       await click(result);await snap('선택');
       await attempt('검색 재생',async()=>{
-        await click(play);await frames(ctx,player);await snap('두 번째 페이지 재생',player);
+        await click(play);await frames(ctx,player,false);await snap('두 번째 페이지 위치',player);
+        if(await loc(player).evaluate(v=>v.paused))await ctx.key(player,'Space');
+        await frames(ctx,player);await snap('두 번째 페이지 재생',player);
       });
       await response(()=>click('#opsSearchPrev'),/\/recordings\/search$/);await snap('이전 페이지');
     });
@@ -686,7 +725,7 @@ async function recording(ctx,env,area,newTab){
       const r=await response(()=>click(box+' [data-evidence-create="v1"]'),/\/evidence$/,'POST');
       assert.equal(new URL(r.url()).searchParams.get('hitId'),hit);
       await snap('생성 '+index,'#opsEvidenceCreateStatus');
-      const v=await r.json(),id=v.id;
+      const v=JSON.parse(await bodyOf(r)),id=v.id;
       await ctx.select('#opsEvidenceChannel','9001');
       await click('#opsEvidenceRefresh');
       await see('#opsEvidenceRows [data-package-id]');
@@ -759,6 +798,7 @@ async function recording(ctx,env,area,newTab){
       });
       await issue();
       await response(()=>click(play),/\/search\/seek$/);
+      await attempt('만료 응답 표시',()=>see('[data-search-detail] [data-playback-state="expired"]'));
       await snap('이전 결과 클릭','[data-playback-state]');
       if(await loc(player).count())log.errors.push('만료 대상에 재생 요소 잔존');
     }finally{await extra.page.close();}
@@ -859,7 +899,7 @@ async function camera(ctx,a,roleTab){
     await ctx.key('[data-source-view="'+id+'"]','Enter');
     await frames(ctx,'[data-tile="0"] video');await click('#liveAllStop');
   });
-  await go('/ops/sources#channel='+id);
+  await go('/ops/sources');
   const del='[data-delete-channel="'+id+'"]';
   await click(del);await snap('삭제 확인');await click(del);
   await see(confirmed);await reload();await snap('삭제 후 재조회',del);
