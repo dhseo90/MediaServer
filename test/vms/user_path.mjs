@@ -78,6 +78,39 @@ const surfaceSelection={
   'user-dashboard':['VMS-BUNDLE'],'user-incidents':['VMS-REVIEW'],
   'user-people':['AUTH-004','AUTH-014','AUTH-015'],'user-cameras':['UI-047']
 };
+const actorSelection={
+  "user-access": "CLIENT-041 CLIENT-042 SAFE-015 SAFE-019 SAFE-020 SAFE-021 SAFE-024 SAFE-028 SAFE-033 SAFE-042 SAFE-046 SAFE-047 SAFE-048 SAFE-049 SAFE-050 SAFE-054 SAFE-055 SAFE-062 SAFE-065 SAFE-066 SAFE-067 SAFE-068 SAFE-069 SAFE-098 SAFE-105 SAFE-106 SAFE-107 SAFE-108 SAFE-109 SAFE-111 SAFE-117 SAFE-118 SAFE-121 SAFE-122 SAFE-130 SAFE-131 SAFE-132 SAFE-140 UI-019",
+  "user-incidents": "UI-038 UI-052 UI-055 UI-067 UI-080",
+  "user-dashboard": "EVT-003 EVT-058 UI-088 UI-089 UI-093 UI-098 UI-099 UI-100 UI-101 UI-102 UI-104 UI-106"
+};
+const actorRanges={
+  ne:'CLIENT-041 CLIENT-042 SAFE-015 SAFE-021 SAFE-042 SAFE-046 SAFE-047 SAFE-048 SAFE-049 SAFE-054 SAFE-055 SAFE-062 SAFE-065 SAFE-066 SAFE-068 SAFE-069 SAFE-098 SAFE-106 SAFE-107 SAFE-108 SAFE-109 SAFE-111 SAFE-118 SAFE-130 UI-038 UI-052 UI-055 UI-067 UI-080 UI-088 UI-093 UI-102 UI-106',
+  n:'SAFE-019 SAFE-020 SAFE-024 SAFE-028 SAFE-050 SAFE-105 SAFE-117 SAFE-121 SAFE-122 SAFE-131 SAFE-132 SAFE-140 UI-019',
+  nb:'SAFE-033',
+  neb:'SAFE-067 EVT-003 EVT-058',
+  e:'UI-089 UI-098 UI-099 UI-100 UI-101 UI-104'
+};
+const actorOnly=log=>log.observationOnly==='actor-evidence';
+function actorAxes(id,reason){
+  const rules={
+    '지정 운영자 문서와 상태 조회':'n',
+    '좁은 화면의 두 테마와 초점':'n',
+    '업무 화면의 재조회와 대상 대조':'neb',
+    '비전송 미리보기와 모의 이력':'ne',
+    '외부 동의 전후와 해제':'n',
+    '사건 원본에 연결된 시간 범위':'neb',
+    '접힌 진단의 펼침과 닫기':'nb',
+    '탐색 자료 적용 전후와 자격 증명 차단':'ne',
+    '공개용 발급과 시청 영역 비노출':'n',
+    '동일 경로의 시청자 거부':'eb',
+    '허용된 시청 화면의 동일 역할 유지':'neb',
+    '운영자 화면으로 복귀와 원장 대조':'neb'
+  };
+  const ranges=Object.entries(actorRanges).filter(([,ids])=>ids.split(' ').includes(id));
+  assert.equal(ranges.length,1);
+  assert(Object.hasOwn(rules,reason));
+  return ['normal','error','boundary'].filter(k=>ranges[0][0].includes(k[0])&&rules[reason].includes(k[0]));
+}
 const relationSelection={
   'user-rules':'RULE-092 RULE-093 RULE-094 RULE-095 RULE-096 RULE-097 RULE-098 RULE-100 RULE-101 RULE-102 RULE-103 UI-049',
   'user-incidents':'EVT-049','user-access':'SAFE-056'
@@ -85,9 +118,9 @@ const relationSelection={
 const crossZone=a=>['EVT-049','SAFE-056','RULE-103'].includes(a.id);
 const relation=log=>log.observationOnly==='relationship-evidence';
 const surfaceOnly=log=>log.observationOnly==='surface-evidence';
-const scoped=log=>relation(log)||log.observationOnly==='scope-evidence'||surfaceOnly(log);
+const scoped=log=>actorOnly(log)||relation(log)||log.observationOnly==='scope-evidence'||surfaceOnly(log);
 const effectsEnabled=log=>log.observationOnly==='effect-evidence'||scoped(log);
-const follow=kind=>kind==='relationship-evidence'||kind==='role-evidence'||kind==='effect-evidence'||kind==='scope-evidence'||kind==='surface-evidence';
+const follow=kind=>kind==='actor-evidence'||kind==='relationship-evidence'||kind==='role-evidence'||kind==='effect-evidence'||kind==='scope-evidence'||kind==='surface-evidence';
 const segmented=kind=>kind==='axis-evidence'||follow(kind);
 export function criteria(root,mode){
   const bytes=fs.readFileSync(path.join(root,'paths.json')), planInput=JSON.parse(bytes);
@@ -119,7 +152,9 @@ export function criteria(root,mode){
     assert.deepEqual(areas.map(a=>a.id),supplement.ids);
     assert.deepEqual(planInput.areas,areas);
     if(supplement.observation!==undefined){
-      if(supplement.observation==='relationship-evidence'){
+      if(supplement.observation==='actor-evidence'){
+        assert.deepEqual(supplement.ids,actorSelection[mode]?.split(' '));
+      }else if(supplement.observation==='relationship-evidence'){
         assert.deepEqual(supplement.ids,relationSelection[mode]?.split(' '));
       }else if(supplement.observation==='surface-evidence'){
         assert.deepEqual(supplement.ids,surfaceSelection[mode]);
@@ -357,6 +392,7 @@ function tracePage(page,tab,log,work,fields){
       if(bytes)q.sent={size:bytes.length,sha256:digest(bytes),addressWithUserInfo:/rtsps?:\/\/[^/\s"]+@/i.test(bytes.toString())};
     }else if(!/login|password|invite|setup|request-access|reset-password/.test(q.url))q.sent=payload(req.postDataBuffer());
     log.requests.push(q);
+    if(actorOnly(log))work.push(associateRequest(page,req,q));
   });
   page.on('requestfailed',req=>{
     const q=byRequest.get(req);
@@ -377,6 +413,7 @@ function tracePage(page,tab,log,work,fields){
         q.body=q.privateScan?.values||scoped(log)&&bytes.includes('example:invalid@')?{sha256:digest(bytes),size:bytes.length}:payload(bytes);
         if(relation(log)&&q.method==='POST'&&new URL(q.url).pathname.endsWith('/webrtc/session'))sessionBody(q.body);
         q.shape=boundaryShape(bytes,q.mime,fields);
+        if(actorOnly(log))projectionDetails(page,q,bytes);
         if(bytes.length&&(/^(image\/(?:png|jpeg)|video\/(?:mp4|webm))/.test(q.mime)||log.id==='VMS-BUNDLE'&&['script','stylesheet'].includes(q.type)))
           q.original=log.save('asset',bytes);}).catch(e=>{q.bodyError=failure(e);}));
   });
@@ -419,7 +456,7 @@ async function picture(page,log,label,selector){
           testid:e.dataset.testid,classes:e.className?.baseVal??e.className,tile:e.dataset.tile,review:e.dataset.eventId,
           tag:e.tagName,width:e.offsetWidth,height:e.offsetHeight})),
       theme:document.documentElement.dataset.theme,text:document.body.innerText,target,controls:[...document.querySelectorAll('button,input,select,textarea,a,video,[role=alert],[role=status]')].filter(e=>e.getClientRects().length).map(box)};
-  },{selector:selector||'',checkExposure:['display-binding','axis-evidence','role-evidence','effect-evidence','scope-evidence','surface-evidence','relationship-evidence'].includes(log.observationOnly)});
+  },{selector:selector||'',checkExposure:['display-binding','axis-evidence','role-evidence','effect-evidence','scope-evidence','surface-evidence','relationship-evidence','actor-evidence'].includes(log.observationOnly)});
   if(scoped(log)&&['UI-047','SAFE-054'].includes(log.id)){
     const raw=JSON.stringify(state);
     if(raw.includes('example:invalid@')){
@@ -458,6 +495,7 @@ async function picture(page,log,label,selector){
   const pixels=await page.screenshot({type:'jpeg',quality:78,timeout:3500,mask:[page.locator(mask)]});
   if(guarded)await guard('저장 전');
   const shot=log.save('jpg',pixels);
+  if(actorOnly(log))state.selector=selector||'';
   log.screens.push({label,tab:tabIds.get(page),action:log.actions.length,at:now(),url:redact(page.url()),shot,state:clean(state)});
 }
 async function login(page,base,username,password){
@@ -1709,7 +1747,7 @@ async function vlm(ctx,a){
   const {click,fill,loc,select,see,snap,attempt,reload}=ctx;
   await see('#opsVlmPrivacyMode');
   await attempt('설치 후보',()=>see('[data-vlm-option-id]'));
-  if(ctx.log.observationOnly==='cloud-guard'||ctx.log.observationOnly==='role-evidence'&&a.id==='SAFE-024'){
+  if(ctx.log.observationOnly==='cloud-guard'||(ctx.log.observationOnly==='role-evidence'||actorOnly(ctx.log))&&a.id==='SAFE-024'){
     // 설정을 바꾸면 결과가 숨겨진다. 해당 조건의 새 요청과 화면 복귀를 모두 기다린다.
     const choice=async(sel,value,privacyMode,cloudOptIn)=>{
       await ctx.response(()=>select(sel,value),/^\/ops\/api\/vlm\/install-connection\/dry-run$/,'GET',{privacyMode,cloudOptIn});
@@ -2580,6 +2618,7 @@ const stepDefinitions=[
   ['UI-036',['normal','error','boundary'],'목록 필터·후보 적용 후 저장 전 취소'],
 ];
 function stepAxes(id,reason,observation){
+  if(observation==='actor-evidence')return actorAxes(id,reason);
   const matches=stepDefinitions.filter(([ids,,label])=>ids.split(' ').includes(id)&&
     (label.endsWith(' ')?reason.startsWith(label):reason===label));
   assert.equal(matches.length,1,'unknown visit '+id+' '+reason);
@@ -2606,7 +2645,7 @@ async function segment(ctx,reason,run){
   const axes=stepAxes(ctx.log.id,reason,ctx.log.observationOnly);
   const {log,page}=ctx,tab=tabIds.get(page);
   const entry={axes,reason,tab,start:now(),before:log.actions.length};
-  if(relation(log)&&!axes.length)entry.preconditionOnly=true;
+  if((relation(log)||actorOnly(log))&&!axes.length)entry.preconditionOnly=true;
   log.steps.push(entry);
   try{
     await run();
@@ -2624,6 +2663,7 @@ async function segment(ctx,reason,run){
     entry.screens=log.screens.filter(s=>s.tab===tab&&between(s.at)).map(s=>s.shot.name);
     if(scoped(log))entry.related=relatedTabs(log,entry);
     if(relation(log))entry.auxiliary=companionRefs(log,log.steps.length);
+    if(actorOnly(log))entry.panelPins=panelPins(log,entry);
     log.progress('구간 원본',entry);
   }
 }
@@ -2834,6 +2874,7 @@ function checkRelationship(log){
   }
 }
 function checkSteps(log){
+  if(actorOnly(log))verifyIdentity(log);
   if(relation(log))checkRelationship(log);
   if(surfaceOnly(log))checkSurface(log);
   if(scoped(log)&&log.probes)checkProbes(log);
@@ -2844,7 +2885,7 @@ function checkSteps(log){
   for(const [i,s]of log.steps.entries()){
     assert.deepEqual(s.axes,stepAxes(log.id,s.reason,log.observationOnly));
     if(scoped(log))assert.deepEqual(s.related,relatedTabs(log,s));
-    if(relation(log)&&!s.axes.length)assert.equal(s.preconditionOnly,true);
+    if((relation(log)||actorOnly(log))&&!s.axes.length)assert.equal(s.preconditionOnly,true);
     else assert(s.axes.length&&new Set(s.axes).size===s.axes.length&&s.axes.every(x=>names.includes(x)));
     assert(s.reason&&log.tabs[s.tab-1]?.tab===s.tab&&((s.ended===true)!==!!s.error));
     assert.equal(s.before,log.actions.filter(x=>BigInt(x.at)<BigInt(s.start)).length);
@@ -5401,7 +5442,503 @@ function checkSurface(log){
 }
 
 
+
+// 탭 안의 세션 값은 메모리에서만 비교한다. 저장 원본에는 동등성 확인 결과와 인증 요청 번호만 남긴다.
+const sessionByPage=new WeakMap();
+async function stampTab(page,ctx,role,username){
+  const cookies=(await page.context().cookies(ctx.base)).filter(x=>x.name==='media_server_session'&&x.value);
+  if(cookies.length!==1)throw Error('실습 로그인 쿠키 식별 실패');
+  sessionByPage.set(page,{base:ctx.base,role,username,session:cookies[0].value});
+  const tab=ctx.log.tabs[tabIds.get(page)-1];
+  tab.enrolled=now();
+  tab.principal=digest(username);
+}
+async function associateRequest(page,request,q){
+  const identity=sessionByPage.get(page);
+  if(!identity)return;
+  const local=new URL(request.url()).origin===identity.base;
+  const tag=q.actor={role:identity.role,local,same:false};
+  if(!local||!q.top||q.redirect)return;
+  try{
+    const raw=await request.headerValue('cookie');
+    const selected=(raw||'').split(/;\s*/).filter(t=>t.startsWith('media_server_session='));
+    tag.same=selected.length===1&&selected[0]==='media_server_session='+identity.session;
+  }catch{tag.unavailable=true;}
+}
+function projectionDetails(page,q,bytes){
+  const account=sessionByPage.get(page);
+  if(!account||!q.actor||!/json/i.test(q.mime)||bytes.length===0)return;
+  const url=new URL(q.url);
+  let root;
+  try{
+    const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+    root=JSON.parse(text);
+    const scopes=[];
+    for(const part of text.matchAll(/"(?:\\.|[^"\\])*"\s*:?|[{}]/g)){
+      const token=part[0];
+      if(token==='{')scopes.push(new Set());
+      else if(token==='}')scopes.pop();
+      else if(token.endsWith(':')){
+        const key=JSON.parse(token.slice(0,-1)),terms=scopes.at(-1);
+        assert(!terms.has(key));terms.add(key);
+      }
+    }
+    assert(!scopes.length);
+  }catch{q.invalidJson=true;return;}
+  const fields=projectionFields(root);
+  // 정제본에서 확인할 수 없는 위치는 근거로 인용하지 않는다.
+  if(!Object.hasOwn(q.body,'data')||JSON.stringify(projectionFields(q.body.data))!==JSON.stringify(fields)){
+    q.missingProjection=true;return;
+  }
+  q.inspection={sha256:digest(bytes),fields,verifiedSelf:
+    url.pathname==='/auth/whoami'&&!url.search&&q.method==='GET'&&q.status===200&&
+    root?.username===account.username&&root.authenticated===true&&root.isAuthenticated===true&&
+    root.role===account.role&&(root.role!=='operator'||Array.isArray(root.scopes)&&root.scopes.includes('ops:read'))};
+}
+function projectionFields(root){
+  const fields=[];
+  const record=(node,path)=>{
+    if(!node||typeof node!=='object')return;
+    for(const [name,value] of Object.entries(node)){
+      const address=path.concat(name);
+      if(/^(debugCounters|storagePath|clientNoticeSent|vlmProviderCalled|cloudProviderContacted|username)$/i.test(name)){
+        fields.push({field:name,path:digest(JSON.stringify(address)),kind:value===null?'null':typeof value,
+          zero:value===false,present:value!==null});
+      }
+      record(value,address);
+    }
+  };
+  record(root,[]);
+  return fields;
+}
+function verifyProjection(q,actor){
+  const trace=q.inspection;
+  if(q.invalidJson||q.missingProjection){
+    assert(!trace);return;
+  }
+  if(!trace){
+    assert(!(/json/i.test(q.mime)&&q.body&&Object.hasOwn(q.body,'data')));return;
+  }
+  assert(/json/i.test(q.mime)&&trace.sha256===q.body.sha256&&Object.hasOwn(q.body,'data'));
+  assert.deepEqual(trace.fields,projectionFields(q.body.data));
+  const url=new URL(q.url),who=q.body.data;
+  const identified=url.pathname==='/auth/whoami'&&!url.search&&q.method==='GET'&&q.status===200&&
+    typeof who?.username==='string'&&digest(who.username)===actor.principal&&
+    who.authenticated===true&&who.isAuthenticated===true&&who.role===actor.role&&
+    (actor.role!=='operator'||Array.isArray(who.scopes)&&who.scopes.includes('ops:read'));
+  assert.equal(trace.verifiedSelf,identified);
+}
+function bindIdentity(log){
+  const agents=log.requests.filter(q=>q.actor);
+  for(const q of agents){
+    if(q.actor.same&&q.actor.local){
+      q.actor.self=agents.filter(x=>x.tab===q.tab&&x.actor.same&&x.actor.local&&x.actor.role===q.actor.role&&
+        x.inspection?.verifiedSelf&&x.finished&&!x.failure&&x.method==='GET'&&x.status===200).map(x=>x.n);
+    }
+  }
+}
+
+
+// 별도 진행 일지에 촬영 대상과 전후 실제로 읽힌 문자 위치를 함께 고정한다.
+function panelPins(log,entry){
+  return (log.panels||[]).filter(row=>entry.screens.includes(row.screen)).map(item=>{
+    const shot=log.screens.find(x=>x.shot.name===item.screen);
+    return digest(JSON.stringify([item,shot.state,shot.shot]));
+  });
+}
+function matchesTarget(item,state){
+  if(!item.stable||!item.items.length||!state.target||
+    item.items.length!==item.shown.length||state.target.id!==item.items[0].id)return false;
+  const compact=s=>s.replace(/\s+/gu,'');
+  const text=compact(state.text);
+  return item.shown.every((block,i)=>block.width===state.width&&block.height===state.height&&
+    block.id===item.items[i].id&&block.words.every(w=>text.includes(compact(w.text))&&compact(item.items[i].text).includes(compact(w.text))));
+}
+function verifyIdentity(log){
+  const tabs=new Map();
+  for(const tab of log.tabs){
+    assert(['operator','viewer'].includes(tab.role));
+    if(tab.enrolled){
+      assert.equal(tab.status,302);
+      // 현재 격리 환경이 생성하는 역할별 실습 계정과 로그인 시점의 지문을 대조한다.
+      assert.equal(tab.principal,digest('ui_'+tab.role));
+      assert(!tabs.has(tab.role));
+      tabs.set(tab.role,tab.tab);
+    }
+  }
+  const origins=new Set();
+  for(const q of log.requests){
+    const actor=log.tabs[q.tab-1],u=new URL(q.url);
+    assert(actor?.tab===q.tab);
+    if(!actor.enrolled||BigInt(q.start)<BigInt(actor.enrolled)){
+      assert(!q.actor);continue;
+    }
+    assert(q.actor?.role===actor.role);
+    verifyProjection(q,actor);
+    if(!q.actor.same){
+      assert(!q.actor.self);continue;
+    }
+    assert(q.top&&q.actor.local&&!q.redirect&&/^http:\/\/127\.0\.0\.1:\d+$/.test(u.origin));
+    origins.add(u.origin);
+    assert.equal(origins.size,1);
+    const refs=log.requests.filter(x=>x.tab===q.tab&&x.actor?.same&&x.actor.local&&x.actor.role===actor.role&&
+      x.inspection?.verifiedSelf&&x.finished&&!x.failure&&x.method==='GET'&&x.status===200);
+    assert.deepEqual(q.actor.self,refs.map(x=>x.n));
+    for(const x of refs){
+      assert(x.url===u.origin+'/auth/whoami'&&x.inspection.sha256===x.body.sha256);
+      const who=x.body.data;
+      assert(who.authenticated===true&&who.isAuthenticated===true&&who.role===actor.role);
+      if(actor.role==='operator')assert(who.scopes.includes('ops:read'));
+    }
+  }
+  for(const step of log.steps||[])assert.deepEqual(step.panelPins,panelPins(log,step));
+  const seen=new Set();
+  for(const item of log.panels||[]){
+    assert(!seen.has(item.screen));
+    seen.add(item.screen);
+    const step=log.steps[item.step-1];
+    assert(step.tab===item.tab&&step.screens.includes(item.screen)&&item.selector&&
+      BigInt(step.start)<=BigInt(item.at)&&BigInt(item.at)<=BigInt(step.end));
+    const shot=log.screens.find(x=>x.shot.name===item.screen);
+    assert(shot.tab===item.tab&&shot.shot.sha256===item.image&&shot.label===item.label&&BigInt(shot.at)>=BigInt(item.at));
+    assert.equal(shot.state.selector,item.selector);
+    assert.equal(item.matchesTarget,matchesTarget(item,shot.state));
+    assert(item.items.every(e=>Array.isArray(e.bounds)&&e.bounds.length===4&&Array.isArray(e.rows)));
+    assert(Array.isArray(item.shown)&&Array.isArray(item.after));
+    assert.equal(item.stable,JSON.stringify(item.shown)===JSON.stringify(item.after));
+    for(const block of [...item.shown,...item.after]){
+      for(const word of block.words){
+        assert(word.text&&word.regions.length);
+        assert(word.regions.every(([x,y,w,h])=>w>0&&h>0&&x>=0&&y>=0&&x+w<=block.width&&y+h<=block.height));
+      }
+    }
+    const proof=log.requests.filter(x=>x.tab===step.tab&&BigInt(x.start)>=BigInt(step.start)&&
+      BigInt(x.start)<=BigInt(item.at)&&x.finished&&BigInt(x.finished)<=BigInt(item.at)).map(x=>x.n);
+    assert.deepEqual(item.completed,proof);
+  }
+}
+
+
+
+// DOM에 존재하는 문구와 실제 화면에서 가리지 않고 읽을 수 있는 문구를 분리한다.
+async function viewportRows(ctx,selector){
+  const blocks=await ctx.page.locator(selector).evaluateAll(elements=>elements.map(el=>{
+    const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+    const words=[];
+    while(walker.nextNode()){
+      const n=walker.currentNode,parent=n.parentElement;
+      if(!n.data.trim()||!parent||!parent.checkVisibility({opacityProperty:true,visibilityProperty:true}))continue;
+      const range=document.createRange();
+      range.selectNodeContents(n);
+      const boxes=[...range.getClientRects()].filter(v=>v.width>0&&v.height>0);
+      if(!boxes.length||!boxes.every(b=>b.left>=0&&b.right<=innerWidth&&b.top>=0&&b.bottom<=innerHeight&&
+        [.1,.5,.9].every(f=>parent.contains(document.elementFromPoint(b.left+b.width*f,b.top+b.height*.5)))))continue;
+      words.push({text:n.data.trim(),regions:boxes.map(b=>[b.x,b.y,b.width,b.height])});
+    }
+    const rect=el.getBoundingClientRect();
+    return {id:el.id,words,top:rect.top,bottom:rect.bottom,width:innerWidth,height:innerHeight};
+  }));
+  return clean(blocks);
+}
+async function framePanel(ctx,control,selector){
+  await control.scrollIntoViewIfNeeded();
+  const {page,mark}=ctx;
+  const viewport=page.viewportSize();
+  if(!viewport)return;
+  const r=await control.boundingBox();
+  if(!r)return;
+  const dy=Math.round(r.y+Math.min(r.height/2,viewport.height*.27)-viewport.height*.55);
+  if(Math.abs(dy)<5)return;
+  mark('화면 영역 스크롤',selector,dy);
+  await page.mouse.move(viewport.width*.52,viewport.height*.72);
+  await page.mouse.wheel(0,dy);
+  await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)))));
+}
+
+async function capturePanel(ctx,selector,label){
+  const {log,page,loc,mark,snap,click}=ctx;
+  const control=loc(selector);
+  if(await control.count()){
+    const toggles=await control.evaluate(e=>{
+      const ids=[];
+      for(let p=e.parentElement;p;p=p.parentElement){
+        if(p.tagName==='DETAILS'&&!p.open&&p.id)ids.unshift(p.id);
+      }
+      return ids;
+    });
+    for(const key of toggles){
+      if(!/^[a-zA-Z][\w-]*$/.test(key))continue;
+      const summary='details#'+key+':not([open]) > summary';
+      if(await loc(summary).isVisible())await click(summary);
+    }
+    if(await control.isVisible()){
+      mark('표시 영역으로 이동',selector);
+      await framePanel(ctx,control,selector);
+    }
+  }
+  await finishReads(ctx);
+  const tab=tabIds.get(page),stage=log.steps.length;
+  const items=await page.locator(selector).evaluateAll(els=>els.map(el=>{
+    const r=el.getBoundingClientRect(),s=getComputedStyle(el);
+    const x=(Math.max(r.left,0)+Math.min(r.right,innerWidth))/2,y=(Math.max(r.top,0)+Math.min(r.bottom,innerHeight))/2;
+    const hit=x>=0&&y>=0&&document.elementFromPoint(x,y);
+    return {id:el.id,visible:!!r.width&&!!r.height&&s.visibility==='visible'&&s.opacity!=='0',inView:!!hit&&el.contains(hit),
+      bounds:[r.left,r.top,r.width,r.height],text:el.innerText,
+      rows:[...el.querySelectorAll('[data-testid],article,li,tr,[data-event-id],[data-incident-id]')].map(n=>({
+        attributes:Object.fromEntries([...n.attributes].filter(x=>/^data-(testid|v\d+|event-id|incident-id|source-id|view-id|site-id|rule-id|priority|lane|state)/.test(x.name))
+          .map(x=>[x.name,x.value])),
+        text:n.innerText,visible:!!n.getClientRects().length&&getComputedStyle(n).visibility==='visible'
+      }))};
+  }));
+  const shown=await viewportRows(ctx,selector);
+  const before=log.screens.length,at=now();
+  await snap(label,selector);
+  if(log.screens.length!==before+1)throw Error('표시 원본 수집 실패');
+  const shot=log.screens.at(-1).shot;
+  const after=await viewportRows(ctx,selector);
+  const step=log.steps[stage-1];
+  const completed=log.requests.filter(q=>q.tab===tab&&BigInt(q.start)>=BigInt(step.start)&&BigInt(q.start)<=BigInt(at)&&
+    q.finished&&BigInt(q.finished)<=BigInt(at)).map(x=>x.n);
+  const item={label,at,tab,step:stage,selector,items:clean(items),screen:shot.name,image:shot.sha256,completed,
+    shown,after,stable:JSON.stringify(shown)===JSON.stringify(after)};
+  item.matchesTarget=matchesTarget(item,log.screens.at(-1).state);
+  (log.panels??=[]).push(item);
+}
+
+
+// 동일한 문서와 초점에서 양쪽 테마의 실제 표시를 남긴다. 최종 가독성 판단은 사용자에게 남긴다.
+async function restoreDisplay(log,run,actions){
+  let first,unreturned=false;
+  try{await run();}catch(e){first=e;}
+  for(const [target,restore]of actions){
+    const result={target,at:now(),returned:false};
+    try{await restore();result.returned=true;}
+    catch(e){first??=e;unreturned=true;result.failure=failure(e);}
+    log.restore.push(result);
+  }
+  if(first){
+    if(unreturned)first.cleanup=true;
+    throw first;
+  }
+}
+async function themes(ctx,a){
+  const {page,log,loc,snap,click,see,mark}=ctx;
+  const size=page.viewportSize();
+  const theme=()=>loc('html').getAttribute('data-theme');
+  const before=await theme();
+  const style=async(label,selector)=>{
+    const root=loc(selector);
+    await see(selector);
+    await root.scrollIntoViewIfNeeded();
+    mark('키보드 초점 확인',selector);
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    await snap(label,selector);
+    const nodes=await page.evaluate(()=>[...document.querySelectorAll(
+      'button:disabled,button:focus,:focus-visible,[role=status],[role=alert],.chip,.badge,[aria-disabled=true],[data-state]'
+    )].flatMap(node=>{
+      const st=getComputedStyle(node),box=node.getBoundingClientRect();
+      if(!box.width||!box.height||box.bottom<=0||box.top>=innerHeight||st.visibility!=='visible')return [];
+      return [{id:node.id,role:node.role,text:node.innerText?.slice(0,90),focus:document.activeElement===node,
+        disabled:node.matches(':disabled'),state:node.dataset.state,box:[box.left,box.top,box.width,box.height],
+        color:st.color,background:st.backgroundColor,opacity:st.opacity,border:st.outline}];
+    }));
+    (log.readability??=[]).push({label,tab:tabIds.get(page),at:now(),nodes:clean(nodes),width:page.viewportSize().width,theme:await theme()});
+  };
+  const toggle=async desired=>{
+    if(await theme()!==desired){await click('#themeToggleBtn');await finishReads(ctx);}
+    assert.equal(await theme(),desired);
+  };
+  assert(['light','dark'].includes(before));
+  await restoreDisplay(log,async()=>{
+    for(const route of ['/ops','/ops/dashboard']){
+      if(route==='/ops/dashboard')await menuVisit(ctx,route);
+      const selector=route==='/ops'?'#opsHomeRefresh':'#opsDashboardRefresh';
+      await click(selector);await finishReads(ctx);
+      for(const width of [390,320]){
+        mark('너비 경계',String(width));
+        await page.setViewportSize({width,height:width===320?760:844});
+        for(const wanted of ['light','dark']){
+          await toggle(wanted);
+          await style(route+' '+wanted+' '+width,selector);
+        }
+      }
+      if(route==='/ops/dashboard')await ctx.attempt('품질 필터 전후',async()=>{
+        const sel='#dashVaQualityFilterInput';
+        await see(sel);
+        const original=await loc(sel).inputValue();
+        await restoreDisplay(log,async()=>{
+          await ctx.fill(sel,'person');await finishReads(ctx);
+          await style('사용자 필터',sel);
+        },[['품질 필터',async()=>{await ctx.fill(sel,original);assert.equal(await loc(sel).inputValue(),original); }]]);
+      });
+    }
+  },[
+    ['화면 너비',async()=>{await page.setViewportSize(size);assert.deepEqual(page.viewportSize(),size);}],
+    ['표시 테마',()=>toggle(before)]
+  ]);
+}
+
+const actorPanels={
+  'CLIENT-041':['dashboard','#dashActionOutcomeEventClientList'],
+  'CLIENT-042':['dashboard','#dashActionReceiptRedactionList'],
+  'SAFE-015':['dashboard','[data-testid="ops-dashboard-page"]'],
+  'SAFE-019':['dashboard','header.app-chrome'],
+  'SAFE-020':['dashboard','nav.image-nav-tabs'],
+  'SAFE-021':['events','#opsEventsRefresh'],
+  'SAFE-024':['vlm','#opsVlmPrivacyMode'],
+  'SAFE-028':['vlm','#opsVlmRawDetails'],
+  'SAFE-033':['vlm','#opsVlmRawDetails'],
+  'SAFE-042':['events','#alertDeliveryPayloadPreview'],
+  'SAFE-046':['events','#opsIncidentTimelineGraphRows'],
+  'SAFE-047':['events','#opsIncidentBriefRows'],
+  'SAFE-048':['events','#opsSimilarIncidentRows'],
+  'SAFE-049':['events','#opsIncidentBriefRows','incident'],
+  'SAFE-050':['events','#eventRecordRows'],
+  'SAFE-054':['sources','#onvifProbeDraftInput'],
+  'SAFE-055':['dashboard','#dashRuntimeTrendSparkline'],
+  'SAFE-062':['events','#opsOperatorOutcomeMemoryRows'],
+  'SAFE-065':['events','#opsIncidentActionReadinessQueueRows'],
+  'SAFE-066':['events','#opsApprovalGatedRuleDraftReadinessRows'],
+  'SAFE-067':['events','#opsEvidenceIntakeFieldReadinessRows'],
+  'SAFE-068':['events','#opsRuntimeEvidenceWindowRows'],
+  'SAFE-069':['events','#opsRuntimeEvidenceWindowRows','followup'],
+  'SAFE-098':['events','#opsV310OperatorFeatureCorrectionRows'],
+  'SAFE-105':['events','#v320EvidenceQualityGrid'],
+  'SAFE-106':['events','#v320SourceReliabilityGrid'],
+  'SAFE-107':['events','#v320AiReviewQualityGrid'],
+  'SAFE-108':['events','#v320OperatorResolutionFlowGrid'],
+  'SAFE-109':['events','#v320ActionReadinessChecklistGrid'],
+  'SAFE-111':['events','#v320ResolutionSearchMetricsGrid'],
+  'SAFE-117':['events','#v330IncidentSourceCorrelationGrid'],
+  'SAFE-118':['events','#v330OperatorRecheckRecoveryQueueGrid'],
+  'SAFE-121':['sources','#source-reliability-search-result-list'],
+  'SAFE-122':['sources','#source-backup-handoff-input-list'],
+  'SAFE-130':['sources','#source-recovery-checklist-list'],
+  'SAFE-131':['sources','#sourceReliabilityWarningCount','maintenance'],
+  'SAFE-132':['sources','#source-drill-evidence-cleanup-list'],
+  'SAFE-140':['dashboard','#dashCommandWorkspaceFlow'],
+  'UI-106':['dashboard','#dashFieldConnectorEvidenceList'],
+  'UI-038':['events','#alertDeliveryPayloadPreview'],
+  'UI-055':['events','#opsIncidentActionReadinessQueueRows'],
+  'EVT-003':['dashboard','#dashRootCauseList'],
+  'UI-019':['home','#opsHomeRefresh']
+};
+
+async function actorVisit(ctx,a,env,roleTab){
+  const {log,snap,loc,see,click,go,response}=ctx;
+  const [where,selector,digestKind]=actorPanels[a.id]||[a.route.split('/').at(-1),a.control];
+  const route='/ops/'+where;
+  const initial=a.route==='/ops'?'[data-testid="ops-home-page"]':selector;
+  ctx.auditRuntime=env.handle.runtime;
+  const stage=(title,fn)=>segment(ctx,title,fn);
+  const navigate=async path=>{
+    if(path==='/ops'||path==='/ops/events'||path==='/ops/vlm')await go(path);
+    else await menuVisit(ctx,path);
+  };
+  await stage('지정 운영자 문서와 상태 조회',async()=>{
+    await navigate(a.route);
+    await finishReads(ctx);
+    await capturePanel(ctx,initial,'첫 화면의 지정 영역');
+    internal(log,env.handle.runtime,'운영자 초기 조회 완료');
+  });
+  if(a.id==='UI-019')return stage('좁은 화면의 두 테마와 초점',()=>themes(ctx,a));
+  await stage('업무 화면의 재조회와 대상 대조',async()=>{
+    if(digestKind||['SAFE-015','SAFE-019','SAFE-020'].includes(a.id))await menuExposure(ctx);
+    if(route!==a.route)await navigate(route);
+    await finishReads(ctx);
+    await capturePanel(ctx,selector,'업무 조회 전');
+    const btn={events:'#opsEventsRefresh',dashboard:'#opsDashboardRefresh',sources:'#refresh'}[where];
+    if(btn){
+      await see(btn);
+      const q={events:/^\/ops\/api\/events\/reviews$/,dashboard:/^\/ops\/api\/source-health$/,sources:/^\/ops\/api\/sources$/}[where];
+      await ctx.attempt('사용자 새로고침',()=>response(()=>click(btn),q));
+    }else await ctx.reload();
+    await finishReads(ctx);
+    await capturePanel(ctx,selector,'직접 재조회한 업무 영역');
+    if(where==='events'){
+      const ref={
+        'SAFE-050':'event-semantic-event-id','SAFE-062':'operator-outcome-memory-event','SAFE-047':'incident-brief-card',
+        'SAFE-065':'incident-action-readiness-event','SAFE-066':'approval-gated-rule-draft-event','SAFE-067':'evidence-intake-field-event',
+        'SAFE-068':'runtime-evidence-event','UI-052':'operational-action-pack-event','UI-055':'incident-action-readiness-event'
+      }[a.id];
+      if(ref)await capturePanel(ctx,'[data-'+ref+'="desk-both"]','지정 사건의 개별 상태');
+      await capturePanel(ctx,'#eventRecordRows','사건별 대상 목록');
+    }
+    internal(log,env.handle.runtime,'운영자 재조회 직후');
+  });
+  if(a.id==='EVT-058')await stage('사건 원본에 연결된 시간 범위',async()=>{
+    await go('/ops/events');
+    await finishReads(ctx);
+    await response(()=>click('#opsEventsRefresh'),/^\/ops\/api\/events\/reviews$/);
+    await capturePanel(ctx,'#opsRuntimeEvidenceWindowRows','사건별 시간 창');
+    await capturePanel(ctx,'[data-runtime-evidence-event="desk-both"]','지정 사건의 범위');
+    await menuVisit(ctx,'/ops/dashboard');
+    await finishReads(ctx);
+  });
+  if(['SAFE-042','UI-038'].includes(a.id))await stage('비전송 미리보기와 모의 이력',async()=>{
+    await see('#alertDeliveryDryRun');
+    await ctx.select('#alertDeliveryKind','webhook');
+    for(const [name,value]of Object.entries({Id:'local-preview',Label:'미리보기',RetryMax:2,RetryBackoff:750,
+        Endpoint:'https://alerts.example.invalid/local-preview'}))await ctx.fill('#alertDelivery'+name,value);
+    await capturePanel(ctx,'#alertDeliveryDryRun','사용자 입력 뒤 미리보기 전');
+    await response(()=>response(()=>click('#alertDeliveryDryRun'),/^\/ops\/api\/alerts\/deliveries\/dry-run$/,'POST'),
+      /^\/ops\/api\/alerts\/deliveries$/);
+    await finishReads(ctx);
+    await capturePanel(ctx,selector,'미리보기 결과와 이력');
+    await capturePanel(ctx,'#alertDeliveryDryRunResult','발송하지 않은 응답 결과');
+    await capturePanel(ctx,'[data-testid="ops-alert-delivery-integrations"]','전송 시도 기록');
+    internal(log,env.handle.runtime,'비전송 결과');
+  });
+  if(a.id==='SAFE-024')await stage('외부 동의 전후와 해제',()=>vlm(ctx,a));
+  if(a.id==='SAFE-033'||a.id==='SAFE-028')await stage('접힌 진단의 펼침과 닫기',async()=>{
+    const toggle=selector+' > summary';
+    const start=await loc(selector).evaluate(e=>e.open);
+    await restoreDisplay(log,async()=>{
+      await click(toggle);await capturePanel(ctx,selector,'진단 상세 전환');
+    },[['진단 상세',async()=>{
+      if(await loc(selector).evaluate(e=>e.open)!==start)await click(toggle);
+      assert.equal(await loc(selector).evaluate(e=>e.open),start);
+    }]]);
+    await capturePanel(ctx,selector,'진단 접힘 상태 복원');
+  });
+  if(a.id==='SAFE-054')await probeScope(ctx,a);
+  if(a.id==='SAFE-050')await stage('공개용 발급과 시청 영역 비노출',async()=>{
+    await ctx.fill('#eventFilter','desk-both');
+    await click('[data-open-event="desk-both"]');
+    await eventActions(ctx,true);
+  });
+  const viewer=await roleTab('viewer','해당 기능을 조회할 수 없는 시청자');
+  await segment(viewer,'동일 경로의 시청자 거부',async()=>{
+    for(const path of [...new Set([a.route,route])]){
+      await viewer.go(path);await capturePanel(viewer,'body','거부 문서 '+path);
+    }
+  });
+  await segment(viewer,'허용된 시청 화면의 동일 역할 유지',async()=>{
+    await viewer.go('/client/dashboard');
+    await capturePanel(viewer,'header.app-chrome','시청자 메뉴');
+    await menuExposure(viewer);
+    if(digestKind||where==='events'){
+      if(digestKind)await capturePanel(viewer,'[data-testid="client-safe-'+digestKind+'-digest"]','시청 대시보드 요약');
+      await viewer.go('/client/events');
+      await capturePanel(viewer,digestKind?'[data-testid="client-safe-'+digestKind+'-digest"]':'body','시청자 공개 상태');
+    }
+    if(digestKind||['SAFE-015','SAFE-019','SAFE-020','SAFE-033','SAFE-028','SAFE-024'].includes(a.id)){
+      await viewer.go('/client/dashboard');
+      await menuVisit(viewer,'/client/live');
+      await capturePanel(viewer,'[data-source-view][aria-selected=true]','시청자 선택 뷰');
+      if(digestKind)await capturePanel(viewer,'[data-testid="client-safe-'+digestKind+'-digest"]','실시간 화면 공개 범위');
+    }
+  });
+  await stage('운영자 화면으로 복귀와 원장 대조',async()=>{
+    await ctx.reload();
+    await capturePanel(ctx,selector,'재접속 후 업무 표시');
+    internal(log,env.handle.runtime,'복귀 후 제품 상태');
+  });
+}
+
 async function scopedVisit(ctx,a,env,roleTab,creds,bootstrap){
+  if(actorOnly(ctx.log))return actorVisit(ctx,a,env,roleTab);
   if(relation(ctx.log))return relationshipVisit(ctx,a,env,roleTab);
   if(surfaceOnly(ctx.log))return surfaceVisit(ctx,a,env,roleTab,creds,bootstrap);
   if(a.batch==='user-incidents')return channelEvidence(ctx,a,roleTab);
@@ -5583,6 +6120,10 @@ export function userSession(root,mode){
     prepareFiles(folder){
       if(subset?.observation==='display-binding'&&mode==='user-rules')draftInput=prepareManualDraft(folder);
       if(segmented(subset?.observation)){
+        if(subset.observation==='actor-evidence'){
+          if(['user-access','user-incidents'].includes(mode))draftInput=prepareManualDraft(folder,true);
+          return;
+        }
         if(subset.observation==='relationship-evidence'){
           referenceInput=prepareReferences(folder,mode!=='user-rules',mode==='user-rules');
           referenceInput.zones=prepareSecondZone(folder);
@@ -5619,6 +6160,10 @@ export function userSession(root,mode){
           const log={id:a.id,invocation,criteria:key,start:now(),keys:a.conditions.map(c=>c.key),role:a.role,viewport:a.viewport,
             actions:[],requests:[],correlations:[],errors:[],pageErrors:[],dialogs:[],screens:[],videos:[],internal:[],downloads:[],
             inputs:[],upstream:[],restore:[],files:[],tabs:[],assets:[],visits:[]};
+          if(subset?.observation==='actor-evidence'){
+            log.observationOnly=subset.observation;
+            log.steps=[];
+          }
           if(a.batch==='user-people')log.accessPoint=stage=>accessFacts(log,runtime,stage);
           log.progress=(stage,what)=>fs.appendFileSync(journal,JSON.stringify({id:a.id,invocation,stage,at:now(),keys:log.keys,what})+'\n');
           log.progress('시작',{role:a.role,route:a.route});
@@ -5653,6 +6198,7 @@ export function userSession(root,mode){
               holder.landing=new URL(page.url()).pathname;
             }
             item.status=holder.login;item.landing=holder.landing;
+            if(actorOnly(log))await stampTab(page,ctx,role,creds[role].username);
             return ctx;
           }
           let fatal;
@@ -5677,7 +6223,7 @@ export function userSession(root,mode){
             // 이전 신청 창의 제한으로 막힌 동작만 별도의 사전 결속된 묶음에서 관찰한다.
             if(['release-target','assignment-scope','control-followup'].includes(subset?.observation))log.observationOnly=subset.observation;
             if(subset?.observation==='access-window'&&a.id.startsWith('VMS-'))log.observationOnly=subset.observation;
-            if(['display-binding','axis-evidence','role-evidence','effect-evidence','scope-evidence','surface-evidence','relationship-evidence'].includes(subset?.observation)){
+            if(['display-binding','axis-evidence','role-evidence','effect-evidence','scope-evidence','surface-evidence','relationship-evidence','actor-evidence'].includes(subset?.observation)){
               if(segmented(subset.observation))log.steps=[];
               log.observationOnly=subset.observation;
               if(setupShots&&(!setupShots.scan||a.route==='/setup'||a.id==='UI-001')){
@@ -5714,6 +6260,7 @@ export function userSession(root,mode){
             }
             for(const h of temporary)await release('격리 '+h.role,()=>h.context.close());
             await Promise.all(work);
+            if(actorOnly(log))bindIdentity(log);
             log.blocked=[...temporary,...shared.values()].flatMap(h=>h.blocked);
             log.end=now();
             log.observations=a.conditions.map(c=>({key:c.key,definition:digest(JSON.stringify(c)),judge:c.judge,
