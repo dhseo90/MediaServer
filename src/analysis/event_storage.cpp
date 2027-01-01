@@ -626,6 +626,86 @@ bool EventStorageFileNeedsLeadingNewline(const std::filesystem::path& path) {
     return input.good() && last != '\n';
 }
 
+struct EventStorageActiveFileSignature {
+    std::string path;
+    bool exists{false};
+    std::uint64_t size_bytes{0};
+    dev_t device{};
+    ino_t inode{};
+    timespec modified{}, changed{};
+    bool error{false};
+    std::string error_message;
+};
+
+EventStorageActiveFileSignature ReadActiveFileSignature(const std::filesystem::path& path) {
+    EventStorageActiveFileSignature signature;
+    signature.path = path.string();
+    if (path.empty()) return signature;
+    struct stat info{};
+    if (::stat(path.c_str(), &info) != 0) {
+        if (errno != ENOENT && errno != ENOTDIR) {
+            signature.error = true;
+            signature.error_message = std::error_code(errno, std::generic_category()).message();
+        }
+        return signature;
+    }
+    signature.exists = true;
+    if (!S_ISREG(info.st_mode)) {
+        signature.error = true;
+        signature.error_message = "invalid event storage file";
+        return signature;
+    }
+    signature.size_bytes = info.st_size;
+    signature.device = info.st_dev;
+    signature.inode = info.st_ino;
+#ifdef __APPLE__
+    signature.modified = info.st_mtimespec;
+    signature.changed = info.st_ctimespec;
+#else
+    signature.modified = info.st_mtim;
+    signature.changed = info.st_ctim;
+#endif
+    return signature;
+}
+
+bool SameEventFile(const EventStorageActiveFileSignature& lhs,
+                   const EventStorageActiveFileSignature& rhs) {
+    return lhs.path == rhs.path && lhs.exists == rhs.exists && lhs.device == rhs.device &&
+           lhs.inode == rhs.inode && !lhs.error && !rhs.error;
+}
+
+bool SameActiveFileSignature(const EventStorageActiveFileSignature& lhs,
+                             const EventStorageActiveFileSignature& rhs) {
+    return SameEventFile(lhs, rhs) && lhs.size_bytes == rhs.size_bytes &&
+           lhs.modified.tv_sec == rhs.modified.tv_sec && lhs.modified.tv_nsec == rhs.modified.tv_nsec &&
+           lhs.changed.tv_sec == rhs.changed.tv_sec && lhs.changed.tv_nsec == rhs.changed.tv_nsec;
+}
+
+// 현재 파일을 제품 저장기가 연속으로 확장했다는 근거만 보관한다. 읽기 중 파일을
+// 교체하거나 외부에서 변경하면 연결이 끊긴다. 쓰기는 색인 구축이나 읽기 잠금을 기다리지 않는다.
+struct EventAppendSpan {
+    EventStorageActiveFileSignature indexed, latest;
+};
+std::mutex g_event_append_mu;
+std::optional<EventAppendSpan> g_event_append;
+
+void ObserveEventAppend(const EventStorageActiveFileSignature& before, std::size_t bytes) {
+    if (!before.exists || before.error) return;
+    const auto after = ReadActiveFileSignature(before.path);
+    std::unique_lock lock(g_event_append_mu, std::try_to_lock);
+    if (lock && g_event_append && SameActiveFileSignature(g_event_append->latest, before) &&
+        SameEventFile(before, after) && after.size_bytes == before.size_bytes + bytes) {
+        g_event_append->latest = after;
+    }
+}
+
+bool ConfirmedEventAppend(const EventStorageActiveFileSignature& prior,
+                          const EventStorageActiveFileSignature& next) {
+    std::lock_guard lock(g_event_append_mu);
+    return g_event_append && SameActiveFileSignature(g_event_append->indexed, prior) &&
+           SameActiveFileSignature(g_event_append->latest, next) && next.size_bytes > prior.size_bytes;
+}
+
 bool AppendRecordLine(const std::filesystem::path& path, const std::string& line, std::string* error_message) {
     const std::filesystem::path parent = path.parent_path();
     std::error_code ec;
@@ -639,6 +719,7 @@ bool AppendRecordLine(const std::filesystem::path& path, const std::string& line
         }
     }
 
+    const auto before = ReadActiveFileSignature(path);
     std::ofstream output(path, std::ios::out | std::ios::app);
     if (!output.good()) {
         if (error_message != nullptr) {
@@ -646,7 +727,8 @@ bool AppendRecordLine(const std::filesystem::path& path, const std::string& line
         }
         return false;
     }
-    if (EventStorageFileNeedsLeadingNewline(path)) {
+    const bool add_newline = EventStorageFileNeedsLeadingNewline(path);
+    if (add_newline) {
         output << "\n";
     }
     output << line << "\n";
@@ -657,6 +739,7 @@ bool AppendRecordLine(const std::filesystem::path& path, const std::string& line
         }
         return false;
     }
+    ObserveEventAppend(before, line.size() + 1 + add_newline);
     if (error_message != nullptr) {
         error_message->clear();
     }
@@ -950,7 +1033,8 @@ RetentionResult ApplyEventStorageRetention() {
     return result;
 }
 
-bool ParseEventRecordLine(const std::string& line, ParsedEventRecordLine* record) {
+// 복구·색인도 일반 조회와 같은 필수 필드 검증과 ID 이스케이프 해석을 사용한다.
+bool ParseEventRecordLine(const std::string& line, ParsedEventRecordLine* record, bool key_only = false) {
     if (record == nullptr || line.size() > kMaxEventRecordLineBytes ||
         !ValidateTopLevelJsonObject(line)) {
         return false;
@@ -968,6 +1052,7 @@ bool ParseEventRecordLine(const std::string& line, ParsedEventRecordLine* record
         return false;
     }
     record->event_id = ExtractTopLevelString(line, "eventId").value_or("");
+    if (key_only) return true;
     record->event_type = ExtractTopLevelString(line, "eventType").value_or("");
     record->stream_id = ExtractTopLevelString(line, "streamId").value_or("");
     record->channel_id = ExtractTopLevelString(line, "channelId").value_or("");
@@ -1086,7 +1171,6 @@ void AttachVlmEvidenceRefs(EventRecord* record) {
 struct EventStorageRecoveryScan {
     bool file_exists{false};
     std::uint64_t file_size_bytes{0};
-    std::filesystem::file_time_type modified_time{};
     std::uint64_t skipped_corrupt_lines{0};
     std::uint64_t partial_line_count{0};
     std::uint64_t last_recovery_time_ms{0};
@@ -1094,51 +1178,21 @@ struct EventStorageRecoveryScan {
     std::string last_error;
 };
 
-struct EventStorageActiveFileSignature {
-    std::string path;
-    bool exists{false};
-    std::uint64_t size_bytes{0};
-    std::filesystem::file_time_type modified_time{};
-    bool error{false};
-    std::string error_message;
+// 해시는 후보만 좁힌다. 원문과 권한 자료는 보관하지 않고 실제 후보를 다시 판독한다.
+struct EventIdPosition {
+    std::size_t hash;
+    std::streamoff offset;
+    std::uint32_t valid_before, corrupt_before;
 };
 
-EventStorageActiveFileSignature ReadActiveFileSignature(const std::filesystem::path& path) {
+struct EventFileIndex {
     EventStorageActiveFileSignature signature;
-    signature.path = path.string();
-    if (path.empty()) {
-        return signature;
-    }
-    std::error_code ec;
-    signature.exists = std::filesystem::exists(path, ec);
-    if (ec) {
-        signature.error = true;
-        signature.error_message = ec.message();
-        return signature;
-    }
-    if (!signature.exists) {
-        return signature;
-    }
-    signature.size_bytes = static_cast<std::uint64_t>(std::filesystem::file_size(path, ec));
-    if (ec) {
-        signature.error = true;
-        signature.error_message = ec.message();
-        return signature;
-    }
-    signature.modified_time = std::filesystem::last_write_time(path, ec);
-    if (ec) {
-        signature.error = true;
-        signature.error_message = ec.message();
-    }
-    return signature;
-}
-
-bool SameActiveFileSignature(const EventStorageActiveFileSignature& lhs,
-                             const EventStorageActiveFileSignature& rhs) {
-    return lhs.path == rhs.path && lhs.exists == rhs.exists && lhs.size_bytes == rhs.size_bytes &&
-           lhs.modified_time == rhs.modified_time && lhs.error == rhs.error &&
-           lhs.error_message == rhs.error_message;
-}
+    EventStorageRecoveryScan recovery;
+    std::vector<EventIdPosition> rows;
+    bool complete{true};
+    bool unterminated{false};
+    bool valid_tail{false};
+};
 
 std::string RecoveryStatusForCounts(std::uint64_t skipped_corrupt_lines,
                                     std::uint64_t partial_line_count) {
@@ -1147,11 +1201,11 @@ std::string RecoveryStatusForCounts(std::uint64_t skipped_corrupt_lines,
 
 EventStorageRecoveryScan ScanActiveEventStorageFile(
     const std::filesystem::path& path,
-    const EventStorageActiveFileSignature& signature) {
+    const EventStorageActiveFileSignature& signature, EventFileIndex& index,
+    const EventFileIndex* prefix) {
     EventStorageRecoveryScan scan;
     scan.file_exists = signature.exists;
     scan.file_size_bytes = signature.size_bytes;
-    scan.modified_time = signature.modified_time;
     scan.last_recovery_time_ms = NowMs();
     if (signature.error) {
         scan.status = "failed";
@@ -1171,39 +1225,112 @@ EventStorageRecoveryScan ScanActiveEventStorageFile(
     }
 
     std::string line;
+    std::streamoff offset = 0;
+    if (prefix) {
+        offset = static_cast<std::streamoff>(prefix->signature.size_bytes);
+        input.seekg(offset);
+        if (!input.good()) {
+            scan.status = "failed";
+            scan.last_error = "failed to seek event storage file";
+            return scan;
+        }
+        // 독자가 보유한 색인은 바꾸지 않는다. 새로 읽은 행만 정렬한 뒤 기존 순서에 합친다.
+        index.rows.reserve(prefix->rows.size() + 1);
+        index.rows.insert(index.rows.end(), prefix->rows.begin(), prefix->rows.end());
+        scan.skipped_corrupt_lines = prefix->recovery.skipped_corrupt_lines;
+    }
+    const auto prior_size = index.rows.size();
     while (true) {
         const BoundedLineRead read = ReadBoundedJsonLine(input, &line);
-        if (read.status == BoundedLineStatus::kEnd) {
-            break;
-        }
+        if (read.status == BoundedLineStatus::kEnd) break;
         if (read.status == BoundedLineStatus::kReadError) {
             scan.status = "failed";
             scan.last_error = "failed to read event storage file";
             return scan;
         }
-        if (read.status == BoundedLineStatus::kTooLong) {
-            ++scan.skipped_corrupt_lines;
-            if (!read.had_newline) {
-                ++scan.partial_line_count;
-            }
-            continue;
+        const auto start = offset;
+        const bool too_long = read.status == BoundedLineStatus::kTooLong;
+        if (too_long && read.had_newline) {
+            offset = input.tellg();
+            if (offset < 0) index.complete = false;
+        } else {
+            offset += static_cast<std::streamoff>(line.size()) + read.had_newline;
         }
-        if (!line.empty() && line.back() == '\r') {
-            line.pop_back();
-        }
-        if (TrimCopy(line).empty()) {
-            continue;
-        }
+        if (!read.had_newline) index.unterminated = true;
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (!too_long && TrimCopy(line).empty()) continue;
         ParsedEventRecordLine parsed;
-        if (!ParseEventRecordLine(line, &parsed)) {
+        if (too_long || !ParseEventRecordLine(line, &parsed, true)) {
             ++scan.skipped_corrupt_lines;
-            if (!read.had_newline) {
-                ++scan.partial_line_count;
-            }
+            if (!read.had_newline) ++scan.partial_line_count;
+            continue;
         }
+        // 무제한 파일도 복구 수치는 끝까지 센다. 색인 한도 밖이면 기존 순차 조회를 쓴다.
+        if (!index.complete) continue;
+        if (index.rows.size() >= 1024 * 1024 || scan.skipped_corrupt_lines > UINT32_MAX) {
+            index.complete = false;
+            std::vector<EventIdPosition>().swap(index.rows);
+            continue;
+        }
+        index.valid_tail = !read.had_newline;
+        index.rows.push_back({std::hash<std::string>{}(parsed.event_id), start,
+            static_cast<std::uint32_t>(index.rows.size()), static_cast<std::uint32_t>(scan.skipped_corrupt_lines)});
+    }
+    if (index.complete) {
+        const auto by_id = [](const auto& a, const auto& b) {
+            return std::tie(a.hash, a.offset) < std::tie(b.hash, b.offset);
+        };
+        const auto added = index.rows.begin() + prior_size;
+        std::sort(added, index.rows.end(), by_id);
+        if (prior_size) std::inplace_merge(index.rows.begin(), added, index.rows.end(), by_id);
     }
     scan.status = RecoveryStatusForCounts(scan.skipped_corrupt_lines, scan.partial_line_count);
     return scan;
+}
+
+// 같은 세대의 첫 요청만 파일을 해석한다. 이 잠금은 저장 큐와 쓰기 경로에서 사용하지 않는다.
+std::shared_ptr<const EventFileIndex> ReadEventIndex(const EventStorageActiveFileSignature& signature) {
+    static std::mutex mutex;
+    static std::list<std::shared_ptr<const EventFileIndex>> recent;
+    std::lock_guard lock(mutex);
+    std::size_t bytes = 0;
+    std::shared_ptr<const EventFileIndex> prefix;
+    for (auto it = recent.begin(); it != recent.end();) {
+        const auto& prior = (*it)->signature;
+        if (SameActiveFileSignature(prior, signature)) {
+            recent.splice(recent.begin(), recent, it);
+            return recent.front();
+        }
+        if (prior.path == signature.path) {
+            // 개행 없는 마지막 행은 추가 후 해석이 달라질 수 있어 처음부터 재검증한다.
+            if ((*it)->complete && !(*it)->unterminated && ConfirmedEventAppend(prior, signature)) {
+                prefix = *it;
+            }
+            it = recent.erase(it);
+        } else {
+            bytes += (*it)->rows.capacity() * sizeof(EventIdPosition);
+            ++it;
+        }
+    }
+    auto index = std::make_shared<EventFileIndex>();
+    index->signature = signature;
+    index->recovery = ScanActiveEventStorageFile(signature.path, signature, *index, prefix.get());
+    if (index->recovery.status == "failed" ||
+        !SameActiveFileSignature(signature, ReadActiveFileSignature(signature.path))) {
+        index->complete = false;
+        return index;
+    }
+    if (index->complete && signature.exists && signature.path == EventStorageActivePath()) {
+        std::lock_guard append_lock(g_event_append_mu);
+        g_event_append = EventAppendSpan{signature, signature};
+    }
+    bytes += index->rows.capacity() * sizeof(EventIdPosition);
+    recent.push_front(index);
+    while (recent.size() > 32 || bytes > 32 * 1024 * 1024) {
+        bytes -= recent.back()->rows.capacity() * sizeof(EventIdPosition);
+        recent.pop_back();
+    }
+    return index;
 }
 
 bool StringFilterMatches(const std::string& expected, const std::string& actual) {
@@ -1248,6 +1375,67 @@ bool EventRecordMatchesQuery(const ParsedEventRecordLine& record,
     if (options.has_end_time_ms && record.start_time_ms > options.end_time_ms) {
         return false;
     }
+    return true;
+}
+
+// 일치 후보만 원본에서 읽는다. 조기 종료 시에는 해당 행까지의 통계만 합산한다.
+// 읽는 동안 파일이 달라지면 임시 결과를 버리고 일반 조회로 다시 읽는다.
+bool TryIndexedEventQuery(const std::filesystem::path& path, const EventRecordQueryOptions& options,
+                          std::size_t limit, bool archive, EventRecordQueryResult& result) {
+    const auto signature = ReadActiveFileSignature(path);
+    if (signature.error || !signature.exists) return false;
+    const auto index = ReadEventIndex(signature);
+    if (!index->complete) return false;
+    std::ifstream input(path, std::ios::binary);
+    if (!input.good()) return false;
+
+    const auto& rows = index->rows;
+    const auto hash = std::hash<std::string>{}(options.event_id);
+    auto first = std::lower_bound(rows.begin(), rows.end(), hash,
+        [](const auto& entry, auto key) { return entry.hash < key; });
+    auto last = std::upper_bound(first, rows.end(), hash,
+        [](auto key, const auto& entry) { return key < entry.hash; });
+
+    // 개행 없는 마지막 행은 정방향에서만 완성된 JSON을 허용한다.
+    const bool reverse = options.newest_first;
+    const auto valid = rows.size() - (reverse && index->valid_tail);
+    auto corrupt = index->recovery.skipped_corrupt_lines;
+    auto partial = index->recovery.partial_line_count;
+    if (reverse && index->unterminated && !partial) {
+        ++corrupt;
+        ++partial;
+    }
+    std::size_t scanned = valid;
+    auto matched = result.matched_records;
+    std::vector<std::string> selected;
+    bool more = false;
+    while (first != last) {
+        const auto& entry = reverse ? *--last : *first++;
+        if (entry.valid_before >= valid) continue;
+        input.seekg(entry.offset);
+        std::string line;
+        if (ReadBoundedJsonLine(input, &line).status != BoundedLineStatus::kLine) return false;
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        ParsedEventRecordLine parsed;
+        if (!ParseEventRecordLine(line, &parsed)) return false;
+        if (!EventRecordMatchesQuery(parsed, options)) continue;
+        if (matched++ < options.offset) continue;
+        if (result.records_json.size() + selected.size() >= limit) {
+            more = true;
+            scanned = reverse ? valid - entry.valid_before : entry.valid_before + 1;
+            corrupt = reverse ? corrupt - entry.corrupt_before : entry.corrupt_before;
+            if (!reverse) partial = 0;
+            break;
+        }
+        selected.push_back(std::move(line));
+    }
+    if (!SameActiveFileSignature(signature, ReadActiveFileSignature(path))) return false;
+    if (archive) result.archive_records_scanned += scanned;
+    result.matched_records = matched;
+    result.skipped_corrupt_lines += corrupt;
+    result.partial_line_count += partial;
+    result.has_more = result.truncated = more;
+    for (auto& line : selected) result.records_json.push_back(std::move(line));
     return true;
 }
 
@@ -4196,27 +4384,20 @@ private:
 
     EventStorageRecoveryScan RecoveryScanForActivePath(const std::filesystem::path& path,
                                                        bool refresh_recovery) const {
-        const EventStorageActiveFileSignature signature = ReadActiveFileSignature(path);
-        {
-            std::lock_guard lock(recovery_mu_);
-            if (recovery_scan_cached_ && SameActiveFileSignature(recovery_signature_, signature)) {
-                return recovery_scan_;
-            }
-            // 최신순 갱신은 마지막 전체 복구 결과를 표시해 추가 기록마다 전수 검사를 반복하지 않는다.
-            if (!refresh_recovery) {
-                if (recovery_scan_cached_ && recovery_signature_.path == signature.path) return recovery_scan_;
-                return {};
-            }
+        std::lock_guard lock(recovery_mu_);
+        const auto signature = ReadActiveFileSignature(path);
+        if (recovery_scan_cached_ && SameActiveFileSignature(recovery_signature_, signature)) {
+            return recovery_scan_;
         }
-
-        EventStorageRecoveryScan scan = ScanActiveEventStorageFile(path, signature);
-        {
-            std::lock_guard lock(recovery_mu_);
-            recovery_signature_ = signature;
-            recovery_scan_ = scan;
-            recovery_scan_cached_ = true;
-        }
-        return scan;
+        // 최초 조회와 파일 교체에는 실제 복구가 필요하다. 같은 파일의 추가 기록은
+        // 최신순 페이지를 읽을 때마다 전수 검사하지 않고 마지막 전체 검사로 표시한다.
+        if (!refresh_recovery && recovery_scan_cached_ && SameEventFile(recovery_signature_, signature) &&
+            signature.size_bytes > recovery_signature_.size_bytes) return recovery_scan_;
+        const auto index = ReadEventIndex(signature);
+        recovery_signature_ = signature;
+        recovery_scan_ = index->recovery;
+        recovery_scan_cached_ = recovery_scan_.status != "failed";
+        return recovery_scan_;
     }
 
     mutable std::mutex mu_;
@@ -4326,6 +4507,12 @@ bool QueryEventRecordPath(const std::filesystem::path& path,
     if (options.cancelled && options.cancelled()) {
         if (error_message) *error_message = "event-query-cancelled";
         return false;
+    }
+    // 종료 신호가 있는 내부 검색은 기존의 행·블록별 중단 경계를 지킨다.
+    if (!options.event_id.empty() && !options.search_facts_only && !options.cancelled &&
+        TryIndexedEventQuery(path, options, limit, archive_file, *result)) {
+        if (error_message) error_message->clear();
+        return true;
     }
     std::ifstream input(path, options.newest_first ? std::ios::binary | std::ios::ate : std::ios::in);
     if (!input.good()) {

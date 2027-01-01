@@ -76,14 +76,19 @@ recording::RecordingConsumerReferenceV1 eventReference(const media::Packet& pack
 
 // 파일명만 닮은 WebM은 검색 후보가 아니다. 원본 프레임과 연결한 완료 job을 쓴다.
 void seedDerived(recording::RecordingRuntimeStorage& store, const std::filesystem::path& root,
-                 const std::vector<media::Packet>& packets, const recording::DerivedSourceEvidence& source, bool separate_event = false) {
+                 const std::vector<media::Packet>& packets, const recording::DerivedSourceEvidence& source, bool separate_event = false, int index = -1) {
     auto& catalog = store.catalog();
-    auto ref = eventReference(packets.at(30));
+    auto ref = eventReference(packets.at(index < 0 ? 30 : 1));
     if (separate_event) {
         ref.reference_id = "event-reference-search";
         ref.owner_id = "search-derived";
     }
-    ref.request = recording::RecordingConsumerRequestV1{"media-pts-ms", 0, 2500, 0, 0};
+    // 30개 독립 파일이 실제 조회 한 페이지에 들어가도록 각 요청 구간을 짧게 둔다.
+    if (index >= 0) {
+        ref.owner_id = "scene-" + std::to_string(index);
+        ref.reference_id = "ref-" + ref.owner_id;
+    }
+    ref.request = recording::RecordingConsumerRequestV1{"media-pts-ms", 0, index < 0 ? 2500 : 100, 0, 0};
     analysis::DecodedIntervalCollector collector;
     for (const auto& packet : packets) {
         const auto& frame = *packet.observation;
@@ -134,7 +139,8 @@ void seedEvent(recording::RecordingCatalog& catalog, const media::Packet& packet
 
 int main(int argc, char** argv) try {
     const bool duration = argc == 4 && std::string(argv[3]) == "duration";
-    const bool events = duration || (argc == 4 && std::string(argv[3]) == "events");
+    const bool scale = argc == 4 && std::string(argv[3]) == "event-scale";
+    const bool events = scale || duration || (argc == 4 && std::string(argv[3]) == "events");
     const bool pages = duration || (argc == 4 && std::string(argv[3]) == "pages");
     if (argc != 3 && !events && !pages) return 2;
     const std::filesystem::path root(argv[1]);
@@ -173,6 +179,10 @@ int main(int argc, char** argv) try {
         seedDerived(store, root, input.packets, {segment, binding, false}, duration);
         for (int frame = 3; frame <= 69; frame += 3)
             if (frame != 30 && frame != 60) observe(catalog, input.packets.at(frame), frame, "track-pages");
+    }
+    if (scale) {
+        for (int i = 0; i < 30; ++i)
+            seedDerived(store, root, input.packets, {segment, binding, false}, false, i);
     }
     if (events) {
         seedEvent(catalog, input.packets.at(30), parent, anchor);

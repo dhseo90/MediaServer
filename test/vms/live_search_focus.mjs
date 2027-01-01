@@ -9,6 +9,7 @@ import {ownedUiChromeArgs,secretStrippedProcessEnv,startSelfContainedUiEnvironme
   stopSelfContainedUiEnvironment} from '../../scripts/internal/v390_acceptance_ui_environment.mjs';
 import {resolvePlaywrightModule} from '../../scripts/internal/v390_ui_native_adapter.mjs';
 import {checkRecordingDetail,prepareRecordingDetail} from './recording_detail_browser.mjs';
+import {checkEventScale,prepareEventScale} from './event_scale_browser.mjs';
 import {checkEventOrder} from './event_order_browser.mjs';
 import {checkLive,checkLiveLayouts,openLocalIce,liveChromeArgs} from './live_browser.mjs';
 import {checkWorkspace,prepareRecordingInput} from './search_browser.mjs';
@@ -18,7 +19,7 @@ import {checkSearch,prepareRecordingInput as prepareTimelineInput} from './searc
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const [suite,binaryArg]=process.argv.slice(2);
-assert(['live','search','timeline','events','event-order','recording-detail'].includes(suite),'live, search, timeline 또는 events, event-order, recording-detail과 네이티브 바이너리 경로가 필요합니다.');
+assert(['live','search','timeline','events','event-order','recording-detail','event-lookup','event-lookup-clean','event-scale'].includes(suite),'live, search, timeline 또는 events, event-order, recording-detail, event-lookup, event-lookup-clean, event-scale과 네이티브 바이너리 경로가 필요합니다.');
 const buildPath=fs.realpathSync(binaryArg);
 const [prefix]=fs.readFileSync(buildPath+'.native-sdk','utf8').split('\n');
 assert(fs.statSync(prefix).isDirectory());
@@ -42,8 +43,9 @@ async function isolate(context,base){
   return blocked;
 }
 
+const scale=suite==='event-scale',lookup=suite==='event-lookup' || suite==='event-lookup-clean';
 const detail=suite==='recording-detail';
-const order=suite==='event-order',live=suite==='live' || order,events=suite==='events';
+const order=suite==='event-order',live=suite==='live' || order || lookup,events=suite==='events';
 const captureEvidence=live && Boolean(process.env.VMS_CONSOLE_CAPTURES);
 const directory=fs.mkdtempSync(path.join(os.tmpdir(),'vms-live-search-'));
 process.env.MEDIA_SERVER_GST_CACHE_DIR=fs.mkdtempSync(path.join(directory,'gst-'));
@@ -54,9 +56,9 @@ try{
   handle=await startSelfContainedUiEnvironment({
     rootDir:root,runId:'focus'+randomUUID().replaceAll('-',''),buildPath,maxPortAttempts:1,
     observeShutdown:true,preserveShutdown:()=>{},observeEventDrain:live,localIcePort:localIce?.port,
-    localSceneIndex:suite==='search',localEvidence:captureEvidence || events || detail,prepareRecordingInput:captureEvidence?
+    localSceneIndex:suite==='search',localEvidence:captureEvidence || events || detail || scale,prepareRecordingInput:captureEvidence?
       (dir,sources)=>{ input=prepareEventInput(dir,sources,buildPath,{viewerStream:true}); }:live?undefined:(dir,sources)=>{
-      input=detail?prepareRecordingDetail(dir,sources,buildPath):events?prepareEventInput(dir,sources,buildPath,{viewerStream:true,mismatch:true}):
+      input=scale?prepareEventScale(dir,sources,buildPath):detail?prepareRecordingDetail(dir,sources,buildPath):events?prepareEventInput(dir,sources,buildPath,{viewerStream:true,mismatch:true}):
         (suite==='timeline'?prepareTimelineInput:prepareRecordingInput)(dir,sources,buildPath);
     },
   });
@@ -65,7 +67,12 @@ try{
   const args=ownedUiChromeArgs(runtime.httpPort);
   browser=await playwright.chromium.launch({headless:true,chromiumSandbox:true,
     args:live?liveChromeArgs(args):args,executablePath:dependency.browserExecutable,env:secretStrippedProcessEnv()});
-  if(detail){
+  if(lookup){
+    const {checkEventLookup}=await import('./event_lookup_browser.mjs');
+    await checkEventLookup(browser,handle,isolate,suite==='event-lookup-clean');
+  }else if(scale){
+    await checkEventScale(browser,handle,isolate,input);
+  }else if(detail){
     await checkRecordingDetail(browser,handle,isolate,input);
   }else if(order){
     await checkEventOrder(browser,handle,isolate);

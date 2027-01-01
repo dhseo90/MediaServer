@@ -41,12 +41,13 @@ export function prepareRecordingInput(directory, sources, binary, mode, media) {
   const tool = path.join(directory, 'search-seed');
   const storage = path.join(directory, 'recordings');
   assert(!fs.existsSync(tool) && !fs.existsSync(storage));
-  const anchor = Math.floor(Date.now() / 60000) * 60000;
+  // 대량 조회의 초기 범위가 시드에 닿아 먼저 사진을 읽지 않게 한다.
+  const anchor = Math.floor(Date.now() / 60000) * 60000 + (mode==='event-scale'?120000:0);
   const env = {...process.env, CLANG_MODULE_CACHE_PATH:path.join(directory,'modules')};
   execFileSync('python3', ['-B', path.join(root,'scripts/internal/recording_archive_fixture.py'), source, archive, '-o', tool],
     {cwd:directory, env, stdio:['ignore','inherit','inherit']});
   if(media)Object.assign(env,media);
-  const [command, args] = sdkChildCommand(tool, [storage, String(anchor), ...(['events','pages','duration'].includes(mode) ? [mode] : [])], env);
+  const [command, args] = sdkChildCommand(tool, [storage, String(anchor), ...(['events','pages','duration','event-scale'].includes(mode) ? [mode] : [])], env);
   const result = JSON.parse(execFileSync(command, args, {cwd:root, env, encoding:'utf8', stdio:['ignore','pipe','inherit']}));
   assert.match(result.segment, /^[a-zA-Z0-9._:-]+$/);
   assert.match(result.sha256, /^[a-f0-9]{64}$/);

@@ -66119,6 +66119,91 @@
         "test/vms/user_path.mjs",
         "test/vms/recording_detail_browser.mjs"
       ]
+    },
+    {
+      "id": "VMS-CONSOLE-EVENT-LOOKUP",
+      "version": "v4.6.0",
+      "owner": "VMS-EVENTS",
+      "implemented": true,
+      "sources": [
+        "src/analysis/event_storage.cpp",
+        "src/ingress/event_storage_application_service.cpp",
+        "frontend/src/recording-controls.tsx",
+        "frontend/src/ops-scene-thumbnail.tsx",
+        "frontend/src/events.tsx"
+      ],
+      "consumers": [
+        "frontend/src/ops.tsx",
+        "frontend/bundle-lock.json",
+        "frontend/dist/ops/.vite/manifest.json",
+        "frontend/dist/ops/assets/ops-BV8ex5sx.css",
+        "frontend/dist/ops/assets/ops-earwBgbq.js"
+      ],
+      "runners": [
+        "test/vms/live_search_focus.mjs",
+        "scripts/internal/verify_ops_client_ui_smoke.mjs",
+        "scripts/internal/recording_archive_fixture.py"
+      ],
+      "stabilizationCommands": [
+        "verify-ops-client-ui-smoke"
+      ],
+      "fixtures": [
+        "test/vms/search_detail_seed.cpp",
+        "test/vms/events_browser.mjs",
+        "test/vms/search_detail_browser.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs"
+      ],
+      "oracles": [
+        "test/vms/event_lookup_browser.mjs",
+        "test/vms/event_scale_browser.mjs",
+        "test/vms/event_order_browser.mjs",
+        "test/vms/recording_detail_browser.mjs",
+        "test/vms/event_append_lookup.cpp"
+      ],
+      "action": "처음 연 이벤트 화면의 복구 결과와 이벤트 ID 조회, 녹화 화면의 장면 표시 시간을 대조한다.",
+      "expect": {
+        "normal": "10만 건 중 녹화 30건의 이름과 사진이 첫 조회부터 2초 안에 표시된다. 첫 최신순 조회는 실제 복구 결과를 보인다.",
+        "error": "손상 줄과 미완성 줄을 기존 기준으로 집계하고 다른 채널·없는 자료·중복을 구분한다.",
+        "boundary": "제품이 추가로 기록한 뒤 목록·이름·사진 조회 3회차의 누적 CPU 시간이 첫 전수 조회보다 작다. 외부 재작성, 미완성 행, 보관 파일에도 기존 결과·순서·집계를 유지한다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "ui",
+        "contract"
+      ],
+      "uiCases": [],
+      "changedPaths": [
+        "src/analysis/event_storage.cpp",
+        "src/ingress/event_storage_application_service.cpp",
+        "frontend/src/recording-controls.tsx",
+        "frontend/src/ops-scene-thumbnail.tsx",
+        "frontend/src/events.tsx",
+        "test/vms/live_search_focus.mjs",
+        "scripts/internal/verify_ops_client_ui_smoke.mjs",
+        "scripts/internal/recording_archive_fixture.py",
+        "test/vms/search_detail_seed.cpp",
+        "test/vms/events_browser.mjs",
+        "test/vms/search_detail_browser.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "frontend/src/ops.tsx",
+        "frontend/bundle-lock.json",
+        "frontend/dist/ops/.vite/manifest.json",
+        "frontend/dist/ops/assets/ops-BV8ex5sx.css",
+        "frontend/dist/ops/assets/ops-earwBgbq.js",
+        "test/vms/event_lookup_browser.mjs",
+        "test/vms/event_scale_browser.mjs",
+        "test/vms/event_order_browser.mjs",
+        "test/vms/recording_detail_browser.mjs",
+        "test/vms/event_append_lookup.cpp"
+      ]
     }
   ]
 }
