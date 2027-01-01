@@ -44,13 +44,15 @@ analysis::EventRecordQueryOptions ToCanonical(const EventStorageApplicationQuery
 
 // 기존 조회 전용 저장소에는 최신순을 요청할 수 없다. 기본 순서로 대체하지 않는다.
 template <typename Options>
-auto EnableNewestRead(Options& query, int) -> decltype(query.newest_first = true, bool()) {
+auto EnableNewestRead(Options& query, const std::vector<std::int64_t>& bounds, int)
+    -> decltype(query.newest_first = true, query.hour_bounds_ms = bounds, bool()) {
+    query.hour_bounds_ms = bounds;
     query.newest_first = true;
     return true;
 }
 
 template <typename Options>
-bool EnableNewestRead(Options&, long) {
+bool EnableNewestRead(Options&, const std::vector<std::int64_t>&, long) {
     return false;
 }
 
@@ -207,7 +209,8 @@ EventStorageApplicationSnapshot ObserveEventStorageForApplication() {
 bool QueryEventRecordsForApplication(const EventStorageApplicationQueryOptions& options,
                                      EventStorageApplicationQueryResult* result,
                                      std::string* error_message,
-                                     EventReadOrder order) {
+                                     EventReadOrder order,
+                                     const std::vector<std::int64_t>& hour_bounds_ms) {
     if (result == nullptr) {
         if (error_message != nullptr) {
             *error_message = "result is required";
@@ -218,7 +221,7 @@ bool QueryEventRecordsForApplication(const EventStorageApplicationQueryOptions& 
     bool succeeded = false;
     if (order == EventReadOrder::Newest) {
         auto query = ToCanonical(options);
-        if (EnableNewestRead(query, 0)) {
+        if (EnableNewestRead(query, hour_bounds_ms, 0)) {
             succeeded = analysis::QueryEventRecords(query, &canonical, error_message);
         } else if (error_message) {
             *error_message = "newest event order unavailable";

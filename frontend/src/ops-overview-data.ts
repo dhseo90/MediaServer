@@ -21,31 +21,34 @@ function statusOf(health:Row|undefined) {
 }
 export type Camera=OpsCamera & {status:ReturnType<typeof statusOf>;fps?:number;live?:string};
 export type Issue={kind:'lost'|'late'|'blocked'|'storage';camera?:string};
-type DayRead={events:Row;early:Row;start:number;end:number};
+type DayRead={events:Row;start:number;end:number};
 function usable(page:Row) {
   return object(page.storage).enabled!==false && Number.isSafeInteger(page.skippedCorruptLines) &&
     Number(page.skippedCorruptLines)>=0 && page.partialLineCount===0;
 }
-function dayCounts(day:DayRead,latest:Row[],cameras:Camera[],at:Date){
-  const page=object(day.events.records),early=object(day.early.records);
-  const records=list(page.records),prior=list(early.records);
-  // 시각 필터는 원본의 시작·종료 시각에 적용된다. 영상 시각이 섞이면 UTC 하루로 단정하지 않는다.
-  if(!records || !prior || !usable(page) || !usable(early) ||
-      page.hasMore!==false || page.truncated!==false || prior.some(r=>r.timeBasis!=='utc-ms') ||
-      at.getTime()<day.start || at.getTime()>=day.end ||
-      records.some(r=>r.timeBasis!=='utc-ms') || latest.some(r=>r.timeBasis!=='utc-ms'))return null;
-  const events=recentOpsEvents([],records,cameras,500);
-  if(events.length!==records.length)return null;
+function dayCounts(day:DayRead,cameras:Camera[],at:Date){
+  const page=object(day.events.records);
+  const records=list(page.records);
+  if(!records || object(page.storage).enabled!==true || page.limit!==2000 ||
+      at.getTime()<day.start || at.getTime()>=day.end)return null;
   const hourly=Array<number>(24).fill(0);
   const today=new Map<string,number>();
-  for(const row of events){
-    if(row.time===undefined)return null;
-    if(row.time<day.start || row.time>=day.end)continue;
-    hourly[new Date(row.time).getHours()]++;
-    const id=new URLSearchParams(row.href.split('#')[1]).get('channel')!;
-    today.set(id,(today.get(id)??0)+1);
+  const seen=new Set<string>();
+  let total=0,lowerBound=page.truncated!==false || page.hasMore!==false || !usable(page);
+  for(const {channelId,hourly:bins} of records){
+    if(typeof channelId!=='string' || seen.has(channelId) || !Array.isArray(bins) ||
+        bins.length!==24 || bins.some(n=>!Number.isSafeInteger(n) || n<0 || n>2000))return null;
+    seen.add(channelId);
+    const count=bins.reduce((n,v)=>n+v,0);
+    total+=count;
+    const match=cameras.filter(c=>c.sourceId===channelId || c.canonicalSourceKey===channelId);
+    if(match.length!==1){lowerBound=true;continue;}
+    const id=match[0].sourceId;
+    today.set(id,(today.get(id)??0)+count);
+    bins.forEach((v,i)=>{hourly[i]+=v;});
   }
-  return {hourly,today};
+  if(total!==page.matchedRecords || total>2000)return null;
+  return {hourly,today,lowerBound};
 }
 export function overview(sources:Row,health:Row,events:Row,recording:Row,at:Date,allows:(sourceId:string)=>boolean,bindings?:Row,day?:DayRead) {
   const rows=list(sources.sources);
@@ -79,15 +82,15 @@ export function overview(sources:Row,health:Row,events:Row,recording:Row,at:Date
   const page=object(events.records);
   const records=list(page.records);
   const recent=recentOpsEvents([],records??[],cameras,500);
-  const counts=day && records?dayCounts(day,records,cameras,at):null;
-  // API에 시간 기준별 필터가 없어 최신 목록 밖의 UTC 숫자와 비슷한 영상 시각은 배제할 수 없다.
-  const lowerBound=page.hasMore!==false || page.truncated!==false;
-  const recentEmpty=records?.length===0 && !lowerBound && usable(page) && page.skippedCorruptLines===0;
+  const counts=day?dayCounts(day,cameras,at):null;
+  const lowerBound=counts?.lowerBound??true;
+  const recentEmpty=records?.length===0 && page.hasMore===false && page.truncated===false &&
+    usable(page) && page.skippedCorruptLines===0;
   const daily=object(day?.events.records);
   // 같은 손상 줄이 최신순과 날짜 조회 양쪽에서 관측될 수 있으므로 합산하지 않는다.
-  const skipped=Math.max(...[page,daily,object(day?.early.records)].map(p=>
+  const skipped=Math.max(...[page,daily].map(p=>
     Number.isSafeInteger(p.skippedCorruptLines)?Number(p.skippedCorruptLines):0));
-  const dayError=!!day && (!list(daily.records) || !list(object(day.early.records).records) || object(daily.storage).enabled===false);
+  const dayError=!!day && !counts;
   const cameraError=!rows || cameras.length!==rows.length;
   const eventError=!records || object(page.storage).enabled===false;
   const viewError=bindings!==undefined && !views;

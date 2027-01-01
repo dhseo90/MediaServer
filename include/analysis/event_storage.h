@@ -47,6 +47,7 @@ struct EventRecord {
     std::string recording_link_id;
     std::string recording_completeness;
     std::string metadata_json{"{}"};
+    std::optional<std::int64_t> recorded_at_ms;  // 화면 표시용 생성 시각. 녹화 위치에는 쓰지 않는다.
 };
 
 struct EventMediaHookOptions {
@@ -194,6 +195,7 @@ struct EventRecordQueryOptions {
     std::function<bool()> cancelled; // 내부 조회 예산/종료 신호; 기본 조회 계약은 유지한다.
     std::optional<std::int64_t> exact_update_time_ms;
     bool newest_first{false};
+    std::vector<std::int64_t> hour_bounds_ms;  // 운영 조회에서만 현지 자정부터 다음 자정까지 25개 경계
 };
 
 struct EventRecordQueryResult {

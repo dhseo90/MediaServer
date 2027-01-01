@@ -92,7 +92,7 @@ test('운영 라이브는 허용 카메라의 저장 역순과 절대 시각을 
     {sourceId:'4',canonicalSourceKey:'file:duplicated.mp4',name:'Parking'},
   ];
   const time=1_800_000_000_000;
-  const row=(channelId,eventId,updateTime,fields={})=>({channelId,eventId,updateTime,eventType:'Intrusion',...fields});
+  const row=(channelId,eventId,updateTime,fields={})=>({channelId,eventId,updateTime,timeBasis:'utc-ms',eventType:'Intrusion',...fields});
   const first=recentOpsEvents([],[
     row('rtsp:rtsp://internal.invalid/b','anchored',2600,{timeBasis:'media-pts-ms',timeAnchorUtcMs:time,timeAnchorPtsMs:600}),
     row('2','shared',time+1000),
@@ -126,4 +126,25 @@ test('운영 라이브는 늦게 수신한 과거 시각의 기록을 첫 행에
   const first=recentOpsEvents([],[at(3),at(8)],cameras);
   const next=recentOpsEvents(first,[at(8),at(7),at(9)],cameras);
   assert.deepEqual(next.map(item=>item.event.eventId),['3','8','7','9']);
+});
+
+test('운영 이벤트는 실제 시각을 우선하고 저장 시각은 표시만 대체한다',()=>{
+  const now=1800000000000;
+  const fields=[
+    {timeBasis:'utc-ms',updateTime:now},
+    {timeBasis:'media-pts-ms',timeAnchorUtcMs:now,timeAnchorPtsMs:500},
+    {timeBasis:'media-pts-ms',timeAnchorUtcMs:0},
+    {timeBasis:'media-pts-ms',timeAnchorUtcMs:0,recordedAtMs:undefined},
+    {timeBasis:'media-pts-ms',timeAnchorUtcMs:now,timeAnchorPtsMs:-1},
+    {updateTime:now,recordedAtMs:undefined},
+    {timeBasis:'utc-ms',updateTime:123},
+    {timeBasis:'media-pts-ms',recordedAtMs:8640000000000001},
+  ];
+  const rows=fields.map((v,i)=>({eventId:'evt-'+i,channelId:'one',snapshotPath:'x',updateTime:1500,recordedAtMs:now+5000,...v}));
+  const events=recentOpsEvents([],rows,[{sourceId:'one',name:'Gate'}]);
+  assert.deepEqual(events.map(e=>e.time),[now,now+1000,now+5000,undefined,now+5000,undefined,123,undefined]);
+  for(const [i,e] of events.entries()){
+    assert.equal(e.photo.updateTime,rows[i].updateTime);
+    assert.equal(new URLSearchParams(e.href.split('#')[1]).get('updateTime'),String(rows[i].updateTime));
+  }
 });

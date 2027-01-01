@@ -15,6 +15,24 @@ namespace webrtc_http_server_detail {
 
 namespace {
 
+// 브라우저의 현지 시각 경계를 받는다. 건너뛰는 시각은 길이 0, 반복 시각은 하나의 긴 구간이다.
+bool ParseEventHours(const std::string& value, std::vector<std::int64_t>& bounds) {
+    if (value.size() > 450) return false;
+    std::size_t start = 0;
+    for (;;) {
+        const auto comma = value.find(',', start);
+        const auto part = value.substr(start, comma - start);
+        std::int64_t ms = 0;
+        if (bounds.size() >= 25 || !ParseStrictInt64(part, &ms) || ms < 0 || ms > 8640000000000000LL ||
+            (!bounds.empty() && ms < bounds.back())) return false;
+        bounds.push_back(ms);
+        if (comma == std::string::npos) break;
+        start = comma + 1;
+    }
+    return bounds.size() == 25 && bounds.front() < bounds.back() &&
+           bounds.back() - bounds.front() <= 26 * 3600000;
+}
+
 std::optional<std::string> ExactOpsEventRecord(const std::unordered_map<std::string, std::string>& query) {
     const auto event = query.find("eventId"), channel = query.find("channelId"), update = query.find("updateTime");
     if (event == query.end() || !OpsEventReviewEventIdAllowed(event->second) ||
@@ -2371,8 +2389,16 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
 	                                }
 	                                read_order = EventReadOrder::Newest;
 	                            }
+	                            std::vector<std::int64_t> hours;
+	                            if (const auto bins = query.find("hourBoundsMs"); bins != query.end()) {
+	                                if (read_order != EventReadOrder::Newest || !options.include_archives ||
+	                                    query.size() != 3 || !query.count("includeArchives") || !repeated_query_keys.empty() ||
+	                                    !ParseEventHours(bins->second, hours)) {
+	                                    return JsonResponse(400, "Bad Request", R"({"error":"invalid hourly event query"})");
+	                                }
+	                            }
 	                            EventStorageApplicationQueryResult result;
-	                            if (!QueryEventRecordsForApplication(options, &result, &error_message, read_order)) {
+	                            if (!QueryEventRecordsForApplication(options, &result, &error_message, read_order, hours)) {
 	                                return JsonResponse(500,
 	                                                    "Internal Server Error",
 	                                                    "{\"error\":\"" + JsonEscape(error_message) + "\"}");

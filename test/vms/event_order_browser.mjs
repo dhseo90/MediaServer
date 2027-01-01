@@ -176,6 +176,38 @@ export async function checkEventOrder(browser,{runtime},isolate) {
         assert.deepEqual(await read(),ids(newest.slice(25,50)));
       }finally{await page.close();}
     });
+    await check('hourly projection includes archives, boundaries and unresolved clocks',async()=>{
+      const start=1740000000000, hour=3600000;
+      const bounds=Array.from({length:25},(_,i)=>start+i*hour).join(',');
+      const query='order=newest&includeArchives=1&hourBoundsMs='+bounds;
+      const stored={...row(1),timeBasis:'media-pts-ms',timeAnchorUtcMs:0,recordedAtMs:start+2*hour};
+      const utc={...row(0),timeBasis:'utc-ms',recordedAtMs:start+hour};
+      const anchored={...row(3),timeBasis:'media-pts-ms',timeAnchorUtcMs:start+hour-3,timeAnchorPtsMs:start,
+        recordedAtMs:start-hour};
+      write(1,lines([utc,{...utc,eventId:'prior',updateTime:start-1}]));
+      write(2,lines([anchored]));
+      write(0,lines([stored,{...utc,eventId:'excluded',updateTime:start+24*hour}]));
+      const data=await get(query);
+      assert.equal(data.matchedRecords,3);
+      assert.deepEqual(data.records,[{channelId:sourceId,hourly:Array.from({length:24},(_,i)=>i<3?1:0)}]);
+      assert.equal(data.truncated,false);
+      assert.equal(data.archiveFilesScanned,2);
+      for(const tail of [JSON.stringify(row(1)),lines([{...row(0),metadata:{recordedAtMs:start}}])]){
+        write(0,lines([stored])+tail);
+        const limited=await get(query);
+        assert(limited.truncated);
+        assert.deepEqual(limited.records,data.records);
+      }
+      for(const invalid of [query+'&offset=1',query+'&eventId=a',query+'&startTimeMs=0',query+'&hourBoundsMs='+bounds,
+        query.replace('order=newest&',''),query.replace(bounds,'1,2'),query.replace(bounds,bounds.split(',').reverse().join(','))]){
+        await get(invalid,400);
+      }
+      const viewer=await roleContext(browser,runtime,'viewer',isolate);
+      try{
+        assert.equal((await viewer.context.request.get(base+endpoint+'?'+query,{maxRedirects:0})).status(),403);
+        assert.deepEqual(viewer.blocked,[]);
+      }finally{await viewer.context.close();}
+    });
     assert.deepEqual(blocked,[]);
     assert.deepEqual(failures,[]);
   }finally{write(0,lines([template]));await context.close();}

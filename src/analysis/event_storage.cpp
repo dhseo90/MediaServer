@@ -48,6 +48,8 @@
 #include <iostream>
 #include <limits>
 #include <list>
+#include <map>
+#include <queue>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -170,6 +172,7 @@ std::string BuildMetadataJson(const AnalysisResult& result, const AnalysisEvent&
 EventRecord BuildEventRecord(const AnalysisResult& result, const AnalysisEvent& event) {
     const std::uint64_t now_ms = NowMs();
     EventRecord record;
+    record.recorded_at_ms = static_cast<std::int64_t>(now_ms);
     record.event_id = event.event_id.empty()
                           ? "evt_" + std::to_string(now_ms) + "_" + std::to_string(NextSequence())
                           : event.event_id;
@@ -227,6 +230,7 @@ std::string EventRecordJson(const EventRecord& record) {
         << "\"clipPath\":\"" << JsonEscape(record.clip_path) << "\","
         << "\"preEventMs\":" << record.pre_event_ms << ","
         << "\"postEventMs\":" << record.post_event_ms;
+    if (record.recorded_at_ms) out << ",\"recordedAtMs\":" << *record.recorded_at_ms;
     if (!record.time_basis.empty()) {
         out << ",\"timeBasis\":\"" << JsonEscape(record.time_basis) << "\""
             << ",\"timeAnchorUtcMs\":" << record.time_anchor_utc_ms
@@ -346,45 +350,23 @@ bool SkipJsonString(const std::string& json, std::size_t* pos, std::string* deco
         return false;
     }
     ++(*pos);
-    bool escaped = false;
-    std::string out;
+    std::size_t first = *pos;
+    if (decoded) decoded->clear();
     for (; *pos < json.size(); ++(*pos)) {
         const char ch = json[*pos];
-        if (escaped) {
-            switch (ch) {
-                case 'n':
-                    out.push_back('\n');
-                    break;
-                case 'r':
-                    out.push_back('\r');
-                    break;
-                case 't':
-                    out.push_back('\t');
-                    break;
-                case '"':
-                case '\\':
-                case '/':
-                    out.push_back(ch);
-                    break;
-                default:
-                    out.push_back(ch);
-                    break;
-            }
-            escaped = false;
-            continue;
-        }
-        if (ch == '\\') {
-            escaped = true;
-            continue;
-        }
+        if (ch != '"' && ch != '\\') continue;
+        // 복구 시 값 대부분은 건너뛴다. 필요한 문자열만 이스케이프 사이의 구간 단위로 복사한다.
+        if (decoded) decoded->append(json, first, *pos - first);
         if (ch == '"') {
             ++(*pos);
-            if (decoded != nullptr) {
-                *decoded = std::move(out);
-            }
             return true;
         }
-        out.push_back(ch);
+        if (++(*pos) == json.size()) return false;
+        if (decoded) {
+            const char next = json[*pos];
+            decoded->push_back(next == 'n' ? '\n' : next == 'r' ? '\r' : next == 't' ? '\t' : next);
+        }
+        first = *pos + 1;
     }
     return false;
 }
@@ -444,7 +426,45 @@ bool SkipJsonValue(const std::string& json, std::size_t* pos) {
     return *pos > start;
 }
 
-bool ValidateTopLevelJsonObject(const std::string& json) {
+// 복구를 위한 한 번의 최상위 순회에서 표시용 시각만 읽는다. 중첩 metadata는 대상이 아니다.
+struct EventDisplayClock {
+    std::string basis;
+    std::int64_t utc{0}, pts{0}, recorded{0};
+    bool ambiguous{false};
+    unsigned seen{0};
+
+    void Read(const std::string& key, const std::string& json, std::size_t begin, std::size_t end) {
+        const unsigned bit = key == "timeBasis" ? 1 : key == "timeAnchorUtcMs" ? 2 :
+                             key == "timeAnchorPtsMs" ? 4 : key == "recordedAtMs" ? 8 :
+                             key == "updateTime" ? 16 : key == "channelId" ? 32 : 0;
+        if (!bit) return;
+        if (seen & bit) ambiguous = true;
+        seen |= bit;
+        if (bit >= 16) return;
+        if (bit == 1) {
+            if (!SkipJsonString(json, &begin, &basis)) basis.clear();
+            return;
+        }
+        auto& value = bit == 2 ? utc : bit == 4 ? pts : recorded;
+        while (end > begin && std::isspace(static_cast<unsigned char>(json[end - 1]))) --end;
+        const auto number = std::from_chars(json.data()+begin, json.data()+end, value);
+        if (number.ec != std::errc{} || number.ptr != json.data()+end) value = -1;
+    }
+
+    std::int64_t Resolve(std::int64_t update) const {
+        constexpr std::int64_t max_ms = 8640000000000000LL;
+        if (ambiguous) return -1;
+        if (basis == "utc-ms" && update >= 0 && update <= max_ms) return update;
+        if (basis == "media-pts-ms" && utc > 0 && utc <= max_ms && pts >= 0 &&
+            pts <= max_ms && update >= 0 && update <= max_ms) {
+            const auto actual = utc + (update - pts);
+            if (actual >= 0 && actual <= max_ms) return actual;
+        }
+        return recorded > 0 && recorded <= max_ms ? recorded : -1;
+    }
+};
+
+bool ValidateTopLevelJsonObject(const std::string& json, EventDisplayClock* clock = nullptr) {
     std::size_t pos = 0;
     SkipWhitespace(json, &pos);
     if (pos >= json.size() || json[pos] != '{') {
@@ -467,9 +487,12 @@ bool ValidateTopLevelJsonObject(const std::string& json) {
             return false;
         }
         ++pos;
+        SkipWhitespace(json, &pos);
+        const auto begin = pos;
         if (!SkipJsonValue(json, &pos)) {
             return false;
         }
+        if (clock) clock->Read(key, json, begin, pos);
         SkipWhitespace(json, &pos);
         if (pos < json.size() && json[pos] == ',') {
             ++pos;
@@ -583,6 +606,7 @@ struct ParsedEventRecordLine {
     std::int64_t start_time_ms{0};
     std::int64_t update_time_ms{0};
     std::int64_t end_time_ms{0};
+    std::int64_t display_time_ms{-1};
 };
 
 struct ArchiveFileInfo {
@@ -867,26 +891,33 @@ void SortEventStorageArchivesNewestFirst(std::vector<ArchiveFileInfo>* archives)
     });
 }
 
+using Rotation = std::pair<std::uint64_t, std::uint64_t>;
+
+std::optional<Rotation> RotationKey(const std::filesystem::path& active, const ArchiveFileInfo& file) {
+    const auto name = file.path.filename().string();
+    const auto prefix = active.stem().string().size() + 1;
+    const auto suffix = active.extension().string().size();
+    if (name.size() <= prefix + suffix) return std::nullopt;
+    const char* begin = name.data() + prefix;
+    const char* end = name.data() + name.size() - suffix;
+    Rotation key;
+    const auto time = std::from_chars(begin, end, key.first);
+    if (time.ec != std::errc{} || time.ptr == end || *time.ptr != '.') return std::nullopt;
+    const auto seq = std::from_chars(time.ptr + 1, end, key.second);
+    if (seq.ec != std::errc{} || seq.ptr != end) return std::nullopt;
+    return key;
+}
+
 // 같은 밀리초에 여러 번 회전하면 문자열 비교에서 9가 10보다 앞선다.
 // 생성기가 붙인 두 숫자를 비교하고, 예전 형식은 기존 수정 시각 순의 자리에 둔다.
 void OrderRotatedEventFiles(const std::filesystem::path& active, std::vector<ArchiveFileInfo>& files) {
-    using Rotation = std::pair<std::uint64_t, std::uint64_t>;
     std::vector<std::pair<Rotation, ArchiveFileInfo>> rotated;
     std::vector<std::size_t> positions;
-    const auto prefix = active.stem().string() + ".";
-    const auto suffix = active.extension().string();
     for (std::size_t i = 0; i < files.size(); ++i) {
-        const auto name = files[i].path.filename().string();
-        if (name.size() <= prefix.size() + suffix.size()) continue;
-        const char* begin = name.data() + prefix.size();
-        const char* end = name.data() + name.size() - suffix.size();
-        Rotation key;
-        auto time = std::from_chars(begin, end, key.first);
-        if (time.ec != std::errc{} || time.ptr == end || *time.ptr != '.') continue;
-        auto seq = std::from_chars(time.ptr + 1, end, key.second);
-        if (seq.ec != std::errc{} || seq.ptr != end) continue;
+        const auto key = RotationKey(active, files[i]);
+        if (!key) continue;
         positions.push_back(i);
-        rotated.emplace_back(key, std::move(files[i]));
+        rotated.emplace_back(*key, std::move(files[i]));
     }
     std::stable_sort(rotated.begin(), rotated.end(), [](const auto& a, const auto& b) {
         return a.first > b.first;
@@ -900,17 +931,21 @@ std::filesystem::path BuildArchivePath(const std::filesystem::path& active_path)
     const std::filesystem::path parent = active_path.parent_path();
     const std::string stem = active_path.stem().string();
     const std::string ext = active_path.extension().string();
-    for (int attempt = 0; attempt < 1000; ++attempt) {
-        const std::string name = stem + "." + std::to_string(NowMs()) + "." +
-                                 std::to_string(NextSequence()) + ext;
-        std::filesystem::path archive = parent.empty() ? std::filesystem::path(name) : parent / name;
-        std::error_code ec;
-        if (!std::filesystem::exists(archive, ec)) {
-            return archive;
-        }
+    // 재시작과 시계 역행을 지나도 회전 번호는 증가한다. 기록 내용과 파일 수정 시각은 그대로 둔다.
+    std::string error;
+    auto stamp = NowMs();
+    for (const auto& file : ListEventStorageArchives(active_path, &error)) {
+        const auto key = RotationKey(active_path, file);
+        if (!key || key->first < stamp) continue;
+        if (key->first == std::numeric_limits<std::uint64_t>::max()) return {};
+        stamp = key->first + 1;
     }
-    return parent.empty() ? std::filesystem::path(stem + "." + std::to_string(NowMs()) + ext)
-                          : parent / (stem + "." + std::to_string(NowMs()) + ext);
+    if (!error.empty()) return {};
+    const auto name = stem + "." + std::to_string(stamp) + "." + std::to_string(NextSequence()) + ext;
+    const auto archive = parent / name;
+    std::error_code ec;
+    if (std::filesystem::exists(archive, ec) || ec) return {};
+    return archive;
 }
 
 bool RotateActiveEventStorageIfNeeded(std::uint64_t next_record_bytes,
@@ -958,6 +993,10 @@ bool RotateActiveEventStorageIfNeeded(std::uint64_t next_record_bytes,
         return true;
     }
     const std::filesystem::path archive_path = BuildArchivePath(active_path);
+    if (archive_path.empty()) {
+        if (error_message) *error_message = "cannot determine event archive order";
+        return false;
+    }
     std::filesystem::rename(active_path, archive_path, ec);
     if (ec) {
         if (error_message != nullptr) {
@@ -1035,8 +1074,9 @@ RetentionResult ApplyEventStorageRetention() {
 
 // 복구·색인도 일반 조회와 같은 필수 필드 검증과 ID 이스케이프 해석을 사용한다.
 bool ParseEventRecordLine(const std::string& line, ParsedEventRecordLine* record, bool key_only = false) {
+    EventDisplayClock clock;
     if (record == nullptr || line.size() > kMaxEventRecordLineBytes ||
-        !ValidateTopLevelJsonObject(line)) {
+        !ValidateTopLevelJsonObject(line, key_only ? &clock : nullptr)) {
         return false;
     }
     const auto schema = ExtractTopLevelString(line, "schema");
@@ -1055,7 +1095,10 @@ bool ParseEventRecordLine(const std::string& line, ParsedEventRecordLine* record
     record->start_time_ms = *start_time;
     record->update_time_ms = *update_time;
     record->end_time_ms = *end_time;
-    if (key_only) return true;
+    if (key_only) {
+        record->display_time_ms = clock.Resolve(*update_time);
+        return true;
+    }
     record->event_type = ExtractTopLevelString(line, "eventType").value_or("");
     record->stream_id = ExtractTopLevelString(line, "streamId").value_or("");
     record->channel_id = ExtractTopLevelString(line, "channelId").value_or("");
@@ -1184,7 +1227,7 @@ std::int64_t EventQueryEnd(const ParsedEventRecordLine& record) {
 }
 
 // 초 단위로 범위를 넓혀 후보만 추린 뒤 원본의 밀리초와 모든 필터를 다시 대조한다.
-// 범위 밖 값도 양 끝에 모아 누락을 막고 행당 색인 크기를 32바이트 이내로 유지한다.
+// 범위 밖 값도 양 끝에 모아 누락을 막는다. 표시 시각은 원래 범위 필터와 독립적으로 보존한다.
 std::uint32_t EventIndexSecond(std::int64_t ms) {
     return static_cast<std::uint32_t>(std::clamp<std::int64_t>(ms / 1000, 0, UINT32_MAX));
 }
@@ -1195,6 +1238,7 @@ struct EventIdPosition {
     std::streamoff offset;
     std::uint32_t valid_before, corrupt_before;
     std::uint32_t start_second, end_second;
+    std::int64_t display_time_ms;
 };
 
 struct EventFileIndex {
@@ -1287,7 +1331,7 @@ EventStorageRecoveryScan ScanActiveEventStorageFile(
         index.valid_tail = !read.had_newline;
         index.rows.push_back({std::hash<std::string>{}(parsed.event_id), start,
             static_cast<std::uint32_t>(index.rows.size()), static_cast<std::uint32_t>(scan.skipped_corrupt_lines),
-            EventIndexSecond(parsed.start_time_ms), EventIndexSecond(EventQueryEnd(parsed))});
+            EventIndexSecond(parsed.start_time_ms), EventIndexSecond(EventQueryEnd(parsed)), parsed.display_time_ms});
     }
     if (index.complete) {
         const auto by_id = [](const auto& a, const auto& b) {
@@ -4633,6 +4677,112 @@ bool QueryEventRecordPath(const std::filesystem::path& path,
     return true;
 }
 
+// 시간 범위별 집계는 원래 시간 필터와 독립적이다. 저장 역순으로 2,000행만 채널을 읽는다.
+// 열려 있는 파일을 포함한 한 세대만 사용한다. 세대가 섞인 결과는 하한으로도 재사용하지 않는다.
+bool ReadEventHours(const std::filesystem::path& path, const std::vector<std::int64_t>& hours,
+                    EventRecordQueryResult& result) {
+    constexpr std::size_t cap = 2000;
+    using Files = std::vector<EventStorageActiveFileSignature>;
+    auto snapshot = [&]() {
+        Files files{ReadActiveFileSignature(path)};
+        std::string error;
+        auto archives = ListEventStorageArchives(path, &error);
+        if (!error.empty()) return Files{};
+        SortEventStorageArchivesNewestFirst(&archives);
+        OrderRotatedEventFiles(path, archives);
+        for (const auto& archive : archives) files.push_back(ReadActiveFileSignature(archive.path));
+        return files;
+    };
+    const auto before = snapshot();
+    if (before.empty()) return false;
+    std::map<std::string, std::array<unsigned, 24>> counts;
+    std::size_t total = 0;
+    auto in_day = [&](std::int64_t ms) {
+        if (ms < 0) result.truncated = true;
+        return ms >= hours.front() && ms < hours.back();
+    };
+    auto count = [&](const std::string& line, std::int64_t ms) {
+        const auto id = ExtractTopLevelString(line, "channelId");
+        if (!id || id->empty() || id->size() > 1024) {
+            result.truncated = true;
+            return;
+        }
+        const auto bin = std::upper_bound(hours.begin(), hours.end(), ms) - hours.begin() - 1;
+        ++counts[*id][bin];
+        ++total;
+    };
+    for (const auto& file : before) {
+        if (file.error) return false;
+        if (!file.exists) continue;
+        const bool archive = file.path != before.front().path;
+        if (archive) ++result.archive_files_scanned;
+        result.file_exists = true;
+        auto index = ReadEventIndex(file);
+        std::ifstream stream(file.path, std::ios::binary | std::ios::ate);
+        if (!stream.good() || index->recovery.status == "failed") return false;
+        std::string line;
+        if (index->complete) {
+            result.skipped_corrupt_lines += index->recovery.skipped_corrupt_lines + index->valid_tail;
+            result.partial_line_count += index->recovery.partial_line_count + index->valid_tail;
+            if (archive) result.archive_records_scanned += index->rows.size() - index->valid_tail;
+            // 색인은 ID 해시 순서다. 서버 시계의 역행과 관계없이 파일 위치로만 최신 행을 고른다.
+            using Position = std::pair<std::streamoff, std::int64_t>;
+            std::priority_queue<Position, std::vector<Position>, std::greater<Position>> candidates;
+            for (const auto& row : index->rows) {
+                if (index->valid_tail && row.valid_before + 1 == index->rows.size()) continue;
+                if (!in_day(row.display_time_ms)) continue;
+                candidates.emplace(row.offset, row.display_time_ms);
+                if (candidates.size() > cap - total) {
+                    candidates.pop();
+                    result.truncated = true;
+                }
+            }
+            while (!candidates.empty()) {
+                const auto [offset, time] = candidates.top();
+                candidates.pop();
+                stream.seekg(offset);
+                const auto read = ReadBoundedJsonLine(stream, &line);
+                if (read.status != BoundedLineStatus::kLine || !read.had_newline) return false;
+                count(line, time);
+            }
+        } else {
+            // 색인 상한보다 긴 과거 파일도 앞부분의 오늘 기록을 빠뜨리지 않는다.
+            ReverseEventLineReader reader(stream);
+            for (;;) {
+                const auto read = reader.Next(&line, {});
+                if (read.status == BoundedLineStatus::kEnd) break;
+                if (read.status == BoundedLineStatus::kReadError) return false;
+                if (read.status == BoundedLineStatus::kLine && TrimCopy(line).empty()) continue;
+                ParsedEventRecordLine parsed;
+                if (!read.had_newline || read.status != BoundedLineStatus::kLine ||
+                    !ParseEventRecordLine(line, &parsed, true)) {
+                    ++result.skipped_corrupt_lines;
+                    if (!read.had_newline) ++result.partial_line_count;
+                    continue;
+                }
+                if (archive) ++result.archive_records_scanned;
+                if (!in_day(parsed.display_time_ms)) continue;
+                if (total == cap) result.truncated = true;
+                else count(line, parsed.display_time_ms);
+            }
+        }
+    }
+    const auto after = snapshot();
+    if (before.size() != after.size() ||
+        !std::equal(before.begin(), before.end(), after.begin(), SameActiveFileSignature)) return false;
+    result.limit = cap;
+    result.matched_records = total;
+    if (result.partial_line_count) result.truncated = true;
+    for (const auto& [id, bins] : counts) {
+        std::ostringstream out;
+        out << "{\"channelId\":\"" << JsonEscape(id) << "\",\"hourly\":[";
+        for (std::size_t i = 0; i < bins.size(); ++i) out << (i ? "," : "") << bins[i];
+        result.records_json.push_back(out.str() + "]}");
+    }
+    return true;
+}
+
+
 bool QueryEventRecords(const EventRecordQueryOptions& options,
                        EventRecordQueryResult* result,
                        std::string* error_message) {
@@ -4667,6 +4817,26 @@ bool QueryEventRecords(const EventRecordQueryOptions& options,
         if (error_message != nullptr) {
             error_message->clear();
         }
+        return true;
+    }
+
+    if (!options.hour_bounds_ms.empty()) {
+        const auto& hours = options.hour_bounds_ms;
+        if (!options.newest_first || !options.include_archives || hours.size() != 25 ||
+            hours.front() < 0 || hours.front() >= hours.back() || !std::is_sorted(hours.begin(), hours.end())) {
+            if (error_message) *error_message = "invalid hourly event query";
+            return false;
+        }
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            auto daily = *result;
+            if (!ReadEventHours(path, hours, daily)) continue;
+            *result = std::move(daily);
+            if (error_message) error_message->clear();
+            return true;
+        }
+        result->truncated = true;
+        result->limit = 2000;
+        if (error_message) error_message->clear();
         return true;
     }
 

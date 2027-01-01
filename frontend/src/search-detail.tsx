@@ -1,6 +1,8 @@
 // 파일 용도: 운영 검색의 목록, 선택 상세, 증거 작업과 파일 재생의 수명을 연결한다.
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useEnglish } from './skip-link';
+import {eventTime} from './event-time';
+import {observeStoredEvents,type StoredEvent} from './stored-events';
 import {SceneThumbnail} from './ops-scene-thumbnail';
 import { attachVideo, hitQuery, resolveTarget, type Batch, type Hit, type Phase, type Target } from './search-playback';
 import './search-detail.css';
@@ -83,7 +85,7 @@ function Playback({ selection, visual, request, playing }: {
   </div>;
 }
 
-function Detail({ selection, name, visual, close }: { selection: Selection; name:string; visual: boolean; close: () => void }) {
+function Detail({ selection, name, when, visual, close }: { when:string; selection: Selection; name:string; visual: boolean; close: () => void }) {
   const en = useEnglish();
   const t = (ko: string, english: string) => en ? english : ko;
   const { batch, hit } = selection;
@@ -142,7 +144,7 @@ function Detail({ selection, name, visual, close }: { selection: Selection; name
     {request ? <Playback key={request.serial} selection={selection} visual={visual} request={request} playing={setPlayingOriginal} />
       : <div className="search-stage-shell search-stage-idle" data-search-stage="idle" />}
     <div className="search-tools search-detail-head">
-      <h3 ref={heading} tabIndex={-1}>{name} · {clock(hit.timeNs ?? hit.startTimeNs,en)}</h3>
+      <h3 ref={heading} tabIndex={-1}>{name} · {when}</h3>
       <div className="search-evidence-actions" ref={actions} />
       <button type="button" className="button-secondary" data-close-detail="" onClick={close}>{t('닫기', 'Close')}</button>
     </div>
@@ -165,6 +167,35 @@ export function Results({ batch, visual, cameras, children }: { children: React.
   const en = useEnglish();
   const t = (ko: string, english: string) => en ? english : ko;
   const [selected, select] = useState<Selection | null>(null);
+  const [records,setRecords]=useState(new Map<Hit,StoredEvent|null>());
+  useLayoutEffect(()=>{
+    const groups=new Map<string,Set<string>>();
+    const rows=new Map<Hit,StoredEvent|null>();
+    setRecords(new Map());
+    for(const {channelId,eventIds} of batch.items){
+      if(eventIds?.length!==1 || !eventIds[0])continue;
+      if(!groups.has(channelId))groups.set(channelId,new Set());
+      groups.get(channelId)!.add(eventIds[0]);
+    }
+    const releases=Array.from(groups,([channel,ids])=>observeStoredEvents(channel,ids,(id,row)=>{
+      for(const hit of batch.items){
+        if(hit.channelId===channel && hit.eventIds?.length===1 && hit.eventIds[0]===id)rows.set(hit,row);
+      }
+      setRecords(new Map(rows));
+    }));
+    return ()=>releases.forEach(release=>release());
+  },[batch]);
+  const when=(hit:Hit)=>{
+    if(hit.eventIds?.length!==1 || !hit.eventIds[0])return clock(hit.timeNs ?? hit.startTimeNs,en);
+    const record=records.get(hit);
+    const time=record && eventTime(record);
+    return time ? new Date(time.ms).toTimeString().slice(0,8) : t('시각 미확인','Unknown time');
+  };
+  const photo=(hit:Hit)=>{
+    const record=records.get(hit);
+    return record?.snapshotPath && <SceneThumbnail match={{channelId:hit.channelId,eventChannel:record.channelId,
+      eventId:record.eventId,updateTime:record.updateTime,photoKey:record.photoKey}}/>;
+  };
   useLayoutEffect(() => {
     const clear = () => select(null);
     window.addEventListener('search-selection', clear);
@@ -184,15 +215,14 @@ export function Results({ batch, visual, cameras, children }: { children: React.
           window.dispatchEvent(new Event('search-selection'));
           select({ batch, hit, trigger: event.currentTarget });
         }}>
-        <span className="search-hit-time">{clock(hit.timeNs ?? hit.startTimeNs,en)}</span>
+        <span className="search-hit-time">{when(hit)}</span>
         <span className="search-hit-copy"><strong className="search-hit-title">{name(hit)}</strong>
           <span className="search-hit-meta">{detection(hit.object,en) || (visual?t('장면','Scene'):t('녹화','Recording'))}</span>
         </span>
-        {hit.eventIds?.length === 1 && hit.eventIds[0] &&
-          <SceneThumbnail match={{channelId:hit.channelId,eventId:hit.eventIds[0]}}/>}
+        {photo(hit)}
       </button>)}
     </div>{children}</div>
-    {current ? <Detail name={name(current.hit)} key={current.hit.id} selection={current} visual={visual} close={() => {
+    {current ? <Detail when={when(current.hit)} name={name(current.hit)} key={current.hit.id} selection={current} visual={visual} close={() => {
       select(null);
       current.trigger.focus({ preventScroll: true });
       current.trigger.scrollIntoView({ block: 'nearest' });

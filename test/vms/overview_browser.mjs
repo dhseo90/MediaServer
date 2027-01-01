@@ -76,7 +76,7 @@ export async function checkOverview(browser,{runtime},isolate){
     });
     const past=Array.from({length:600},(_,i)=>JSON.stringify({...seed,eventId:'old-'+i,timeBasis:'utc-ms',
       startTime:now-5*86400000,updateTime:now-5*86400000,endTime:now-5*86400000})).join('\n')+'\n';
-    const totals=async(n,prefix='≥')=>{
+    const totals=async(n,prefix='')=>{
       assert.equal(await page.locator('[data-camera] td').last().innerText(),prefix+String(n));
       const bars=page.locator('[data-hourly] rect title');
       assert.equal(await bars.count(),24);
@@ -108,24 +108,21 @@ export async function checkOverview(browser,{runtime},isolate){
     });
     for(const behind of [false,true])await check('mixed media clock, hidden in storage '+behind,async()=>{
       const pts={...seed,eventId:'pts',startTime:10,updateTime:20,endTime:20,timeBasis:'media-pts-ms',
-        timeAnchorUtcMs:now,timeAnchorPtsMs:10};
+        timeAnchorUtcMs:now-10,timeAnchorPtsMs:10};
       fs.writeFileSync(file,JSON.stringify(pts)+'\n'+(behind?past:'')+data(5));
-      const text=await load('good');
-      assert.match(text,/일부 기록/);
-      assert.equal(await page.locator('[data-hourly] rect').count(),0);
-      assert.equal(await page.locator('[data-camera] td').last().innerText(),'—');
+      await load('good');await totals(6);
     });
     await check('explicit UTC before the absolute clock threshold',async()=>{
       const early={...seed,eventId:'old-utc',timeBasis:'utc-ms',startTime:100,updateTime:100,endTime:100};
       fs.writeFileSync(file,JSON.stringify(early)+'\n'+data(5));
       await load('good');await totals(5,'');
     });
-    await check('an unobserved epoch-sized media time cannot imply a complete day',async()=>{
+    await check('anchored epoch-sized media outside the recent list still counts',async()=>{
       const old=now-5*86400000;
       const pts={...seed,eventId:'old-pts',timeBasis:'media-pts-ms',startTime:old,updateTime:old,endTime:old,
         timeAnchorUtcMs:now,timeAnchorPtsMs:old};
       fs.writeFileSync(file,JSON.stringify(pts)+'\n'+past+data(5));
-      await load('good');await totals(5);
+      await load('good');await totals(6);
     });
     await check('hidden older events are not an empty home list',async()=>{
       const removed=Array.from({length:12},(_,i)=>JSON.stringify({...seed,eventId:'former-'+i,channelId:'gone',timeBasis:'utc-ms',
@@ -137,6 +134,17 @@ export async function checkOverview(browser,{runtime},isolate){
       await page.goto(base+'/ops/home',{waitUntil:'networkidle'});
       assert.match(await page.locator('.home-feed').innerText(),/최근 이벤트가 없습니다/);
     });
+    await check('dashboard scans past inaccessible recent rows',async()=>{
+      const hidden=data(12).replaceAll('"9001"','"gone"');
+      fs.writeFileSync(file,data(7)+hidden);
+      await load('good');
+      assert.equal(await page.locator('.overview-feed a').count(),7);
+    });
+    for(const field of ['updateTime','channelId'])await check('duplicate '+field+' lowers confidence',async()=>{
+      const value=field==='updateTime'?now-3*86400000:'"9001"';
+      fs.writeFileSync(file,'{"'+field+'":'+value+','+data(1).slice(1)+data(2));
+      await load('good');await totals(2,'≥');
+    });
     await check('midnight daylight saving gap uses the next local midnight',async()=>{
       const zone=await roleContext(browser,runtime,'admin',isolate);
       const dst=await zone.context.newPage();
@@ -144,19 +152,60 @@ export async function checkOverview(browser,{runtime},isolate){
         const cdp=await zone.context.newCDPSession(dst);
         await cdp.send('Emulation.setTimezoneOverride',{timezoneId:'America/Sao_Paulo'});
         await dst.clock.setFixedTime(new Date('2018-11-04T12:00:00Z'));
-        const [request]=await Promise.all([dst.waitForRequest(r=>new URL(r.url()).searchParams.has('startTimeMs')),
+        const [request]=await Promise.all([dst.waitForRequest(r=>new URL(r.url()).searchParams.has('hourBoundsMs')),
           dst.goto(url)]);
         const query=new URL(request.url()).searchParams;
-        assert.equal(Number(query.get('startTimeMs')),Date.parse('2018-11-04T03:00:00Z'));
-        assert.equal(Number(query.get('endTimeMs')),Date.parse('2018-11-05T02:00:00Z')-1);
+        assert.equal(Number(query.get('hourBoundsMs').split(',')[0]),Date.parse('2018-11-04T03:00:00Z'));
+        assert.equal(Number(query.get('hourBoundsMs').split(',')[24]),Date.parse('2018-11-05T02:00:00Z'));
         assert.deepEqual(zone.blocked,[]);
       }finally{await zone.context.close();}
     });
-    await check('limited scan is not a day total',async()=>{
-      fs.writeFileSync(file,data(1100));
-      const text=await load('good');assert.match(text,/일부/);
-      assert.equal(await page.locator('[data-hourly] rect').count(),0);
-      assert.equal(await page.locator('[data-camera] td').last().innerText(),'—');
+    await check('unknown old time, storage fallback and anchored event mixed',async()=>{
+      const pts={...seed,startTime:10,updateTime:20,endTime:20,timeBasis:'media-pts-ms',timeAnchorUtcMs:0,timeAnchorPtsMs:0};
+      const mixed=[pts,{...pts,eventId:'stored',recordedAtMs:now},
+        {...pts,eventId:'anchored',timeAnchorUtcMs:now-20,recordedAtMs:now-3*86400000}];
+      fs.writeFileSync(file,mixed.map(r=>JSON.stringify(r)).join('\n')+'\n'+past+data(5));
+      const before=fs.readFileSync(file);
+      await load('good');await totals(7,'≥');
+      assert.deepEqual(fs.readFileSync(file),before);
+    });
+    await check('midnight limits, clock reversal and storage order',async()=>{
+      const start=new Date(now).setHours(0,0,0,0);
+      const end=new Date(new Date(now).setDate(new Date(now).getDate()+1)).setHours(0,0,0,0);
+      const records=[start-1,end-1,end,start].map((recordedAtMs,i)=>({...seed,eventId:'edge-'+i,timeBasis:'media-pts-ms',
+        startTime:20+i,updateTime:20+i,endTime:20+i,timeAnchorUtcMs:0,recordedAtMs}));
+      fs.writeFileSync(file,records.map(r=>JSON.stringify(r)).join('\n')+'\n');
+      await load('good');
+      assert.equal(await page.locator('[data-camera] td').last().innerText(),'2');
+      const bars=await page.locator('[data-hourly] rect title').allTextContents();
+      assert.deepEqual(bars,Array.from({length:24},(_,i)=>i+'시 '+(i===0||i===23?1:0)+'건'));
+      assert.deepEqual(await page.locator('.overview-feed a time').evaluateAll(ns=>ns.map(n=>n.dateTime)),
+        records.toReversed().map(r=>new Date(r.recordedAtMs).toISOString()));
+    });
+    await check('one summary across appends without paging the day',async()=>{
+      fs.writeFileSync(file,past+data(1100));
+      let appended=false;
+      const match=u=>u.searchParams.has('hourBoundsMs');
+      await page.route(match,async route=>{
+        const res=await route.fetch();
+        if(!appended){
+          fs.appendFileSync(file,data(1).replace('watch-0','between-reads'));
+          appended=true;
+        }
+        await route.fulfill({response:res});
+      });
+      try{
+        await load('good');await totals(1100);
+        assert(appended);
+        await page.click('#opsDashboardRefresh');
+        await page.waitForFunction(()=>document.querySelector('[data-camera] td:last-child')?.textContent==='1101');
+        await totals(1101);
+        assert.equal(calls.filter(match).length,2);
+      }finally{await page.unroute(match);}
+    });
+    for(const n of [2000,2001])await check('exact threshold '+n,async()=>{
+      fs.writeFileSync(file,data(n)+past);
+      await load('good');await totals(2000,n>2000?'≥':'');
       const reads=calls.filter(u=>u.pathname===api+'events/status' && !u.searchParams.has('eventId'));
       assert(reads.length>0 && reads.length<=3 && reads.every(u=>u.searchParams.get('order')==='newest'));
       assert(reads.reduce((n,u)=>n+Number(u.searchParams.get('limit')),0)<=1000);

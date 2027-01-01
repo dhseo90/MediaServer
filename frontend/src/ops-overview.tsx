@@ -64,16 +64,14 @@ function useOverview(active:boolean,home:boolean){
         return {};
       };
       const date=new Date();
-      const start=new Date(date.getFullYear(),date.getMonth(),date.getDate()).getTime();
-      const nextDay=new Date(date.getFullYear(),date.getMonth(),date.getDate()+1).getTime();
-      const newest='events/status?order=newest&includeArchives=1&limit=';
-      // 최근 목록과 현지 날짜를 분리한다. 절대 시각으로 쓸 수 없는 낮은 원본 시각도 한 건만 확인한다.
-      const [who,sources={},health={},events={},recording={},bindings,daily={},early={}]=await Promise.all([
+      const hours=Array.from({length:25},(_,i)=>new Date(date.getFullYear(),date.getMonth(),date.getDate(),i).getTime());
+      const newest='events/status?order=newest&includeArchives=1';
+      // 최근 행만 따로 읽는다. 날짜 집계는 매번 채널별 24개 수치만 전송한다.
+      const [who,sources={},health={},events={},recording={},bindings,daily={}]=await Promise.all([
         read('/auth/whoami'),...(active?[read('sources'),read('source-health'),
-          read(newest+(home?12:499)),read('recordings/status'),
+          read(newest+'&limit=12'),read('recordings/status'),
           home?read('/client/api/views'):undefined,
-          ...(!home?[read(newest+'500&startTimeMs='+start+'&endTimeMs='+(nextDay-1)),
-            read(newest+'1&endTimeMs=1000000000000')]:[])]:[]),
+          home?undefined:read(newest+'&hourBoundsMs='+hours.join(','))]:[]),
       ]);
       if(signal.aborted)return;
       const {username,role,authenticated,scopes,setupRequired,passwordChangeRequired,authMode}=object(who);
@@ -88,8 +86,18 @@ function useOverview(active:boolean,home:boolean){
         return;
       }
       principal.current=key;
-      if(active)setData(overview(sources,health,events,recording,new Date(),id=>allows('source:read:'+id),bindings,
-        home?undefined:{events:daily,early,start,end:nextDay}));
+      if(active){
+        const summarize=(recent:Record<string,unknown>)=>overview(sources,health,recent,recording,new Date(),
+          id=>allows('source:read:'+id),bindings,home?undefined:{events:daily,start:hours[0],end:hours[24]});
+        let current=summarize(events);
+        // 권한 밖 행에 가려진 경우에만 기존 조회 폭까지 확장한다. 두 응답을 이어 붙이지 않는다.
+        if(!home && current.recent.length<7 && object(events.records).hasMore===true){
+          const wider=await read(newest+'&limit=499');
+          if(signal.aborted)return;
+          current=summarize(wider);
+        }
+        setData(current);
+      }
       timer=window.setTimeout(refresh,15000);
     };
     const hide=()=>{away=true;stop();};
@@ -140,7 +148,7 @@ function Recents({data,t,en}:{data:Overview;t:Label;en:boolean}){
     {data.recent.slice(0,7).map(row=><a key={row.href} href={row.href}>
       {row.photo && <SceneThumbnail match={row.photo} refreshed={data.at}/>}
       <span className="overview-event"><strong>{eventLabel(row.event.eventType??'',en)}</strong><span>{row.camera}</span></span>
-      <time dateTime={row.time?new Date(row.time).toISOString():undefined}>{row.time?clock(new Date(row.time)):'—'}</time>
+      <time dateTime={row.time!==undefined?new Date(row.time).toISOString():undefined}>{row.time!==undefined?clock(new Date(row.time)):'—'}</time>
     </a>)}
     {!data.recent.length && <p>{!data.recentEmpty?t('최근 이벤트를 확인할 수 없습니다.','Recent events unavailable.'):t('최근 이벤트가 없습니다.','No recent events.')}</p>}
   </section>;
@@ -204,7 +212,7 @@ function Home({data,t,en}:{data:Overview;t:Label;en:boolean}){
         <h3>{t('첫 카메라를 등록하세요','Add your first camera')}</h3>
         <a href="/ops/sources">{t('채널에서 등록하기','Add a camera in Channels')} →</a>
       </div>:data.recent.length?data.recent.map((row,index)=>{
-        const time=row.time?new Date(row.time):null;
+        const time=row.time!==undefined?new Date(row.time):null;
         const date=time && time.toDateString()!==data.at.toDateString()?time.toLocaleDateString(en?'en-US':'ko-KR')+' ':'';
         return <a data-home-event="" key={row.href} href={row.href}>
           {row.photo && <SceneThumbnail match={row.photo} refreshed={data.at} loading={index===0?t('사진 확인 중','Loading photo'):undefined}/>}

@@ -866,6 +866,16 @@ EventRecord 저장·조회 범위:
 - preEventMs / postEventMs
 - metadata
 
+서버는 새 이벤트 기록을 만들 때 선택 항목 `recordedAtMs`에 서버 시계의 UTC 밀리초를 남깁니다.
+저장 큐에 넣기 전의 생성 시각이며 디스크에 쓰기를 마친 시각과 다를 수 있습니다.
+기존 파일은 그대로 읽고 빠진 값을 채워 넣지 않습니다. 보관과 압축도 원래 행을 보존합니다.
+
+운영 화면은 `timeBasis=utc-ms`인 `updateTime` 또는 유효한 기준점이 있는
+`media-pts-ms`의 `timeAnchorUtcMs + (updateTime - timeAnchorPtsMs)`를 우선합니다.
+이 시각을 확인할 수 없을 때만 `recordedAtMs`를 표시하고 이벤트 상세에 ‘저장 시각’이라고 씁니다.
+둘 다 없으면 시각 미확인입니다. 저장 시각은 표시와 집계에만 쓰며 영상 위치, 클립 범위,
+프레임 대조와 녹화 연결에는 사용하지 않습니다. 시청자 응답에도 보내지 않습니다.
+
 시간·녹화 연결 근거가 있으면 `timeBasis`, `timeAnchorUtcMs`, `timeAnchorPtsMs`,
 `streamEpochId`, `recordingLinkId`, `recordingCompleteness`가 선택적으로 포함됩니다.
 `startTime` 등의 숫자만 Unix 시간으로 가정하지 않습니다. 기준과 원본 대응 근거가 없는 값을
@@ -942,6 +952,17 @@ curl -fsS 'http://127.0.0.1:8080/lab/analysis/events/records?eventType=presence&
 - `evidence=snapshot|clip|any|both|missing`
 - `startTimeMs`, `endTimeMs`, `offset`, `limit`
 - `includeArchives=1`
+
+운영 대시보드는 기존 `GET /ops/api/events/status`에 `order=newest`, `includeArchives=1`과
+`hourBoundsMs`를 함께 지정할 수 있습니다. 마지막 항목은 현지 자정부터 다음 자정까지
+각 시각의 UTC 밀리초 25개를 쉼표로 구분한 값입니다. 시작은 포함하고 끝은 제외합니다.
+이 조합에서만 `records.records`는 채널별 `channelId`와 24개 건수 `hourly`를 돌려줍니다.
+원래 시각 범위 필터와 페이지 조건은 이 집계와 함께 쓸 수 없습니다.
+일반 조회의 `startTimeMs`와 `endTimeMs`는 원본 구간을 비교하며 기본 순서도 같습니다.
+
+저장 역순으로 오늘 최대 2,000건을 세고, 새 기록이나 회전으로 파일이 바뀌면 한 번 다시 읽습니다.
+2,000건 초과, 시각 불명, 미완성 행 또는 파일 변경으로 완전성을 확인하지 못하면
+`truncated`를 설정해 화면에 하한(≥)을 표시합니다. 손상으로 건너뛴 줄 수는 그래프 옆에 표시합니다.
 
 Compaction snapshot API:
 

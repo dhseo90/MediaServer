@@ -21,13 +21,17 @@ export function prepareRecordingDetail(dir,sources,binary){
   const hook=JSON.parse(fs.readFileSync(manifest(row.snapshotPath)));
   fs.copyFileSync(row.snapshotPath,snapshotPath,fs.constants.COPYFILE_EXCL);
   fs.writeFileSync(manifest(snapshotPath),JSON.stringify({...hook,eventId:id,mediaPath:snapshotPath}),{flag:'wx'});
-  const record={...row,eventId:id,snapshotPath,clipPath:'',recordingLinkId:'event-reference-search'};
+  const record={...row,timeBasis:'media-pts-ms',timeAnchorUtcMs:0,recordedAtMs:input.anchor+33000,eventId:id,snapshotPath,clipPath:'',recordingLinkId:'event-reference-search'};
   const foreign={...record,channelId:'9002',eventType:'LineCrossing',snapshotPath:''};
   const missing=original+JSON.stringify(foreign)+'\n';
+  const aliasRow={...record,channelId:sources.find(s=>s.sourceId==='9001').canonicalSourceKey,snapshotPath:''};
+  assert(aliasRow.channelId && aliasRow.channelId!=='9001');
+  const alias=missing+JSON.stringify(aliasRow)+'\n';
+  const conflict=alias+JSON.stringify(record)+'\n';
   const unique=missing+JSON.stringify(record)+'\n';
   const duplicate=unique+JSON.stringify({...record,updateTime:record.updateTime+1})+'\n';
   fs.writeFileSync(file,unique);
-  return {input,missing,unique,duplicate};
+  return {input,missing,alias,conflict,unique,duplicate};
 }
 
 export async function checkRecordingDetail(browser,{runtime},isolate,fixture){
@@ -156,7 +160,7 @@ export async function checkRecordingDetail(browser,{runtime},isolate,fixture){
         assert.equal(await photo.count(),0);
         console.log('PASS retired response during camera change');
       }finally{release.resolve();await page.unroute(exact);}
-      for(const state of ['missing','duplicate','unique']){
+      for(const state of ['missing','duplicate','alias','conflict','unique']){
         fs.writeFileSync(runtime.eventStoragePath,fixture[state]);
         const response=page.waitForResponse(r=>{
           const u=new URL(r.url());
@@ -165,8 +169,21 @@ export async function checkRecordingDetail(browser,{runtime},isolate,fixture){
         await load('9001');
         const answer=await response;
         assert.equal(answer.status(),200);
-        assert.equal((await answer.json()).records.records.length,{missing:0,duplicate:2,unique:1}[state]);
-        if(state==='unique')await photo.waitFor();
+        assert.equal((await answer.json()).records.records.length,{missing:0,duplicate:2,alias:0,conflict:1,unique:1}[state]);
+        if(state==='alias'||state==='conflict'){
+          await check('recording '+state,async()=>{
+            await page.waitForFunction(()=>document.querySelector('#recordingEvents button')?.getAttribute('aria-busy')==='false');
+            if(state==='alias'){
+              assert.match(await row.innerText(),/구역 침입/);
+              assert.equal(await row.locator('time').innerText(),new Date(input.anchor+33000).toTimeString().slice(0,8));
+            }else assert.match(await row.innerText(),/이벤트 녹화/);
+          });
+        }else if(state==='unique'){
+          await photo.waitFor();
+          await check('event display changes without moving the recording',async()=>{
+            assert.equal(await row.locator('time').innerText(),new Date(input.anchor+33000).toTimeString().slice(0,8));
+          });
+        }
         else{
           await page.waitForFunction(()=>document.querySelector('#recordingEvents button')?.getAttribute('aria-busy')==='false');
           assert.match(await row.innerText(),/이벤트 녹화/);

@@ -2,12 +2,13 @@
 import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {createRoot} from 'react-dom/client';
+import {eventTime,type EventClock} from './event-time';
 import {eventLabel} from './event-names';
 import {useEnglish} from './skip-link';
 import {SceneThumbnail} from './ops-scene-thumbnail';
 import './events.css';
 
-type Row = {eventId:string; channelId:string; updateTime:number; timeBasis?:string; eventType?:string; scenarioName?:string;
+type Row = EventClock & {eventId:string; channelId:string; updateTime:number; eventType?:string; scenarioName?:string;
   snapshotPath?:string; clipPath?:string; status?:string; className?:string; zoneId?:string; lineId?:string};
 type Review = {event?:Row; review?:{reviewStatus?:string; classification?:string}};
 type Page = {state:'loading'|'error'|'closed'} | {state:'ready';items:Row[];reviews:Review[];
@@ -51,12 +52,14 @@ const evidenceName = (row:Row,label:Label) => hasPhoto(row) && hasClip(row) ? la
   hasPhoto(row) ? label('사진','Snapshot') : hasClip(row) ? label('영상','Video') : label('저장 자료 없음','No saved media');
 
 function time(row:Row,en:boolean,details=false) {
-  if (row.timeBasis!=='utc-ms' || !Number.isSafeInteger(row.updateTime) || Math.abs(row.updateTime)>8640000000000000) {
+  const when=eventTime(row);
+  if (!when) {
     return en?'Unknown time':'시각 미확인';
   }
-  return new Intl.DateTimeFormat(en?'en-GB':'ko-KR',{
+  const prefix=details && when.stored?(en?'Storage time ':'저장 시각 '):'';
+  return prefix+new Intl.DateTimeFormat(en?'en-GB':'ko-KR',{
     ...(details && {year:'numeric',month:'short',day:'numeric'}),hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',
-  }).format(row.updateTime);
+  }).format(when.ms);
 }
 
 function cameraNames(sources:Source[]) {

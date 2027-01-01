@@ -1025,7 +1025,7 @@ export function LiveWorkspace({
                   const eventType = typeof rawType === 'string' ? rawType.toLowerCase() : '';
                   const subject = (eventType === '' || eventType === 'presence') && (kind === 'person' || kind === 'vehicle');
                   const title = liveEventLabel(subject ? kind : eventType, en);
-                  const when = time && time > 1_000_000_000_000 && time <= 8_640_000_000_000_000 ? new Date(time) : null;
+                  const when = time!==undefined && (ops || time > 1_000_000_000_000) && time <= 8_640_000_000_000_000 ? new Date(time) : null;
                   return (
                     <article key={ops ? href : JSON.stringify([href,ev.updateTime,idx])} className="live-dock-event"
                       data-alert={eventType === 'intrusion' ? '' : undefined}>

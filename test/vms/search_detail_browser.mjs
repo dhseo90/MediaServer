@@ -815,6 +815,46 @@ async function checkSearchLogout(page, test, latest, input, record) {
   return {logout:loggedOut.status(),recovery};
 }
 
+// 검색의 재생·프레임 근거를 바꾸지 않고, 단일 이벤트에 대응하는 표시 시각만 대조한다.
+async function checkEventClock(context,base,test,input){
+  const page=await context.newPage();
+  try{
+    await page.route(u=>u.pathname===search,async route=>{
+      const response=await route.fetch(),data=await response.json();
+      data.items[0].eventIds=['stored-clock'];
+      data.items[1].eventIds=['canonical-clock'];
+      await route.fulfill({response,json:data});
+    });
+    const sources=await (await context.request.get(base+'/ops/api/sources')).json();
+    const alias=sources.sources.find(s=>s.sourceId==='9001').canonicalSourceKey;
+    assert(alias && alias!=='9001');
+    await page.route(u=>u.pathname==='/ops/api/events/status' && u.searchParams.has('eventId'),route=>{
+      const params=new URL(route.request().url()).searchParams,eventId=params.get('eventId');
+      const direct=eventId==='stored-clock',channelId=direct?'9001':alias;
+      const records=params.has('channelId') && params.get('channelId')!==channelId?[]:[
+        {channelId,eventId,eventType:'presence',timeBasis:'media-pts-ms',
+          updateTime:500,timeAnchorUtcMs:0,recordedAtMs:input.anchor+(direct?43000:47000)}];
+      return route.fulfill({json:{records:{hasMore:false,truncated:false,records}}});
+    });
+    await page.goto(base+test.route);
+    const batch=await submit(page,test,input);
+    const expected=new Date(input.anchor+43000).toISOString().slice(11,19);
+    const first=page.locator(rows).first();
+    await first.locator('.search-hit-time').filter({hasText:expected}).waitFor({timeout:5000});
+    await first.click();
+    await page.locator(detail+' h3').filter({hasText:expected}).waitFor({timeout:5000});
+    assert.equal(await first.getAttribute('data-hit-id'),batch.items[0].id);
+    console.log('PASS search event storage clock in list and detail');
+    const second=page.locator(rows).nth(1).locator('.search-hit-time');
+    await page.evaluate(()=>window.dispatchEvent(new CustomEvent('ops-camera-access-ended',{detail:false})));
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+    assert.deepEqual(await page.locator(rows+' .search-hit-time').allInnerTexts(),
+      [expected,new Date(input.anchor+47000).toISOString().slice(11,19)]);
+    assert.equal(await second.isVisible(),true);
+    console.log('PASS canonical binding and unrelated photo access failure');
+  }finally{await page.close();}
+}
+
 export async function checkSearch(browser, handle, feature, isolate, input, dir) {
   const {runtime} = handle;
   const base = runtime.httpBase;
@@ -824,6 +864,7 @@ export async function checkSearch(browser, handle, feature, isolate, input, dir)
   let actionError;
   try {
     const {context} = admin;
+    await checkEventClock(context,base,test,input);
     const page = await context.newPage();
     await observeVideo(page);
     assert.equal((await page.goto(base + test.route)).status(),200);

@@ -190,7 +190,8 @@ enum class EventReadOrder { Default, Newest };
 bool QueryEventRecordsForApplication(const EventStorageApplicationQueryOptions& options,
                                      EventStorageApplicationQueryResult* result,
                                      std::string* error_message,
-                                     EventReadOrder order = EventReadOrder::Default);
+                                     EventReadOrder order = EventReadOrder::Default,
+                                     const std::vector<std::int64_t>& hour_bounds_ms = {});
 bool CompactEventRecordsForApplication(const EventStorageApplicationQueryOptions& options,
                                        EventStorageApplicationCompactionResult* result,
                                        std::string* error_message);

@@ -67,10 +67,10 @@ export function checkChannel(channel:string,ownerChannel=channel,observe?:Observ
   };
 }
 
-type Match = {channelId:string;eventChannel?:string;eventId:string;updateTime?:number};
+type Match = {channelId:string;eventChannel?:string;eventId:string;updateTime?:number;photoKey?:ReturnType<typeof eventSnapshotRecord>};
 
 // 목록은 EventRecord와 정확히 결합한 JPEG만 요청한다. 검색 관측의 이벤트 ID가 하나로 확정되지 않으면 조회하지 않는다.
-async function readPhoto({eventId,channelId,eventChannel,updateTime}:Match,signal:AbortSignal,scope:(channel:string)=>void,overview:boolean) {
+async function readPhoto({eventId,channelId,eventChannel,updateTime,photoKey}:Match,signal:AbortSignal,scope:(channel:string)=>void,overview:boolean) {
   const candidates=eventPhotoChannels(channelId,eventChannel);
   if (!candidates.length) return null;
   const allowed=await photoAllowed(channelId,signal).catch(()=>{
@@ -86,11 +86,14 @@ async function readPhoto({eventId,channelId,eventChannel,updateTime}:Match,signa
   for(const candidate of candidates) {
     // 운영 행은 권한을 원본에 묶되 사진은 선택한 저장 채널에서만 읽는다.
     if(eventChannel!==undefined && candidate!==eventChannel) continue;
-    const result=await opsGet('/ops/api/events/status?'+new URLSearchParams({channelId:candidate,eventId,includeArchives:'1',limit:'30'}),signal);
-    if ([401,403].includes(result.status)) revoke(channelId);
-    if (overview && result.status>=500)throw Error('event lookup unavailable');
-    if (!result.ok) return null;
-    const record=eventSnapshotRecord(await result.json(),candidate,eventId,updateTime);
+    let record=photoKey;
+    if(!record || record.channelId!==candidate || record.eventId!==eventId || record.updateTime!==updateTime){
+      const result=await opsGet('/ops/api/events/status?'+new URLSearchParams({channelId:candidate,eventId,includeArchives:'1',limit:'30'}),signal);
+      if ([401,403].includes(result.status)) revoke(channelId);
+      if (overview && result.status>=500)throw Error('event lookup unavailable');
+      if (!result.ok) return null;
+      record=eventSnapshotRecord(await result.json(),candidate,eventId,updateTime);
+    }
     if (!record) continue;
     if(candidate!==channelId && !await photoAllowed(candidate,signal)){
       if(overview)revoke(channelId);
@@ -108,7 +111,7 @@ async function readPhoto({eventId,channelId,eventChannel,updateTime}:Match,signa
 }
 
 export function SceneThumbnail({match,loading,refreshed}:{match:Match;loading?:string;refreshed?:Date}) {
-  const {channelId,eventChannel,eventId,updateTime}=match;
+  const {channelId,eventChannel,eventId,updateTime,photoKey}=match;
   const marker=useRef<HTMLSpanElement>(null);
   const [url,setUrl]=useState<string|null>(null);
   const [missing,setMissing]=useState(false);
@@ -123,6 +126,7 @@ export function SceneThumbnail({match,loading,refreshed}:{match:Match;loading?:s
     let stop:(()=>void)|null=null;
     let release:(()=>void)|null=null;
     let failed=false;
+    let initialKey=photoKey;
     const hide=()=>{
       stop?.();
       stop=null;
@@ -140,7 +144,10 @@ export function SceneThumbnail({match,loading,refreshed}:{match:Match;loading?:s
         let photo:Blob|null=null;
         try{
           const deadline=overview?AbortSignal.any([signal,AbortSignal.timeout(lifetime)]):signal;
-          photo=await readPhoto({channelId,eventChannel,eventId,updateTime},deadline,c=>{mediaChannel=c;},overview);
+          // 첫 조회만 같은 응답을 공유하고, 다시 보일 때는 기존처럼 재조회한다.
+          const key=initialKey;
+          initialKey=null;
+          photo=await readPhoto({channelId,eventChannel,eventId,updateTime,photoKey:key},deadline,c=>{mediaChannel=c;},overview);
           return photo;
         }catch{
           if(overview && !signal.aborted)revoke(channelId,false);
@@ -193,7 +200,7 @@ export function SceneThumbnail({match,loading,refreshed}:{match:Match;loading?:s
       window.removeEventListener('pageshow',restore);
       document.removeEventListener('visibilitychange',visibility);
     };
-  },[channelId,eventChannel,eventId,updateTime,reserve,overview]);
+  },[channelId,eventChannel,eventId,updateTime,photoKey,reserve,overview]);
   return <span ref={marker} className="ops-scene-slot" hidden={!url && (!reserve || missing)}>
     {url?<img data-ops-scene-photo="" src={url} alt="" onError={()=>{setUrl(null);if(reserve)setMissing(true);}} />:!missing && loading}
   </span>;

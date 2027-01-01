@@ -110,9 +110,12 @@ function fixtures(runtime, role) {
     assert(source && source.canonicalSourceKey === 'file:' + file);
     const view = views.find(v => v.sourceId === source.sourceId && v.enabled && v.showEvents);
     assert(view?.allowedOverlayModes.includes('va-overlay'));
-    const event = seedEventRecordFixture(runtime.eventStoragePath, {sourceId:source.sourceId,
+    const event = seedEventRecordFixture(path.join(dir,'live-utc.jsonl'), {sourceId:source.sourceId,
       streamId:source.canonicalSourceKey, eventId:'vms-live-' + runtime.runId + '-' + role + '-' + index,
       scenarioName:'Live camera ' + (index + 1)});
+    // 이 예제의 시각은 시험기가 만든 UTC다. 근거가 없는 기존 기록과 구별한다.
+    event.timeBasis='utc-ms';
+    fs.appendFileSync(runtime.eventStoragePath,JSON.stringify(event)+'\n');
     const bytes = fs.readFileSync(mediaPath(file));
     return {view:view.viewId, name:view.displayName, event, file, bytes:bytes.length,
       sha256:createHash('sha256').update(bytes).digest('hex')};
