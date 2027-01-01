@@ -1087,15 +1087,30 @@ async function readEventsConsole(page) {
 }
 
 function assertEventsConsole(observed,lang) {
-  const [title,refresh,detection]=lang==='ko'?['이벤트','새로고침','침입']:['Events','Refresh','Intrusion'];
+  const [title,refresh,detection]=lang==='ko'?['이벤트','새로고침','구역 침입']:['Events','Refresh','Intrusion'];
   assert.equal(observed.title,title);
   assert.equal(observed.refresh,refresh);
-  assert.equal(observed.detection,detection);
-  assert.equal(observed.selected,detection);
+  assert.equal(observed.detection,detection,'event detail type label');
+  assert.equal(observed.selected,detection,'event list type label');
   assert.equal(observed.first,'eventPreview');
   assert.equal(observed.formerIntroduction,false);
   assert.match(observed.rowTime,/^\d{2}:\d{2}:\d{2}$/);
   assert.doesNotMatch(observed.rowText+'\n'+observed.visibleFacts,/desk-both|\bIntrusion_[A-Za-z]|recordingLinkId|event-reference-desk|\d{4}-\d{2}-\d{2}T/);
+}
+
+async function verifyEventNameMutant(page,lang,selector,wrong) {
+  const label=page.locator(selector);
+  const original=await label.evaluate((node,text)=>{
+    const before=node.textContent;
+    node.textContent=text;
+    return before;
+  },wrong);
+  try {
+    const mutant=await readEventsConsole(page);
+    assert.throws(()=>assertEventsConsole(mutant,lang),{code:'ERR_ASSERTION',actual:wrong});
+  } finally {
+    await label.evaluate((node,text)=>{node.textContent=text;},original);
+  }
 }
 
 async function verifyMovedLinks(page) {
@@ -1170,15 +1185,16 @@ async function layout(page,dir) {
     const bytes = await page.screenshot({animations:'disabled'});
     write(path.join(dir,file),bytes);
     captures.push({file,sha256:hash(bytes),bounds,console,hint:{file:hintFile,sha256:hash(hintBytes),fit}});
+    if (width === 1600) {
+      if (lang === 'ko') {
+        await verifyEventNameMutant(page,lang,'.event-detail h4','침입');
+        await verifyEventNameMutant(page,lang,'#eventDesk [aria-pressed=true] strong','침입');
+      } else {
+        await verifyEventNameMutant(page,lang,'.event-detail h4','Intrusion_raw');
+      }
+    }
   }
   await verifyMovedLinks(page);
-  const heading=page.locator('.event-detail h4');
-  await heading.evaluate(node=>{node.textContent='Intrusion_raw';});
-  try {
-    const mutant=await readEventsConsole(page);
-    assert.throws(()=>assertEventsConsole(mutant,'en'),{code:'ERR_ASSERTION',actual:'Intrusion_raw'});
-  }
-  finally { await heading.evaluate(node=>{node.textContent='Intrusion';}); }
   return captures;
 }
 

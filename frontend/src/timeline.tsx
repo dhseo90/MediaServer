@@ -67,7 +67,9 @@ function Timeline({host}:{host:RecordingHost}) {
   const ns = parseUtc(time,range);
   const cursor = ns ? 100*(Number(BigInt(ns)/1000000n)-range.start)/(range.end-range.start) : null;
   const update = (value:string) => {stop(); setTime(value);};
-  async function seek() {
+  const instant=ns ? Number(BigInt(ns)/1000000n) : range.start;
+  const clamp=(ms:number)=>Math.max(range.start,Math.min(range.end-1,ms));
+  async function seek(ns:string|null) {
     if (!range || range !== host.range || !ns) return;
     stop();
     host.dispatchEvent(new Event('timeline-original'));
@@ -94,32 +96,60 @@ function Timeline({host}:{host:RecordingHost}) {
     })}</div>
     {(['continuous','event'] as const).map(kind => <div className="recording-track" key={kind}>
       <strong>{kind === 'event' ? label('이벤트','Events') : label('원본','Originals')}</strong>
-      <div className={'recording-band '+kind} aria-hidden="true" onClick={event => {
-        const rect = event.currentTarget.getBoundingClientRect();
-        const fraction = Math.max(0,(event.clientX-rect.left)/rect.width);
-        update(iso(Math.min(range.end-1,range.start+Math.floor(fraction*(range.end-range.start)))));
-      }}>
+      <div className={'recording-band '+kind} role="slider" tabIndex={0}
+        aria-label={kind==='event'?label('이벤트 시각','Event time'):label('원본 시각','Original time')}
+        aria-valuemin={0} aria-valuemax={range.end-range.start-1} aria-valuenow={instant-range.start}
+        aria-valuetext={new Date(instant).toLocaleString(en?'en-GB':'ko-KR',{fractionalSecondDigits:3,
+          hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})}
+        aria-describedby="recording-band-keys" onKeyDown={event=>{
+          const step=event.shiftKey?1:1000;
+          const positions:Record<string,number>={ArrowLeft:instant-step,ArrowRight:instant+step,
+            ArrowDown:instant-step,ArrowUp:instant+step,Home:range.start,End:range.end-1};
+          if (event.key==='Enter' || event.key===' ') {
+            event.preventDefault();
+            if(!event.repeat)void seek(ns);
+          } else if (Object.hasOwn(positions,event.key)) {
+            event.preventDefault();
+            update(iso(clamp(positions[event.key])));
+          }
+        }} onClick={event=>{
+          const rect=event.currentTarget.getBoundingClientRect();
+          const fraction=(event.clientX-rect.left)/rect.width;
+          const value=iso(clamp(range.start+Math.floor(fraction*(range.end-range.start))));
+          setTime(value);
+          void seek(parseUtc(value,range));
+        }}>
         {spans(range,kind).map((part,i) => <i key={i} className={part.available ? '' : 'uncertain'}
           style={{left:part.left+'%',width:part.width+'%'}} />)}
         {cursor !== null && <b style={{left:cursor+'%'}} />}
       </div>
     </div>)}
-    <p className="recording-key">{label('현지 시간 · 빈 곳은 표시 구간 없음 · 빗금은 제공 불가 또는 요청 구간',
-      'Local time · blank areas have no listed intervals · stripes mark unavailable or requested intervals')}</p>
-    {(range.total > range.items.length || range.unplaced > 0) && <p>{label('다른 페이지 또는 시간 미확인 자료가 있어 빈 곳에도 녹화가 있을 수 있습니다.',
-      'Other pages or undated files may contain recordings in blank areas.')}</p>}
-    <form onSubmit={e=>{e.preventDefault(); void seek();}}>
-      <label>{label('선택 시각','Selected time')} · UTC
-        <input id="opsRecordingUtc" value={time} onChange={e=>update(e.target.value)} spellCheck={false}
-          aria-invalid={!ns} aria-describedby="recording-clock-help" />
-      </label>
-      <button id="opsRecordingSeek" className="button-primary" disabled={!ns || phase === 'loading'}>{label('원본 위치 확인','Find frame')}</button>
+    <div className="recording-key">
+      <span><i/>{label('상시 녹화','Continuous')}</span>
+      <span><i className="event"/>{label('이벤트','Event')}</span>
+      <span><i className="uncertain"/>{label('재생 불가 또는 요청 구간','Unavailable or requested')}</span>
+    </div>
+    <p id="recording-band-keys">{label('방향키로 1초, Shift와 방향키로 1밀리초 이동 후 Enter로 확인',
+      'Use arrows for seconds or Shift and arrows for milliseconds, then Enter to check.')}</p>
+    <details id="recordingPrecision">
+      <summary>{label('정확한 시각으로 이동','Go to exact time')} · UTC</summary>
+      {(range.total > range.items.length || range.unplaced > 0) && <p>{label('다른 페이지 또는 시간 미확인 자료가 있어 빈 곳에도 녹화가 있을 수 있습니다.',
+        'Other pages or undated files may contain recordings in blank areas.')}</p>}
+      <form onSubmit={e=>{e.preventDefault(); void seek(ns);}}>
+        <label>{label('선택 시각','Selected time')} · UTC
+          <input id="opsRecordingUtc" value={time} onChange={e=>update(e.target.value)} spellCheck={false}
+            aria-invalid={!ns} aria-describedby="recording-clock-help" />
+        </label>
+        <button id="opsRecordingSeek" className="button-primary" disabled={!ns || phase === 'loading'}>{label('원본 위치 확인','Find frame')}</button>
+      </form>
+      <p id="recording-clock-help">{ns ? label('원본 프레임만 확인합니다. 목록에서는 파일 처음부터 재생합니다.',
+        'Only verified original frames open here. Listed files play from the start.') :
+        label('조회 범위 안의 UTC를 입력하세요. 종료 시각은 제외합니다.','Enter UTC within the query range, excluding the end.')+' YYYY-MM-DDTHH:mm:ss.sssZ'}</p>
+    </details>
+    <div className="recording-result">
       {phase && <button type="button" className="button-secondary" onClick={stop}>{label('닫기','Close')}</button>}
-    </form>
-    <p id="recording-clock-help">{ns ? label('원본 프레임만 확인합니다. 목록에서는 파일 처음부터 재생합니다.',
-      'Only verified original frames open here. Listed files play from the start.') :
-      label('조회 범위 안의 UTC를 입력하세요. 종료 시각은 제외합니다.','Enter UTC within the query range, excluding the end.')+' YYYY-MM-DDTHH:mm:ss.sssZ'}</p>
-    <p role="status" data-timeline-phase={phase}>{phase && (messages.get(phase) || messages.get('failed')!)[en?1:0]}</p>
+      <p role="status" data-timeline-phase={phase}>{phase && (messages.get(phase) || messages.get('failed')!)[en?1:0]}</p>
+    </div>
     {located && <>
       <p>{located.provenance === 'source-capture' ? label('원본 촬영 시각','Source capture time') :
         located.provenance === 'estimated' ? label('추정 시각','Estimated time') : label('서버 관측 시각','Server observation time')}

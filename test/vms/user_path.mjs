@@ -1118,9 +1118,12 @@ async function timeline(ctx,input){
     await response(()=>click('#opsRecordingLoad'),range,'GET',bounds);
     await snap(channel+' 목록');
     await attempt('파일 시작 '+channel,async()=>{
+      if(!await page.locator('#recordingFiles').evaluate(d=>d.open))await click('#recordingFiles summary');
       await click('#opsRecordingTimelineRows button');
       await frames(ctx,'#opsRecordingPlayer',false);await snap('파일 시작 재생 '+channel);
     });
+    await see('#recordingPrecision summary');
+    if(!await page.locator('#recordingPrecision').evaluate(d=>d.open))await click('#recordingPrecision summary');
     const stamp='#opsRecordingUtc',open='#opsRecordingSeek',panel='#opsRecordingClock';
     const jump=async(ms,phase)=>{
       await fill(stamp,new Date(anchor+ms).toISOString());

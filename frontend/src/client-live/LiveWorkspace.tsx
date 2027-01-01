@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
+import { eventLabel } from '../event-names';
 import { useEnglish } from '../skip-link';
 import {
   LIVE_LAYOUT_ENDPOINT,
@@ -96,13 +97,11 @@ function connectionLabel(tile: TileSnapshot, en: boolean): string {
   return map[raw] ?? raw;
 }
 
-function liveEventLabel(eventType:string,en:boolean) {
-  const labels:Record<string,[string,string]> = {
-    intrusion:['구역 침입','Intrusion'], linecrossing:['선 통과','Line crossing'],
-    presence:['감지','Detection'], person:['사람 감지','Person detected'], vehicle:['차량 감지','Vehicle detected'],
-  };
-  const words=labels[eventType.toLowerCase().replace(/[-_]/g,'')] ?? ['이벤트','Event'];
-  return words[en?1:0];
+function liveEventLabel(eventType: string, en: boolean): string {
+  const subject = eventType.replace(/[-_]/g, '');
+  if (subject === 'person') return en ? 'Person detected' : '사람 감지';
+  if (subject === 'vehicle') return en ? 'Vehicle detected' : '차량 감지';
+  return eventLabel(eventType, en);
 }
 
 function gridOptionLabel(count: number, en: boolean): string {
@@ -1021,7 +1020,8 @@ export function LiveWorkspace({
               ) : (
                 recentEvents.map(({event:ev,camera,time,href,photo}, idx) => {
                   const kind = (ev.className || '').toLowerCase();
-                  const eventType = (ev.eventType || ev.type || '').toLowerCase();
+                  const rawType = ev.eventType || ev.type;
+                  const eventType = typeof rawType === 'string' ? rawType.toLowerCase() : '';
                   const subject = (eventType === '' || eventType === 'presence') && (kind === 'person' || kind === 'vehicle');
                   const title = liveEventLabel(subject ? kind : eventType, en);
                   const when = time && time > 1_000_000_000_000 && time <= 8_640_000_000_000_000 ? new Date(time) : null;

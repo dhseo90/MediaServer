@@ -67,6 +67,13 @@ export async function queryTimeline(page,anchor,segment,snapshot,channelId='9001
   const file=items.filter(i=>i.segmentId===segment && i.kind==='continuous');
   assert(file.length===1 && file[0].playable===true && file[0].playbackUrl==='/ops/api/recordings/media/'+segment,
     'wrong timeline original');
+  if(new URL(page.url()).pathname==='/ops/recordings'){
+    const files=page.locator('#recordingFiles');
+    if(!await files.evaluate(d=>d.open))await files.locator('summary').click();
+    const precision=page.locator('#recordingPrecision');
+    await precision.locator('summary').waitFor();
+    if(!await precision.evaluate(d=>d.open))await precision.locator('summary').click();
+  }
   await page.locator('#opsRecordingTimelineRows button').first().waitFor();
   const original=await page.locator('#opsRecordingOriginalView').isChecked();
   const visible=items.filter(i=>original || i.kind==='event' || i.hideByEvent!==true);
@@ -186,9 +193,14 @@ async function boundaries(page,input,items) {
     await page.locator(utc).fill(iso(anchor+60000));
     assert(await page.locator(submit).isDisabled());
     assert.equal(await page.locator(utc).getAttribute('aria-invalid'),'true');
-    await page.locator('.recording-band.continuous').click();
+    // 띠 자체가 탐색을 시작한다. 이어지는 UTC 입력 전에 이 응답의 귀속과 거부를 확인한다.
+    const [direct]=await Promise.all([recordingResponse(page,seek),page.locator('.recording-band.continuous').click()]);
     const selected = Date.parse(await page.locator(utc).inputValue());
     assert(Math.abs(selected-anchor-30000)<500);
+    assert.equal(direct.status(),200);
+    assert.deepEqual([...new URL(direct.url()).searchParams].sort(),[['channelId',channelId],['utcNs',nanos(selected)]]);
+    assert.deepEqual(await direct.json(),{seekAvailable:false,reason:'timeline-gap'});
+    await page.locator('[data-timeline-phase="timeline-gap"]').waitFor();
     await page.locator(utc).fill(iso(anchor+30000));
     const gap = await refusal(page,anchor+30000,'timeline-gap',channelId);
     // 정수 경계와 겹치는 소수점 입력도 원본 선택으로 대체하지 않아야 한다.
@@ -206,7 +218,7 @@ async function boundaries(page,input,items) {
 }
 
 // currentTime만으로는 인접 프레임을 구분할 수 없어 마지막으로 화면에 제출된 프레임의 PTS를 읽는다.
-async function observeFrames(page) {
+export async function observeFrames(page) {
   await page.addInitScript(() => {
     const presented = new WeakMap();
     window.timelineFrame = video => presented.get(video);
@@ -222,13 +234,19 @@ async function observeFrames(page) {
   });
 }
 
-async function exact(page,input) {
+async function exact(page,input,keyboard=false) {
   const channelId=input.channelId??'9001';
   const ms = input.anchor+1016;
-  await page.locator(utc).fill(iso(ms));
+  const band=page.locator('.recording-band.event');
+  if(keyboard){
+    await band.press('Home');
+    await band.press('ArrowRight');
+    for(let i=0;i<16;i++)await band.press('Shift+ArrowRight');
+    assert.equal(await page.locator(utc).inputValue(),iso(ms));
+  }else await page.locator(utc).fill(iso(ms));
   const [response,transfer] = await Promise.all([recordingResponse(page,seek),
     recordingResponse(page,media,'GET','media'),
-    page.locator(submit).press('Enter')]);
+    (keyboard?band:page.locator(submit)).press('Enter')]);
   assert.equal(response.status(),200);
   assert.deepEqual([...new URL(response.url()).searchParams].sort(),[['channelId',channelId],['utcNs',nanos(ms)]]);
   const answer = await response.json();
@@ -456,4 +474,18 @@ export async function checkRecordingRetirement(browser,handle,isolate,input) {
     assert.deepEqual(errors,[]);
     assert.deepEqual(grant.blocked,[]);
   } finally { await grant.context.close(); }
+}
+
+// 실제 시간 띠에서 발생한 조회와 키보드 이동을 수동 UTC와 같은 프레임 판정으로 대조한다.
+export async function checkBandSelection(page,input){
+  const band=page.locator('.recording-band.continuous');
+  assert.equal(await band.getAttribute('role'),'slider');
+  const [response]=await Promise.all([recordingResponse(page,seek),band.click()]);
+  const ms=Date.parse(await page.locator(utc).inputValue());
+  assert(Math.abs(ms-input.anchor-30000)<500);
+  assert.equal(new URL(response.url()).searchParams.get('utcNs'),nanos(ms));
+  assert.deepEqual(await response.json(),{seekAvailable:false,reason:'timeline-gap'});
+  await page.locator('[data-timeline-phase="timeline-gap"]').waitFor();
+  await exact(page,input,true);
+  assert(!await page.locator(utc).isVisible());
 }

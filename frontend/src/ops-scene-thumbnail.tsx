@@ -3,7 +3,9 @@ import {useLayoutEffect,useRef,useState} from 'react';
 import {createSnapshotRequests,eventMediaPath,eventPhotoChannels,eventSnapshotRecord,opsGet} from './ops-scene-media';
 
 const requests=createSnapshotRequests(3);
-const access=new Map<string,{users:number; owner:AbortController; timer:number}>();
+type Observer=(allowed:boolean)=>void;
+type Lease={users:number; owner:AbortController; timer:number; allowed:boolean; observers:Set<Observer>};
+const access=new Map<string,Lease>();
 const lifetime=4000;
 
 async function photoAllowed(channelId:string,signal:AbortSignal) {
@@ -11,28 +13,48 @@ async function photoAllowed(channelId:string,signal:AbortSignal) {
   return response.ok && (await response.json()).allowed===true;
 }
 
-function checkChannel(channel:string,ownerChannel=channel) {
+function revoke(channel:string) {
+  const source=access.get(JSON.stringify([channel,channel]));
+  if(source) {
+    source.allowed=false;
+    source.observers.forEach(observer=>observer(false));
+  }
+  requests.revoke(channel);
+}
+
+// 녹화의 이름과 사진은 같은 채널의 권한 확인을 공유한다. 최초 확인 전에는 이름도 표시하지 않는다.
+export function checkChannel(channel:string,ownerChannel=channel,observe?:Observer) {
   const key=JSON.stringify([channel,ownerChannel]);
   const current=access.get(key);
   if (current) {
     current.users++;
   } else {
-    const lease={users:1,owner:new AbortController(),timer:0};
+    const lease:Lease={users:1,owner:new AbortController(),timer:0,allowed:false,observers:new Set()};
     const check=async()=>{
       try {
         const signal=AbortSignal.any([lease.owner.signal,AbortSignal.timeout(lifetime)]);
         if (!await photoAllowed(channel,signal)) throw Error('event access');
-        if (!lease.owner.signal.aborted) lease.timer=window.setTimeout(check,lifetime);
+        if (lease.owner.signal.aborted) return;
+        if (!lease.allowed) {
+          lease.allowed=true;
+          lease.observers.forEach(observer=>observer(true));
+        }
+        lease.timer=window.setTimeout(check,lifetime);
       } catch {
-        if (!lease.owner.signal.aborted) requests.revoke(ownerChannel);
+        if (!lease.owner.signal.aborted) revoke(ownerChannel);
       }
     };
     access.set(key,lease);
     void check();
   }
+  const lease=access.get(key)!;
+  if (observe) {
+    lease.observers.add(observe);
+    if (lease.allowed) observe(true);
+  }
   return ()=>{
-    const lease=access.get(key);
-    if (!lease || --lease.users>0) return;
+    if (observe) lease.observers.delete(observe);
+    if (--lease.users>0) return;
     lease.owner.abort();
     window.clearTimeout(lease.timer);
     access.delete(key);
@@ -46,21 +68,21 @@ async function readPhoto({eventId,channelId,eventChannel,updateTime}:Match,signa
   const candidates=eventPhotoChannels(channelId,eventChannel);
   if (!candidates.length) return null;
   if (!await photoAllowed(channelId,signal)) {
-    requests.revoke(channelId);
+    revoke(channelId);
     return null;
   }
   for(const candidate of candidates) {
     // 운영 행은 권한을 원본에 묶되 사진은 선택한 저장 채널에서만 읽는다.
     if(eventChannel!==undefined && candidate!==eventChannel) continue;
     const result=await opsGet('/ops/api/events/status?'+new URLSearchParams({channelId:candidate,eventId,includeArchives:'1',limit:'30'}),signal);
-    if ([401,403].includes(result.status)) requests.revoke(channelId);
+    if ([401,403].includes(result.status)) revoke(channelId);
     if (!result.ok) return null;
     const record=eventSnapshotRecord(await result.json(),candidate,eventId,updateTime);
     if (!record) continue;
     if(candidate!==channelId && !await photoAllowed(candidate,signal))return null;
     scope(candidate);
     const data=await opsGet(eventMediaPath+new URLSearchParams({...record,updateTime:String(record.updateTime),kind:'snapshot'}),signal);
-    if ([401,403].includes(data.status)) requests.revoke(channelId);
+    if ([401,403].includes(data.status)) revoke(channelId);
     if (!data.ok) return null;
     const blob=await data.blob();
     return blob.type==='image/jpeg' && blob.size ? blob : null;

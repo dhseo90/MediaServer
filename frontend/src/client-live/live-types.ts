@@ -1,5 +1,7 @@
 // 파일 용도: 클라이언트 라이브 관제 화면의 데이터 모델, 역할별 타일 상한, 딥링크·레이아웃 정규화, 9종 요약과 비노출 검증을 제공한다.
 
+import {eventLabel} from '../event-names.ts';
+
 export type OverlayMode = 'raw' | 'va-overlay' | 'va-rule';
 
 export interface ClientView {
@@ -647,12 +649,7 @@ export function humanizeViewerSummaryText(raw: string, en: boolean): string {
 export function buildViewerSummaryCards(payload: ClientEventsPayload | null, en: boolean): ViewerSummaryCardModel[] {
   const t = (ko: string, english: string) => (en ? english : ko);
   const events = payload?.events;
-  const eventType = (kind?: string) => {
-    if (kind === 'presence') return t('감지', 'Detection');
-    if (kind === 'Intrusion') return t('구역 침입', 'Intrusion');
-    if (kind === 'LineCrossing') return t('선 통과', 'Line crossing');
-    return kind ?? '';
-  };
+  const eventType = (kind?: string) => kind ? eventLabel(kind, en) : '';
 
   const allowedActionStatus = (raw?: string) =>
     ['maintenance', 'degraded', 'recovering', 'available'].includes(String(raw ?? '')) ? String(raw) : 'degraded';

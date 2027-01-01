@@ -66,6 +66,16 @@ import os from 'node:os';
 import path from 'node:path';
 import {assertTimelineTicks,checkTimeline,queryTimeline} from './timeline_browser.mjs';
 
+// 접힌 두 영역을 실제 판독기와 같은 순서로 열어야 파일과 UTC에 접근할 수 있다.
+function disclosure(){
+  const node={open:false};
+  return {evaluate:fn=>fn(node),locator:name=>{
+    assert.equal(name,'summary');
+    return {waitFor:()=>{},click:()=>{node.open=!node.open;}};
+  }};
+}
+const panels=()=>({'#recordingFiles':disclosure(),'#recordingPrecision':disclosure()});
+
 // 화면 진입 함수에서 두 채널의 거부 단언을 직접 통과한 뒤 소수 입력 전송 직전에 멈춘다.
 test('혼합채널의 미확정과 전용 원본의 공백을 순서대로 확인한다',async t=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'timeline-entry-')),roleStateMapPath=path.join(dir,'roles.json');
@@ -92,9 +102,14 @@ test('혼합채널의 미확정과 전용 원본의 공백을 순서대로 확�
       goto:()=>request(page.url()).response(),evaluate:(fn,arg)=>fn(arg),waitForRequest:fn=>initial.find(fn),
       waitForResponse:fn=>{ready=Promise.withResolvers();return ready.promise.then(r=>{assert(fn(r));return r;});},
       request:{get:()=>{throw stop;}}});
-    page.locator=s=>({
+    const sections=panels();
+    page.locator=s=>sections[s] ?? ({
       fill:value=>{time=value;},isDisabled:()=>time===iso(anchor+60000),inputValue:()=>iso(anchor+30000),
-      isChecked:()=>false,first:()=>page.locator(s),waitFor:()=>{},click:()=>{},
+      isChecked:()=>false,first:()=>page.locator(s),waitFor:()=>{},click:()=>{
+        assert.equal(s,'.recording-band.continuous');
+        send(request(api+'timeline/seek?channelId='+id+'&utcNs='+(anchor+30000)+'000000',
+          {seekAvailable:false,reason:'timeline-gap'}));
+      },
       count:()=>s==='.recording-band.event i'&&id==='9001'?1:0,
       nth:()=>({evaluate:fn=>fn({style:{width:'6.66667%'}})}),
       evaluate:fn=>fn({getBoundingClientRect:()=>({width:4}),parentElement:{clientWidth:60}}),
@@ -147,7 +162,8 @@ test('두 화면에서 자동 응답과 수동 요청을 분리하고 화면·�
     page.evaluate=(fn,arg)=>fn(arg);
     const ready=Promise.withResolvers();
     page.waitForResponse=predicate=>ready.promise.then(()=>(reverse?[current,old]:[old,current]).map(response).find(predicate));
-    page.locator=selector=>({fill:async()=>{},isChecked:async()=>false,getAttribute:async()=>screen.player,
+    const sections=panels();
+    page.locator=selector=>sections[selector] ?? ({fill:async()=>{},isChecked:async()=>false,getAttribute:async()=>screen.player,
       first:()=>({waitFor:async()=>{}}),selectOption:async()=>{page.emit('request',current);ready.resolve();},
       evaluateAll:async fn=>fn(selector.includes('Unplaced')?[]:[{textContent:screen.text,getAttribute:()=>screen.pressed}])});
     page.emit('request',old);

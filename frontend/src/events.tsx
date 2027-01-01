@@ -2,6 +2,7 @@
 import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {createRoot} from 'react-dom/client';
+import {eventLabel} from './event-names';
 import {useEnglish} from './skip-link';
 import {SceneThumbnail} from './ops-scene-thumbnail';
 import './events.css';
@@ -30,12 +31,6 @@ const hasClip = (row:Row) => row.clipPath?.endsWith('.clip/manifest.json') === t
 const release = (video:HTMLVideoElement|null) => {
   if (video) { video.pause(); video.removeAttribute('src'); video.load(); }
 };
-const eventNames: Record<string,Words> = {
-  intrusion:['침입','Intrusion'],linecrossing:['선 통과','Line crossing'],presence:['감지','Detection'],
-  entry:['진입','Entry'],exit:['이탈','Exit'],dwell:['체류','Dwell'],intrusiondwell:['침입 후 체류','Intrusion and dwell'],
-  linecrossingthenintrusion:['선 통과 후 침입','Intrusion after line crossing'],reentry:['재진입','Re-entry'],
-  wrongdirection:['역방향 이동','Wrong direction'],loitering:['배회','Loitering'],zoneoccupancy:['구역 점유','Zone occupancy'],
-};
 const subjects: Record<string,Words> = {
   person:['사람','Person'],vehicle:['차량','Vehicle'],car:['차량','Vehicle'],truck:['트럭','Truck'],
   bus:['버스','Bus'],bicycle:['자전거','Bicycle'],motorcycle:['오토바이','Motorcycle'],
@@ -47,7 +42,6 @@ const reviewNames: Record<string,Words> = {
   'false-positive':['오탐','False alarm'],duplicate:['중복','Duplicate'],'needs-tuning':['설정 조정 필요','Tuning needed'],
 };
 const translated = (names:Record<string,Words>,key:string) => Object.hasOwn(names,key) ? names[key] : undefined;
-const eventName = (row:Row,label:Label) => label(...(translated(eventNames,(row.eventType || '').toLowerCase().replace(/[-_]/g,'')) || ['이벤트','Event']));
 const subjectName = (row:Row,label:Label) => {
   const words=translated(subjects,(row.className || '').toLowerCase());
   return words && label(...words);
@@ -193,7 +187,7 @@ function Detail({row,camera,review,label,en,close}:{row:Row;camera:string;review
       }[message]}</p>
     </div>
     <div className="search-tools search-detail-head event-detail-head">
-      <div><h4 ref={heading} tabIndex={-1}>{eventName(row,label)}</h4><p>{camera} · {time(row,en,true)}</p></div>
+      <div><h4 ref={heading} tabIndex={-1}>{eventLabel(row.eventType ?? '',en)}</h4><p>{camera} · {time(row,en,true)}</p></div>
       <button id="eventClose" className="button-secondary" type="button" onClick={close}>{label('닫기','Close')}</button>
     </div>
     <div className="search-tools">
@@ -316,7 +310,7 @@ function Desk({host}:{host:Host}) {
   },[host]);
   const camera = (row:Row) => names.get(row.channelId)?.name || label('이름 없는 카메라','Unnamed camera');
   const rows=page.state==='ready'?page.items.filter(row=>[row.eventId,row.channelId,row.eventType,row.scenarioName,row.status,
-    camera(row),eventName(row,label),subjectName(row,label)].join(' ').toLowerCase().includes(filter.trim().toLowerCase())):[];
+    camera(row),eventLabel(row.eventType ?? '',en),subjectName(row,label)].join(' ').toLowerCase().includes(filter.trim().toLowerCase())):[];
   const matches=selected && page.state==='ready' && !page.reviewError
     ?page.reviews.filter(r=>r.event?.eventId===selected.eventId && r.event.channelId===selected.channelId):[];
   const actions=<Toolbar label={label} count={page.state==='ready'?rows.length:null}/>;
@@ -351,7 +345,7 @@ function Desk({host}:{host:Host}) {
                 {valid(row) && hasPhoto(row) && names.has(row.channelId) &&
                   <SceneThumbnail match={{channelId:names.get(row.channelId)!.sourceId,eventChannel:row.channelId,
                     eventId:row.eventId,updateTime:row.updateTime}}/>}
-                <span className="search-hit-copy"><strong>{eventName(row,label)}</strong><span className="search-hit-meta">{camera(row)}</span></span>
+                <span className="search-hit-copy"><strong>{eventLabel(row.eventType ?? '',en)}</strong><span className="search-hit-meta">{camera(row)}</span></span>
                 <span className="event-row-meta"><span className="search-hit-time" data-event-time>{time(row,en)}</span>
                   <span className="search-hit-meta">{evidenceName(row,label)}</span></span>
               </button>

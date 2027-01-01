@@ -1,11 +1,14 @@
 // 파일 용도: 현재 재생기 하나에만 조작을 연결하고, 조회한 카메라의 이벤트를 기존 파일 선택에 연결한다.
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useEnglish } from './skip-link';
+import {eventLabel} from './event-names';
+import {checkChannel,SceneThumbnail} from './ops-scene-thumbnail';
+import {opsGet} from './ops-scene-media';
 import type { Span, WindowData } from './timeline-time';
 
 export type RecordingItem = Span & {
-  itemId:string; eventId?:string; segmentId?:string;
+  itemId:string; channelId:string; eventId?:string; segmentId?:string;
   utcRange?:{mappingProvenance:string; uncertaintyNs?:string};
 };
 export type RecordingHost = HTMLElement & {range?:WindowData; selection?:RecordingItem|null};
@@ -61,9 +64,62 @@ function Transport({movie,item}:{movie:HTMLVideoElement;item?:RecordingItem|null
   </>;
 }
 
+type StoredEvent = {eventType:string; updateTime:number; snapshotPath?:string};
+
+async function readStoredEvent(channelId:string,eventId:string,signal:AbortSignal):Promise<StoredEvent|null> {
+  const params=new URLSearchParams({channelId,eventId,includeArchives:'1',limit:'2'});
+  const response=await opsGet('/ops/api/events/status?'+params,signal);
+  if (!response.ok) return null;
+  const {records:page}=await response.json();
+  if (page?.hasMore!==false || page.truncated!==false || !Array.isArray(page.records) || page.records.length!==1) return null;
+  const [record]=page.records;
+  if (record?.channelId!==channelId || record.eventId!==eventId || typeof record.eventType!=='string' ||
+      !record.eventType.trim() || !Number.isSafeInteger(record.updateTime)) return null;
+  return record;
+}
+
+// 한 파일의 여러 구간은 동일한 조회를 공유한다. 화면을 바꾼 뒤 도착한 응답은 재사용하지 않는다.
+function useStoredEvents(host:RecordingHost,range?:WindowData) {
+  const [result,setResult]=useState<{range:WindowData;rows:Map<string,StoredEvent|null>}>();
+  useLayoutEffect(()=>{
+    if (!range) {setResult(undefined);return;}
+    const owner=new AbortController();
+    const {channelId}=range;
+    const ids=new Set<string>();
+    for (const item of range.items as RecordingItem[]) {
+      if (item.kind==='event' && item.channelId===channelId && item.eventId) ids.add(item.eventId);
+    }
+    if(!ids.size)return;
+    const current=range;
+    const queue=ids.values();
+    const rows=new Map<string,StoredEvent|null>();
+    async function next() {
+      for (const id of queue) {
+        if (owner.signal.aborted || host.range!==range) return;
+        const record=await readStoredEvent(channelId,id,owner.signal).catch(()=>null);
+        if (owner.signal.aborted || host.range!==range) return;
+        rows.set(id,record);
+        setResult({range:current,rows:new Map(rows)});
+      }
+    }
+    const release=checkChannel(channelId,channelId,allowed=>{
+      if (host.range!==current || owner.signal.aborted) return;
+      if (!allowed) {
+        owner.abort();
+        setResult({range:current,rows:new Map(Array.from(ids,id=>[id,null]))});
+        return;
+      }
+      for(let i=0;i<Math.min(3,ids.size);i++)void next();
+    });
+    return ()=>{owner.abort();release();};
+  },[host,range]);
+  return result && result.range===range ? result.rows : undefined;
+}
+
 export function RecordingControls({host,range,exact}:{host:RecordingHost;range?:WindowData;exact:HTMLVideoElement|null}) {
   const en=useEnglish();
   const label=(ko:string,english:string)=>en?english:ko;
+  const events=useStoredEvents(host,range);
   const channel=byId('opsRecordingChannelFilter') as HTMLSelectElement;
   const [selection,select]=useState(host.selection);
   const [camera,setCamera]=useState('');
@@ -97,19 +153,27 @@ export function RecordingControls({host,range,exact}:{host:RecordingHost;range?:
       <span>{camera}</span>{range && <time>{new Date(range.start).toLocaleDateString(en?'en-GB':'ko-KR')}</time>}</div>,header)}
     {createPortal(<>
       <h3>{label('이 카메라의 이벤트','Camera events')}</h3>
-      {Array.from(clips.values(),item=><button key={item.itemId} type="button"
-        aria-pressed={selection?.itemId===item.itemId} onClick={()=>{
+      {range && Array.from(clips.values(),item=>{
+        const id=item.channelId===range.channelId ? item.eventId : undefined;
+        const record=id ? events?.get(id) : null;
+        return <button key={item.itemId} type="button" aria-busy={record===undefined}
+          aria-pressed={selection?.itemId===item.itemId} onClick={()=>{
           if(range!==host.range) return;
           byId('opsRecordingTimelineRows').querySelectorAll('button').forEach(button=>{
             if(button.dataset.recordingItem===item.itemId)button.click();
           });
         }}>
-        <span>{item.playable?label('이벤트 녹화','Event recording'):label('재생 불가','Unavailable')}</span>
+        {record?.snapshotPath && id && <SceneThumbnail match={{
+          channelId:range.channelId,eventChannel:range.channelId,eventId:id,updateTime:record.updateTime,
+        }}/>}
+        <span>{record ? eventLabel(record.eventType,en) : label('이벤트 녹화','Event recording')}
+          {!item.playable && <small>{label('재생 불가','Unavailable')}</small>}
+        </span>
         <span className="recording-event-stamp"><time>{localTime(item.startTimeMs)}</time>
           {item.utcRange?.mappingProvenance==='estimated' &&
             <small>{label('추정','Est.')} {uncertainty(item,en)}</small>}
         </span>
-      </button>)}
+      </button>;})}
       {range && !clips.size && <p>{label('이 페이지에 이벤트 녹화가 없습니다.','No event recordings on this page.')}</p>}
     </>,byId('recordingEvents'))}
     {createPortal(<Transport movie={exact ?? byId('opsRecordingPlayer') as HTMLVideoElement} item={selection}/>,byId('recordingTransport'))}

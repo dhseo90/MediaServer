@@ -1526,7 +1526,7 @@ void AppendOpsRulesPage(std::ostringstream& out) {
 )";
 }
 
-void AppendRecordingPanel(std::ostringstream& out) {
+void AppendRecordingPanel(std::ostringstream& out, bool collapse_files = false) {
     out << R"(      <section class="section-card ops-workspace-wide ops-recording-timeline" data-testid="ops-recording-timeline" data-local-labels>
         <div class="recording-rail">
           <h3>카메라</h3>
@@ -1536,13 +1536,17 @@ void AppendRecordingPanel(std::ostringstream& out) {
             <label>종료 · 현지 시간<input id="opsRecordingEndTime" type="datetime-local" required /></label>
             <button id="opsRecordingLoad" type="submit">조회</button>
           </form>
+          <div id="recordingQueryNotice" role="status"></div>
           <div id="recordingEvents" data-i18n-skip></div>
           <div id="opsRecordingStatusBadges" class="badge-row"><span class="chip">상태 확인 중</span></div>
           <details><summary>저장 공간</summary>
             <p id="opsRecordingStatusText" role="status">녹화 상태를 불러오는 중입니다.</p>
           </details>
-          <h3>녹화 파일</h3>
-          <label class="ops-recording-original"><input id="opsRecordingOriginalView" type="checkbox" /> 이벤트와 겹치는 상시녹화 원본 보기</label>
+)";
+    if (collapse_files) out << R"(          <details id="recordingFiles"><summary>녹화 파일</summary>
+)";
+    else out << "          <h3>녹화 파일</h3>\n";
+    out << R"(          <label class="ops-recording-original"><input id="opsRecordingOriginalView" type="checkbox" /> 이벤트와 겹치는 상시녹화 원본 보기</label>
           <p id="opsRecordingListStatus" role="status">채널과 시간 범위를 선택하세요.</p>
           <div id="opsRecordingTimelineRows" class="ops-recording-rows" aria-label="녹화 구간"></div>
           <p id="opsRecordingUnplacedStatus" role="status">시간 귀속 미확인 자료는 별도로 표시합니다.</p>
@@ -1551,7 +1555,9 @@ void AppendRecordingPanel(std::ostringstream& out) {
             <button id="opsRecordingPrevious" type="button" class="button-secondary" disabled>이전</button>
             <button id="opsRecordingNext" type="button" class="button-secondary" disabled>다음</button>
           </div>
-        </div>
+)";
+    if (collapse_files) out << "          </details>\n";
+    out << R"(        </div>
         <div class="recording-stage">
           <video id="opsRecordingPlayer" controls preload="metadata" playsinline aria-label="선택한 녹화영상"></video>
           <div id="recordingTransport" data-i18n-skip></div>
@@ -2457,7 +2463,7 @@ std::string OpsShellPageHtmlImpl(const std::string& stream_route,
         out << R"(<section id="vms-main-content" tabindex="-1" class="panel ops-workspace" data-ops-panel=")"
             << active << R"(">)";
         if (active == "recordings") {
-            AppendRecordingPanel(out);
+            AppendRecordingPanel(out, true);
         } else {
             AppendSearchPanels(out, true);
         }

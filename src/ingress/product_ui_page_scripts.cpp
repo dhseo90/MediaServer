@@ -10593,6 +10593,7 @@ void AppendOpsShellScript(std::ostringstream& out,
             '조회':'Load','이전':'Previous','다음':'Next','선택 없음':'No file selected','구간 미선택':'No interval selected',
             '이벤트와 겹치는 상시녹화 원본 보기':'Include originals covered by events',
             '이벤트 우선':'Event first','상시녹화 원본':'Continuous original','녹화 활성':'Recording enabled','녹화 비활성':'Recording disabled',
+            '선택 채널 · 녹화 중 아님':'Selected channel · Not recording','저장 공간 차단':'Storage blocked',
             '저장소 정상':'Storage ready','저장소 복구 중 또는 성능 저하':'Storage recovering or degraded',
             '채널과 시간 범위를 선택하세요.':'Choose a channel and time range.',
             '채널과 올바른 시작·종료 시간을 선택하세요.':'Choose a channel and a valid time range.',
@@ -10742,11 +10743,30 @@ void AppendOpsShellScript(std::ostringstream& out,
             field('opsRecordingPrevious').disabled = offset === 0;
             field('opsRecordingNext').disabled = offset + 100 >= Math.max(total, unplacedTotal);
           };
+          let recordingStatus;
+          const showRecordingStatus = () => {
+            if (!recordingStatus) return;
+            const {enabled,degraded,channels} = recordingStatus;
+            const current = channels.find(channel=>channel.channelId===field('opsRecordingChannelFilter').value);
+            renderBadges('opsRecordingStatusBadges', [
+              { text: enabled ? '녹화 활성' : '녹화 비활성', tone: enabled ? '' : 'warn' },
+              { text: degraded ? '저장소 복구 중 또는 성능 저하' : '저장소 정상', tone: degraded ? 'warn' : '' },
+              ...(current?.active === false ? [{ text:'선택 채널 · 녹화 중 아님', tone:'warn' }] : []),
+              ...(current?.storageBlocked ? [{ text:'저장 공간 차단', tone:'warn' }] : [])
+            ]);
+          };
           const load = async () => {
             if (closed) return;
             timelineController?.abort();
             timelineController = null;
             const token = ++generation;
+            // 접힌 건수 안내와 별개로 조회 중·입력 오류·통신 실패는 조회 단추 아래에 표시한다.
+            const queryMessage = text => {
+              if (field('recordingFiles')) {
+                field('opsRecordingListStatus').replaceChildren();
+                setText('recordingQueryNotice', text);
+              } else setText('opsRecordingListStatus', text);
+            };
             showRange(undefined);
             field('opsRecordingLoad').disabled = false;
             clearPlayer();
@@ -10755,12 +10775,12 @@ void AppendOpsShellScript(std::ostringstream& out,
             const startTimeMs = Date.parse(field('opsRecordingStartTime').value);
             const endTimeMs = Date.parse(field('opsRecordingEndTime').value);
             if (!channelId || !Number.isSafeInteger(startTimeMs) || !Number.isSafeInteger(endTimeMs) || startTimeMs < 0 || endTimeMs <= startTimeMs) {
-              setText('opsRecordingListStatus', '채널과 올바른 시작·종료 시간을 선택하세요.'); return;
+              queryMessage('채널과 올바른 시작·종료 시간을 선택하세요.'); return;
             }
             const controller = new AbortController();
             timelineController = controller;
             field('opsRecordingLoad').disabled = true;
-            setText('opsRecordingListStatus', '녹화 구간 조회 중…');
+            queryMessage('녹화 구간 조회 중…');
             try {
               const params = new URLSearchParams({ channelId, startTimeMs: String(startTimeMs), endTimeMs: String(endTimeMs), offset: String(offset), limit: '100' });
               const data = await requestJson(`/ops/api/recordings/timeline?${params}`, { signal: controller.signal });
@@ -10768,11 +10788,12 @@ void AppendOpsShellScript(std::ostringstream& out,
               if (!Array.isArray(data.items) || !Array.isArray(data.unplacedItems) ||
                   !Number.isSafeInteger(data.total) || data.total < 0 || !Number.isSafeInteger(data.unplacedTotal) || data.unplacedTotal < 0 ||
                   [...data.items, ...data.unplacedItems].some(item => !item || typeof item.itemId !== 'string' || !item.itemId)) throw new Error('invalid recording response');
+              if (field('recordingFiles')) field('recordingQueryNotice').replaceChildren();
               items = data.items; unplacedItems = data.unplacedItems;
               total = data.total; unplacedTotal = data.unplacedTotal; render(true);
               showRange({channelId,start:startTimeMs,end:endTimeMs,items,total,unplaced:unplacedTotal});
             } catch {
-              if (token === generation) setText('opsRecordingListStatus', '녹화 구간을 불러오지 못했습니다. 권한과 서버 상태를 확인하세요.');
+              if (token === generation) queryMessage('녹화 구간을 불러오지 못했습니다. 권한과 서버 상태를 확인하세요.');
             } finally { if (token === generation) field('opsRecordingLoad').disabled = false; }
           };
           const status = async () => {
@@ -10789,21 +10810,21 @@ void AppendOpsShellScript(std::ostringstream& out,
               // 여러 행이 보이는 단일 선택 목록도 첫 조회에서 원래 첫 채널을 사용한다.
               if (channels.length) field('opsRecordingChannelFilter').value =
                 channels.some(channel => channel.channelId === chosen) ? chosen : channels[0].channelId;
-              renderBadges('opsRecordingStatusBadges', [
-                { text: data.enabled ? '녹화 활성' : '녹화 비활성', tone: data.enabled ? '' : 'warn' },
-                { text: data.degraded ? '저장소 복구 중 또는 성능 저하' : '저장소 정상', tone: data.degraded ? 'warn' : '' }
-              ]);
+              recordingStatus = {enabled:data.enabled,degraded:data.degraded,channels};
+              showRecordingStatus();
               const storage = field('opsRecordingStatusText').closest('details');
               if (storage && !channels.length) storage.open = true;
               setText('opsRecordingStatusText', channels.length ? channels.map(channel => `${channel.displayName || channel.channelId}: ${channel.active ? '녹화 중' : '녹화 중 아님'}${channel.storageBlocked ? ' · 저장 공간 차단' : ''} · 상시 ${channel.continuousBytes}/${channel.continuousMaxBytes || '무제한'} bytes · 이벤트 ${channel.eventBytes}/${channel.eventMaxBytes || '무제한'} bytes`).join(' / ') : '조회 가능한 채널이 없습니다.');
             } catch {
               const storage = field('opsRecordingStatusText').closest('details');
               if (storage) storage.open = true;
+              recordingStatus = undefined;
+              field('opsRecordingStatusBadges').replaceChildren();
               setText('opsRecordingStatusText', '녹화 상태를 불러오지 못했습니다.');
             }
           };
           field('opsRecordingFilterForm').addEventListener('submit', event => { event.preventDefault(); offset = 0; load(); });
-          field('opsRecordingChannelFilter').addEventListener('change', () => { offset = 0; load(); });
+          field('opsRecordingChannelFilter').addEventListener('change', () => { offset = 0; load(); showRecordingStatus(); });
           for (const id of ['opsRecordingStartTime','opsRecordingEndTime']) field(id).addEventListener('input', () => {
             timelineController?.abort();
             timelineController = null;
@@ -10812,6 +10833,7 @@ void AppendOpsShellScript(std::ostringstream& out,
             items = []; unplacedItems = []; total = unplacedTotal = offset = 0;
             clearPlayer(); render();
             field('opsRecordingLoad').disabled = false;
+            if (field('recordingFiles')) field('recordingQueryNotice').replaceChildren();
             setText('opsRecordingListStatus','채널과 시간 범위를 선택하세요.');
           });
           field('opsRecordingOriginalView').addEventListener('change', () => render());

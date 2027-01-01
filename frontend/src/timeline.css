@@ -37,7 +37,12 @@ body.ops-shell .ops-recording-timeline {
   font-size:.8rem;white-space:normal;line-height:1.45;padding:9px 6px;overflow-wrap:anywhere;
 }
 #recordingEvents button {display:flex;align-items:center;gap:6px;}
-#recordingEvents button::before {content:"";width:3px;height:14px;background:#de564d;}
+#recordingEvents .ops-scene-slot {flex:none;}
+#recordingEvents .ops-scene-slot img {display:block;width:56px;aspect-ratio:16/10;object-fit:cover;}
+#recordingEvents button small {display:block;}
+#recordingEvents button:not(:has(img))::before {content:"";width:3px;height:14px;flex:none;background:#de564d;}
+#recordingFiles {border-top:1px solid var(--vms-border);}
+
 .recording-event-stamp {margin-left:auto;display:grid;text-align:end;font-weight:500;}
 .recording-event-stamp small {font-size:.73rem;color:var(--vms-text-muted);}
 #recordingEvents button:is(:hover,[aria-pressed="true"]),.ops-recording-rows button:is(:hover,[aria-pressed="true"]) {
@@ -47,7 +52,7 @@ body.ops-shell .ops-recording-timeline {
 .ops-recording-rows button[aria-pressed="true"] {border-inline-start:3px solid var(--color-primary);}
 .ops-recording-original {display:flex;align-items:center;gap:6px;margin-block:8px;}
 .ops-recording-original input[type="checkbox"] {width:18px;height:18px;min-width:18px;min-height:18px;flex:0 0 18px;margin:0;}
-#opsRecordingStatusBadges {margin-block:10px;}
+#opsRecordingStatusBadges {margin-block:10px;gap:4px 10px;}
 #opsRecordingStatusBadges .chip {background:none;border:0;padding:0;font-size:.8rem;}
 .ops-recording-timeline summary {cursor:pointer;font-size:.85rem;padding-block:6px;}
 .recording-stage {position:relative;width:100%;--movie-height:clamp(300px,calc(100dvh - 338px),55vw);}
@@ -65,10 +70,20 @@ body.ops-shell .ops-recording-timeline {
 .recording-track {display:grid;grid-template-columns:var(--label) 1fr;align-items:center;margin:3px 0;}
 .recording-axis {display:flex;justify-content:space-between;margin-inline-start:var(--label);}
 .recording-band {position:relative;height:26px;background:color-mix(in srgb,currentColor 9%,transparent);cursor:crosshair;overflow:hidden;}
-.recording-band i {position:absolute;inset-block:3px;min-width:1px;background:#218777;}
-.recording-band.event i {background:#d8544a;}
-.recording-band i.uncertain {background-image:repeating-linear-gradient(135deg,transparent 0 4px,#fff9 4px 6px);}
+.recording-band i {position:absolute;inset-block:3px;min-width:1px;}
+.recording-band i,.recording-key i {background:#218777;}
+.recording-band.event i,.recording-key i.event {background:#d8544a;}
+.recording-band i.uncertain,.recording-key i.uncertain {background-image:repeating-linear-gradient(135deg,transparent 0 4px,#fff9 4px 6px);}
 .recording-band b {position:absolute;inset-block:0;width:2px;background:var(--vms-text);outline:1px solid var(--vms-bg);}
+.recording-band:focus-visible {outline:2px solid var(--color-primary);outline-offset:1px;}
+.recording-key,.recording-key span,.recording-result {display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+.recording-key {gap:6px 16px;margin:8px 0;color:var(--vms-text-muted);font-size:.78rem;}
+.recording-key i {width:14px;height:10px;}
+.recording-key i.uncertain {background-color:#576675;}
+.recording-result {flex-wrap:nowrap;}
+.recording-result button {flex:none;}
+#recording-band-keys {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;}
+.recording-clock:has(.recording-band:focus-visible) #recording-band-keys {position:static;clip-path:none;width:auto;height:auto;}
 .recording-clock label {display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.82rem;}
 .recording-clock input {width:17rem;max-width:100%;font-size:.85rem;}
 .recording-clock [data-timeline-phase]:not(:empty) {border-inline-start:3px solid var(--color-primary);padding-inline-start:8px;color:var(--vms-text);}

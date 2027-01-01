@@ -8,6 +8,7 @@ import {fileURLToPath} from 'node:url';
 import {ownedUiChromeArgs,secretStrippedProcessEnv,startSelfContainedUiEnvironment,
   stopSelfContainedUiEnvironment} from '../../scripts/internal/v390_acceptance_ui_environment.mjs';
 import {resolvePlaywrightModule} from '../../scripts/internal/v390_ui_native_adapter.mjs';
+import {checkRecordingDetail,prepareRecordingDetail} from './recording_detail_browser.mjs';
 import {checkEventOrder} from './event_order_browser.mjs';
 import {checkLive,checkLiveLayouts,openLocalIce,liveChromeArgs} from './live_browser.mjs';
 import {checkWorkspace,prepareRecordingInput} from './search_browser.mjs';
@@ -17,7 +18,7 @@ import {checkSearch,prepareRecordingInput as prepareTimelineInput} from './searc
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const [suite,binaryArg]=process.argv.slice(2);
-assert(['live','search','timeline','events','event-order'].includes(suite),'live, search, timeline 또는 events, event-order와 네이티브 바이너리 경로가 필요합니다.');
+assert(['live','search','timeline','events','event-order','recording-detail'].includes(suite),'live, search, timeline 또는 events, event-order, recording-detail과 네이티브 바이너리 경로가 필요합니다.');
 const buildPath=fs.realpathSync(binaryArg);
 const [prefix]=fs.readFileSync(buildPath+'.native-sdk','utf8').split('\n');
 assert(fs.statSync(prefix).isDirectory());
@@ -41,6 +42,7 @@ async function isolate(context,base){
   return blocked;
 }
 
+const detail=suite==='recording-detail';
 const order=suite==='event-order',live=suite==='live' || order,events=suite==='events';
 const captureEvidence=live && Boolean(process.env.VMS_CONSOLE_CAPTURES);
 const directory=fs.mkdtempSync(path.join(os.tmpdir(),'vms-live-search-'));
@@ -52,9 +54,9 @@ try{
   handle=await startSelfContainedUiEnvironment({
     rootDir:root,runId:'focus'+randomUUID().replaceAll('-',''),buildPath,maxPortAttempts:1,
     observeShutdown:true,preserveShutdown:()=>{},observeEventDrain:live,localIcePort:localIce?.port,
-    localSceneIndex:suite==='search',localEvidence:captureEvidence || events,prepareRecordingInput:captureEvidence?
+    localSceneIndex:suite==='search',localEvidence:captureEvidence || events || detail,prepareRecordingInput:captureEvidence?
       (dir,sources)=>{ input=prepareEventInput(dir,sources,buildPath,{viewerStream:true}); }:live?undefined:(dir,sources)=>{
-      input=events?prepareEventInput(dir,sources,buildPath,{viewerStream:true,mismatch:true}):
+      input=detail?prepareRecordingDetail(dir,sources,buildPath):events?prepareEventInput(dir,sources,buildPath,{viewerStream:true,mismatch:true}):
         (suite==='timeline'?prepareTimelineInput:prepareRecordingInput)(dir,sources,buildPath);
     },
   });
@@ -63,7 +65,9 @@ try{
   const args=ownedUiChromeArgs(runtime.httpPort);
   browser=await playwright.chromium.launch({headless:true,chromiumSandbox:true,
     args:live?liveChromeArgs(args):args,executablePath:dependency.browserExecutable,env:secretStrippedProcessEnv()});
-  if(order){
+  if(detail){
+    await checkRecordingDetail(browser,handle,isolate,input);
+  }else if(order){
     await checkEventOrder(browser,handle,isolate);
   }else if(live){
     const rows=await checkLive(browser,handle,feature('VMS-LIVE'),isolate,localIce.port,true,input);
