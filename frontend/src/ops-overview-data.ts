@@ -47,7 +47,8 @@ function dayCounts(day:DayRead,cameras:Camera[],at:Date){
     today.set(id,(today.get(id)??0)+count);
     bins.forEach((v,i)=>{hourly[i]+=v;});
   }
-  if(total!==page.matchedRecords || total>2000)return null;
+  // 확정된 0건과 조회 중 파일이 바뀌어 한 건도 확인하지 못한 경우를 구분한다.
+  if(total!==page.matchedRecords || total>2000 || (!total && lowerBound))return null;
   return {hourly,today,lowerBound};
 }
 export function overview(sources:Row,health:Row,events:Row,recording:Row,at:Date,allows:(sourceId:string)=>boolean,bindings?:Row,day?:DayRead) {

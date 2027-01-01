@@ -49,7 +49,6 @@
 #include <limits>
 #include <list>
 #include <map>
-#include <queue>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -453,7 +452,7 @@ struct EventDisplayClock {
 
     std::int64_t Resolve(std::int64_t update) const {
         constexpr std::int64_t max_ms = 8640000000000000LL;
-        if (ambiguous) return -1;
+        if (ambiguous) return -2;
         if (basis == "utc-ms" && update >= 0 && update <= max_ms) return update;
         if (basis == "media-pts-ms" && utc > 0 && utc <= max_ms && pts >= 0 &&
             pts <= max_ms && update >= 0 && update <= max_ms) {
@@ -1296,7 +1295,8 @@ EventStorageRecoveryScan ScanActiveEventStorageFile(
         scan.skipped_corrupt_lines = prefix->recovery.skipped_corrupt_lines;
     }
     const auto prior_size = index.rows.size();
-    while (true) {
+    // 저장기가 읽는 동안 덧붙인 다음 행은 다음 조회에서 읽는다.
+    while (offset >= 0 && static_cast<std::uint64_t>(offset) < signature.size_bytes) {
         const BoundedLineRead read = ReadBoundedJsonLine(input, &line);
         if (read.status == BoundedLineStatus::kEnd) break;
         if (read.status == BoundedLineStatus::kReadError) {
@@ -1333,6 +1333,7 @@ EventStorageRecoveryScan ScanActiveEventStorageFile(
             static_cast<std::uint32_t>(index.rows.size()), static_cast<std::uint32_t>(scan.skipped_corrupt_lines),
             EventIndexSecond(parsed.start_time_ms), EventIndexSecond(EventQueryEnd(parsed)), parsed.display_time_ms});
     }
+    if (offset < 0 || static_cast<std::uint64_t>(offset) != signature.size_bytes) index.complete = false;
     if (index.complete) {
         const auto by_id = [](const auto& a, const auto& b) {
             return std::tie(a.hash, a.offset) < std::tie(b.hash, b.offset);
@@ -1371,15 +1372,19 @@ std::shared_ptr<const EventFileIndex> ReadEventIndex(const EventStorageActiveFil
     }
     auto index = std::make_shared<EventFileIndex>();
     index->signature = signature;
-    index->recovery = ScanActiveEventStorageFile(signature.path, signature, *index, prefix.get());
-    if (index->recovery.status == "failed" ||
-        !SameActiveFileSignature(signature, ReadActiveFileSignature(signature.path))) {
-        index->complete = false;
-        return index;
-    }
-    if (index->complete && signature.exists && signature.path == EventStorageActivePath()) {
+    // 최초 색인을 읽을 때부터 제품 저장기의 연속 추가 여부를 추적한다.
+    const bool active = signature.exists && signature.path == EventStorageActivePath();
+    if (active) {
         std::lock_guard append_lock(g_event_append_mu);
         g_event_append = EventAppendSpan{signature, signature};
+    }
+    index->recovery = ScanActiveEventStorageFile(signature.path, signature, *index, prefix.get());
+    const auto after = ReadActiveFileSignature(signature.path);
+    const bool stable = SameActiveFileSignature(signature, after) ||
+                        (active && !index->unterminated && ConfirmedEventAppend(signature, after));
+    if (index->recovery.status == "failed" || !stable) {
+        index->complete = false;
+        return index;
     }
     bytes += index->rows.capacity() * sizeof(EventIdPosition);
     recent.push_front(index);
@@ -4683,6 +4688,7 @@ bool ReadEventHours(const std::filesystem::path& path, const std::vector<std::in
                     EventRecordQueryResult& result) {
     constexpr std::size_t cap = 2000;
     using Files = std::vector<EventStorageActiveFileSignature>;
+    bool ordered_archives = true;
     auto snapshot = [&]() {
         Files files{ReadActiveFileSignature(path)};
         std::string error;
@@ -4690,15 +4696,30 @@ bool ReadEventHours(const std::filesystem::path& path, const std::vector<std::in
         if (!error.empty()) return Files{};
         SortEventStorageArchivesNewestFirst(&archives);
         OrderRotatedEventFiles(path, archives);
-        for (const auto& archive : archives) files.push_back(ReadActiveFileSignature(archive.path));
+        for (const auto& archive : archives) {
+            if (!RotationKey(path, archive)) ordered_archives = false;
+            files.push_back(ReadActiveFileSignature(archive.path));
+        }
         return files;
     };
+    bool active_complete = false;
     const auto before = snapshot();
     if (before.empty()) return false;
     std::map<std::string, std::array<unsigned, 24>> counts;
     std::size_t total = 0;
+    // 파일 경계를 넘어 저장 역순으로 비교한다. 더 나중에 저장된 전날 기록이 있어야
+    // 그보다 앞선 시각 불명 행을 제외할 수 있다. 시계 역행이 발견되면 이 추론도 무효다.
+    std::optional<std::int64_t> newer, active_boundary;
+    bool inferred_old = false;
+    bool reversed = false;
     auto in_day = [&](std::int64_t ms) {
-        if (ms < 0) result.truncated = true;
+        if (ms < 0) {
+            if (ms == -1 && newer && *newer < hours.front()) inferred_old = true;
+            else result.truncated = true;
+            return false;
+        }
+        if (newer && ms > *newer) reversed = true;
+        newer = ms;
         return ms >= hours.front() && ms < hours.back();
     };
     auto count = [&](const std::string& line, std::int64_t ms) {
@@ -4715,9 +4736,15 @@ bool ReadEventHours(const std::filesystem::path& path, const std::vector<std::in
         if (file.error) return false;
         if (!file.exists) continue;
         const bool archive = file.path != before.front().path;
-        if (archive) ++result.archive_files_scanned;
+        if (archive) {
+            // 구형 파일 간에는 수정 시각과 이름만으로 저장 순서를 증명할 수 없다.
+            if (!result.archive_files_scanned) active_boundary = newer;
+            if (!ordered_archives) newer = active_boundary;
+            ++result.archive_files_scanned;
+        }
         result.file_exists = true;
         auto index = ReadEventIndex(file);
+        if (!archive) active_complete = index->complete && !index->unterminated;
         std::ifstream stream(file.path, std::ios::binary | std::ios::ate);
         if (!stream.good() || index->recovery.status == "failed") return false;
         std::string line;
@@ -4725,25 +4752,23 @@ bool ReadEventHours(const std::filesystem::path& path, const std::vector<std::in
             result.skipped_corrupt_lines += index->recovery.skipped_corrupt_lines + index->valid_tail;
             result.partial_line_count += index->recovery.partial_line_count + index->valid_tail;
             if (archive) result.archive_records_scanned += index->rows.size() - index->valid_tail;
-            // 색인은 ID 해시 순서다. 서버 시계의 역행과 관계없이 파일 위치로만 최신 행을 고른다.
-            using Position = std::pair<std::streamoff, std::int64_t>;
-            std::priority_queue<Position, std::vector<Position>, std::greater<Position>> candidates;
-            for (const auto& row : index->rows) {
-                if (index->valid_tail && row.valid_before + 1 == index->rows.size()) continue;
-                if (!in_day(row.display_time_ms)) continue;
-                candidates.emplace(row.offset, row.display_time_ms);
-                if (candidates.size() > cap - total) {
-                    candidates.pop();
-                    result.truncated = true;
-                }
+            // ID 순 색인에서 원래 순번을 복원한다. 임시 공간은 파일당 최대 4 MiB다.
+            std::vector<std::uint32_t> order(index->rows.size());
+            for (std::size_t i = 0; i < index->rows.size(); ++i) {
+                order[index->rows[i].valid_before] = static_cast<std::uint32_t>(i);
             }
-            while (!candidates.empty()) {
-                const auto [offset, time] = candidates.top();
-                candidates.pop();
-                stream.seekg(offset);
+            if (index->valid_tail) order.pop_back();
+            for (auto it = order.rbegin(); it != order.rend(); ++it) {
+                const auto& row = index->rows[*it];
+                if (!in_day(row.display_time_ms)) continue;
+                if (total == cap) {
+                    result.truncated = true;
+                    break;
+                }
+                stream.seekg(row.offset);
                 const auto read = ReadBoundedJsonLine(stream, &line);
                 if (read.status != BoundedLineStatus::kLine || !read.had_newline) return false;
-                count(line, time);
+                count(line, row.display_time_ms);
             }
         } else {
             // 색인 상한보다 긴 과거 파일도 앞부분의 오늘 기록을 빠뜨리지 않는다.
@@ -4768,11 +4793,15 @@ bool ReadEventHours(const std::filesystem::path& path, const std::vector<std::in
         }
     }
     const auto after = snapshot();
+    // 보관 파일은 모두 같아야 한다. 현재 파일은 완성된 행까지만 읽었고 제품의
+    // 연속 추가가 입증되면 시작 시점의 합계를 그대로 사용할 수 있다.
     if (before.size() != after.size() ||
-        !std::equal(before.begin(), before.end(), after.begin(), SameActiveFileSignature)) return false;
+        !std::equal(before.begin() + 1, before.end(), after.begin() + 1, SameActiveFileSignature)) return false;
+    if (!SameActiveFileSignature(before.front(), after.front()) &&
+        !(active_complete && ConfirmedEventAppend(before.front(), after.front()))) return false;
     result.limit = cap;
     result.matched_records = total;
-    if (result.partial_line_count) result.truncated = true;
+    if (result.partial_line_count || (inferred_old && reversed)) result.truncated = true;
     for (const auto& [id, bins] : counts) {
         std::ostringstream out;
         out << "{\"channelId\":\"" << JsonEscape(id) << "\",\"hourly\":[";

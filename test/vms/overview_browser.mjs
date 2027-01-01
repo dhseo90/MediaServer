@@ -22,10 +22,10 @@ export async function checkOverview(browser,{runtime},isolate){
     try{await fn();console.log('PASS',name);}
     catch(e){failures.push(name);console.error('FAIL',name,e.message.slice(0,185));}
   };
-  let mode='idle',visit=0;
+  let mode='idle',visit=0,extra=false;
   const url=base+'/ops/dashboard';
   await page.route('**/ops/api/recordings/status',route=>route.fulfill({json:{enabled:true,degraded:false,channels:[]}}));
-  await page.route('**/ops/api/sources',route=>route.fulfill({json:{sources:[{sourceId:'9001',displayName:'서문 홀',enabled:true}]}}));
+  await page.route('**/ops/api/sources',route=>route.fulfill({json:{sources:[{sourceId:'9001',displayName:'서문 홀',enabled:true},...(extra?[{sourceId:'9002',displayName:'로비',enabled:true}]:[])]}}));
   await page.route('**/ops/api/source-health',route=>{
     if(mode==='failure'||mode==='denied')return route.fulfill({status:mode==='failure'?503:403,json:{ok:false}});
     const [status,reason]=({idle:['offline','no-subscriber'],fault:['offline','unreachable'],late:['stale','last-frame-aged'],
@@ -82,6 +82,45 @@ export async function checkOverview(browser,{runtime},isolate){
       assert.equal(await bars.count(),24);
       assert.deepEqual(await bars.allTextContents(),Array.from({length:24},(_,i)=>i+'시 '+prefix+(i===new Date(now).getHours()?n:0)+'건'));
     };
+    const history=(name,days)=>Array.from({length:20},(_,i)=>{
+      const stamp=days?now-days*86400000:42;
+      return JSON.stringify({...seed,eventId:name+i,startTime:stamp,updateTime:stamp,endTime:stamp,
+        timeBasis:days?'utc-ms':'media-pts-ms',timeAnchorUtcMs:0});
+    }).join('\n')+'\n';
+    const unknown=history('unknown',0),older=history('older',3),yesterday=history('yesterday',1);
+    for(const archived of [false,true])await check('older unknown records before yesterday, archive '+archived,async()=>{
+      const archive=file.replace(/\.jsonl$/,'.'+(now-3*86400000)+'.73.jsonl');
+      assert.notEqual(archive,file);
+      if(archived)fs.writeFileSync(archive,unknown,{flag:'wx'});
+      try{
+        extra=true;
+        fs.writeFileSync(file,(archived?'':unknown)+older+yesterday+data(5));
+        await load('good');
+        assert.deepEqual(await page.locator('[data-camera] td:last-child').allTextContents(),['5','0']);
+        assert.deepEqual(await page.locator('[data-hourly] rect title').allTextContents(),
+          Array.from({length:24},(_,i)=>i+'시 '+(i===new Date(now).getHours()?5:0)+'건'));
+      }finally{extra=false;if(archived)fs.unlinkSync(archive);}
+    });
+    for(const [label,rows] of [['adjacent',yesterday+unknown],['reversed',unknown+yesterday+older],
+      ['unknown at tail',older+unknown+yesterday+unknown]])await check('uncertain order '+label,async()=>{
+      fs.writeFileSync(file,rows+data(5));await load('good');await totals(5,'≥');
+    });
+    await check('no trustworthy count and a confirmed zero are distinct',async()=>{
+      const summary=u=>u.searchParams.has('hourBoundsMs');
+      fs.writeFileSync(file,data(5));
+      await page.route(summary,async route=>{
+        const response=await route.fetch(),body=await response.json();
+        Object.assign(body.records,{truncated:true,records:[],matchedRecords:0});
+        await route.fulfill({response,json:body});
+      });
+      try{
+        await load('good');
+        assert.equal(await page.locator('[data-camera] td').last().innerText(),'—');
+        assert.match(await page.locator('[data-hourly]').innerText(),/오늘 이벤트를 확인할 수 없습니다/);
+        assert.equal(await page.locator('[data-hourly] rect').count(),0);
+      }finally{await page.unroute(summary);}
+      fs.writeFileSync(file,yesterday);await load('good');await totals(0);
+    });
     await check('600 older records plus 5 today and unfiltered recents',async()=>{
       fs.writeFileSync(file,past+data(5));
       await load('good');

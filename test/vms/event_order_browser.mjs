@@ -208,6 +208,21 @@ export async function checkEventOrder(browser,{runtime},isolate) {
         assert.deepEqual(viewer.blocked,[]);
       }finally{await viewer.context.close();}
     });
+    await check('equal modification times do not order legacy archives',async()=>{
+      const start=1740000000000;
+      const query='order=newest&includeArchives=1&hourBoundsMs='+Array.from({length:25},(_,i)=>start+i*3600000).join(',');
+      write(1,'');write(2,'');
+      write(0,lines(Array.from({length:5},(_,i)=>({...row(i),timeBasis:'utc-ms'}))));
+      const legacy=key=>path.join(dir,name+'.legacy-'+key+ext);
+      for(const [key,value] of [['a',{...row(1),timeBasis:'media-pts-ms',timeAnchorUtcMs:0}],
+        ['z',{...row(2),timeBasis:'utc-ms',updateTime:start-1000}]]){
+        fs.writeFileSync(legacy(key),lines([value]),{flag:'wx'});
+        fs.utimesSync(legacy(key),1700000001,1700000001);
+      }
+      const page=await get(query);
+      assert.equal(page.matchedRecords,5);
+      assert.equal(page.truncated,true);
+    });
     assert.deepEqual(blocked,[]);
     assert.deepEqual(failures,[]);
   }finally{write(0,lines([template]));await context.close();}
