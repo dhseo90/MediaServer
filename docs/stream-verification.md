@@ -332,6 +332,8 @@ EVT-024의 기존 장시간 기대값은 단기 화면 관측으로 입증할 �
 
 제품 검토는 로컬·원격 Codex 모두 구현자와 이력을 공유하지 않는 읽기 전용 검토 맥락에서 수행한다. Codex는 승인 범위, 독립 기대값, 게시 후보 또는 동결한 staged Tree와 단일 부모 base, 후보 Tree와 전체 변경을 전달한다. 고정 diff 지문은 저장소 루트에서 `git diff --raw --no-abbrev --no-renames --no-ext-diff --ignore-submodules=none -z BASE CANDIDATE --`의 원바이트 SHA-256이다. 검토자는 두 Tree의 실제 내용 diff·전이 소비자·입력 파일과 원자료를 열어 판정한다. 추가 수정은 새 검토 대상으로 전달한다. 제품 인수가 나중에 실행되면 해당 결과도 별도 맥락에서 확인한 뒤 영수증 지문을 포함한 갱신 결정을 받는다.
 
+승인 원문과 결정 목록은 [후보 동결](development-methodology.md#중간-단계와-후보-동결) 때 한 번 게시한다. 중간 단위의 독립 검토 결론은 커밋 본문에 적으며 기능 승인으로 세지 않는다. 이 절의 지문·전이·소유자 대조는 동결 게시와 그 이후 판독에 적용한다.
+
 검토자가 반환한 공개 가능한 JSON 원문을 `test/fixtures/feature-reviews/<SHA-256>.json`에 보관한다. 호출자는 실제 도구의 배정·반환 이벤트를 비공개로 보존하고 별도 맥락·읽기 전용 배정·응답 출처·검토 대상을 대조한다. 공개 `delivery`와 두 context 참조는 원본에 대응하는 불투명 지문을 쓸 수 있다. [결정 목록](../test/fixtures/current_feature_attestations.json)의 기능별 행에는 이 전달에서 관측한 reviewer·implementationContext·reviewContext·delivery·target과 응답 지문을 넣는다. 원문 schema `media-server.independent-feature-review.v2`의 각 features 항목에 ID, 구현자, 범위·정의·파일 지문, 세 기대값과 검토 관측, 지적·해소 여부, 결정·근거와 영역별 실제 영수증 지문을 기록한다. 동일 후보의 묶음 검토도 기능별 판정과 실행 증거를 따로 적용한다. 실행 원문이나 검토 채팅 전체를 공개할 필요는 없다. 정확한 필드와 예시는 [검증기](../scripts/internal/current_feature_registry.mjs)와 [오프라인 계약](../scripts/internal/current_feature_registry.test.mjs)에 있다.
 
 역사 기능에 직접 연결되지 않은 공유 입력도 독립 소스 검토로 확정한 필수 소유자를 모두 유지한다. 같은 입력을 이후 기능이 추가로 사용하면 해당 기능의 기존 독립 검토 원본에 파일별 `sharedInputs`로 필수 소유자 전체(`required`)와 사용 근거(`reason`)를 기록한다. 모든 소유자의 변경 경로·현재 바이트·승인을 함께 검사한다. 추가 소비자 판정으로 선행 소유자나 신뢰 코드의 지문 결속을 대체할 수 없다.
