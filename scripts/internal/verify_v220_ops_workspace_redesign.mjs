@@ -8,7 +8,7 @@ const checks = [];
 const read = (path) => fs.readFileSync(path, 'utf8');
 const source = readWebRtcHttpServerBundle(read) +
   read('src/ingress/product_ui_server_pages.cpp');
-const css = read('src/ingress/product_ui_css.cpp');
+const css = read('src/ingress/product_ui_css.cpp') + read('frontend/src/ops-overview.css');
 const inventory = read('docs/project-feature-test-inventory.md');
 const stream = read('docs/stream-verification.md');
 const docs = read('docs/product-shell-component-examples.md');
@@ -49,7 +49,9 @@ check(
   'CSS defines responsive Ops workspace layout',
   [
     '.ops-workspace-hero',
-    '.ops-workspace-action-grid',
+    '.ops-home',
+    '.home-feed',
+    '.home-cameras',
     '.ops-workspace-diagnostic-grid',
     '.ops-workspace-event-grid',
     '@media (max-width: 760px)',

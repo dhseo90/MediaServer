@@ -738,6 +738,19 @@ async function cleanupSourceCrudFixture(sourceId) {
   await requestStatus(`/ops/api/sources/${encodeURIComponent(sourceId)}`, { method: "DELETE" }).catch(() => null);
 }
 
+// 사용자 수를 읽지 못해도 채널과 활성 세션은 별도로 확인한다. 조회 중 문구를 숫자로 인정하지 않는다.
+async function openHomeConfiguration(browser) {
+  await assertVisible(browser, ".ops-home #homeChannelCount", "홈 카메라 수");
+  await clickSelector(browser, ".home-more summary", "더보기");
+  await clickSelector(browser, '.home-more a[href="/ops/dashboard#configuration"]', "운영 구성");
+  await assertReady(browser, "/ops/dashboard", ".ops-diagnostic-summary .vms-summary:is([data-state=ready],[data-state=partial])");
+  await waitForResult(browser, `(() => {
+    const numeric = id => /^[0-9]+$/.test(document.getElementById(id)?.textContent.trim() || "");
+    return document.getElementById("opsDiagnosticSection")?.value === "configuration" &&
+      numeric("homeChannelCount") && numeric("homeActiveSessions");
+  })()`, ok => ok === true, "운영 구성의 등록 채널과 활성 세션");
+}
+
 async function assertOpsDashboardRuntimeHealthFlow(browser, context) {
   await assertReady(browser, "/ops/dashboard", '[data-testid="ops-dashboard-page"]');
   await setSelectValue(browser, "#opsDiagnosticSection", "summary", "운영 수치");
@@ -762,6 +775,7 @@ async function assertOpsDashboardRuntimeHealthFlow(browser, context) {
 
   await navigatePath(browser, "/ops/home");
   await assertReady(browser, "/ops/home", '[data-testid="ops-home-page"]');
+  await openHomeConfiguration(browser);
   await assertTextNotEqual(browser, "#homeChannelCount", "-", "home channel count");
   await assertTextNotEqual(browser, "#homeActiveSessions", "-", "home active session count");
   await assertTextNotEqual(browser, "#homeRuntimeText", "불러오는 중", "home runtime summary");
@@ -1865,6 +1879,7 @@ async function assertDashboardActiveVaRuntime(browser, viewId, vaRuleId, descrip
     })()`, value => value === true, `${description} dashboard active summary`);
     await navigatePath(browser, "/ops/home");
     await assertReady(browser, "/ops/home", '[data-testid="ops-home-page"]');
+    await openHomeConfiguration(browser);
     await waitForResult(
       browser,
       `
@@ -1872,7 +1887,7 @@ async function assertDashboardActiveVaRuntime(browser, viewId, vaRuleId, descrip
           const active = String(document.getElementById('homeActiveSessions')?.textContent || '').trim();
           const text = String(document.getElementById('homeRuntimeText')?.textContent || '');
           return {
-            ok: active && active !== '-' && active !== '0' && !text.includes('불러오는 중'),
+            ok: /^[1-9][0-9]*$/.test(active) && !text.includes('불러오는 중'),
             active,
             text,
           };

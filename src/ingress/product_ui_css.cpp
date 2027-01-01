@@ -597,13 +597,6 @@ std::string ProductUiCss() {
       background: color-mix(in srgb, var(--color-surface-raised) 96%, transparent);
       box-shadow: var(--shadow-sm);
     }
-    body.ops-shell .ops-workspace-action-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: var(--space-3);
-      align-items: stretch;
-    }
-    body.ops-shell .ops-workspace-action-grid > .section-card,
     body.ops-shell .ops-workspace-event-grid > .section-card {
       min-height: 100%;
     }
@@ -4927,7 +4920,6 @@ std::string ProductUiCss() {
       font-family: var(--font-mono);
     }
     @media (max-width: 760px) {
-      body.ops-shell .ops-workspace-action-grid,
       body.ops-shell .ops-workspace-diagnostic-grid,
       body.ops-shell .ops-workspace-event-grid,
       body.ops-shell .ops-command-flow-grid,

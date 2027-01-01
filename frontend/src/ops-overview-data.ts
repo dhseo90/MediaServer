@@ -19,15 +19,16 @@ function statusOf(health:Row|undefined) {
     default:return 'unknown';
   }
 }
-export type Camera=OpsCamera & {status:ReturnType<typeof statusOf>;fps?:number};
+export type Camera=OpsCamera & {status:ReturnType<typeof statusOf>;fps?:number;live?:string};
 export type Issue={kind:'lost'|'late'|'blocked'|'storage';camera?:string};
-export function overview(sources:Row,health:Row,events:Row,recording:Row,at:Date,allows:(sourceId:string)=>boolean) {
+export function overview(sources:Row,health:Row,events:Row,recording:Row,at:Date,allows:(sourceId:string)=>boolean,bindings?:Row) {
   const rows=list(sources.sources);
+  const views=list(bindings?.views);
   const states=list(health.sourceHealth);
   const channels=list(recording.channels);
   const cameras:Camera[]=[],issues:Issue[]=[];
   const seen=new Set<string>();
-  for(const {sourceId,canonicalSourceKey,displayName} of rows??[]){
+  for(const {sourceId,canonicalSourceKey,displayName,enabled} of rows??[]){
     if(typeof sourceId!=='string'||!sourceId||seen.has(sourceId)||!allows(sourceId))continue;
     seen.add(sourceId);
     const matches=states?.filter(item=>item.sourceId===sourceId);
@@ -35,7 +36,11 @@ export function overview(sources:Row,health:Row,events:Row,recording:Row,at:Date
     const status=statusOf(item);
     const name=typeof displayName==='string' && displayName.trim()?displayName:sourceId;
     const {fps}=object(item?.codec);
-    cameras.push({sourceId,name,status,canonicalSourceKey:typeof canonicalSourceKey==='string'?canonicalSourceKey:undefined,
+    // 라이브와 같은 서버 허용 목록에서만 고른다. 운영자에 대한 서버 판정을 별도로 추정하지 않는다.
+    const candidates=views?.filter(v=>enabled && v.sourceId===sourceId && typeof v.viewId==='string' && v.viewId);
+    const selected=candidates?.find(v=>v.viewId===sourceId)??candidates?.[0];
+    const live=selected?'/ops/live#'+new URLSearchParams({view:String(selected.viewId),start:'1'}):undefined;
+    cameras.push({sourceId,name,status,live,canonicalSourceKey:typeof canonicalSourceKey==='string'?canonicalSourceKey:undefined,
       fps:status==='live' && typeof fps==='number' && fps>0?fps:undefined});
     if(status==='lost'||status==='late')issues.push({kind:status,camera:name});
   }
@@ -64,9 +69,10 @@ export function overview(sources:Row,health:Row,events:Row,recording:Row,at:Date
   }
   const cameraError=!rows || cameras.length!==rows.length;
   const eventError=!records || object(page.storage).enabled===false;
-  const partial=cameraError || !states || states.length!==cameras.length || cameras.some(c=>c.status==='unknown') ||
+  const viewError=bindings!==undefined && !views;
+  const partial=viewError || cameraError || !states || states.length!==cameras.length || cameras.some(c=>c.status==='unknown') ||
     eventError || Number(page.skippedCorruptLines)>0 || Number(page.partialLineCount)>0 || !channels || typeof recording.enabled!=='boolean' ||
     (recording.enabled && (typeof recording.degraded!=='boolean'||channels.some(c=>typeof c.storageBlocked!=='boolean')));
-  return {at,cameras,cameraError,issues,partial,eventError,recent,hourly:complete?hourly:null,today:complete?today:null};
+  return {at,cameras,registered:rows?.length,cameraError,viewError,issues,partial,eventError,recent,hourly:complete?hourly:null,today:complete?today:null};
 }
 export type Overview=ReturnType<typeof overview>;

@@ -2139,64 +2139,9 @@ void AppendOpsEventsPage(std::ostringstream& out) {
 
 void AppendOpsHomePage(std::ostringstream& out) {
     out << R"(    <section id="vms-main-content" tabindex="-1" class="panel ops-workspace ops-workspace-home" data-ops-panel="home" data-testid="ops-home-page">
-      <div class="toolbar panel-title-toolbar ops-workspace-hero">
-        <div>
-          <h2>운영 홈</h2>
-          <p>구성, 런타임 상태, 위험 신호와 다음 조치를 한 화면에서 선택합니다.</p>
-        </div>
-        )" << RefreshIconButtonHtml("opsHomeRefresh", "button-secondary", "새로고침") << R"(
-      </div>
       <div data-vms-ops-summary="home" data-i18n-skip>
-      <div class="ops-workspace-action-grid">
-      <section class="section-card compact-card">
-        <div class="toolbar">
-          <div>
-            <h3>운영 구성</h3>
-            <p>등록된 구성입니다.</p>
-          </div>
-          <div id="homeConfigState" class="badge-row"><span class="chip">로딩 중</span></div>
-        </div>
-        <div class="grid">
-          <div class="metric-card"><span>등록 채널</span><strong id="homeChannelCount">-</strong></div>
-          <div class="metric-card"><span>VA 룰</span><strong id="homeVaRuleCount">-</strong></div>
-          <div class="metric-card"><span>이벤트 룰</span><strong id="homeEventRuleCount">-</strong></div>
-          <div class="metric-card"><span>사용자</span><strong id="homeUserCount">-</strong></div>
-        </div>
-        <p id="homeConfigText">불러오는 중</p>
-      </section>
-      <section class="section-card compact-card">
-        <div class="toolbar">
-          <div>
-            <h3>실시간 상태</h3>
-            <p>현재 상태입니다.</p>
-          </div>
-          <div id="homeRuntimeState" class="badge-row"><span class="chip">로딩 중</span></div>
-        </div>
-        <div class="status-stat-grid">
-          <div class="status-stat"><span>세션</span><strong id="homeActiveSessions">-</strong></div>
-          <div class="status-stat"><span>스트림</span><strong id="homeActiveStreams">-</strong></div>
-          <div class="status-stat"><span>분석 탭</span><strong id="homeAnalysisTaps">-</strong></div>
-          <div class="status-stat"><span>지연 탭</span><strong id="homeStaleTaps">-</strong></div>
-        </div>
-        <p id="homeRuntimeText">불러오는 중</p>
-      </section>
+        <p role="status">카메라 <span id="homeChannelCount">불러오는 중</span></p>
       </div>
-      </div>
-      <a class="button button-secondary" href="/ops/live">라이브 열기</a>
-      <section class="section-card compact-card" data-testid="ops-home-vlm-entry">
-        <div class="toolbar">
-          <div>
-            <h3>VLM 설치/연결 준비</h3>
-            <p>local runtime과 cloud opt-in 후보를 dry-run으로 비교합니다.</p>
-          </div>
-          <a class="button button-secondary" href="/ops/vlm">VLM 준비</a>
-        </div>
-        <div class="badge-row">
-          <span class="chip info">dry-run only</span>
-          <span class="chip">profile 저장 지원</span>
-          <span class="chip">runtime 호출 없음</span>
-        </div>
-      </section>
     </section>
 )";
 }

@@ -101,13 +101,16 @@ async function readPhoto({eventId,channelId,eventChannel,updateTime}:Match,signa
   return null;
 }
 
-export function SceneThumbnail({match}:{match:Match}) {
+export function SceneThumbnail({match,loading}:{match:Match;loading?:string}) {
   const {channelId,eventChannel,eventId,updateTime}=match;
   const marker=useRef<HTMLSpanElement>(null);
   const [url,setUrl]=useState<string|null>(null);
+  const [missing,setMissing]=useState(false);
+  const reserve=!!loading;
   useLayoutEffect(()=>{
     const row=marker.current?.parentElement;
     if (!row) return;
+    if(reserve)setMissing(false);
     let stop:(()=>void)|null=null;
     let release:(()=>void)|null=null;
     const hide=()=>{
@@ -121,7 +124,16 @@ export function SceneThumbnail({match}:{match:Match}) {
       if (!entries.some(entry=>entry.isIntersecting)) return hide();
       if (stop || document.hidden) return;
       let mediaChannel=channelId;
-      stop=requests.observe(channelId,s=>readPhoto({channelId,eventChannel,eventId,updateTime},s,c=>{mediaChannel=c;}),next=>{
+      // 홈 첫 장면의 크기가 뒤늦게 커져 아래 행의 요청을 취소하지 않도록 확인 중에도 자리를 둔다.
+      stop=requests.observe(channelId,async signal=>{
+        let photo:Blob|null=null;
+        try{
+          photo=await readPhoto({channelId,eventChannel,eventId,updateTime},signal,c=>{mediaChannel=c;});
+          return photo;
+        }finally{
+          if(reserve && !signal.aborted)setMissing(!photo);
+        }
+      },next=>{
         setUrl(next);
         release?.();
         release=null;
@@ -152,8 +164,8 @@ export function SceneThumbnail({match}:{match:Match}) {
       window.removeEventListener('pageshow',restore);
       document.removeEventListener('visibilitychange',visibility);
     };
-  },[channelId,eventChannel,eventId,updateTime]);
-  return <span ref={marker} className="ops-scene-slot" hidden={!url}>
-    {url && <img data-ops-scene-photo="" src={url} alt="" onError={()=>setUrl(null)} />}
+  },[channelId,eventChannel,eventId,updateTime,reserve]);
+  return <span ref={marker} className="ops-scene-slot" hidden={!url && (!reserve || missing)}>
+    {url?<img data-ops-scene-photo="" src={url} alt="" onError={()=>{setUrl(null);if(reserve)setMissing(true);}} />:!missing && loading}
   </span>;
 }

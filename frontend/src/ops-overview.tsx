@@ -13,7 +13,7 @@ function clock(date:Date) {
   return date.toTimeString().slice(0,8);
 }
 
-function useOverview(active:boolean){
+function useOverview(active:boolean,home:boolean){
   const [data,setData]=useState<Overview|'failed'|null>(null);
   const principal=useRef<string|null>(null);
   useEffect(()=>{
@@ -61,9 +61,10 @@ function useOverview(active:boolean){
         }catch{/* 다른 영역의 정상 응답은 계속 표시한다. */}
         return {};
       };
-      const [who,sources,health,events,recording]=await Promise.all([
+      const [who,sources,health,events,recording,bindings]=await Promise.all([
         read('/auth/whoami'),...(active?[read('sources'),read('source-health'),
-          read('events/status?order=newest&includeArchives=1&limit=500'),read('recordings/status')]:[]),
+          read('events/status?order=newest&includeArchives=1&limit='+(home?12:500)),read('recordings/status'),
+          ...(home?[read('/client/api/views')]:[])]:[]),
       ]);
       if(signal.aborted)return;
       const {username,role,authenticated,scopes,setupRequired,passwordChangeRequired,authMode}=object(who);
@@ -78,14 +79,14 @@ function useOverview(active:boolean){
         return;
       }
       principal.current=key;
-      if(active)setData(overview(sources,health,events,recording,new Date(),id=>allows('source:read:'+id)));
+      if(active)setData(overview(sources,health,events,recording,new Date(),id=>allows('source:read:'+id),bindings));
       timer=window.setTimeout(refresh,15000);
     };
     const hide=()=>{away=true;stop();};
     const show=()=>{away=false;void refresh();};
     const toggle=()=>document.hidden?stop():void refresh();
     const restore=(event:PageTransitionEvent)=>{if(event.persisted)show();};
-    const button=active?document.getElementById('opsDashboardRefresh'):null;
+    const button=active?document.getElementById(home?'opsHomeRefresh':'opsDashboardRefresh'):null;
     button?.addEventListener('click',refresh);
     document.addEventListener('visibilitychange',toggle);
     window.addEventListener('pagehide',hide);
@@ -100,7 +101,7 @@ function useOverview(active:boolean){
       window.removeEventListener('pageshow',restore);
       window.removeEventListener('ops-camera-access-ended',mediaFailure);
     };
-  },[active]);
+  },[active,home]);
   return data;
 }
 
@@ -176,26 +177,72 @@ function Dashboard({data,t,en}:{data:Overview;t:Label;en:boolean}){
   </div>;
 }
 
-export function OverviewPage({diagnostics,onToggle,children}:{diagnostics:boolean;onToggle:()=>void;children:ReactNode}){
+function Home({data,t,en}:{data:Overview;t:Label;en:boolean}){
+  const empty=!data.cameraError && !data.cameras.length;
+  return <div className="ops-home">
+    {(data.issues.length>0 || data.partial) && <div data-attention="" className="home-notice">
+      <a href="/ops/dashboard">{attention(data,t)} <span aria-hidden="true">→</span></a>
+    </div>}
+    <section className="overview-feed home-feed">
+      <div className="home-heading"><h3>{t('최근 이벤트','Recent events')}</h3>
+        <a href="/ops/events">{t('전체 보기','View all')}</a>
+      </div>
+      {empty?<div data-home-empty="">
+        <h3>{t('첫 카메라를 등록하세요','Add your first camera')}</h3>
+        <a href="/ops/sources">{t('채널에서 등록하기','Add a camera in Channels')} →</a>
+      </div>:data.recent.length?data.recent.map((row,index)=>{
+        const time=row.time?new Date(row.time):null;
+        const date=time && time.toDateString()!==data.at.toDateString()?time.toLocaleDateString(en?'en-US':'ko-KR')+' ':'';
+        return <a data-home-event="" key={row.href} href={row.href}>
+          {row.photo && <SceneThumbnail match={row.photo} loading={index===0?t('사진 확인 중','Loading photo'):undefined}/>}
+          <span className="overview-event"><strong>{eventLabel(row.event.eventType??'',en)}</strong><span>{row.camera}</span></span>
+          <time dateTime={time?.toISOString()}>{time?date+clock(time):'—'}</time>
+        </a>;
+      }):<p>{data.eventError||data.cameraError||!data.hourly?t('최근 이벤트를 확인할 수 없습니다.','Recent events unavailable.'):t('최근 이벤트가 없습니다.','No recent events.')}</p>}
+    </section>
+    <section className="home-cameras">
+      <div className="home-heading"><h3>{t('등록 카메라','Registered cameras')} <span id="homeChannelCount">{data.registered??'—'}</span></h3>
+        <a href="/ops/dashboard">{t('상태 보기','View status')}</a>
+      </div>
+      {data.cameras.map(camera=>{
+        const contents=<><strong>{camera.name}</strong><State camera={camera} t={t}/></>;
+        return camera.live?<a key={camera.sourceId} href={camera.live} data-home-camera="">{contents}<span aria-hidden="true">›</span></a>:
+          <div key={camera.sourceId} data-home-camera="">{contents}<small>{data.viewError?t('라이브 확인 불가','Live status unavailable'):t('라이브 없음','No live view')}</small></div>;
+      })}
+      {data.registered && !data.cameras.length?<p>{t('카메라를 보려면 조회 권한이 필요합니다.','Camera access required.')}</p>:
+        data.cameraError?<p>{t('일부 카메라를 확인할 수 없습니다.','Camera list unavailable.')}</p>:
+        empty && <p>{t('등록된 카메라가 없습니다.','No cameras registered.')}</p>}
+    </section>
+  </div>;
+}
+
+export function OverviewPage({home,diagnostics,onToggle,children}:{home:boolean;diagnostics:boolean;onToggle:()=>void;children:ReactNode}){
   const en=useEnglish();
   const t:Label=(ko,english)=>en?english:ko;
-  const data=useOverview(!diagnostics);
+  const data=useOverview(!diagnostics,home);
   const host=document.getElementById('console-toolbar-host');
   const actions=<div className="overview-bar" data-i18n-skip>
-    <h2>{t('대시보드','Dashboard')}</h2>
+    <h2>{home?t('홈','Home'):t('대시보드','Dashboard')}</h2>
     {!diagnostics && data && typeof data==='object' && <time dateTime={data.at.toISOString()}>{clock(data.at).slice(0,5)}{t(' 기준','')}</time>}
-    <button type="button" id="opsDashboardRefresh" aria-label={t('새로고침','Refresh')} title={t('새로고침','Refresh')}>
+    <button type="button" id={home?"opsHomeRefresh":"opsDashboardRefresh"} aria-label={t('새로고침','Refresh')} title={t('새로고침','Refresh')}>
       <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
         <path d="M21 4v6h-6M21 10a9 9 0 1 0 0 5"/>
       </svg>
     </button>
-    <button type="button" id="opsOpenDiagnostics" aria-expanded={diagnostics} onClick={onToggle}>
+    {home?<details className="event-toolbar-more home-more">
+      <summary>{t('더보기','More')}</summary>
+      <div>
+        <a href="/ops/live">{t('라이브 열기','Open live')}</a>
+        <a href="/ops/dashboard#configuration">{t('운영 구성','Configuration')}</a>
+        <a data-testid="ops-home-vlm-entry" href="/ops/vlm">{t('VLM 준비','VLM setup')}</a>
+      </div>
+    </details>:<button type="button" id="opsOpenDiagnostics" aria-expanded={diagnostics} onClick={onToggle}>
       {diagnostics?t('돌아가기','Back'):t('진단','Diagnostics')}
-    </button>
+    </button>}
   </div>;
   return <>
     {host?createPortal(actions,host):actions}
-    {diagnostics?children:data && typeof data==='object'?<Dashboard data={data} t={t} en={en}/>:
+    {diagnostics?children:data && typeof data==='object'?home?<Home data={data} t={t} en={en}/>:<Dashboard data={data} t={t} en={en}/>:
       <p data-attention="" className="overview-message" role="status">{data==='failed'?t('접근 상태를 확인할 수 없습니다. 잠시 후 다시 확인합니다.','Unable to verify access. Retrying shortly.'):t('불러오는 중입니다.','Loading…')}</p>}
   </>;
 }

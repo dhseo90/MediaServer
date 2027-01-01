@@ -69,7 +69,7 @@ function useSummary(host: HTMLElement, dashboard: boolean) {
         void load('runtime', '/ops/api/runtime/status');
       }
     }
-    const button = document.getElementById(dashboard ? 'opsDashboardRefresh' : 'opsHomeRefresh');
+    const button = document.getElementById('opsDashboardRefresh');
     const leave = () => current?.abort();
     const restore = (event: PageTransitionEvent) => { if (event.persisted) refresh(); };
     button?.addEventListener('click', refresh);
@@ -86,8 +86,7 @@ function useSummary(host: HTMLElement, dashboard: boolean) {
   return { snapshot, diagnostics };
 }
 
-function Summary({ host, jump }: { host: HTMLElement; jump?:(id:string)=>void }) {
-  const dashboard = host.dataset.vmsOpsSummary === 'dashboard';
+function Summary({ host, jump, dashboard }: { host: HTMLElement; dashboard:boolean; jump:(id:string)=>void }) {
   const { snapshot, diagnostics } = useSummary(host, dashboard);
   const english = useEnglish();
   const t = (ko: string, en: string) => english ? en : ko;
@@ -162,8 +161,8 @@ function Summary({ host, jump }: { host: HTMLElement; jump?:(id:string)=>void })
           t('상세 진단 준비 중입니다.', 'Loading diagnostics.'))}</p>
       {!dashboard && <a href="/ops/dashboard">{t('운영 대시보드', 'Ops dashboard')}</a>}
       {dashboard && diagnostics === 'ready' && <>
-        <button type="button" onClick={() => jump?.('ops-root-cause')}>{t('문제 원인', 'Root causes')}</button>
-        <button type="button" onClick={() => jump?.('ops-incident-timeline')}>{t('인시던트 흐름', 'Incident timeline')}</button>
+        <button type="button" onClick={() => jump('ops-root-cause')}>{t('문제 원인', 'Root causes')}</button>
+        <button type="button" onClick={() => jump('ops-incident-timeline')}>{t('인시던트 흐름', 'Incident timeline')}</button>
       </>}
       <a href="/ops/events">{t('이벤트 진단', 'Event diagnostics')}</a>
     </div>
@@ -171,7 +170,8 @@ function Summary({ host, jump }: { host: HTMLElement; jump?:(id:string)=>void })
 }
 
 function Dashboard({host}:{host:HTMLElement}){
-  const {active,open,close}=useDiagnostics(host);
+  const home=host.dataset.vmsOpsSummary==='home';
+  const {active,configuration,open,close}=useDiagnostics(host);
   const [expired,setExpired]=useState(false);
   const en=useEnglish();
   useEffect(()=>{
@@ -186,12 +186,12 @@ function Dashboard({host}:{host:HTMLElement}){
     {en?'Access changed or could not be verified. ':'접근 권한이 변경되었거나 확인할 수 없습니다. '}
     <a href={location.pathname}>{en?'Reopen':'다시 열기'}</a>
   </p>;
-  return <OverviewPage diagnostics={active} onToggle={()=>active?close():open()}>
-    {active && <DiagnosticSections host={host}><Summary host={host} jump={open}/></DiagnosticSections>}
+  return <OverviewPage home={home} diagnostics={!home && active} onToggle={()=>active?close():open()}>
+    {active && <DiagnosticSections host={host}><Summary key={String(configuration)} host={host} dashboard={!configuration} jump={open}/></DiagnosticSections>}
   </OverviewPage>;
 }
 
 export function mountOpsSummary() {
   const host = document.querySelector<HTMLElement>('[data-vms-ops-summary]');
-  if (host) createRoot(host).render(host.dataset.vmsOpsSummary==='dashboard'?<Dashboard host={host}/>:<Summary host={host} />);
+  if (host) createRoot(host).render(<Dashboard host={host}/>);
 }

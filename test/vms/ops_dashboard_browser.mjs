@@ -29,9 +29,22 @@ async function unavailable(page,id,denied=false){
 export async function snapshot(page,isHome,action,phase='ready',failed=''){
   const start=process.hrtime.bigint().toString();
   const routes=isHome?[runtimePath,api+'sources',api+'rules/catalog',api+'users']:[runtimePath,health,events,api+'rules/catalog'];
+  if(isHome){
+    const [eventsRead]=await Promise.all([page.waitForResponse(r=>pathname(r)===events &&
+      new URL(r.url()).searchParams.get('limit')==='12'),action()]);
+    assert.equal(eventsRead.status(),200);
+    await page.locator('.ops-home').waitFor();
+    assert.equal(await page.locator('#homeActiveSessions,#homeUserCount,#homeVaRuleCount,#homeEventRuleCount').count(),0);
+    await page.locator('.home-more summary').click();
+  }
   const open=async()=>{
-    await action();
-    if(!isHome)await diagnosticView(page);
+    if(isHome){
+      await page.locator('.home-more a[href="/ops/dashboard#configuration"]').click();
+      assert.equal(await page.locator('#opsDiagnosticSection').inputValue(),'configuration');
+    }else{
+      await action();
+      await diagnosticView(page);
+    }
   };
   const received=await Promise.all([...routes.map(url=>page.waitForResponse(r=>pathname(r)===url &&
     (url!==events || new URL(r.url()).searchParams.get('limit')==='5'))),open()]);
@@ -200,7 +213,10 @@ async function capture(page,dir,name,width,language,theme,anchor=summary){
     [...el.querySelectorAll('dt,dd,a,button')].every(n=>n.scrollWidth<=n.clientWidth+1 && n.scrollHeight<=n.clientHeight+1)),
     name+' clipped summary '+width);
   const file='ops_dashboard-'+name+'-'+width+'-'+language+'.png';
-  return {file,width,language,theme,sha256:hash(await page.screenshot({path:path.join(dir,file),animations:'disabled'}))};
+  const url=new URL(page.url());
+  const route=url.pathname+url.hash;
+  if(name.startsWith('home-'))assert.equal(route,'/ops/dashboard#configuration');
+  return {file,route,width,language,theme,sha256:hash(await page.screenshot({path:path.join(dir,file),animations:'disabled'}))};
 }
 
 // 정상 응답 대조와 별개로 빈 목록, 단일 실패, 앞선 요청의 늦은 종료를 재현한다.

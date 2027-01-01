@@ -99,8 +99,9 @@ export async function checkOverview(browser,{runtime},isolate){
       await page.locator('.vms-summary[data-diagnostics=ready]').waitFor();
       const menu=page.locator('#opsDiagnosticSection');
       const options=await menu.locator('option').evaluateAll(items=>items.map(item=>item.value));
-      assert.equal(options.length,27);
-      for(const id of options.slice(1)){
+      assert.equal(options.length,28);
+      assert.deepEqual(options.slice(0,2),['summary','configuration']);
+      for(const id of options.slice(2)){
         await menu.selectOption(id);
         const shown=page.locator('#opsDiagnostics [data-ops-diagnostic-section]:visible');
         assert.equal(await shown.count(),1,id);

@@ -160,7 +160,7 @@ function hashSelection() {
   // 이전 주소에서 내부 조작 또는 표시 요소에 직접 연결한 경우도 그 영역을 연다.
   let id: string;
   try { id = decodeURIComponent(fragment); } catch { return null; }
-  if (Object.hasOwn(panels, id)) return id;
+  if (id==='configuration' || Object.hasOwn(panels, id)) return id;
   const target = document.getElementById(id);
   const root = document.getElementById('opsDiagnostics');
   if (!target || !root?.contains(target)) return null;
@@ -186,7 +186,7 @@ function createSelection(host: HTMLElement) {
       return () => { listeners.delete(listener); };
     },
     get: () => selected,
-    open: (id = 'summary') => set(Object.hasOwn(panels, id) ? id : 'summary'),
+    open: (id = 'summary') => set(id==='configuration' || Object.hasOwn(panels, id) ? id : 'summary'),
     close: () => set(null),
   };
 }
@@ -221,7 +221,7 @@ export function useDiagnostics(host: HTMLElement) {
       window.removeEventListener('vms-dashboard-access-ended', selection.close);
     };
   }, [host, selection]);
-  return { active: current !== null, open: selection.open, close: selection.close };
+  return { active: current !== null, configuration: current === 'configuration', open: selection.open, close: selection.close };
 }
 
 function preparePane(section: HTMLElement, id: string, panel: Panel) {
@@ -336,7 +336,7 @@ export function DiagnosticSections({ host, children }: { host: HTMLElement; chil
       section.hidden = selected !== id;
       if (section.hidden) section.querySelectorAll('details[open]').forEach(node => node.removeAttribute('open'));
     }
-    root.hidden = !selected || selected === 'summary';
+    root.hidden = !selected || selected === 'summary' || selected === 'configuration';
     if (selected === 'ops-root-cause' || selected === 'ops-incident-timeline') {
       const section = document.getElementById(selected);
       section?.focus({ preventScroll: true });
@@ -370,8 +370,9 @@ export function DiagnosticSections({ host, children }: { host: HTMLElement; chil
     <label htmlFor="opsDiagnosticSection">{['진단 영역', 'Diagnostic section'][lang]}</label>
     <select id="opsDiagnosticSection" value={selected ?? 'summary'} onChange={event => selection.open(event.target.value)}>
       <option value="summary">{summaryTitle[lang]}</option>
+      <option value="configuration">{['운영 구성', 'Configuration'][lang]}</option>
       {Object.entries(panels).map(([id, panel]) => <option key={id} value={id}>{panel.title[lang]}</option>)}
     </select>
-    <div className="ops-diagnostic-summary" hidden={selected !== 'summary'}>{children}</div>
+    <div className="ops-diagnostic-summary" hidden={selected !== 'summary' && selected !== 'configuration'}>{children}</div>
   </div>;
 }

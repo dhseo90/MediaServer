@@ -6,10 +6,8 @@
   gap: var(--space-3);
 }
 .vms-summary-grid > section {
-  padding: clamp(14px, 2vw, 24px);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  padding: 14px 0;
+  border-top: 1px solid var(--vms-border);
 }
 .vms-summary h3, .vms-summary dd { margin: 0; }
 .vms-summary dl {
@@ -35,11 +33,4 @@
 #ops-root-cause:focus, #ops-incident-timeline:focus { outline: 2px solid var(--color-primary); }
 @media (max-width: 760px) {
   .vms-summary dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-.ops-diagnostic-summary .vms-summary-grid > section {
-  padding: 14px 0;
-  border: 0;
-  border-top: 1px solid var(--vms-border);
-  border-radius: 0;
-  background: transparent;
 }

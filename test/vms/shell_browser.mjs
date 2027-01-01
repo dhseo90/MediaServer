@@ -170,33 +170,43 @@ async function direct(session, base, route, status) {
 }
 
 // 녹화 작업공간으로 이동하기 전에 운영 홈 자체의 요약·상태와 폭을 보존한다.
-async function measureOperatorHome(page, expected) {
+export async function measureOperatorHome(page, expected=[...opsLinks,'/client/live']) {
   const viewport = page.viewportSize();
   const links = await menu(page,expected,'/ops/home');
   const home = page.locator('.ops-workspace-home[data-testid="ops-home-page"]');
-  // 서버 초기 마크업은 React가 교체한다. 실제 표시된 요약 격자와 두 이동 동작을 함께 본다.
-  const grid = home.locator('.vms-summary-grid');
+  // 홈의 두 영역과 두 이동 동작을 측정하고 운영 구성으로 이동해 원래 수치도 대조한다.
+  const grid = home.locator('.ops-home');
   await grid.waitFor();
+  await page.waitForFunction(()=>/^\d+$/.test(document.getElementById('homeChannelCount')?.textContent.trim()||''));
+  const count=await page.locator('#homeChannelCount').innerText();
+  await page.locator('.home-more summary').click();
+  await page.locator('.home-more a[href="/ops/dashboard#configuration"]').click();
   await page.waitForFunction(() => ['homeChannelCount','homeActiveSessions'].every(id =>
     /^\d+$/.test(document.getElementById(id)?.textContent.trim() || '')));
+  assert.equal(await page.locator('#homeChannelCount').innerText(),count);
+  assert(await page.locator('#homeActiveSessions').isVisible());
+  const runtime=await page.locator('#homeRuntimeText').innerText();
+  assert(runtime.trim());
+  await page.locator('nav a[href="/ops/home"]').click();
+  await grid.waitFor();
   const sizes = [];
   try {
     for (const width of [320,390,760,1180]) {
       await page.setViewportSize({width,height:900});
       await page.locator('header.app-chrome[data-vms-shell="'+(width<=860?'compact':'wide')+'"]').waitFor();
-      const state = await grid.evaluate(async node => {
+      const state = await grid.evaluate(async (node,runtime) => {
         await document.fonts.ready;
         const root = document.documentElement;
         const bounds = node.getBoundingClientRect();
         return {viewport:root.clientWidth,documentWidth:root.scrollWidth,left:bounds.left,right:bounds.right,
           gridWidth:node.clientWidth,contentWidth:node.scrollWidth,
           config:document.getElementById('homeChannelCount').innerText.trim(),
-          runtime:document.getElementById('homeRuntimeText').innerText.trim(),
-          actions:[...node.parentElement.querySelectorAll('.vms-summary-actions a')].map(a => ({
+          runtime,
+          actions:[...node.querySelectorAll('.home-heading a')].map(a => ({
             route:a.pathname,visible:a.checkVisibility({visibilityProperty:true}) && a.getBoundingClientRect().width>0
           }))};
-      });
-      assert.deepEqual(state.actions,['/ops/dashboard','/ops/events'].map(route => ({route,visible:true})));
+      },runtime);
+      assert.deepEqual(state.actions,['/ops/events','/ops/dashboard'].map(route => ({route,visible:true})));
       assert(state.config && state.runtime && state.gridWidth>0 && state.left>=0 &&
         state.right<=state.viewport && state.documentWidth<=state.viewport && state.contentWidth<=state.gridWidth,
         'operator home layout '+width+' '+JSON.stringify(state));

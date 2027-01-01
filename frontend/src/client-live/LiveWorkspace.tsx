@@ -276,7 +276,8 @@ export function LiveWorkspace({
       setTick(n => n + 1);
       if (embeddedViewId && autoStartEmbedded) {
         void controller.startTile(0, linkedView, 1);
-      } else if (switchingActiveTile) {
+      } else if (switchingActiveTile || (ops && autoStartEmbedded &&
+          new URLSearchParams(location.hash.slice(1)).get('start')==='1' && !tile.sessionId && !tile.pendingStart)) {
         void controller.startTile(targetIdx, linkedView, effectiveCount);
       }
     };
