@@ -1,0 +1,152 @@
+// 파일 용도: 격리 서버의 기록 순서, 페이지 경계와 운영 라이브 한 회 갱신을 실제 HTTP·브라우저에서 판정한다.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {seedEventRecordFixture} from '../../scripts/internal/v390_ui_case_runtime.mjs';
+import {roleContext} from './live_browser.mjs';
+
+const ids=rows=>rows.map(row=>row.eventId);
+const lines=rows=>rows.map(row=>JSON.stringify(row)+'\n').join('');
+const endpoint='/ops/api/events/status';
+
+export async function checkEventOrder(browser,{runtime},isolate) {
+  const {context,blocked}=await roleContext(browser,runtime,'admin',isolate);
+  const file=runtime.eventStoragePath,base=runtime.httpBase;
+  assert.equal(path.dirname(fs.realpathSync(file)),fs.realpathSync(runtime.temporaryRoot));
+  const {name,ext,dir}=path.parse(file);
+  const archive=n=>path.join(dir,name+'.1700000000000.'+(8+n)+ext);
+  const {sources}=JSON.parse(fs.readFileSync(runtime.registrySeedPayloadPaths.sources));
+  const sourceId=sources.find(s=>s.enabled && s.kind==='file').sourceId;
+  const template=seedEventRecordFixture(file,{sourceId,eventId:'seed'});
+  const row=i=>({...template,eventId:'order-'+i,startTime:1740000000000+i,updateTime:1740000000000+i,endTime:1740000000000+i});
+  const write=(n,data)=>{
+    const target=n?archive(n):file;
+    fs.writeFileSync(target,data,{mode:0o600});
+    if(n)fs.utimesSync(target,1700000000,1700000000);
+  };
+  const failures=[];
+  async function check(label,fn) {
+    try{await fn();console.log('PASS',label);}
+    catch(error){failures.push(label);console.error('FAIL',label,error.message.slice(0,250));}
+  }
+  const get=async(query,status=200)=>{
+    const response=await context.request.get(base+endpoint+'?'+query);
+    assert.equal(response.status(),status,query);
+    if(status===200)return (await response.json()).records;
+  };
+  async function feed() {
+    const page=await context.newPage(),requests=[],bodies=[];
+    let start;
+    page.on('request',request=>{
+      const url=new URL(request.url());
+      if(url.pathname!==endpoint || url.searchParams.has('channelId'))return;
+      start??=performance.now();
+      requests.push(url.search);
+      bodies.push(request.response().then(async r=>{assert.equal(r.status(),200);return (await r.body()).length;}));
+    });
+    try{
+      await page.goto(base+'/ops/live',{waitUntil:'domcontentloaded'});
+      const dock=page.locator('#liveDockEvents');
+      await dock.locator('a.live-event-open, p').first().waitFor({state:'attached'});
+      await page.waitForFunction(()=>document.querySelector('#liveDockEvents a.live-event-open') ||
+        /일부|Partial|최근 이벤트가 없|No recent events/.test(document.querySelector('#liveDockEvents')?.innerText));
+      const elapsedMs=performance.now()-start;
+      const bytes=(await Promise.all(bodies)).reduce((sum,n)=>sum+n,0);
+      const items=await dock.locator('a.live-event-open').evaluateAll(nodes=>nodes.map(a=>new URLSearchParams(a.hash.slice(1)).get('eventId')));
+      console.log(JSON.stringify({requests:requests.length,bytes,elapsedMs,first:items[0],last:items.at(-1)}));
+      return {items,requests,text:await dock.innerText()};
+    }finally{await page.close();}
+  }
+  try{
+    const many=Array.from({length:12000},(_,i)=>row(i));
+    write(1,lines(many.slice(0,4000)));write(2,lines(many.slice(4000,8000)));write(0,lines(many.slice(8000)));
+    await check('live 12000 newest twelve and stop',async()=>{
+      const {items,requests}=await feed();
+      assert.deepEqual(items,ids(many.slice(-12).reverse()));
+      assert.equal(requests.length,1);
+      assert.equal(new URLSearchParams(requests[0]).get('limit'),'12');
+    });
+    const outside={...row(12000),channelId:'outside',sourceId:'outside',streamId:'outside'};
+    write(0,lines(Array.from({length:1100},(_,i)=>({...outside,eventId:'outside-'+i}))));
+    await check('bounded partial feed',async()=>{
+      const {items,requests,text}=await feed();
+      assert.deepEqual(items,[]);
+      assert.match(text,/일부|Partial/);
+      assert.deepEqual(requests.map(q=>Number(new URLSearchParams(q).get('offset'))),[0,12,512]);
+    });
+    // 기록 시각은 저장 순서와 일부러 반대로 둔다.
+    const rows=Array.from({length:63},(_,i)=>({...row(63-i),channelId:i%3?sourceId:'other',snapshotPath:i%2?'':'test.jpg'}));
+    const active=rows.slice(46),recent=rows.slice(21,46),old=rows.slice(0,21);
+    const stored=lines(active.slice(0,7))+'broken\n'+lines(active.slice(7));
+    write(1,lines(old));write(2,lines(recent));write(0,stored+'{"eventId":');
+    const newest=rows.slice().reverse(),args='includeArchives=1&limit=25&order=newest';
+    await check('unchanged default and archive order',async()=>{
+      const page=await get('includeArchives=1&limit=100');
+      assert.deepEqual(ids(page.records),ids([...active,...old,...recent]));
+      assert.equal(page.hasMore,false);
+      assert.deepEqual(ids((await get('limit=25')).records),ids(active));
+    });
+    await check('latest across archive, corrupt and unfinished lines',async()=>{
+      const page=await get(args);
+      assert.equal(page.records[0].eventId,newest[0].eventId);
+      assert.deepEqual(ids(page.records),ids(newest.slice(0,25)));
+      assert.equal(page.partialLineCount,1);assert.equal(page.skippedCorruptLines,2);
+      // 기존 통계에서 파일 수는 열거한 후보 수이고 행 수는 실제로 판독한 자료 수다.
+      assert.equal(page.archiveFilesScanned,2);
+      assert.equal(page.archiveRecordsScanned,9);
+      assert.deepEqual(ids((await get('order=newest&limit=25')).records),ids(active.slice().reverse()));
+    });
+    await check('valid JSON without newline is still being written',async()=>{
+      write(0,stored+JSON.stringify(row(100)));
+      assert.deepEqual(ids((await get(args)).records),ids(newest.slice(0,25)));
+      fs.appendFileSync(file,'\n');
+      assert.equal((await get(args)).records[0].eventId,'order-100');
+      write(0,stored);
+    });
+    await check('no skips or duplicates',async()=>{
+      const all=[];
+      for(const offset of [0,25,50]){
+        const p=await get(args+'&offset='+offset);
+        assert.equal(p.offset,offset);assert.equal(p.hasMore,offset<50);
+        if(p.hasMore)assert.equal(p.nextOffset,offset+25);
+        all.push(...ids(p.records));
+      }
+      assert.deepEqual(all,ids(newest));
+    });
+    await check('channel and evidence',async()=>{
+      const p=await get(args+'&channelId='+sourceId+'&evidence=snapshot');
+      assert.deepEqual(ids(p.records),ids(newest.filter(r=>r.channelId===sourceId && r.snapshotPath)));
+    });
+    for(const q of ['order=','order=oldest','order=newest&order=newest','order=Newest']){
+      await check('invalid '+q,()=>get(q,400));
+    }
+    await check('offset follows newly appended record',async()=>{
+      write(0,stored);
+      const first=await get(args);
+      fs.appendFileSync(file,lines([row(99)]));
+      const next=await get(args+'&offset='+first.nextOffset);
+      assert.equal(next.records[0].eventId,first.records.at(-1).eventId);
+      assert.deepEqual(ids(next.records),ids(newest.slice(24,49)));
+      assert.equal((await get(args)).records[0].eventId,'order-99');
+    });
+    await check('events list and Next',async()=>{
+      write(0,lines(active));
+      const page=await context.newPage();
+      try{
+        await page.goto(base+'/ops/events');
+        const buttons=page.locator('[data-open-event]');
+        const read=()=>buttons.evaluateAll(nodes=>nodes.map(n=>n.dataset.openEvent));
+        await buttons.first().waitFor();
+        assert.deepEqual(await read(),ids(active.slice().reverse()));
+        await page.locator('#eventRecordsIncludeArchives').check();
+        await page.locator('[data-open-event="'+newest[24].eventId+'"]').waitFor();
+        assert.deepEqual(await read(),ids(newest.slice(0,25)));
+        await page.getByRole('button',{name:/^(다음|Next)$/}).first().click();
+        await page.locator('[data-open-event="'+newest[25].eventId+'"]').waitFor();
+        assert.deepEqual(await read(),ids(newest.slice(25,50)));
+      }finally{await page.close();}
+    });
+    assert.deepEqual(blocked,[]);
+    assert.deepEqual(failures,[]);
+  }finally{write(0,lines([template]));await context.close();}
+}

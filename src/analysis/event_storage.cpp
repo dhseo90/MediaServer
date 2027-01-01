@@ -26,12 +26,14 @@
 #endif
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <future>
 #include <functional>
 #include <system_error>
 #include <cctype>
 #include <chrono>
+#include <charconv>
 #include <cmath>
 #include <condition_variable>
 #include <cstdio>
@@ -274,6 +276,53 @@ BoundedLineRead ReadBoundedJsonLine(std::istream& input, std::string* line,
     }
     return {BoundedLineStatus::kReadError, false};
 }
+
+// 조회 중 기록이 추가되어도 파일을 열 때의 끝까지만 읽는다.
+class ReverseEventLineReader {
+public:
+    explicit ReverseEventLineReader(std::ifstream& input) : input_(input), unread_(input.tellg()) {}
+
+    BoundedLineRead Next(std::string* line, const std::function<bool()>& cancelled) {
+        if (unread_ < 0) return {BoundedLineStatus::kReadError, false};
+        line->clear();
+        bool too_long = false;
+        bool terminated = true;
+        while (unread_ > 0 || available_ > 0) {
+            if (available_ == 0) {
+                if (cancelled && cancelled()) return {BoundedLineStatus::kCancelled, false};
+                available_ = static_cast<std::size_t>(
+                    std::min<std::streamoff>(unread_, block_.size()));
+                unread_ -= available_;
+                input_.seekg(unread_);
+                if (!input_.read(block_.data(), static_cast<std::streamsize>(available_))) {
+                    return {BoundedLineStatus::kReadError, false};
+                }
+            }
+            const char ch = block_[--available_];
+            if (at_file_end_) {
+                at_file_end_ = false;
+                if (ch == '\n') continue;
+                terminated = false;
+            }
+            if (ch == '\n') break;
+            if (line->size() < kMaxEventRecordLineBytes) line->push_back(ch);
+            else too_long = true;
+        }
+        if (too_long) return {BoundedLineStatus::kTooLong, terminated};
+        if (line->empty() && available_ == 0 && unread_ == 0) {
+            return {BoundedLineStatus::kEnd, false};
+        }
+        std::reverse(line->begin(), line->end());
+        return {BoundedLineStatus::kLine, terminated};
+    }
+
+private:
+    std::ifstream& input_;
+    std::streamoff unread_;
+    std::array<char, 16 * 1024> block_;
+    std::size_t available_{0};
+    bool at_file_end_{true};
+};
 
 std::string TrimCopy(std::string value) {
     while (!value.empty() && std::isspace(static_cast<unsigned char>(value.front())) != 0) {
@@ -733,6 +782,35 @@ void SortEventStorageArchivesNewestFirst(std::vector<ArchiveFileInfo>* archives)
         }
         return lhs.modified_time > rhs.modified_time;
     });
+}
+
+// 같은 밀리초에 여러 번 회전하면 문자열 비교에서 9가 10보다 앞선다.
+// 생성기가 붙인 두 숫자를 비교하고, 예전 형식은 기존 수정 시각 순의 자리에 둔다.
+void OrderRotatedEventFiles(const std::filesystem::path& active, std::vector<ArchiveFileInfo>& files) {
+    using Rotation = std::pair<std::uint64_t, std::uint64_t>;
+    std::vector<std::pair<Rotation, ArchiveFileInfo>> rotated;
+    std::vector<std::size_t> positions;
+    const auto prefix = active.stem().string() + ".";
+    const auto suffix = active.extension().string();
+    for (std::size_t i = 0; i < files.size(); ++i) {
+        const auto name = files[i].path.filename().string();
+        if (name.size() <= prefix.size() + suffix.size()) continue;
+        const char* begin = name.data() + prefix.size();
+        const char* end = name.data() + name.size() - suffix.size();
+        Rotation key;
+        auto time = std::from_chars(begin, end, key.first);
+        if (time.ec != std::errc{} || time.ptr == end || *time.ptr != '.') continue;
+        auto seq = std::from_chars(time.ptr + 1, end, key.second);
+        if (seq.ec != std::errc{} || seq.ptr != end) continue;
+        positions.push_back(i);
+        rotated.emplace_back(key, std::move(files[i]));
+    }
+    std::stable_sort(rotated.begin(), rotated.end(), [](const auto& a, const auto& b) {
+        return a.first > b.first;
+    });
+    for (std::size_t i = 0; i < positions.size(); ++i) {
+        files[positions[i]] = std::move(rotated[i].second);
+    }
 }
 
 std::filesystem::path BuildArchivePath(const std::filesystem::path& active_path) {
@@ -3666,7 +3744,7 @@ public:
         cv_.notify_all();
     }
 
-    EventStorageSnapshot Snapshot(bool scan_files = true) const {
+    EventStorageSnapshot Snapshot(bool scan_files = true, bool refresh_recovery = true) const {
         const auto& config = core::GetAnalysisRuntimeConfig();
         EventStorageSnapshot snapshot;
         {
@@ -3701,7 +3779,7 @@ public:
         }
         if (scan_files) {
             ApplyFileStats(&snapshot);
-            ApplyRecoveryScan(&snapshot);
+            ApplyRecoveryScan(&snapshot, refresh_recovery);
         }
         return snapshot;
     }
@@ -4093,7 +4171,7 @@ private:
         }
     }
 
-    void ApplyRecoveryScan(EventStorageSnapshot* snapshot) const {
+    void ApplyRecoveryScan(EventStorageSnapshot* snapshot, bool refresh_recovery) const {
         if (snapshot == nullptr) {
             return;
         }
@@ -4103,12 +4181,12 @@ private:
         }
         const std::filesystem::path active_path(snapshot->active_path.empty() ? snapshot->path
                                                                               : snapshot->active_path);
-        const EventStorageRecoveryScan recovery = RecoveryScanForActivePath(active_path);
+        const EventStorageRecoveryScan recovery = RecoveryScanForActivePath(active_path, refresh_recovery);
         snapshot->skipped_corrupt_lines = recovery.skipped_corrupt_lines;
         snapshot->partial_line_count = recovery.partial_line_count;
         snapshot->last_recovery_time_ms = recovery.last_recovery_time_ms;
         snapshot->last_recovery_status = recovery.status;
-        if (recovery.file_exists) {
+        if (refresh_recovery && recovery.file_exists) {
             snapshot->active_file_size_bytes = recovery.file_size_bytes;
         }
         if (!recovery.last_error.empty()) {
@@ -4116,12 +4194,18 @@ private:
         }
     }
 
-    EventStorageRecoveryScan RecoveryScanForActivePath(const std::filesystem::path& path) const {
+    EventStorageRecoveryScan RecoveryScanForActivePath(const std::filesystem::path& path,
+                                                       bool refresh_recovery) const {
         const EventStorageActiveFileSignature signature = ReadActiveFileSignature(path);
         {
             std::lock_guard lock(recovery_mu_);
             if (recovery_scan_cached_ && SameActiveFileSignature(recovery_signature_, signature)) {
                 return recovery_scan_;
+            }
+            // 최신순 갱신은 마지막 전체 복구 결과를 표시해 추가 기록마다 전수 검사를 반복하지 않는다.
+            if (!refresh_recovery) {
+                if (recovery_scan_cached_ && recovery_signature_.path == signature.path) return recovery_scan_;
+                return {};
             }
         }
 
@@ -4243,7 +4327,7 @@ bool QueryEventRecordPath(const std::filesystem::path& path,
         if (error_message) *error_message = "event-query-cancelled";
         return false;
     }
-    std::ifstream input(path);
+    std::ifstream input(path, options.newest_first ? std::ios::binary | std::ios::ate : std::ios::in);
     if (!input.good()) {
         if (error_message != nullptr) {
             *error_message = "failed to open event storage file";
@@ -4251,13 +4335,16 @@ bool QueryEventRecordPath(const std::filesystem::path& path,
         return false;
     }
 
+    std::optional<ReverseEventLineReader> reverse;
+    if (options.newest_first) reverse.emplace(input);
     std::string line;
     while (true) {
         if (options.cancelled && options.cancelled()) {
             if (error_message) *error_message = "event-query-cancelled";
             return false;
         }
-        const BoundedLineRead read = ReadBoundedJsonLine(input, &line, options.cancelled);
+        const BoundedLineRead read = reverse ? reverse->Next(&line, options.cancelled)
+                                             : ReadBoundedJsonLine(input, &line, options.cancelled);
         if (read.status == BoundedLineStatus::kCancelled) {
             if (error_message) *error_message = "event-query-cancelled";
             return false;
@@ -4271,7 +4358,7 @@ bool QueryEventRecordPath(const std::filesystem::path& path,
             }
             return false;
         }
-        if (read.status == BoundedLineStatus::kTooLong) {
+        if (read.status == BoundedLineStatus::kTooLong || (options.newest_first && !read.had_newline)) {
             ++result->skipped_corrupt_lines;
             if (!read.had_newline) {
                 ++result->partial_line_count;
@@ -4347,7 +4434,7 @@ bool QueryEventRecords(const EventRecordQueryOptions& options,
         return false;
     }
     // 검색은 아래에서 같은 파일을 검증한다. 상태용 복구 전수 조회를 중복하지 않는다.
-    result->storage = Dispatcher().Snapshot(!options.search_facts_only);
+    result->storage = Dispatcher().Snapshot(!options.search_facts_only, !options.newest_first);
     const std::size_t limit = std::max<std::size_t>(1, options.limit);
     result->offset = options.offset;
     result->limit = limit;
@@ -4384,6 +4471,7 @@ bool QueryEventRecords(const EventRecordQueryOptions& options,
             return false;
         }
         SortEventStorageArchivesNewestFirst(&archives);
+        if (options.newest_first) OrderRotatedEventFiles(path, archives);
         result->archive_files_scanned = static_cast<std::uint64_t>(archives.size());
         result->file_exists = result->file_exists || !archives.empty();
         for (const auto& archive : archives) {
@@ -4399,11 +4487,13 @@ bool QueryEventRecords(const EventRecordQueryOptions& options,
         if (error_message) *error_message = "event-query-cancelled";
         return false;
     }
-    result->storage.skipped_corrupt_lines = result->skipped_corrupt_lines;
-    result->storage.partial_line_count = result->partial_line_count;
-    result->storage.last_recovery_time_ms = NowMs();
-    result->storage.last_recovery_status =
-        RecoveryStatusForCounts(result->skipped_corrupt_lines, result->partial_line_count);
+    if (!options.newest_first) {
+        result->storage.skipped_corrupt_lines = result->skipped_corrupt_lines;
+        result->storage.partial_line_count = result->partial_line_count;
+        result->storage.last_recovery_time_ms = NowMs();
+        result->storage.last_recovery_status =
+            RecoveryStatusForCounts(result->skipped_corrupt_lines, result->partial_line_count);
+    }
     result->next_offset = result->has_more ? options.offset +
         (options.search_facts_only ? result->search_facts.size() : result->records_json.size()) : options.offset;
 

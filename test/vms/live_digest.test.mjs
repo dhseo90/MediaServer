@@ -1,7 +1,7 @@
 // 파일 용도: 라이브 상태 카드의 한영 표시·등급과 공식 판독기의 채널·표시·비노출 거부 사례를 검증한다.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkOperatingDetail } from './live_browser.mjs';
+import { checkOperatingDetail, checkOpsFeedRequests } from './live_browser.mjs';
 import { buildViewerSummaryCards } from '../../frontend/src/client-live/live-types.ts';
 import * as runtime from '../../scripts/internal/v460_client_live_digest_oracle.mjs';
 
@@ -234,4 +234,15 @@ test('운영 상세는 정확한 이벤트 키와 언어를 요구하고 시나�
     {en:true},{title:'presence'},{text:'Live camera 1'},{text:'conflicting row'}]) {
     assert.throws(()=>read(patch),assert.AssertionError);
   }
+});
+
+test('첫 페이지 반복 조회와 후속 페이지 수를 구별하고 시청자 요청을 거부한다',()=>{
+  assert.throws(()=>checkOpsFeedRequests(false,1,2,true,true));
+  checkOpsFeedRequests(false,2,2,true,true);
+  checkOpsFeedRequests(false,2,0,false,false);
+  assert.throws(()=>checkOpsFeedRequests(false,2,1,true,true));
+  assert.throws(()=>checkOpsFeedRequests(false,2,2,true,false));
+  checkOpsFeedRequests(true,0,0,false,false);
+  assert.throws(()=>checkOpsFeedRequests(true,1,0,false,false));
+  assert.throws(()=>checkOpsFeedRequests(true,0,1,false,false));
 });

@@ -6266,7 +6266,9 @@ void AppendOpsShellScript(std::ostringstream& out,
         if (signal.aborted) return;
         const { eventParams, channelFilter, evidence, requested } = query;
         document.querySelector('[data-vms-integrations="alerts"]')?.reload?.();
-        const payload = await requestJson(`/ops/api/events/status?${eventParams.toString()}`, {signal}).then(async payload=>{
+        const listParams = new URLSearchParams(eventParams);
+        if (!requested && location.pathname === '/ops/events') listParams.set('order', 'newest');
+        const payload = await requestJson(`/ops/api/events/status?${listParams.toString()}`, {signal}).then(async payload=>{
           if (requested) payload.records=await linkedEventRecords(payload,new URLSearchParams(eventParams),requested,signal);
           return payload;
         }).catch(error => {

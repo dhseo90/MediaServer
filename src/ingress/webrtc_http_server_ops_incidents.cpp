@@ -685,7 +685,10 @@ std::string AnalysisEventPostStatusJson() {
 
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 28302 function
 std::string AnalysisEventStorageStatusJson() {
-    const auto snapshot = ObserveEventStorageForApplication();
+    return AnalysisEventStorageStatusJson(ObserveEventStorageForApplication());
+}
+
+std::string AnalysisEventStorageStatusJson(const EventStorageApplicationSnapshot& snapshot) {
     std::ostringstream out;
     out << "{"
         << "\"enabled\":" << (snapshot.enabled ? "true" : "false") << ","

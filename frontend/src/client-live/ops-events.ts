@@ -30,8 +30,10 @@ export function recentOpsEvents(previous:OpsLiveEvent[],records:EventRecord[],ca
       if(channel) byChannel.set(channel,byChannel.has(channel)?null:camera);
     }
   }
-  const latest=new Map<string,OpsLiveEvent>();
-  for(const record of records.slice().reverse()) {
+  // 페이지 사이에 새 기록이 추가돼도 앞에서 본 정확한 키는 한 번만 보인다.
+  const latest=new Map(previous.map(item=>[item.href,item]));
+  for(const record of records) {
+    if(latest.size===12) break;
     const {channelId,eventId,updateTime}=record ?? {};
     if (typeof channelId!=='string' || typeof eventId!=='string' || !eventId ||
         typeof updateTime!=='number' || !Number.isSafeInteger(updateTime)) continue;
@@ -49,8 +51,5 @@ export function recentOpsEvents(previous:OpsLiveEvent[],records:EventRecord[],ca
     latest.set(href,{event,camera:camera.name,time:absoluteTime(record,updateTime),href,
       photo:record.snapshotPath?{channelId:camera.sourceId,eventChannel:channelId,eventId,updateTime}:undefined});
   }
-  for(const item of previous) {
-    if (!latest.has(item.href)) latest.set(item.href,item);
-  }
-  return [...latest.values()].sort((a,b)=>(b.time ?? 0)-(a.time ?? 0)).slice(0,12);
+  return [...latest.values()];
 }

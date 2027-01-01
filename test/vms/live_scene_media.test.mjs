@@ -84,7 +84,7 @@ test('사진 조회 후보에는 공개 채널과 단일 파일 이름만 사용
   }
 });
 
-test('운영 라이브는 허용 카메라의 절대 시각을 최신순으로 병합하고 상세와 사진 키를 원래 기록에 결합한다',()=>{
+test('운영 라이브는 허용 카메라의 저장 역순과 절대 시각을 유지하고 상세와 사진 키를 원래 기록에 결합한다',()=>{
   const cameras=[
     {sourceId:'1',canonicalSourceKey:'file:a.mp4',name:'North lot'},
     {sourceId:'2',canonicalSourceKey:'rtsp:rtsp://internal.invalid/b',name:'East gate'},
@@ -94,16 +94,16 @@ test('운영 라이브는 허용 카메라의 절대 시각을 최신순으로 �
   const time=1_800_000_000_000;
   const row=(channelId,eventId,updateTime,fields={})=>({channelId,eventId,updateTime,eventType:'Intrusion',...fields});
   const first=recentOpsEvents([],[
-    row('1','shared',time-500),
+    row('rtsp:rtsp://internal.invalid/b','anchored',2600,{timeBasis:'media-pts-ms',timeAnchorUtcMs:time,timeAnchorPtsMs:600}),
+    row('2','shared',time+1000),
     row('unknown','unauthorized',time+3000),
     row('file:duplicated.mp4','ambiguous',time+3500),
-    row('1','no-clock',1500,{timeBasis:'media-pts-ms'}),
   ],cameras);
   const events=recentOpsEvents(first,[
     row('file:a.mp4','shared',time,{snapshotPath:'/private/photo.jpg'}),
-    row('2','shared',time+1000),
-    row('rtsp:rtsp://internal.invalid/b','anchored',2600,{timeBasis:'media-pts-ms',timeAnchorUtcMs:time,timeAnchorPtsMs:600}),
     row('1','shared',time-500),
+    row('1','shared',time-500),
+    row('1','no-clock',1500,{timeBasis:'media-pts-ms'}),
   ],cameras);
   assert.deepEqual(events.map(e=>[e.event.eventId,e.camera,e.time]),[
     ['anchored','East gate',time+2000],
@@ -118,4 +118,12 @@ test('운영 라이브는 허용 카메라의 절대 시각을 최신순으로 �
   assert.deepEqual(events[2].photo,{channelId:'1',eventChannel:'file:a.mp4',eventId:'shared',updateTime:time});
   assert.equal(events.filter(e=>e.photo).length,1);
   assert.equal(recentOpsEvents([],Array.from({length:20},(_,i)=>row('1',String(i),time+i)),cameras).length,12);
+});
+
+test('운영 라이브는 늦게 수신한 과거 시각의 기록을 첫 행에 남긴다',()=>{
+  const cameras=[{sourceId:'1',name:'Gate'}];
+  const at=i=>({channelId:'1',eventId:String(i),updateTime:1740000000000+i});
+  const first=recentOpsEvents([],[at(3),at(8)],cameras);
+  const next=recentOpsEvents(first,[at(8),at(7),at(9)],cameras);
+  assert.deepEqual(next.map(item=>item.event.eventId),['3','8','7','9']);
 });

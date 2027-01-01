@@ -125,7 +125,7 @@ export function LiveWorkspace({
   ops?: {
     preview: (viewId:string)=>string;
     events: {
-      state:'loading'|'ready'|'error';
+      state:'loading'|'ready'|'error'|'partial';
       items:{event:ClientEventItem;camera:string;time?:number;href:string;photo?:ReactNode}[];
     };
     recording: (view:ClientView)=>ReactNode;
@@ -997,6 +997,7 @@ export function LiveWorkspace({
                   ? t('갱신 중', 'Updating')
                   : feedState === 'error'
                     ? t('오류', 'Error')
+                    : feedState==='partial' ? t('일부 조회','Partial')
                     : feedDisabled
                       ? t('꺼짐', 'Off')
                       : recentEvents.length > 0
@@ -1014,6 +1015,7 @@ export function LiveWorkspace({
                   ? t('이벤트를 불러오는 중입니다.', 'Loading events…')
                   : feedState==='error'
                     ? t('이벤트를 불러오지 못했습니다. 연결 상태를 확인하세요.', 'Unable to load events.')
+                    : feedState==='partial' ? t('최근 기록 일부만 확인했습니다.', 'Partial results from recent records.')
                     : ops ? t('최근 이벤트가 없습니다.', 'No recent events.')
                       : t('선택한 채널의 최근 이벤트가 없습니다.', 'No recent events for this channel.')}</p>
               ) : (

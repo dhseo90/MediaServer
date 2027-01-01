@@ -133,7 +133,8 @@ function exactOpsFixture(runtime,cameras) {
   const outside={...first,channelId:'outside-ops-live',sourceId:'outside-ops-live',streamId:'outside-ops-live'};
   const older=Array.from({length:500},(_,i)=>({...outside,eventId:eventId+'-older-'+i,
     updateTime:updateTime-86400000+i}));
-  const rows=[...older,event,{...second,eventId,updateTime:updateTime-1,scenarioName:competitor},
+  const rows=[...older,...older.slice(0,12).map(row=>({...row,eventId:row.eventId+'-boundary'})),
+    {...second,eventId,updateTime:updateTime-1,scenarioName:competitor},event,
     {...first,eventId,updateTime,scenarioName:competitor},
     {...first,eventId:unauthorized,channelId:'outside-ops-live',sourceId:'outside-ops-live',updateTime:updateTime+1}];
   fs.appendFileSync(runtime.eventStoragePath,rows.map(row=>JSON.stringify(row)).join('\n')+'\n',{mode:0o600});
@@ -1217,6 +1218,13 @@ async function durationTiles(browser,runtime,admin,isolate,localIcePort,cameras,
   return {...proof,accountReturned:true};
 }
 
+export function checkOpsFeedRequests(viewer,firstPages,followups,exactFixture,secondPage){
+  if(exactFixture)assert(secondPage,'second page of unfiltered Ops events was not read');
+  assert(viewer?firstPages===0:firstPages>1,'repeated Ops list refresh missing or out of scope');
+  if(viewer)assert.equal(followups,0);
+  if(exactFixture)assert(followups>1,'missing continuation requests');
+}
+
 export async function checkLive(browser, handle, feature, isolateContext, localIcePort, checkDigests=false, captureInput) {
   const {runtime} = handle;
   const base = runtime.httpBase;
@@ -1317,10 +1325,13 @@ export async function checkLive(browser, handle, feature, isolateContext, localI
         const errors = [];
         page.on('pageerror', e => errors.push(e.name));
         const polls = [];
-        let opsPolls=0, secondPage=false;
+        let opsPolls=0, firstPages=0, secondPage=false;
         page.on('request', r => {
           const p = new URL(r.url());
           if (r.method() === 'GET' && /^\/client\/api\/views\/[^/]+\/events$/.test(p.pathname) && p.search === '?limit=6') polls.push(p.pathname);
+          if (r.method()==='GET' && p.pathname==='/ops/api/events/status' &&
+              p.searchParams.get('limit')==='12' && !p.searchParams.has('channelId') &&
+              p.searchParams.get('order')==='newest' && p.searchParams.get('offset')==='0') firstPages++;
           if (r.method()==='GET' && p.pathname==='/ops/api/events/status' &&
               p.searchParams.get('limit')==='500' && !p.searchParams.has('channelId')) {
             opsPolls++;
@@ -1336,13 +1347,13 @@ export async function checkLive(browser, handle, feature, isolateContext, localI
           await page.locator('nav.image-nav-tabs a[href="/client/dashboard"]').click();
           await page.waitForURL(base + '/client/dashboard');
         }
-        if(exactFixture)assert(secondPage,'second page of unfiltered Ops events was not read');
+        checkOpsFeedRequests(role==='viewer',firstPages,opsPolls,exactFixture,secondPage);
         const sampled = polls.length;
-        const sampledOps=opsPolls;
+        const sampledOps=opsPolls, sampledFirst=firstPages;
         assert(sampled > 1, 'repeated selected-view requests missing');
-        assert(role==='viewer'?sampledOps===0:sampledOps>1,'unscoped Ops feed must stay on the Ops route');
         await delay(5150);
         assert.equal(polls.length,sampled,'live event polling continued after leaving');
+        assert.equal(firstPages,sampledFirst,'Ops Live first page continued after leaving');
         assert.equal(opsPolls,sampledOps,'Ops Live event polling continued after leaving');
         const after = await resources(admin.request,base);
         assert.deepEqual(after,before);

@@ -13,11 +13,11 @@
     "src/client-dashboard.css": "0df7f19dea3e07fe11fcad3650ac22573d3bc46f73252100823b1fb4f508dcb5",
     "src/client-dashboard.tsx": "1a883298d83c4daf28d7a11f22298b3ff51b867b26613f8e936abbfe2032ceb9",
     "src/client-live/LiveSummaries.tsx": "334768ac1ab74befbc5482b765622f2a5d1d365324140842a1d102753c3919f7",
-    "src/client-live/LiveWorkspace.tsx": "1db942413cfcbaf3e3c89f5a6991d1b8f9bf5048fbd318b38fa7c84111196c27",
+    "src/client-live/LiveWorkspace.tsx": "957dfafddb919a226831e7f27f26b639811ef7a39fc20934cb149ab57312368f",
     "src/client-live/live-actions.ts": "acd966c64b48e5d96164c2a65a33b9359bdbeaf2d0e69dd6d39419b5b2763ea1",
     "src/client-live/live-console.css": "4044189e6382d579586cc7f1f0dc6fee89fa8653de419b0bcc08a7aa57872fdb",
     "src/client-live/live-types.ts": "919a469718376c8e66757f13177768e68e90cd89dbcdd346f26b8f5c03c778a9",
-    "src/client-live/ops-events.ts": "9fcf7e439372b9b1fe81be93851ad4bb371c508f01d5f6acb04cfc8a91ca3436",
+    "src/client-live/ops-events.ts": "d399c9d68f57cef0a05dbfdfc2936a56c3a385656f542c0d5e8d3e13fb57582d",
     "src/client-live/webrtc-session.ts": "01ec7752e58fc5295e9b66477ad25e6dd9be3afa2b70117250f2b3be74e5410b",
     "src/client-presets.tsx": "2bb8236bb976ee963fdc646a836d40ad9fe4e41f805fd50dbb77f309000b07ae",
     "src/client.tsx": "4b1b933f44873636b2a51251bb37224e6fc7ae55adc890bc1c3dbdf7aba0bda7",
@@ -32,7 +32,7 @@
     "src/navigation.css": "649a88ae09342ad56fe4e7a85796197b9ee2b593226bbf725c6475af881e7205",
     "src/navigation.tsx": "880abd112ee7d1e3fbd181de04e8fa5bf6fb89a65b9a469d8f6089995698570b",
     "src/ops-live-recordings.tsx": "019fe2d0ce4fb452407b3409db5c9f3db2e0b63fae3bffbd4b92a78ef32b2f06",
-    "src/ops-live.tsx": "7691b3aaed3ad312b964aadff3be3a733090b6a4d093da7f7421e79f64cd6690",
+    "src/ops-live.tsx": "7997df488f1fbdb0d64d9824d360f75ebcf1e26b98ae78c1530b737c9e575386",
     "src/ops-scene-media.ts": "368947903c95d7bd9a5ad56fa0c9022a47594c3a68c212e9aa11a681c2150d58",
     "src/ops-scene-thumbnail.tsx": "f2e3fad5f32eca9e9c2c754cfee749eed6561b64a202520b2bf95c7e54e06e4b",
     "src/ops-summary-data.ts": "25694de45e94161232453a4822f099e20c33cc72f3f5b405aeee50cb40ccce8d",
@@ -66,11 +66,11 @@
   },
   "outputs": {
     "THIRD_PARTY_NOTICES.txt": "98378de7c7af0d3d794289feaf07d65a1a8d0b730a4d77264cc9061616c060fe",
-    "dist/client/.vite/manifest.json": "ab576a94a0b56ef88cdc4279a2cf82f43f47d830c8e2f59fa98013c071b83e93",
+    "dist/client/.vite/manifest.json": "a83fafd518908713543f9827177bce1b23a22915c916d7c438017ca0a2efae47",
     "dist/client/assets/client-BGBYVllU.css": "a6d6282f0eaf88486c97b4aed2428785e8b851801ef218f342975f150948ce48",
-    "dist/client/assets/client-xppHVG4j.js": "03aebf73ce6a60c8703f25c70fba886e0b2d7da9cc1d11fbc4fb92e16a11119c",
-    "dist/ops/.vite/manifest.json": "162f97589516f1287e217697beeeb63630dd25dfd6c46e0d188d611582ed450f",
-    "dist/ops/assets/ops-DuHQCRTW.js": "1ef684d1af62eaf69619c8e543cc55232db0078c064a677ed68b935feadccebd",
+    "dist/client/assets/client-DSqcMW45.js": "6920a1f67d90091ab57cd047aea8e3bbd5653053a98c8de83328f66cb723da63",
+    "dist/ops/.vite/manifest.json": "97397abe0a3b45de78b496ee6cd37a94dc5b255586717a6522cab6edfd856ae1",
+    "dist/ops/assets/ops-CLCcAZ7D.js": "e0ae5599f273a0ce32a29617e2b8c7fab2f79100228651e3e10503319630d259",
     "dist/ops/assets/ops-NqZ4WCXu.css": "ee5c0bb251ea3a4648dea61ecad0c50a0d3050fdbc330d49a67977528710422b"
   }
 }

@@ -122,7 +122,8 @@ std::string UrlDecode(const std::string& value);
 std::string UrlEncode(const std::string& value);
 
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 153 prototype
-std::unordered_map<std::string, std::string> ParseQueryString(const std::string& raw);
+std::unordered_map<std::string, std::string> ParseQueryString(
+    const std::string& raw, std::set<std::string>* repeated_keys = nullptr);
 
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 173 prototype
 std::string JsonEscape(const std::string& value);
@@ -6910,6 +6911,7 @@ std::string AnalysisEventPostStatusJson();
 
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 28302 prototype
 std::string AnalysisEventStorageStatusJson();
+std::string AnalysisEventStorageStatusJson(const EventStorageApplicationSnapshot& snapshot);
 
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 28395 prototype
 bool ParseStrictInt64(const std::string& raw, std::int64_t* value);

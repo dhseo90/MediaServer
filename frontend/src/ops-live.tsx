@@ -18,7 +18,7 @@ function OpsLive() {
   const [bindings,setBindings]=useState<Binding[]>([]);
   const [bindingState,setBindingState]=useState<ViewState>('loading');
   const [phase,setPhase]=useState<ViewState>('loading');
-  const [events,setEvents]=useState<{cameras:OpsCamera[];state:ViewState;items:OpsLiveEvent[]}>();
+  const [events,setEvents]=useState<{cameras:OpsCamera[];state:ViewState|'partial';items:OpsLiveEvent[]}>();
   const [generation,retry]=useState(0);
   useEffect(()=>{
     const owner=new AbortController();
@@ -127,18 +127,21 @@ function OpsLive() {
       try {
         let items:OpsLiveEvent[]=[];
         let offset=0;
-        while (true) {
-          const query=new URLSearchParams({limit:'500',includeArchives:'1',offset:String(offset)});
+        let partial=false;
+        // 첫 화면은 12건만 읽는다. 허용 채널이 드문 경우에도 두 페이지까지만 더 찾는다.
+        for (const limit of ['12','500','500']) {
+          const query=new URLSearchParams({order:'newest',limit,includeArchives:'1',offset:String(offset)});
           const response=await opsGet('/ops/api/events/status?'+query,signal);
           if (!response.ok) throw Error('live events');
           const {records:page}=await response.json();
           if (!Array.isArray(page?.records) || typeof page.hasMore!=='boolean') throw Error('live events page');
           items=recentOpsEvents(items,page.records,eventCameras);
-          if (!page.hasMore) break;
+          partial=items.length<12 && page.hasMore;
+          if (!partial) break;
           if (!Number.isSafeInteger(page.nextOffset) || page.nextOffset<=offset) throw Error('live events offset');
           offset=page.nextOffset;
         }
-        if (!signal.aborted) setEvents({cameras:eventCameras,state:'ready',items});
+        if (!signal.aborted) setEvents({cameras:eventCameras,state:partial?'partial':'ready',items});
       } catch {
         if (!signal.aborted) setEvents({cameras:eventCameras,state:'error',items:[]});
       } finally {

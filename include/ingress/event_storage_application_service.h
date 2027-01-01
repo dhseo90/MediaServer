@@ -186,9 +186,11 @@ std::string ReadEventEvidenceReferenceForApplication(const std::string& object_j
 
 void DispatchEventRecordsForApplication(const EventStorageApplicationDispatchRequest& request);
 EventStorageApplicationSnapshot ObserveEventStorageForApplication();
+enum class EventReadOrder { Default, Newest };
 bool QueryEventRecordsForApplication(const EventStorageApplicationQueryOptions& options,
                                      EventStorageApplicationQueryResult* result,
-                                     std::string* error_message);
+                                     std::string* error_message,
+                                     EventReadOrder order = EventReadOrder::Default);
 bool CompactEventRecordsForApplication(const EventStorageApplicationQueryOptions& options,
                                        EventStorageApplicationCompactionResult* result,
                                        std::string* error_message);

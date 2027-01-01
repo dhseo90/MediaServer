@@ -580,7 +580,10 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                             return CorsForbiddenResponse();
                         }
 
-                        const auto query = ParseQueryString(request.query);
+                        std::set<std::string> repeated_query_keys;
+                        const bool ops_event_status = IsOpsEventStatusRoute(request.method, request.path);
+                        const auto query = ParseQueryString(request.query,
+                            ops_event_status ? &repeated_query_keys : nullptr);
                         const auto& config = GetWebRtcHttpRuntimeConfig();
                         const bool session_auth_mode = config.auth_mode == HttpAuthMode::Session ||
                                                        config.auth_mode == HttpAuthMode::Auto;
@@ -2350,7 +2353,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
 	                            return ok;
 	                        }
 
-	                        if (IsOpsEventStatusRoute(request.method, request.path)) {
+	                        if (ops_event_status) {
 	                            if (const auto auth_response = require_ops_principal(); auth_response.has_value()) {
 	                                return *auth_response;
 	                            }
@@ -2361,8 +2364,15 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
 	                                                    "Bad Request",
 	                                                    "{\"error\":\"" + JsonEscape(error_message) + "\"}");
 	                            }
+	                            auto read_order = EventReadOrder::Default;
+	                            if (const auto order = query.find("order"); order != query.end()) {
+	                                if (order->second != "newest" || repeated_query_keys.count("order")) {
+	                                    return JsonResponse(400, "Bad Request", R"({"error":"order must be newest and appear once"})");
+	                                }
+	                                read_order = EventReadOrder::Newest;
+	                            }
 	                            EventStorageApplicationQueryResult result;
-	                            if (!QueryEventRecordsForApplication(options, &result, &error_message)) {
+	                            if (!QueryEventRecordsForApplication(options, &result, &error_message, read_order)) {
 	                                return JsonResponse(500,
 	                                                    "Internal Server Error",
 	                                                    "{\"error\":\"" + JsonEscape(error_message) + "\"}");
@@ -2371,7 +2381,8 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
 	                                200,
 	                                "OK",
 	                                "{\"status\":\"ops-events\",\"storage\":" +
-	                                    AnalysisEventStorageStatusJson() + ",\"post\":" +
+	                                    (read_order == EventReadOrder::Newest ? AnalysisEventStorageStatusJson(result.storage)
+	                                                          : AnalysisEventStorageStatusJson()) + ",\"post\":" +
 	                                    AnalysisEventPostStatusJson() + ",\"records\":" +
 	                                    AnalysisEventRecordsJson(result) + "}");
 	                            ok.headers["Cache-Control"] = "no-store";

@@ -42,6 +42,18 @@ analysis::EventRecordQueryOptions ToCanonical(const EventStorageApplicationQuery
     return output;
 }
 
+// 기존 조회 전용 저장소에는 최신순을 요청할 수 없다. 기본 순서로 대체하지 않는다.
+template <typename Options>
+auto EnableNewestRead(Options& query, int) -> decltype(query.newest_first = true, bool()) {
+    query.newest_first = true;
+    return true;
+}
+
+template <typename Options>
+bool EnableNewestRead(Options&, long) {
+    return false;
+}
+
 EventStorageApplicationSnapshot FromCanonical(const analysis::EventStorageSnapshot& input) {
     EventStorageApplicationSnapshot output;
     output.enabled = input.enabled;
@@ -194,7 +206,8 @@ EventStorageApplicationSnapshot ObserveEventStorageForApplication() {
 
 bool QueryEventRecordsForApplication(const EventStorageApplicationQueryOptions& options,
                                      EventStorageApplicationQueryResult* result,
-                                     std::string* error_message) {
+                                     std::string* error_message,
+                                     EventReadOrder order) {
     if (result == nullptr) {
         if (error_message != nullptr) {
             *error_message = "result is required";
@@ -202,8 +215,17 @@ bool QueryEventRecordsForApplication(const EventStorageApplicationQueryOptions& 
         return false;
     }
     analysis::EventRecordQueryResult canonical;
-    const bool succeeded =
-        analysis::QueryEventRecords(ToCanonical(options), &canonical, error_message);
+    bool succeeded = false;
+    if (order == EventReadOrder::Newest) {
+        auto query = ToCanonical(options);
+        if (EnableNewestRead(query, 0)) {
+            succeeded = analysis::QueryEventRecords(query, &canonical, error_message);
+        } else if (error_message) {
+            *error_message = "newest event order unavailable";
+        }
+    } else {
+        succeeded = analysis::QueryEventRecords(ToCanonical(options), &canonical, error_message);
+    }
     result->storage = FromCanonical(canonical.storage);
     result->file_exists = canonical.file_exists;
     result->records_json = std::move(canonical.records_json);

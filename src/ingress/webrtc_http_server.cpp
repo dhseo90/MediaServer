@@ -105,7 +105,8 @@ std::string UrlEncode(const std::string& value) {
 }
 
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 153 function
-std::unordered_map<std::string, std::string> ParseQueryString(const std::string& raw) {
+std::unordered_map<std::string, std::string> ParseQueryString(
+    const std::string& raw, std::set<std::string>* repeated_keys) {
     std::unordered_map<std::string, std::string> out;
     std::size_t from = 0;
     while (from < raw.size()) {
@@ -115,6 +116,7 @@ std::unordered_map<std::string, std::string> ParseQueryString(const std::string&
             const std::size_t eq = pair.find('=');
             const std::string key = UrlDecode(pair.substr(0, eq));
             const std::string value = eq == std::string::npos ? std::string() : UrlDecode(pair.substr(eq + 1));
+            if (repeated_keys && out.count(key)) repeated_keys->insert(key);
             out[key] = value;
         }
         if (amp == std::string::npos) {
