@@ -92,7 +92,7 @@ export function mountNavigation() {
   const header = document.querySelector<HTMLElement>('header.app-chrome');
   const nav = header?.querySelector<HTMLElement>('nav.image-nav-tabs');
   if (!header || !nav?.querySelector('a[href]')) return;
-  if (['/ops/live','/ops/search','/ops/recordings','/ops/events','/client/live'].includes(location.pathname)) {
+  if (['/ops/live','/ops/search','/ops/recordings','/ops/events','/ops/dashboard','/client/live'].includes(location.pathname)) {
     header.dataset.console = location.pathname;
     const tools = document.createElement('div');
     tools.id = 'console-toolbar-host';

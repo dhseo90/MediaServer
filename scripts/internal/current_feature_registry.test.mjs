@@ -3690,7 +3690,7 @@ async function incidentPanelFixture(id,mutation,alter=()=>{}){
     location='/ops/dashboard';
     const values=[1+count,1,0,0,0,0,0,1,1],score=2+count++;
     for(const path of ['/ops/api/runtime/status','/ops/api/source-health','/ops/api/events/status'])calls.push({path,status:200,method:'GET'});
-    tabs.push({time,route:location,bars:count===1?[['sample 1 value 2','100%']]:[['sample 1 value 2','67%'],['sample 2 value 3','100%']],
+    tabs.push({time,route:location,bars:count===1?[['1: 2','100%']]:[['1: 2','67%'],['2: 3','100%']],
       badges:['sample '+count+'/12','page-session-only','longrun evidence 아님'],
       delta:'세션 '+(count===1?'변동 없음':'+1')+' · 스트림 변동 없음 · 분석 변동 없음 · 메타데이터 변동 없음',
       baseline:'baseline 1/1/0 · latest '+(score-1)+'/1/0 · source 1/1 · EventRecord 0'});
@@ -3714,6 +3714,10 @@ async function incidentPanelFixture(id,mutation,alter=()=>{}){
     alter(fixture);
   }
   const locator=(key,root='')=>{
+    if(key==='#opsOpenDiagnostics')return {getAttribute:()=> 'true'};
+    if(key==='#opsDiagnosticSection')return {waitFor(){},inputValue:()=> 'dashRuntimeTrendSparkline'};
+    if(key==='#dashRuntimeTrendSparkline')return {first(){return this;},evaluate:()=> 'dashRuntimeTrendSparkline'};
+    if(key.startsWith('[data-ops-diagnostic-section'))return {locator:()=>({waitFor(){},count:()=>0})};
     const get=()=>map.get(root+key)??map.get(key);
     const input=value=>{
       const name=({Input:'q',StartTime:'startTimeMs',EndTime:'endTimeMs',SourceFilter:'sourceId',RuleFilter:'ruleId',

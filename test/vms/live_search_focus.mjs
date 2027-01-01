@@ -19,7 +19,7 @@ import {checkSearch,prepareRecordingInput as prepareTimelineInput} from './searc
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const [suite,binaryArg]=process.argv.slice(2);
-assert(['live','search','timeline','events','event-order','recording-detail','event-lookup','event-lookup-clean','event-scale'].includes(suite),'live, search, timeline 또는 events, event-order, recording-detail, event-lookup, event-lookup-clean, event-scale과 네이티브 바이너리 경로가 필요합니다.');
+assert(['overview','ops-dashboard','live','search','timeline','events','event-order','recording-detail','event-lookup','event-lookup-clean','event-scale'].includes(suite),'overview, ops-dashboard, live, search, timeline 또는 events, event-order, recording-detail, event-lookup, event-lookup-clean, event-scale과 네이티브 바이너리 경로가 필요합니다.');
 const buildPath=fs.realpathSync(binaryArg);
 const [prefix]=fs.readFileSync(buildPath+'.native-sdk','utf8').split('\n');
 assert(fs.statSync(prefix).isDirectory());
@@ -43,9 +43,10 @@ async function isolate(context,base){
   return blocked;
 }
 
+const overview=suite==='overview',dashboard=suite==='ops-dashboard';
 const scale=suite==='event-scale',lookup=suite==='event-lookup' || suite==='event-lookup-clean';
 const detail=suite==='recording-detail';
-const order=suite==='event-order',live=suite==='live' || order || lookup,events=suite==='events';
+const order=suite==='event-order',live=suite==='live' || order || lookup || overview || dashboard,events=suite==='events';
 const captureEvidence=live && Boolean(process.env.VMS_CONSOLE_CAPTURES);
 const directory=fs.mkdtempSync(path.join(os.tmpdir(),'vms-live-search-'));
 process.env.MEDIA_SERVER_GST_CACHE_DIR=fs.mkdtempSync(path.join(directory,'gst-'));
@@ -67,7 +68,16 @@ try{
   const args=ownedUiChromeArgs(runtime.httpPort);
   browser=await playwright.chromium.launch({headless:true,chromiumSandbox:true,
     args:live?liveChromeArgs(args):args,executablePath:dependency.browserExecutable,env:secretStrippedProcessEnv()});
-  if(lookup){
+  if(overview){
+    const {checkOverview}=await import('./overview_browser.mjs');
+    await checkOverview(browser,handle,isolate);
+  }else if(dashboard){
+    const {checkDashboard,assertDashboardSamples}=await import('./ops_dashboard_browser.mjs');
+    const target=feature('VMS-OPS-DASHBOARD');
+    const results=await checkDashboard(browser,handle,target,isolate,localIce.port,directory);
+    assertDashboardSamples(results);
+    assert.equal(results.length,target.definition.uiCases.length);
+  }else if(lookup){
     const {checkEventLookup}=await import('./event_lookup_browser.mjs');
     await checkEventLookup(browser,handle,isolate,suite==='event-lookup-clean');
   }else if(scale){

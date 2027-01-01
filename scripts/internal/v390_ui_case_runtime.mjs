@@ -1,3 +1,4 @@
+import { dashboardTarget } from "../../test/vms/dashboard_navigation.mjs";
 import { expectedLiveDigestRow, liveDigestLabel, readLiveDigestDisplay } from "./v460_client_live_digest_oracle.mjs";
 // 파일 용도: exact 424 각 case의 fresh role session, runtime secret, persisted fixture snapshot/복구를 소유한다.
 
@@ -2026,6 +2027,7 @@ export async function observeVlmPanel(main,id,auxiliary){
 export async function observePageTrend({page,calls,reply}){
   const samples=[],origin=new URL(page.url()).origin;
   async function read(start,count){
+    await dashboardTarget(page,"#dashRuntimeTrendSparkline");
     await page.locator("#dashRuntimeTrendSparkline .runtime-spark-bar").nth(count-1).waitFor({state:"visible"});
     const display=await page.evaluate(()=>{
       const node=k=>document.getElementById("dashRuntimeTrend"+k);
@@ -2609,8 +2611,12 @@ export async function observeScope(item,context,browser,observed,{descriptor,req
       r.decision={...decision,target,before,after:mutationTextDigest(stableJson(current()))};
     }
     if(group==="operations"){
-      r.operation=r.route==="/ops/dashboard"?await observeOperation(main,id,request):
-        await visit(context.primaryRoleStatePath,"/ops/dashboard",p=>observeOperation(p,id,request));
+      const readPanel=async screen=>{
+        await dashboardTarget(screen.page,operationPanel(id).panel);
+        return observeOperation(screen,id,request);
+      };
+      r.operation=r.route==="/ops/dashboard"?await readPanel(main):
+        await visit(context.primaryRoleStatePath,"/ops/dashboard",readPanel);
     }
     if(group==="incidents"){
       const events=fs.readFileSync(descriptor.eventStoragePath,"utf8").split("\n").filter(Boolean).map(JSON.parse);
@@ -2699,16 +2705,18 @@ export async function observeScope(item,context,browser,observed,{descriptor,req
         };
         const first=await sample();
         const dashboard=await visit(context.primaryRoleStatePath,"/ops/dashboard",async p=>{
+          await dashboardTarget(p.page,"#dashIncidentTimeline");
           const body=await p.reply("/ops/api/source-health");
           const h=body.sourceHealth.find(x=>x.sourceId===r.source);
           const label=({offline:"오프라인",stale:"지연",connecting:"연결 중",live:"수신"})[h.status];
           const population=body.sourceHealth.map(s=>[s.sourceId,s.status]);
           const shown=body.sourceHealth.filter(s=>s.status!=="live").slice(0,3).includes(h);
           const text=shown?"소스 #"+r.source+" "+label:
-            "라이브 소스 "+population.filter(([,s])=>s==="live").length+"/"+population.length;
+            "영상 수신 "+population.filter(([,s])=>s==="live").length+"/"+population.length;
+          if(!shown)await dashboardTarget(p.page,"#dashRootCauseBadges");
           const panel=p.page.locator(shown?'#dashIncidentTimeline [data-incident-unit="source-health"] strong':
-            '#dashRootCauseBadges .chip').filter({hasText:text});
-          await panel.first().waitFor({state:"attached"});
+            '#dashRootCauseBadges .chip [data-ops-diagnostic-language=ko]').filter({hasText:text});
+          await panel.first().waitFor({state:"visible"});
           return {population,dashboard:(await panel.count())===1,visibleStatus:h.status,caption:await panel.first().textContent()};
         });
         r.viewer=await viewer(base);

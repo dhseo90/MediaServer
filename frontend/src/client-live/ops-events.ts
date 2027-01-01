@@ -23,7 +23,7 @@ function absoluteTime(record:EventRecord,updateTime:number):number|undefined {
   return Number.isSafeInteger(time) && time>1_000_000_000_000 && time<=8_640_000_000_000_000 ? time : undefined;
 }
 
-export function recentOpsEvents(previous:OpsLiveEvent[],records:EventRecord[],cameras:OpsCamera[]):OpsLiveEvent[] {
+export function recentOpsEvents(previous:OpsLiveEvent[],records:EventRecord[],cameras:OpsCamera[],limit=12):OpsLiveEvent[] {
   const byChannel=new Map<string,OpsCamera|null>();
   for(const camera of cameras) {
     for(const channel of new Set([camera.sourceId,camera.canonicalSourceKey])) {
@@ -33,7 +33,7 @@ export function recentOpsEvents(previous:OpsLiveEvent[],records:EventRecord[],ca
   // 페이지 사이에 새 기록이 추가돼도 앞에서 본 정확한 키는 한 번만 보인다.
   const latest=new Map(previous.map(item=>[item.href,item]));
   for(const record of records) {
-    if(latest.size===12) break;
+    if(latest.size>=limit) break;
     const {channelId,eventId,updateTime}=record ?? {};
     if (typeof channelId!=='string' || typeof eventId!=='string' || !eventId ||
         typeof updateTime!=='number' || !Number.isSafeInteger(updateTime)) continue;

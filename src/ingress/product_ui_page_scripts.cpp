@@ -67,13 +67,18 @@ void AppendOpsShellScript(std::ostringstream& out,
         chip: badge,
         renderBadges,
         renderRaw,
-        requestJson,
+        requestJson: requestProductJson,
         applyPrincipalVisibility,
         setSelectOptions,
         translateText,
         recordOpsAudit,
         renderOpsAuditTrail
       } = window.MediaServerUi;
+      let dashboardRequestSignal;
+      const requestJson = (url, options = {}) => requestProductJson(url,
+        activeOpsPage === 'dashboard' && dashboardRequestSignal && !options.signal
+          ? { ...options, signal: dashboardRequestSignal }
+          : options);
       const opsText = value => translateText ? translateText(value) : display(value);
       const opsHtml = value => escapeHtml(opsText(value));
       const opsContainsSensitiveSourceMaterial = value => {
@@ -178,7 +183,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         const maxValue = Math.max(1, ...values);
         return values.map((value, index) => {
           const height = Math.max(12, Math.round((value / maxValue) * 100));
-          return `<span class="runtime-spark-bar" style="height:${height}%" title="sample ${index + 1}: ${value}" aria-label="sample ${index + 1} value ${value}"></span>`;
+          return `<span class="runtime-spark-bar" style="height:${height}%" title="${index + 1}: ${value}" aria-label="${index + 1}: ${value}"></span>`;
         }).join('');
       };
       const renderDashboardRuntimeTrend = (runtime = {}, sourceHealth = {}, eventsStatus = {}) => {
@@ -189,7 +194,6 @@ void AppendOpsShellScript(std::ostringstream& out,
         const sparkline = document.getElementById('dashRuntimeTrendSparkline');
         if (sparkline) {
           sparkline.innerHTML = runtimeTrendSparklineHtml(dashboardRuntimeTrendSamples);
-          sparkline.setAttribute('aria-label', `runtime trend sparkline ${dashboardRuntimeTrendSamples.length} page-session-only samples`);
         }
         renderBadges('dashRuntimeTrendBadges', [
           { text: `sample ${dashboardRuntimeTrendSamples.length}/${MAX_RUNTIME_TREND_SAMPLES}` },
@@ -216,6 +220,24 @@ void AppendOpsShellScript(std::ostringstream& out,
           hash = Math.imul(hash, 16777619);
         }
         return `ops-${String(fallbackKey).replace(/[^a-z0-9]+/gi, '-').slice(0, 18).toLowerCase()}-${(hash >>> 0).toString(36)}`;
+      };
+      const dashboardLabel = (ko, en) =>
+        `<span data-i18n-skip data-ops-diagnostic-language="ko">${escapeHtml(ko)}</span><span data-i18n-skip data-ops-diagnostic-language="en">${escapeHtml(en)}</span>`;
+      const dashboardTechnical = content => `<details data-ops-diagnostic-technical><summary>${dashboardLabel('기술 정보', 'Technical information')}</summary>${content}</details>`;
+      const dashboardMetrics = (id, items) => {
+        const root = document.getElementById(id);
+        if (!root) return;
+        root.classList.add('ops-diagnostic-metrics');
+        root.innerHTML = items.map(([ko, en]) => `<span class="chip">${dashboardLabel(ko, en)}</span>`).join('');
+      };
+      const dashboardStatusText = (id, ko, en) => {
+        const root = document.getElementById(id);
+        if (root) root.innerHTML = dashboardLabel(ko, en);
+      };
+      const dashboardConnectionNeedsAttention = item => {
+        const reason = String(item?.reason || '');
+        return (item?.status === 'offline' && reason === 'unreachable') ||
+          (item?.status === 'stale' && (reason === 'last-frame-aged' || reason === 'metadata-aged'));
       };
       const dashboardSourceHealthItems = sourceHealth => Array.isArray(sourceHealth?.sourceHealth) ? sourceHealth.sourceHealth : [];
       const dashboardSourceHealthCounts = sourceHealth => {
@@ -281,8 +303,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         const publishSources = Array.isArray(runtime?.webrtcHttp?.publishSources) ? runtime.webrtcHttp.publishSources : [];
         const activeTaps = Array.isArray(matching.activeTaps) ? matching.activeTaps : [];
         const healthItems = dashboardSourceHealthItems(sourceHealth);
-        const healthCounts = dashboardSourceHealthCounts(sourceHealth);
-        const degradedSources = healthItems.filter(item => item.status !== 'live');
+        const degradedSources = healthItems.filter(dashboardConnectionNeedsAttention);
         const firstDegradedSource = degradedSources[0] || null;
         const recentEvents = Array.isArray(eventsStatus?.records?.records) ? eventsStatus.records.records : [];
         const storage = eventsStatus?.storage || {};
@@ -318,11 +339,10 @@ void AppendOpsShellScript(std::ostringstream& out,
         const sourceHealthLog = logEvidence('source health|last-frame-aged|metadata-aged|no-subscriber|no-egress-session|unreachable|waiting-video');
         return [
           {
-            level: degradedSources.length > 0 ? (healthCounts.offline > 0 ? 'bad' : 'warn') : 'info',
+            level: degradedSources.some(item => item.reason === 'unreachable') ? 'bad' : degradedSources.length > 0 ? 'warn' : 'info',
             title: degradedSources.length > 0 ? '라이브 소스 상태 확인 필요' : '라이브 소스 상태',
-            detail: degradedSources.length > 0
-              ? dashboardDegradedSourceIdentitySegments(degradedSources).join(' · ')
-              : dashboardSourceHealthStatusText(sourceHealth),
+            detail: [dashboardSourceHealthStatusText(sourceHealth),
+              ...dashboardDegradedSourceIdentitySegments(healthItems.filter(sourceHealthNeedsAction))].join(' · '),
             evidence: degradedSources.length > 0
               ? degradedSources.slice(0, 2).map(item => `프레임 ${dashboardSourceHealthAge(item.lastFrameAgeMs)} / 메타데이터 ${dashboardSourceHealthAge(item.lastMetadataAgeMs)}`).join(' · ')
               : healthItems.length ? '소스 상태가 정상 범위입니다.' : '소스 없음',
@@ -416,9 +436,9 @@ void AppendOpsShellScript(std::ostringstream& out,
         if (!output) return;
         output.hidden = false;
         output.innerHTML = `<strong>${escapeHtml(title)}</strong>
-          <ul>${rows.map(row => `<li>${escapeHtml(row)}</li>`).join('')}</ul>
           ${actionsHtml ? `<div class="root-cause-action-buttons">${actionsHtml}</div>` : ''}
-          ${logs.length > 0 ? `<pre>${escapeHtml(logs.join('\n'))}</pre>` : '<p class="hint">일치하는 최근 로그가 없습니다.</p>'}`;
+          ${dashboardTechnical(`<ul>${rows.map(row => `<li>${escapeHtml(row)}</li>`).join('')}</ul>
+            ${logs.length > 0 ? `<pre>${escapeHtml(logs.join('\n'))}</pre>` : `<p class="hint">${dashboardLabel('일치하는 최근 로그가 없습니다.', 'No matching recent logs.')}</p>`}`)}`;
       };
       const sourceHealthNeedsAction = item => item && String(item.status || '') !== 'live';
       const sourceHealthTargetIds = sourceHealth => dashboardSourceHealthItems(sourceHealth)
@@ -452,11 +472,12 @@ void AppendOpsShellScript(std::ostringstream& out,
         }
         return `/ops/sources#${params.toString()}`;
       };
-      const runSourceHealthBulk = (operation = 'check', sourceIds = []) => {
+      const runSourceHealthBulk = (operation = 'check', sourceIds = [], signal) => {
         const body = { operation };
         const ids = Array.isArray(sourceIds) ? sourceIds.filter(Boolean) : [];
         if (ids.length > 0) body.sourceIds = ids;
         return requestJson('/ops/api/source-health/bulk', {
+          signal,
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body)
@@ -480,7 +501,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           'source health bulk는 registry를 변경하지 않아 rollback 대상이 없습니다.'
         ];
       };
-      const renderSourceHealthActionOutput = (title, sourceHealth, bulk, logs) => {
+      const renderSourceHealthActionOutput = (title, sourceHealth, bulk, logs, signal) => {
         const retryIds = sourceHealthRetryIds(bulk);
         const actionButtons = [
           retryIds.length > 0
@@ -494,27 +515,33 @@ void AppendOpsShellScript(std::ostringstream& out,
         if (retryButton) {
           retryButton.addEventListener('click', async () => {
             retryButton.disabled = true;
-            const retried = await runSourceHealthBulk('retry', retryIds);
-            renderSourceHealthActionOutput('라이브 소스 재검증 결과', sourceHealth, retried, logs);
+            try {
+              const retried = await runSourceHealthBulk('retry', retryIds, signal);
+              if (!signal.aborted) renderSourceHealthActionOutput('라이브 소스 재검증 결과', sourceHealth, retried, logs, signal);
+            } catch (error) {
+              if (!signal.aborted) renderRootCauseActionOutput('다음 조치 실패', [error.message], []);
+            }
           });
         }
       };
-      const runRootCauseAction = async item => {
+      const runRootCauseAction = async (item, signal) => {
+        const read = url => requestJson(url, { signal });
         const [logTail, sources, views, sourceHealth, catalog, eventsStatus, principal, browserConfig] = await Promise.all([
-          requestJson('/ops/api/diagnostics/log-tail?limit=120').catch(error => ({ error: error.message, lines: [] })),
-          requestJson('/ops/api/sources').catch(error => ({ error: error.message, sources: [] })),
-          requestJson('/ops/api/views').catch(error => ({ error: error.message, views: [] })),
-          requestJson('/ops/api/source-health').catch(error => ({ error: error.message, sourceHealth: [], summary: {} })),
-          requestJson('/ops/api/rules/catalog').catch(error => ({ error: error.message, rules: [], vaRules: [], profiles: [] })),
-          requestJson('/ops/api/events/status?limit=8&includeArchives=1').catch(error => ({ error: error.message, records: { records: [] } })),
-          applyPrincipalVisibility().catch(() => null),
-          requestJson('/webrtc/config').catch(error => ({ error: error.message }))
+          read('/ops/api/diagnostics/log-tail?limit=120').catch(error => ({ error: error.message, lines: [] })),
+          read('/ops/api/sources').catch(error => ({ error: error.message, sources: [] })),
+          read('/ops/api/views').catch(error => ({ error: error.message, views: [] })),
+          read('/ops/api/source-health').catch(error => ({ error: error.message, sourceHealth: [], summary: {} })),
+          read('/ops/api/rules/catalog').catch(error => ({ error: error.message, rules: [], vaRules: [], profiles: [] })),
+          read('/ops/api/events/status?limit=8&includeArchives=1').catch(error => ({ error: error.message, records: { records: [] } })),
+          read('/auth/whoami').catch(() => null),
+          read('/webrtc/config').catch(error => ({ error: error.message }))
         ]);
+        if (signal.aborted) return;
         const logs = rootCauseLogFilter(logTail.lines, item.correlationId, item.actionPatterns);
         if (item.actionKind === 'source-health') {
           const targetIds = sourceHealthTargetIds(sourceHealth);
-          const checked = await runSourceHealthBulk('check', targetIds);
-          renderSourceHealthActionOutput('라이브 소스 상태 재검증', sourceHealth, checked, logs);
+          const checked = await runSourceHealthBulk('check', targetIds, signal);
+          if (!signal.aborted) renderSourceHealthActionOutput('라이브 소스 상태 재검증', sourceHealth, checked, logs, signal);
           return;
         }
         if (item.actionKind === 'source-diagnostics') {
@@ -2349,35 +2376,45 @@ void AppendOpsShellScript(std::ostringstream& out,
         const items = dashboardRootCauseItems(runtime, principal, eventsStatus, browserConfig, diagnosticLog, sourceHealth);
         const warnCount = items.filter(item => item.level === 'warn' || item.level === 'bad').length;
         const healthCounts = dashboardSourceHealthCounts(sourceHealth);
-        renderBadges('dashRootCauseBadges', [
-          { text: warnCount > 0 ? `${warnCount}개 확인 필요` : '즉시 조치 없음', tone: warnCount > 0 ? 'warn' : '' },
-          { text: `라이브 소스 ${healthCounts.live}/${healthCounts.total}`, tone: healthCounts.offline > 0 ? 'bad' : (healthCounts.stale > 0 ? 'warn' : '') },
-          { text: '소스 수명주기' },
-          { text: '지연' },
-          { text: '재연결' },
-          { text: '권한/설정' }
+        dashboardMetrics('dashRootCauseBadges', [
+          [`확인 필요 ${warnCount}건`, `${warnCount} to review`],
+          [`영상 수신 ${healthCounts.live}/${healthCounts.total}`, `Receiving video ${healthCounts.live}/${healthCounts.total}`]
         ]);
-        setText('dashRootCauseText', warnCount > 0
-          ? '아래 항목을 기준으로 원인을 좁혀 확인합니다.'
-          : '운영자가 바로 확인할 소스 수명주기, 지연, 재연결, 권한/설정 문제가 없습니다.');
+        dashboardStatusText('dashRootCauseText',
+          warnCount ? '확인이 필요한 항목의 상태를 점검하세요.' : '즉시 조치가 필요한 항목이 없습니다.',
+          warnCount ? 'Review the items that need attention.' : 'No items need immediate action.');
         const list = document.getElementById('dashRootCauseList');
         if (!list) return items;
+        const labels = {
+          'source-health': [['카메라 상태', 'Camera health'], ['카메라 상태 확인', 'Check cameras']],
+          'source-diagnostics': [['연결 리소스', 'Connection resources'], ['채널 상태 확인', 'Check channels']],
+          'registry-diff': [['분석 지연', 'Analysis delays'], ['룰 연결 확인', 'Check rule links']],
+          'event-diagnostics': [['재연결 및 정리', 'Reconnection and cleanup'], ['이벤트 기록 확인', 'Check event records']],
+          'auth-config': [['접근과 연결 설정', 'Access and connection settings'], ['권한 확인', 'Check permissions']]
+        };
         list.innerHTML = items.map((item, index) => `<article class="root-cause-item ${escapeHtml(item.level)}">
-          <div>
+          <strong>${dashboardLabel(...labels[item.actionKind][0])}</strong>
+          <span class="ops-diagnostic-row-status">${item.level === 'info' ? dashboardLabel('즉시 조치 없음', 'No immediate action') : dashboardLabel('확인 필요', 'Needs review')}</span>
+          ${item.actionHref ? `<div class="ops-diagnostic-row-actions">
+            <button type="button" class="button button-secondary button-compact root-cause-next-action" data-root-cause-index="${index}" data-root-cause-kind="${escapeHtml(item.actionKind || '')}" data-root-cause-action="${escapeHtml(item.title)}" data-correlation-id="${escapeHtml(item.correlationId || '')}">${dashboardLabel(...labels[item.actionKind][1])}</button>
+            <a class="btn small" href="${escapeHtml(item.actionHref)}">${dashboardLabel('관련 화면', 'Related screen')}</a>
+          </div>` : ''}
+          ${dashboardTechnical(`
             <strong>${opsHtml(item.title)}</strong>
             <p>${opsHtml(item.detail)}</p>
-          </div>
-          <span class="chip${item.level === 'warn' ? ' warn' : (item.level === 'bad' ? ' bad' : '')}">${opsHtml(item.level === 'info' ? '정상' : '확인')}</span>
-          ${item.correlationId ? `<span class="root-cause-correlation">cid ${escapeHtml(item.correlationId)}</span>` : ''}
-          ${item.evidence ? `<p class="root-cause-evidence">${opsHtml(item.evidence)}</p>` : ''}
-          ${item.log ? `<p class="root-cause-log">${opsHtml(item.log)}</p>` : ''}
-          <p class="root-cause-action">${opsHtml(item.action)}</p>
-          ${item.actionHref ? `<button type="button" class="button button-secondary button-compact root-cause-next-action" data-root-cause-index="${index}" data-root-cause-kind="${escapeHtml(item.actionKind || '')}" data-root-cause-action="${escapeHtml(item.title)}" data-correlation-id="${escapeHtml(item.correlationId || '')}">${opsHtml(item.actionLabel || '다음 조치')}</button> <a class="btn small" href="${escapeHtml(item.actionHref)}">${opsHtml('이동')}</a>` : ''}
+            ${item.correlationId ? `<span class="root-cause-correlation">cid ${escapeHtml(item.correlationId)}</span>` : ''}
+            ${item.evidence ? `<p class="root-cause-evidence">${opsHtml(item.evidence)}</p>` : ''}
+            ${item.log ? `<p class="root-cause-log">${opsHtml(item.log)}</p>` : ''}
+            <p class="root-cause-action">${opsHtml(item.action)}</p>`)}
         </article>`).join('');
         list.querySelectorAll('[data-root-cause-index]').forEach(button => {
           button.addEventListener('click', () => {
             const item = items[Number(button.dataset.rootCauseIndex || 0)];
-            if (item) runRootCauseAction(item).catch(error => renderRootCauseActionOutput('다음 조치 실패', [error.message || String(error)], []));
+            const signal = dashboardRequestSignal;
+            if (!item || !signal || signal.aborted) return;
+            runRootCauseAction(item, signal).catch(error => {
+              if (!signal.aborted) renderRootCauseActionOutput('다음 조치 실패', [error.message || String(error)], []);
+            });
           });
         });
         return items;
@@ -2411,7 +2448,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           ? (rankClass * 100) - index
           : -1;
       };
-      let dashboardIncidentTimelineCache = { rootItems: [], eventsStatus: {}, diagnosticLog: {}, sourceHealth: {}, runtime: {}, catalog: {} };
+      let dashboardIncidentTimelineCache = null;
       let dashboardIncidentTimelineLifecycle = {
         phase: 'not-rendered',
         responseEventIdentities: [],
@@ -2427,8 +2464,11 @@ void AppendOpsShellScript(std::ostringstream& out,
         domEventIdentities: []
       };
       const dashboardIncidentHashKeys = { query: 'incidentQ', source: 'incidentSource' };
+      const dashboardIncidentParams = () => /[=&]/.test(window.location.hash)
+        ? opsHashParams()
+        : new URLSearchParams();
       const dashboardIncidentHashState = () => {
-        const params = opsHashParams();
+        const params = dashboardIncidentParams();
         const hasQuery = params.has(dashboardIncidentHashKeys.query);
         const hasSource = params.has(dashboardIncidentHashKeys.source);
         return {
@@ -2463,31 +2503,24 @@ void AppendOpsShellScript(std::ostringstream& out,
         query: String(document.getElementById('dashIncidentTimelineSearch')?.value || '').trim().toLowerCase(),
         source: String(document.getElementById('dashIncidentTimelineSource')?.value || '').trim()
       });
-      const dashboardIncidentSourceFilterLabel = source => {
-        const normalized = String(source || '').trim();
-        if (normalized === 'event-record') return 'EventRecord';
-        if (normalized === 'source-health') return 'source health';
-        if (normalized === 'rule-warning') return 'rule warning';
-        if (normalized === 'runtime-status') return 'runtime status';
-        if (normalized === 'log-tail') return 'log tail';
-        return '전체 출처';
-      };
-      const dashboardIncidentEmptyFilterText = filter => {
-        if (!filter?.source) return '필터에 맞는 인시던트 단서가 없습니다.';
-        const parts = [`${dashboardIncidentSourceFilterLabel(filter.source)} 필터`];
-        if (filter?.query) parts.push(`검색어 "${filter.query}"`);
-        return `${parts.join(' / ')}에 맞는 인시던트 단서가 없습니다.`;
+      const dashboardIncidentLabels = {
+        'root-cause': ['문제 원인', 'Root cause'],
+        'event-record': ['이벤트 기록', 'Event record'],
+        'source-health': ['카메라 상태', 'Camera health'],
+        'rule-warning': ['룰 경고', 'Rule warning'],
+        'runtime-status': ['런타임 상태', 'Runtime status'],
+        'log-tail': ['최근 로그', 'Recent log']
       };
       const writeDashboardIncidentFilterHash = () => {
         const filter = dashboardIncidentFilterState();
-        const params = opsHashParams();
+        const params = dashboardIncidentParams();
         if (filter.query) params.set(dashboardIncidentHashKeys.query, filter.query);
         else params.delete(dashboardIncidentHashKeys.query);
         if (filter.source) params.set(dashboardIncidentHashKeys.source, filter.source);
         else params.delete(dashboardIncidentHashKeys.source);
-        const nextHash = params.toString();
+        const nextHash = params.toString() || 'ops-incident-timeline';
         const baseUrl = `${window.location.pathname}${window.location.search || ''}`;
-        const nextUrl = nextHash ? `${baseUrl}#${nextHash}` : baseUrl;
+        const nextUrl = `${baseUrl}#${nextHash}`;
         const currentUrl = `${window.location.pathname}${window.location.search || ''}${window.location.hash || ''}`;
         if (currentUrl !== nextUrl) window.history.replaceState(null, '', nextUrl);
       };
@@ -2606,7 +2639,8 @@ void AppendOpsShellScript(std::ostringstream& out,
       };
       const dashboardIncidentFiltersActive = filter => Boolean(filter.query || filter.source);
       const rerenderDashboardIncidentTimelineFromCache = () => {
-        const cache = dashboardIncidentTimelineCache || {};
+        const cache = dashboardIncidentTimelineCache;
+        if (!cache) return;
         renderDashboardIncidentTimeline(cache.rootItems, cache.eventsStatus, cache.diagnosticLog, cache.sourceHealth, cache.runtime, cache.catalog, { preserveCache: true });
       };
       const handleDashboardIncidentFilterChange = () => {
@@ -2690,12 +2724,13 @@ void AppendOpsShellScript(std::ostringstream& out,
               results: sourceId ? [{ sourceId }] : []
             });
             return {
-              level: item.status === 'offline' ? 'bad' : 'warn',
+              level: item.reason === 'unreachable' ? 'bad' : dashboardConnectionNeedsAttention(item) ? 'warn' : 'info',
               source: 'Source Health',
               time: '현재',
               sort: dashboardIncidentRank('source-health', index),
               incidentId,
               sourceId,
+              connectionReason: item.reason,
               title: `소스 #${display(sourceId || '-')} ${dashboardSourceHealthStatusLabel(item.status)}`,
               detail: `${dashboardSourceHealthReason(item.reason)} · 상태 변경 이력과 retryable-only 재검증을 확인합니다.`,
               evidence: `프레임 ${dashboardSourceHealthAge(item.lastFrameAgeMs)} / 메타데이터 ${dashboardSourceHealthAge(item.lastMetadataAgeMs)}`,
@@ -2777,24 +2812,25 @@ void AppendOpsShellScript(std::ostringstream& out,
         const filtersActive = dashboardIncidentFiltersActive(filter);
         const warnCount = items.filter(item => item.level === 'warn' || item.level === 'bad').length;
         const eventCount = dashboardIncidentEventRecords(eventsStatus).length;
-        const sourceIssueCount = dashboardSourceHealthItems(sourceHealth).filter(sourceHealthNeedsAction).length;
+        const sourceIssueCount = dashboardSourceHealthItems(sourceHealth).filter(dashboardConnectionNeedsAttention).length;
         const ruleWarningCount = dashboardRuleWarningItems(catalog, runtime).filter(item => item.level === 'warn').length;
         const runtimeWarningCount = dashboardRuntimeStatusIncidentItems(runtime).filter(item => item.level === 'warn').length;
-        renderBadges('dashIncidentTimelineBadges', [
-          { text: warnCount > 0 ? `${warnCount}개 확인 필요` : '즉시 인시던트 없음', tone: warnCount > 0 ? 'warn' : '' },
-          { text: filtersActive ? `필터 결과 ${items.length}/${orderedItems.length}` : `전체 ${items.length}` },
-          { text: `EventRecord ${eventCount}` },
-          { text: sourceIssueCount > 0 ? `source health ${sourceIssueCount}` : dashboardSourceHealthItems(sourceHealth).length ? 'source health 정상' : 'source health 0', tone: sourceIssueCount > 0 ? 'warn' : '' },
-          { text: ruleWarningCount > 0 ? `rule warning ${ruleWarningCount}` : 'rule warning 정상', tone: ruleWarningCount > 0 ? 'warn' : 'info' },
-          { text: runtimeWarningCount > 0 ? `runtime status ${runtimeWarningCount}` : 'runtime status 정상', tone: runtimeWarningCount > 0 ? 'warn' : 'info' },
-          { text: diagnosticLog?.available === false ? 'log tail 없음' : 'log tail' }
+        dashboardMetrics('dashIncidentTimelineBadges', [
+          [`확인 필요 ${warnCount}건`, `${warnCount} to review`],
+          filtersActive
+            ? [`필터 결과 ${items.length}/${orderedItems.length}`, `Filter results ${items.length}/${orderedItems.length}`]
+            : [`표시 ${items.length}건`, `${items.length} shown`],
+          [`이벤트 기록 ${eventCount}건`, `${eventCount} event records`],
+          [`카메라 상태 확인 ${sourceIssueCount}건`, `${sourceIssueCount} camera health issues`],
+          [`룰 경고 ${ruleWarningCount}건`, `${ruleWarningCount} rule warnings`],
+          [`런타임 경고 ${runtimeWarningCount}건`, `${runtimeWarningCount} runtime warnings`],
+          diagnosticLog?.available === false ? ['최근 로그 없음', 'No recent logs'] : ['최근 로그', 'Recent logs']
         ]);
-        const emptyFilterText = dashboardIncidentEmptyFilterText(filter);
-        setText('dashIncidentTimelineText', filtersActive && items.length === 0
-          ? emptyFilterText
-          : (warnCount > 0
-            ? '최근 단서를 시간순으로 묶었습니다. 확인 항목부터 관련 화면으로 이동합니다.'
-            : '최근 EventRecord와 source health 단서를 기준으로 즉시 대응할 인시던트가 없습니다.'));
+        const noMatch = ['필터에 맞는 인시던트 단서가 없습니다.', 'No incidents match these filters.'];
+        const status = filtersActive && !items.length ? noMatch : warnCount
+          ? ['확인이 필요한 항목의 관련 화면을 열 수 있습니다.', 'Open related screens for items that need review.']
+          : ['표시한 항목에 즉시 대응이 필요한 인시던트가 없습니다.', 'None of the items shown needs immediate action.'];
+        dashboardStatusText('dashIncidentTimelineText', ...status);
         const list = document.getElementById('dashIncidentTimeline');
         if (!list) return items;
         const sourceCounts = values => values.reduce((counts, item) => {
@@ -2833,7 +2869,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           domEventIdentities: []
         };
         if (items.length === 0) {
-          list.innerHTML = `<div class="empty">${escapeHtml(emptyFilterText)}<br />다른 검색어 또는 출처 필터를 선택하세요.</div>`;
+          list.innerHTML = `<div class="empty">${dashboardLabel(...noMatch)}<br />${dashboardLabel('다른 검색어 또는 출처 필터를 선택하세요.', 'Try a different search or source filter.')}</div>`;
           list.dataset.eventRecordDomCount = '0';
           list.dataset.incidentRenderPhase = 'dom-committed';
           dashboardIncidentTimelineLifecycle = {
@@ -2845,21 +2881,28 @@ void AppendOpsShellScript(std::ostringstream& out,
           return items;
         }
         list.innerHTML = items.map(item => {
+          const source = dashboardIncidentSourceKey(item);
+          const label = dashboardIncidentLabels[source] || ['상태 요약', 'Status summary'];
+          const state = ['no-subscriber', 'no-egress-session', 'initializing'].includes(item.connectionReason)
+            ? ['대기', 'Waiting']
+            : item.connectionReason === 'disabled' ? ['사용 안 함', 'Disabled']
+            : item.level === 'info' ? ['참고', 'Information'] : ['확인 필요', 'Needs review'];
           const incidentMeta = [
             item.incidentId ? `incident ${item.incidentId}` : '',
             item.correlationId ? `cid ${item.correlationId}` : ''
           ].filter(Boolean).join(' · ');
-          return `<article class="root-cause-item ${escapeHtml(item.level)}" data-incident-unit="${escapeHtml(dashboardIncidentSourceKey(item))}"${item.eventIdentity ? ` data-incident-event-id="${escapeHtml(item.eventIdentity)}"` : ''} data-incident-workflow="cause-impact-next-action">
-          <div>
+          return `<article class="root-cause-item ${escapeHtml(item.level)}" data-incident-unit="${escapeHtml(source)}"${item.eventIdentity ? ` data-incident-event-id="${escapeHtml(item.eventIdentity)}"` : ''} data-incident-workflow="cause-impact-next-action">
+          <strong>${dashboardLabel(...label)}</strong>
+          <span class="ops-diagnostic-row-status">${dashboardLabel(...state)}</span>
+          ${item.actionHref ? `<div class="ops-diagnostic-row-actions"><a class="btn small root-cause-next-action" href="${escapeHtml(item.actionHref)}">${dashboardLabel('관련 화면', 'Related screen')}</a></div>` : ''}
+          ${dashboardTechnical(`
             <strong>${opsHtml(item.title)}</strong>
             <p>${opsHtml(item.detail)}</p>
-          </div>
-          <span class="chip${item.level === 'warn' ? ' warn' : (item.level === 'bad' ? ' bad' : '')}">${opsHtml(item.time || item.source)}</span>
-          ${incidentMeta ? `<span class="root-cause-correlation">${escapeHtml(incidentMeta)}</span>` : ''}
-          ${item.evidence ? `<p class="root-cause-evidence">${opsHtml(item.evidence)}</p>` : ''}
-          <p class="incident-workflow"><span><strong>원인</strong> ${opsHtml(item.cause || item.detail || '미제공')}</span><span><strong>영향</strong> ${opsHtml(item.impact || item.evidence || '미제공')}</span><span><strong>다음</strong> ${opsHtml(item.nextAction || '상태 추세를 확인합니다.')}</span></p>
-          <p class="root-cause-action">출처 ${opsHtml(item.source || '대시보드')}${item.nextAction ? ` · 다음 조치 ${opsHtml(item.nextAction)}` : ''}</p>
-          ${item.actionHref ? `<a class="btn small root-cause-next-action" href="${escapeHtml(item.actionHref)}">관련 화면</a>` : ''}
+            <span class="ops-diagnostic-row-status">${opsHtml(item.time || item.source)}</span>
+            ${incidentMeta ? `<span class="root-cause-correlation">${escapeHtml(incidentMeta)}</span>` : ''}
+            ${item.evidence ? `<p class="root-cause-evidence">${opsHtml(item.evidence)}</p>` : ''}
+            <p class="incident-workflow"><span><strong>원인</strong> ${opsHtml(item.cause || item.detail || '미제공')}</span><span><strong>영향</strong> ${opsHtml(item.impact || item.evidence || '미제공')}</span><span><strong>다음</strong> ${opsHtml(item.nextAction || '상태 추세를 확인합니다.')}</span></p>
+            <p class="root-cause-action">출처 ${opsHtml(item.source || '대시보드')}${item.nextAction ? ` · 다음 조치 ${opsHtml(item.nextAction)}` : ''}</p>`)}
           </article>`;
         }).join('');
         list.dataset.eventRecordDomCount = String(list.querySelectorAll('[data-incident-unit="event-record"]').length);
@@ -3279,7 +3322,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         setText('dashVaQualityText', error?.message || 'VA 런타임 디버그를 불러오지 못했습니다.');
         renderDashboardRuntimeOpsError(error);
       };
-      async function refreshDashboardVaQuality(runtime, eventsStatus = {}) {
+      async function refreshDashboardVaQuality(runtime, eventsStatus = {}, signal) {
         bindDashboardVaQualityFilter();
         const tap = dashboardPrimaryTap(runtime);
         if (!tap?.tapId) {
@@ -3287,9 +3330,10 @@ void AppendOpsShellScript(std::ostringstream& out,
           return;
         }
         const [stateDump, metricsDump] = await Promise.all([
-          requestJson(`/lab/analysis/taps/${encodeURIComponent(tap.tapId)}/state-dump`),
-          requestJson(`/lab/analysis/taps/${encodeURIComponent(tap.tapId)}/metrics`)
+          requestJson(`/lab/analysis/taps/${encodeURIComponent(tap.tapId)}/state-dump`, { signal }),
+          requestJson(`/lab/analysis/taps/${encodeURIComponent(tap.tapId)}/metrics`, { signal })
         ]);
+        if (signal.aborted) return;
         const debugState = stateDump?.analyticsState?.debugState || {};
         const timeline = Array.isArray(debugState?.scenarioTimeline) ? debugState.scenarioTimeline : [];
         const issueReport = {
@@ -3312,20 +3356,41 @@ void AppendOpsShellScript(std::ostringstream& out,
       }
       // 요약과 기존 진단이 같은 응답을 사용한다. 각 요약 값은 다른 요청을 기다리지 않는다.
       let dashboardDiagnostics = Promise.resolve();
-      function onDashboardRefresh(event) {
-        const { load, signal, ready, failed } = event.detail;
-        const host = event.currentTarget;
-        delete host.dataset.runtimeReady;
-        delete host.dataset.panelsReady;
-        delete host.dataset.eventsReady;
+      let dashboardDiagnosticController;
+      function clearDashboardDiagnostics(host, root) {
+        dashboardDiagnosticController?.abort();
+        for (const key of ['runtimeReady', 'incidentsReady', 'panelsReady', 'eventsReady', 'loadComplete']) {
+          delete host.dataset[key];
+          delete root.dataset[key];
+        }
+        dashboardIncidentTimelineCache = null;
+        dashboardIncidentTimelineLifecycle = { phase: 'idle' };
+        dashboardVaQualityLastTimeline = [];
+        dashboardVaQualityLastIssueReport = {};
         const output = document.getElementById('dashRootCauseActionOutput');
-        output.hidden = true;
-        output.replaceChildren();
-        const previous = dashboardDiagnostics;
+        if (output) {
+          output.hidden = true;
+          output.replaceChildren();
+        }
+      }
+      function onDashboardRefresh(event) {
+        const { load, signal: summarySignal, ready, failed } = event.detail;
+        const host = event.currentTarget;
+        const root = document.getElementById('opsDiagnostics');
+        if (!root || !host.querySelector('#opsDiagnosticSection')) return;
+        clearDashboardDiagnostics(host, root);
+        dashboardDiagnosticController = new AbortController();
+        const signal = AbortSignal.any([summarySignal, dashboardDiagnosticController.signal]);
+        const mark = key => {
+          host.dataset[key] = '';
+          root.dataset[key] = '';
+        };
         async function refreshDashboard() {
+          if (signal.aborted) return;
+          dashboardRequestSignal = signal;
           const [runtime, principal, eventsStatus, browserConfig, diagnosticLog, sourceHealth, catalog] = await Promise.all([
             load('runtime', '/ops/api/runtime/status'),
-            applyPrincipalVisibility().catch(() => null),
+            requestJson('/auth/whoami', { signal }).catch(() => null),
             load('events', '/ops/api/events/status?limit=5&includeArchives=1'),
             requestJson('/webrtc/config', { signal }).catch(() => ({ error: 'unavailable' })),
             requestJson('/ops/api/diagnostics/log-tail?limit=80', { signal }).catch(() => ({ error: 'unavailable', available: false, lines: [] })),
@@ -3334,9 +3399,6 @@ void AppendOpsShellScript(std::ostringstream& out,
           ]);
           if (signal.aborted) return;
           if (!runtime?.sessionManager) return failed();
-          // 이전 진단의 진행 중인 패널 쓰기가 끝난 뒤에만 새 진단을 공개한다.
-          await previous;
-          if (signal.aborted) return;
           const counts = runtimeCounts(runtime);
           const metadata = runtime?.webrtcHttp?.metadataDataChannel || {};
           const sideChannel = runtime?.webrtcHttp?.metadataSideChannel || {};
@@ -3365,9 +3427,12 @@ void AppendOpsShellScript(std::ostringstream& out,
           setText('dashMetadataChannelCount', Array.isArray(metadata.channels) ? metadata.channels.length : 0);
           setText('dashSseClientCount', sideChannel.activeSseClients ?? 0);
           setText('dashWsClientCount', sideChannel.activeWebSocketClients ?? 0);
-          setText('dashDetailText',
-            `프로파일 ${runtime?.analysisMatching?.profileDocumentCount ?? 0} · 룰 ${runtime?.analysisMatching?.ruleDocumentCount ?? 0} · 발행 ${counts.publish} · 송출 ${counts.egress}`);
-          host.dataset.runtimeReady = '';
+          const profiles = runtime?.analysisMatching?.profileDocumentCount ?? 0;
+          const rules = runtime?.analysisMatching?.ruleDocumentCount ?? 0;
+          dashboardStatusText('dashDetailText',
+            `프로파일 ${profiles} · 룰 ${rules} · 발행 ${counts.publish} · 송출 ${counts.egress}`,
+            `Profiles ${profiles} · Rules ${rules} · Incoming ${counts.publish} · Outgoing ${counts.egress}`);
+          mark('runtimeReady');
           // 조회 실패를 정상 룰이나 비어 있는 로그로 해석하지 않는다.
           const catalogReady = ['rules', 'vaRules', 'profiles'].every(key =>
             Array.isArray(catalog?.[key]) && catalog[key].every(item => item && typeof item === 'object' && !Array.isArray(item)));
@@ -3376,6 +3441,7 @@ void AppendOpsShellScript(std::ostringstream& out,
             renderDashboardRuntimeTrend(runtime, sourceHealth, eventsStatus);
             const rootCauseItems = renderDashboardRootCause(runtime, principal, eventsStatus, browserConfig, diagnosticLog, sourceHealth);
             renderDashboardIncidentTimeline(rootCauseItems, eventsStatus, diagnosticLog, sourceHealth, runtime, catalog);
+            mark('incidentsReady');
             ready();
           } else {
             failed();
@@ -3472,14 +3538,20 @@ void AppendOpsShellScript(std::ostringstream& out,
             approvalRoute: '/ops/api/site-operations/approval-ticket-workflow'
           }).catch(error => renderV370SiteOperationsWorkspace({ error: error.message }));
           if (signal.aborted) return;
-          if (eventsStatus) await refreshDashboardVaQuality(runtime, eventsStatus).catch(renderDashboardVaQualityError);
+          mark('panelsReady');
+          if (eventsStatus) await refreshDashboardVaQuality(runtime, eventsStatus, signal).catch(error => {
+            if (!signal.aborted) renderDashboardVaQualityError(error);
+          });
           if (signal.aborted) return;
-          host.dataset.panelsReady = '';
-          if (eventsStatus) host.dataset.eventsReady = '';
-          renderRaw('opsDashboardRaw', 'opsDashboardPretty', runtime);
+          if (eventsStatus) mark('eventsReady');
           window.MediaServerUi?.translatePage?.();
         }
-        dashboardDiagnostics = Promise.all([previous, refreshDashboard().catch(failed)]).then(() => {});
+        // 진행 중인 세대의 패널 쓰기가 끝난 뒤 새 세대의 요청을 시작한다.
+        dashboardDiagnostics = dashboardDiagnostics.then(refreshDashboard).catch(() => {
+          if (!signal.aborted) failed();
+        }).finally(() => {
+          if (!signal.aborted) mark('loadComplete');
+        });
       }
       let opsVlmSelectedOptionId = '';
       let opsVlmLastPayload = null;
@@ -11820,7 +11892,22 @@ void AppendOpsShellScript(std::ostringstream& out,
       wireOpsRulesNavLinks();
       wireOpsRulesShellClose();
       if (activeOpsPage === 'dashboard') {
-        document.querySelector('[data-vms-ops-summary]')?.addEventListener('vms-dashboard-load', onDashboardRefresh);
+        const host = document.querySelector('[data-vms-ops-summary="dashboard"]');
+        const root = document.getElementById('opsDiagnostics');
+        if (host && root) {
+          host.addEventListener('vms-dashboard-load', onDashboardRefresh);
+          const close = () => {
+            root.hidden = true;
+            clearDashboardDiagnostics(host, root);
+          };
+          const retire = () => {
+            dashboardRuntimeTrendSamples = [];
+            close();
+          };
+          host.addEventListener('vms-dashboard-diagnostic-close', close);
+          window.addEventListener('pagehide', retire);
+          window.addEventListener('vms-dashboard-access-ended', retire);
+        }
       } else if (activeOpsPage === 'events') {
         wireAlertDelivery();
         renderOpsAuditTrail('event-review-audit-list', 'events');

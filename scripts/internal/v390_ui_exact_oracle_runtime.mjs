@@ -197,6 +197,9 @@ export async function executeCatalogRuntimeOracle({
       requireSemanticEvidence: false,
     });
   }
+  if(spec.route==='/ops/dashboard'){
+    await browser.waitForSelector(spec.visibleControl?.selector?.startsWith('#dash')?spec.visibleControl.selector:'#dashActiveSessions',{state:'visible'});
+  }
   const networkStart = browser.networkEntries().length;
   let latestRequestCorrelationEvidence = null;
   const requestScopedCorrelationOnly = item.caseId === "EVT-004";
@@ -792,6 +795,7 @@ async function prepareEvt004MarkerDashboardNavigation(args) {
 }
 
 async function completeEvt004MarkerDashboardNavigation(args, markerStageEvidence) {
+  await args.browser.waitForSelector('#dashIncidentTimelineSource',{state:'visible'});
   await args.browser.waitForNetworkQuiet({
     minimumObservationMs: 750,
     quietMs: 250,
@@ -2628,6 +2632,7 @@ async function observeDom(
       candidate.name === "boundingRectWithinViewport")) {
     await prepareExactViewportObservation(browser, selector);
   }
+  if(selector.startsWith('#dash'))await browser.waitForSelector(selector,{state:'visible'});
   const requiredAttributes = (Array.isArray(assertion.requiredAttributes)
     ? assertion.requiredAttributes
     : Object.entries(assertion.requiredAttributes || {}).map(([name, value]) => ({ name, value, operator: "equals" })))

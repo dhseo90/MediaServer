@@ -4,6 +4,8 @@ import { createRoot } from 'react-dom/client';
 import { useEnglish } from './skip-link';
 import { object, project, type Counts, type Source } from './ops-summary-data';
 import './ops-summary.css';
+import {useDiagnostics,DiagnosticSections} from './ops-diagnostics';
+import {OverviewPage} from './ops-overview';
 
 type Snapshot = Partial<Record<Source, Counts | 'denied' | 'failed'>>;
 type Diagnostics = 'loading' | 'ready' | 'failed';
@@ -34,6 +36,10 @@ function useSummary(host: HTMLElement, dashboard: boolean) {
             setSnapshot({});
             setDiagnostics('failed');
             window.location.replace('/login');
+            return null;
+          }
+          if (dashboard && response.status === 403 && ['events','health','runtime'].includes(source)) {
+            window.dispatchEvent(new Event('vms-dashboard-access-ended'));
             return null;
           }
           if (!response.ok || response.redirected) {
@@ -80,7 +86,7 @@ function useSummary(host: HTMLElement, dashboard: boolean) {
   return { snapshot, diagnostics };
 }
 
-function Summary({ host }: { host: HTMLElement }) {
+function Summary({ host, jump }: { host: HTMLElement; jump?:(id:string)=>void }) {
   const dashboard = host.dataset.vmsOpsSummary === 'dashboard';
   const { snapshot, diagnostics } = useSummary(host, dashboard);
   const english = useEnglish();
@@ -122,12 +128,6 @@ function Summary({ host }: { host: HTMLElement }) {
         metric('homeStaleTaps', t('5초 초과 지연 탭', 'Taps delayed over 5 s'), 'runtime', 'stale')}
     </dl>
   </section>;
-  function jump(id: string) {
-    // 인시던트 공유 링크의 필터를 유지한다.
-    const target = document.getElementById(id);
-    target?.focus({ preventScroll: true });
-    target?.scrollIntoView({ block: 'start' });
-  }
   return <div className="vms-summary" data-state={phase} data-diagnostics={diagnostics}>
     <div className="vms-summary-grid">
       {!dashboard && <section>
@@ -148,7 +148,7 @@ function Summary({ host }: { host: HTMLElement }) {
           <div><dt>{t('라이브 소스', 'Live sources')}</dt><dd className={total === undefined ? 'vms-missing' : undefined}>
             {total === undefined ? display('health', 'total') : value('health', 'live') + '/' + total}</dd></div>
           {metric('dashStaleSources', t('지연', 'Stale'), 'health', 'stale')}
-          {metric('dashOfflineSources', t('오프라인', 'Offline'), 'health', 'offline')}
+          {metric('dashOfflineSources', t('미수신 (대기 포함)', 'Offline (includes idle)'), 'health', 'offline')}
           {metric('dashRecentEvents', t('최근 이벤트 (최대 5건)', 'Recent events (up to 5)'), 'events', 'events')}
         </dl>
         {total === 0 && <p>{t('상태를 표시할 소스가 없습니다.', 'No sources to report.')}</p>}
@@ -162,15 +162,36 @@ function Summary({ host }: { host: HTMLElement }) {
           t('상세 진단 준비 중입니다.', 'Loading diagnostics.'))}</p>
       {!dashboard && <a href="/ops/dashboard">{t('운영 대시보드', 'Ops dashboard')}</a>}
       {dashboard && diagnostics === 'ready' && <>
-        <button type="button" onClick={() => jump('ops-root-cause')}>{t('문제 원인', 'Root causes')}</button>
-        <button type="button" onClick={() => jump('ops-incident-timeline')}>{t('인시던트 흐름', 'Incident timeline')}</button>
+        <button type="button" onClick={() => jump?.('ops-root-cause')}>{t('문제 원인', 'Root causes')}</button>
+        <button type="button" onClick={() => jump?.('ops-incident-timeline')}>{t('인시던트 흐름', 'Incident timeline')}</button>
       </>}
       <a href="/ops/events">{t('이벤트 진단', 'Event diagnostics')}</a>
     </div>
   </div>;
 }
 
+function Dashboard({host}:{host:HTMLElement}){
+  const {active,open,close}=useDiagnostics(host);
+  const [expired,setExpired]=useState(false);
+  const en=useEnglish();
+  useEffect(()=>{
+    const retire=()=>{
+      document.getElementById('opsDiagnostics')?.replaceChildren();
+      setExpired(true);
+    };
+    window.addEventListener('vms-dashboard-access-ended',retire);
+    return ()=>window.removeEventListener('vms-dashboard-access-ended',retire);
+  },[]);
+  if(expired)return <p data-attention="" className="overview-message" role="alert">
+    {en?'Access changed or could not be verified. ':'접근 권한이 변경되었거나 확인할 수 없습니다. '}
+    <a href={location.pathname}>{en?'Reopen':'다시 열기'}</a>
+  </p>;
+  return <OverviewPage diagnostics={active} onToggle={()=>active?close():open()}>
+    {active && <DiagnosticSections host={host}><Summary host={host} jump={open}/></DiagnosticSections>}
+  </OverviewPage>;
+}
+
 export function mountOpsSummary() {
   const host = document.querySelector<HTMLElement>('[data-vms-ops-summary]');
-  if (host) createRoot(host).render(<Summary host={host} />);
+  if (host) createRoot(host).render(host.dataset.vmsOpsSummary==='dashboard'?<Dashboard host={host}/>:<Summary host={host} />);
 }

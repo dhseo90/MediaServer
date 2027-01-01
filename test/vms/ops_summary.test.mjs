@@ -42,6 +42,7 @@ test('operator refresh preserves independent response counts and rejects DOM dri
   const dom={'#dashActiveSessions':'2','#dashActiveStreams':'0','#dashActiveTaps':'1',
     '#dashPublishSources':'0','#dashRecentEvents':'1','#dashOfflineSources':'1','#dashStaleSources':'0',
     '#dashHealthBadges dd':'1/2','#dashRuntimeTrendBaseline':'latest 2/0/1 '};
+  let expanded=false;
   const page={
     waitForResponse:async predicate=>{
       for(const [path,data] of Object.entries(replies)){
@@ -50,8 +51,9 @@ test('operator refresh preserves independent response counts and rejects DOM dri
       }
       assert.fail('unexpected endpoint');
     },
-    locator:key=>({innerText:async()=>dom[key],first(){return this;},isVisible:async()=>true,
-      waitFor:async()=>{},getAttribute:async k=>key==='#dashHealthBadges' && k==='data-event-semantic-source-health-count'?'2':null}),
+    locator:key=>({innerText:async()=>dom[key]??'',locator(){return this;},
+      click:async()=>{expanded=true;},selectOption:async value=>{expanded=false;return [value];},first(){return this;},isVisible:async()=>true,
+      waitFor:async()=>{},getAttribute:async k=>k==='open'&&expanded?'':key==='#dashHealthBadges' && k==='data-event-semantic-source-health-count'?'2':null}),
   };
   const take=()=>snapshot(page,false,async()=>{});
   const row=await take();
@@ -63,4 +65,6 @@ test('operator refresh preserves independent response counts and rejects DOM dri
     await assert.rejects(take(),new RegExp(key.slice(1)));
     dom[key]=old;
   }
+  dom['[data-ops-diagnostic-section="dashRuntimeTrendSparkline"]']='sample 1/12';
+  await assert.rejects(take(),/sample 1/);
 });

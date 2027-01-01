@@ -406,6 +406,8 @@ async function runOpsClickFlow(browser, context) {
   await waitForPath(browser, "/ops/dashboard");
   await installErrorCollector(browser);
   await assertReady(browser, "/ops/dashboard", '[data-testid="ops-dashboard-page"]');
+  await clickSelector(browser, "#opsOpenDiagnostics", "진단");
+  await setSelectValue(browser, "#opsDiagnosticSection", "ops-incident-timeline", "최근 인시던트 흐름");
   await assertVisible(browser, "#dashIncidentTimelineSearch", "인시던트 검색 입력");
   await assertVisible(browser, "#dashIncidentTimelineShare", "인시던트 필터 링크 복사");
   await setTextValue(browser, "#dashIncidentTimelineSearch", "__no_match__", "인시던트 검색 no-match");
@@ -441,6 +443,7 @@ async function runOpsClickFlow(browser, context) {
   await assertHashParamAbsent(browser, "incidentQ", "인시던트 deeplink 검색 hash 초기화");
   await assertHashParamAbsent(browser, "incidentSource", "인시던트 deeplink 출처 hash 초기화");
   await assertNoOverflow(browser, `${context.label}:dashboard-incident-filter`);
+  await setSelectValue(browser, "#opsDiagnosticSection", "ops-root-cause", "문제 원인");
   await clickSelector(browser, "[data-root-cause-kind]", "문제 원인 다음 조치");
   await assertVisible(browser, "#dashRootCauseActionOutput", "문제 원인 조치 결과");
   await assertOpsDashboardRuntimeHealthFlow(browser, context);
@@ -737,17 +740,23 @@ async function cleanupSourceCrudFixture(sourceId) {
 
 async function assertOpsDashboardRuntimeHealthFlow(browser, context) {
   await assertReady(browser, "/ops/dashboard", '[data-testid="ops-dashboard-page"]');
+  await setSelectValue(browser, "#opsDiagnosticSection", "summary", "운영 수치");
   await assertTextNotEqual(browser, "#dashActiveSessions", "-", "dashboard active session metric");
   await assertText(browser, "#dashHealthBadges", "라이브 소스", "dashboard source health badges");
-  await assertText(browser, "#dashIncidentTimelineBadges", "log tail", "dashboard log tail badge");
+  await setSelectValue(browser, "#opsDiagnosticSection", "ops-incident-timeline", "최근 인시던트 흐름");
+  await assertText(browser, "#dashIncidentTimelineBadges", "최근 로그", "dashboard log tail badge");
   await setSelectValue(browser, "#dashIncidentTimelineSource", "source-health", "dashboard source-health incident filter");
   await assertHashParam(browser, "incidentSource", "source-health", "dashboard source-health hash");
-  await assertText(browser, "#dashIncidentTimelineBadges", "source health", "dashboard source-health badge");
+  await assertText(browser, "#dashIncidentTimelineBadges", "카메라 상태 확인", "dashboard source-health badge");
   await setSelectValue(browser, "#dashIncidentTimelineSource", "log-tail", "dashboard log-tail incident filter");
   await assertHashParam(browser, "incidentSource", "log-tail", "dashboard log-tail hash");
-  await assertText(browser, "#dashIncidentTimelineBadges", "log tail", "dashboard log-tail filter badge");
+  await assertText(browser, "#dashIncidentTimelineBadges", "최근 로그", "dashboard log-tail filter badge");
   await assertDashboardLogTailRedaction(browser, "dashboard log-tail redaction");
+  await setSelectValue(browser, "#opsDiagnosticSection", "ops-runtime-operations-console", "진단 영역");
+  await clickSelector(browser, "[data-ops-diagnostic-section=ops-runtime-operations-console] details > summary", "기술 정보");
   await assertText(browser, "#dashRuntimeOpsBadges", "분석", "dashboard runtime operations status");
+  await setSelectValue(browser, "#opsDiagnosticSection", "ops-va-quality-panel", "진단 영역");
+  await clickSelector(browser, "[data-ops-diagnostic-section=ops-va-quality-panel] details > summary", "기술 정보");
   await assertText(browser, "#dashVaQualityBadges", "분석", "dashboard VA quality status");
   await assertNoOverflow(browser, `${context.label}:dashboard-runtime-health`);
 
@@ -792,7 +801,7 @@ async function assertDashboardLogTailRedaction(browser, description) {
         const text = String(document.getElementById('dashIncidentTimelineText')?.textContent || '');
         const timeline = String(document.getElementById('dashIncidentTimeline')?.textContent || '');
         return {
-          ok: badges.includes('log tail') && (text.includes('log tail') || timeline.includes('log-tail') || timeline.includes('diagnostics')),
+          ok: badges.includes('최근 로그') && (text.includes('최근 로그') || timeline.includes('log-tail') || timeline.includes('diagnostics')),
           badges,
           text,
           timeline: timeline.slice(0, 500),
@@ -926,8 +935,11 @@ async function assertSourceHealthMentions(browser, sourceId, description) {
   }
   await navigatePath(browser, "/ops/dashboard");
   await assertReady(browser, "/ops/dashboard", '[data-testid="ops-dashboard-page"]');
+  await clickSelector(browser, "#opsOpenDiagnostics", "진단");
+  await setSelectValue(browser, "#opsDiagnosticSection", "ops-incident-timeline", "최근 인시던트 흐름");
+  await assertVisible(browser, "#dashIncidentTimelineSource", "카메라 상태 필터");
   await setSelectValue(browser, "#dashIncidentTimelineSource", "source-health", `${description} dashboard filter`);
-  await assertText(browser, "#dashIncidentTimelineBadges", "source health", `${description} dashboard badge`);
+  await assertText(browser, "#dashIncidentTimelineBadges", "카메라 상태 확인", `${description} dashboard badge`);
   await navigatePath(browser, "/ops/sources");
   await assertReady(browser, "/ops/sources", '[data-testid="ops-sources-page"]');
 }
@@ -1835,34 +1847,22 @@ async function assertDashboardActiveVaRuntime(browser, viewId, vaRuleId, descrip
     }
     await navigatePath(browser, "/ops/dashboard");
     await assertReady(browser, "/ops/dashboard", '[data-testid="ops-dashboard-page"]');
-    await waitForResult(
-      browser,
-      `
-        (() => {
-          const runtimeBadges = String(document.getElementById('dashRuntimeOpsBadges')?.textContent || '');
-          const runtimeText = String(document.getElementById('dashRuntimeOpsText')?.textContent || '');
-          const runtimeList = String(document.getElementById('dashRuntimeOpsList')?.textContent || '');
-          const vaBadges = String(document.getElementById('dashVaQualityBadges')?.textContent || '');
-          const vaText = String(document.getElementById('dashVaQualityText')?.textContent || '');
-          return {
-            ok: runtimeBadges.includes(${JSON.stringify(`룰 ${vaRuleId}`)}) &&
-              runtimeBadges.includes('탭') &&
-              runtimeText.includes('runtime/status') &&
-              runtimeList.includes('선택 tap') &&
-              vaBadges.includes(${JSON.stringify(`룰 ${vaRuleId}`)}) &&
-              vaBadges.includes('타임라인') &&
-              !vaText.includes('활성 분석 탭이 있으면'),
-            runtimeBadges,
-            runtimeText,
-            runtimeList: runtimeList.slice(0, 600),
-            vaBadges,
-            vaText,
-          };
-        })()
-      `,
-      item => item?.ok === true,
-      `${description} dashboard active summary`,
-    );
+    await clickSelector(browser, "#opsOpenDiagnostics", "진단");
+    await setSelectValue(browser, "#opsDiagnosticSection", "ops-runtime-operations-console", "운영 데이터 점검");
+    await clickSelector(browser, "[data-ops-diagnostic-section=ops-runtime-operations-console] details > summary", "기술 정보");
+    await assertVisible(browser, "#dashRuntimeOpsBadges", "운영 데이터");
+    await assertText(browser, "#dashRuntimeOpsBadges", `룰 ${vaRuleId}`, "활성 분석 룰");
+    await assertText(browser, "#dashRuntimeOpsBadges", "탭", "활성 분석 탭");
+    await assertText(browser, "#dashRuntimeOpsText", "runtime/status", "상태 근거");
+    await assertText(browser, "#dashRuntimeOpsList", "선택 tap", "선택한 분석 탭");
+    await setSelectValue(browser, "#opsDiagnosticSection", "ops-va-quality-panel", "영상 분석 품질");
+    await clickSelector(browser, "[data-ops-diagnostic-section=ops-va-quality-panel] details > summary", "기술 정보");
+    await assertVisible(browser, "#dashVaQualityBadges", "영상 분석 품질");
+    await waitForResult(browser, `(() => {
+      const badges = document.getElementById('dashVaQualityBadges').innerText;
+      const text = document.getElementById('dashVaQualityText').innerText;
+      return badges.includes(${JSON.stringify(`룰 ${vaRuleId}`)}) && badges.includes('타임라인') && !text.includes('활성 분석 탭이 있으면');
+    })()`, value => value === true, `${description} dashboard active summary`);
     await navigatePath(browser, "/ops/home");
     await assertReady(browser, "/ops/home", '[data-testid="ops-home-page"]');
     await waitForResult(

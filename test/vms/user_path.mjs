@@ -1,5 +1,6 @@
 // 파일 용도: 독립 사용자의 관측 일지. 기존 성공 판정과 대조하기 전에 요청별 원본과 실제 조작을 분리해 봉인한다.
 import assert from 'node:assert/strict';
+import {dashboardTarget} from './dashboard_navigation.mjs';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -2520,6 +2521,7 @@ async function validationPanel(ctx,n){
 async function dashboardRefresh(ctx,a){
   const {page,click,snap,attempt}=ctx;
   const button=a.route==='/ops/home'?'#opsHomeRefresh':'#opsDashboardRefresh';
+  await dashboardTarget(page,a.control);
   await snap('페이지 기준값',a.control);
   for(let i=0;i<3;i++)await attempt('상태 갱신 '+i,async()=>{
     const started=now();
@@ -3087,7 +3089,10 @@ async function workspaces(ctx,a,roleTab){
           await ctx.snap('채널 없음 표시만 확인','#opsRecordingStatusText');
         }else await ctx.loc('#opsRecordingChannelFilter option[value="9001"]').waitFor({state:'attached'});
       }
-      if(route==='/ops/dashboard')await ctx.see('.ops-workspace-diagnostic-grid');
+      if(route==='/ops/dashboard'){
+        await dashboardTarget(ctx.page,'#ops-root-cause');
+        await ctx.see('.ops-workspace-diagnostic-grid');
+      }
     });
     for(const width of a.id==='UI-009'?[...small,...large]:widths){
       if(new URL(ctx.page.url()).pathname!==route)break;
@@ -5756,6 +5761,7 @@ async function framePanel(ctx,control,selector){
 
 async function capturePanel(ctx,selector,label){
   const {log,page,loc,mark,snap,click}=ctx;
+  await dashboardTarget(page,selector);
   const control=loc(selector);
   if(await control.count()){
     const toggles=await control.evaluate(e=>{
@@ -5864,6 +5870,7 @@ async function themes(ctx,a){
       }
       if(route==='/ops/dashboard')await ctx.attempt('품질 필터 전후',async()=>{
         const sel='#dashVaQualityFilterInput';
+        await dashboardTarget(page,sel);
         await see(sel);
         const original=await loc(sel).inputValue();
         await restoreDisplay(log,async()=>{

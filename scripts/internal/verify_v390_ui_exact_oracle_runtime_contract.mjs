@@ -3166,7 +3166,7 @@ await check("EVT-024 executes all three bounded samples with authoritative basel
   const badges=["sample 3/12","page-session-only","longrun evidence 아님"];
   const card={scope:"page-session-only",longrun:"not-provided",delta,baseline,badges,
     text:[...badges,delta,baseline].join("\n"),
-    bars:[1,2,3].map(i=>({visible:true,label:"sample "+i+" value 4",title:"sample "+i+": 4",height:"100%"}))};
+    bars:[1,2,3].map(i=>({visible:true,label:i+": 4",title:i+": 4",height:"100%"}))};
   const browser = eventBrowser({
     body,
     domText: { "#dashRuntimeTrendSparkline": "bounded runtime samples 3" },
@@ -3225,6 +3225,7 @@ await check("EVT-024 executes all three bounded samples with authoritative basel
   const display=r=>r.dom[0].semanticEvidence.find(e=>e.operator==="does-not-claim-longrun-pass").card;
   for (const change of [
     r=>display(r).bars.pop(),
+    r=>{display(r).bars[0].label="1: 3";},
     r=>display(r).bars[1].visible=false,
     r=>display(r).text+=" 30분 통과",
     r=>display(r).baseline="baseline 0",

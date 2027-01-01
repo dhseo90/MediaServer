@@ -1236,7 +1236,7 @@ function verifySourceDisplay(id,r){
       const shown=population.filter(([,s])=>s!=='live').slice(0,3).some(([key])=>key===r.source);
       const label=({offline:'오프라인',stale:'지연',connecting:'연결 중',live:'수신'})[h.status];
       assert.equal(r.ops.caption,shown?'소스 #'+r.source+' '+label:
-        '라이브 소스 '+population.filter(([,s])=>s==='live').length+'/'+population.length,'wrong dashboard status');
+        '영상 수신 '+population.filter(([,s])=>s==='live').length+'/'+population.length,'wrong dashboard status');
       assert(r.kind==='file' && r.viewSource===r.source && r.ops.id===r.source && r.ops.status===h.status && r.ops.dashboard &&
         r.ops.visibleStatus===r.ops.status && v.health===r.ops.status && v.healthDisplayed.includes(({offline:'오프라인',stale:'지연',connecting:'연결 중',live:'라이브'})[v.health]) &&
         r.ops.sampled===r.ops.confirmed,'wrong source health projection');
@@ -1556,7 +1556,7 @@ function verifyPageTrend({samples,away,unexpected}){
     last=Math.max(...indices);
     const slice=i===1?samples.slice(0,2):[row],base=metrics(slice[0]),latest=metrics(row);
     const totals=slice.map(s=>metrics(s).reduce((a,b)=>a+b,s.values[6]));
-    assert.deepEqual(d.bars,totals.map((n,j)=>['sample '+(j+1)+' value '+n,Math.max(12,Math.round(n/Math.max(1,...totals)*100))+'%']),
+    assert.deepEqual(d.bars,totals.map((n,j)=>[(j+1)+': '+n,Math.max(12,Math.round(n/Math.max(1,...totals)*100))+'%']),
       'wrong page session sparkline');
     assert.deepEqual(d.badges,['sample '+slice.length+'/12','page-session-only','longrun evidence 아님'],'wrong trend badges');
     assert.equal(d.delta,['세션','스트림','분석','메타데이터'].map((label,j)=>{

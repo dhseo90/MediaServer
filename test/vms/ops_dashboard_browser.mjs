@@ -1,5 +1,6 @@
 // 파일 용도: 운영 요약을 실제 응답·시청·진단 이동과 대조하고 독립 실패와 권한 종료를 관찰한다.
-import {selectPresentation,checkPresentation} from './ui_observation.mjs';
+import {diagnosticView} from './dashboard_navigation.mjs';
+import {consoleAppearance,checkPresentation} from './ui_observation.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,8 +29,12 @@ async function unavailable(page,id,denied=false){
 export async function snapshot(page,isHome,action,phase='ready',failed=''){
   const start=process.hrtime.bigint().toString();
   const routes=isHome?[runtimePath,api+'sources',api+'rules/catalog',api+'users']:[runtimePath,health,events,api+'rules/catalog'];
+  const open=async()=>{
+    await action();
+    if(!isHome)await diagnosticView(page);
+  };
   const received=await Promise.all([...routes.map(url=>page.waitForResponse(r=>pathname(r)===url &&
-    (url!==events || new URL(r.url()).searchParams.get('limit')==='5'))),action()]);
+    (url!==events || new URL(r.url()).searchParams.get('limit')==='5'))),open()]);
   const values={};
   for(const [i,url] of routes.entries()){
     const response=received[i];
@@ -60,14 +65,23 @@ export async function snapshot(page,isHome,action,phase='ready',failed=''){
     actual.sources=items.length;
     actual.live=items.filter(s=>s.status==='live').length;
     assert.equal((await page.locator('#dashHealthBadges dd').first().innerText()).trim(),actual.live+'/'+items.length);
-    if(!failed)assert((await page.locator('#dashRuntimeTrendBaseline').innerText())
-      .includes('latest '+actual.sessions+'/'+actual.streams+'/'+actual.taps+' '));
+    if(!failed){
+      await diagnosticView(page,'dashRuntimeTrendSparkline',true);
+      assert(await page.locator('#dashRuntimeTrendBaseline').isVisible());
+      assert((await page.locator('#dashRuntimeTrendBaseline').innerText())
+        .includes('latest '+actual.sessions+'/'+actual.streams+'/'+actual.taps+' '));
+      await diagnosticView(page);
+    }
     actual.offline=await metric(page,'dashOfflineSources',items.filter(s=>s.status==='offline').length);
     actual.stale=await metric(page,'dashStaleSources',items.filter(s=>s.status==='stale').length);
     assert.equal(await page.locator('#dashHealthBadges').getAttribute('data-event-semantic-source-health-count'),String(items.length));
     assert(await page.locator(summary+' a[href="/ops/events"]').isVisible());
-    for(const target of ['#ops-root-cause','#ops-incident-timeline'])
-      assert.equal(await page.locator(target).isVisible(),!failed,target);
+    for(const id of ['ops-root-cause','ops-incident-timeline']){
+      await diagnosticView(page,id);
+      assert(await page.locator('#'+id).isVisible());
+      assert.equal(await page.locator('#'+id+' > [data-ops-diagnostic-content]').isVisible(),!failed,id);
+    }
+    await diagnosticView(page);
   }
   const r=values[runtimePath],sm=r?.sessionManager;
   actual.sample={start,end:process.hrtime.bigint().toString(),failed,
@@ -178,7 +192,8 @@ async function monitor(page,context,runtime,port){
 }
 
 async function capture(page,dir,name,width,language,theme,anchor=summary){
-  await selectPresentation(page,width,language,theme);
+  await page.setViewportSize({width,height:1000});
+  await consoleAppearance(page,language,theme);
   const target=page.locator(anchor).first();
   await checkPresentation(target,width,language,theme);
   assert(await page.locator(summary).evaluate(el=>el.scrollWidth<=el.clientWidth+1 &&
@@ -311,7 +326,10 @@ async function operatorFilters(page,base){
   const share=page.locator('#dashIncidentTimelineShare');
   const selectors=['.ops-workspace-dashboard .ops-workspace-diagnostic-grid','#ops-root-cause',
     '#dashRuntimeText','#ops-incident-timeline'];
-  for(const selector of selectors) await page.locator(selector).first().waitFor({state:'visible'});
+  for(const [i,id] of ['ops-root-cause','ops-root-cause','dashRuntimeRows','ops-incident-timeline'].entries()){
+    await diagnosticView(page,id,id==='dashRuntimeRows');
+    await page.locator(selectors[i]).first().waitFor({state:'visible'});
+  }
   await query.fill('__no_match__');
   await page.waitForURL(url=>new URLSearchParams(url.hash.slice(1)).get('incidentQ')==='__no_match__');
   await page.locator('#dashIncidentTimelineText').filter({hasText:/필터에 맞는|no (matching|results)|match (the|this) filter/i}).waitFor();
@@ -357,14 +375,17 @@ async function operatorFilters(page,base){
 
 async function jumps(page,base){
   const input=page.locator('#dashIncidentTimelineSearch');
+  await diagnosticView(page,'ops-incident-timeline');
   await input.fill('camera');
   await page.waitForURL(url=>new URLSearchParams(url.hash.slice(1)).get('incidentQ')==='camera');
   const original=page.url(),targets=['ops-root-cause','ops-incident-timeline'];
   for(const [index,id] of targets.entries()){
+    await diagnosticView(page);
     await page.locator(summary+' button').nth(index).click();
     assert.equal(await page.evaluate(()=>document.activeElement.id),id);
     assert.equal(page.url(),original);assert.equal(await input.inputValue(),'camera');
   }
+  await diagnosticView(page);
   await page.locator(summary+' a[href="/ops/events"]').click();
   await page.waitForURL(url=>url.origin===base && url.pathname==='/ops/events');
   return {targets,filter:'camera',direct:'/ops/events'};

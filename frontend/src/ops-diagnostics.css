@@ -1,0 +1,115 @@
+/* 파일 용도: 운영 대시보드의 진단 선택, 판독 상태와 기술 정보 공개를 배치한다. */
+.ops-diagnostic-navigation {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.ops-diagnostic-navigation > label { font-weight: 650; }
+#opsDiagnosticSection { width: min(100%, 24rem); min-height: 44px; }
+.ops-diagnostic-summary { justify-self: stretch; padding-block: var(--space-3); }
+
+#opsDiagnostics { min-width: 0; }
+body.ops-shell #opsDiagnostics :is(.ops-dashboard-card-grid, .ops-workspace-diagnostic-grid) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+body.ops-shell #opsDiagnostics [hidden] { display: none !important; }
+body.ops-shell #opsDiagnostics [data-ops-diagnostic-section] {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) 0;
+  border: 0;
+  border-top: 1px solid var(--color-border);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+#opsDiagnostics :is(section, article, div, select, input, details, pre) {
+  min-width: 0;
+  max-width: 100%;
+}
+.ops-diagnostic-heading h3 { margin: 0; }
+.ops-diagnostic-heading p { margin: var(--space-1) 0 0; color: var(--color-text-muted); }
+#opsDiagnostics [data-ops-diagnostic-section]:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 4px;
+}
+#opsDiagnostics :is(.incident-timeline-controls, .ops-diagnostic-row-actions) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-2);
+}
+.incident-timeline-controls label {
+  display: grid;
+  gap: var(--space-1);
+}
+#opsDiagnostics :is(.incident-timeline-controls input, .incident-timeline-controls select,
+  .incident-timeline-controls button, #dashVaQualityFilterInput, .ops-diagnostic-row-actions > *) {
+  min-height: 44px;
+}
+.ops-diagnostic-row-actions a { display: inline-flex; align-items: center; }
+
+#opsDiagnostics [data-ops-diagnostic-content],
+#opsDiagnostics [data-ops-diagnostic-unavailable],
+#opsDiagnostics[data-load-complete] [data-ops-diagnostic-loading] { display: none; }
+#opsDiagnostics[data-runtime-ready] [data-ops-diagnostic-ready="runtime"],
+#opsDiagnostics[data-incidents-ready] [data-ops-diagnostic-ready="incidents"],
+#opsDiagnostics[data-panels-ready] [data-ops-diagnostic-ready="panels"],
+#opsDiagnostics[data-events-ready] [data-ops-diagnostic-ready="events"] {
+  > [data-ops-diagnostic-content] { display: grid; gap: var(--space-3); }
+  > [data-ops-diagnostic-loading], > [data-ops-diagnostic-unavailable] { display: none; }
+}
+#opsDiagnostics[data-load-complete] :is(
+  [data-ops-diagnostic-ready="runtime"], [data-ops-diagnostic-ready="incidents"],
+  [data-ops-diagnostic-ready="panels"], [data-ops-diagnostic-ready="events"]
+) > [data-ops-diagnostic-unavailable] { display: block; }
+#opsDiagnostics[data-load-complete][data-runtime-ready] [data-ops-diagnostic-ready="runtime"],
+#opsDiagnostics[data-load-complete][data-incidents-ready] [data-ops-diagnostic-ready="incidents"],
+#opsDiagnostics[data-load-complete][data-panels-ready] [data-ops-diagnostic-ready="panels"],
+#opsDiagnostics[data-load-complete][data-events-ready] [data-ops-diagnostic-ready="events"] {
+  > [data-ops-diagnostic-unavailable] { display: none; }
+}
+#opsDiagnostics [data-ops-diagnostic-technical] {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--color-border);
+  overflow-wrap: anywhere;
+}
+#opsDiagnostics [data-ops-diagnostic-technical] > summary {
+  min-height: 44px;
+  padding-block: var(--space-2);
+  color: var(--color-text);
+  font-weight: 650;
+  cursor: pointer;
+}
+#opsDiagnostics [data-ops-diagnostic-technical][open] > summary { margin-bottom: var(--space-2); }
+#opsDiagnostics [data-ops-diagnostic-technical] pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+#opsDiagnostics .root-cause-item,
+#opsDiagnostics .root-cause-action-output {
+  padding: var(--space-3) 0;
+  border: 0;
+  border-top: 1px solid var(--color-border);
+  border-radius: 0;
+  background: transparent;
+}
+#opsDiagnostics .ops-diagnostic-row-status { font-size: 0.875rem; color: var(--color-text-muted); }
+#opsDiagnostics .root-cause-item.warn .ops-diagnostic-row-status { color: var(--color-warning); }
+#opsDiagnostics .root-cause-item.bad .ops-diagnostic-row-status { color: var(--color-danger); }
+#opsDiagnostics .ops-diagnostic-row-actions { grid-column: 1 / -1; }
+#opsDiagnostics .ops-diagnostic-metrics { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
+#opsDiagnostics .ops-diagnostic-metrics .chip {
+  color: inherit;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+}
+html[lang^="en"] #opsDiagnostics [data-ops-diagnostic-language="ko"],
+html:not([lang^="en"]) #opsDiagnostics [data-ops-diagnostic-language="en"] { display: none; }
+
+@media (max-width: 760px) {
+  #opsDiagnostics :is(.grid, .status-stat-grid) { grid-template-columns: minmax(0, 1fr); }
+  .ops-diagnostic-heading .incident-timeline-controls { width: 100%; }
+  .incident-timeline-controls > label { flex: 1 1 12rem; }
+}

@@ -10,16 +10,19 @@ const lifetime=4000;
 
 async function photoAllowed(channelId:string,signal:AbortSignal) {
   const response=await opsGet(eventMediaPath+new URLSearchParams({kind:'access',channelId}),signal);
-  return response.ok && (await response.json()).allowed===true;
+  if([401,403].includes(response.status))return false;
+  if(!response.ok)throw Error('event media unavailable');
+  return (await response.json()).allowed===true;
 }
 
-function revoke(channel:string) {
+function revoke(channel:string,denied=true) {
   const source=access.get(JSON.stringify([channel,channel]));
   if(source) {
     source.allowed=false;
     source.observers.forEach(observer=>observer(false));
   }
   requests.revoke(channel);
+  window.dispatchEvent(new CustomEvent('ops-camera-access-ended',{detail:denied}));
 }
 
 // 녹화의 이름과 사진은 같은 채널의 권한 확인을 공유한다. 최초 확인 전에는 이름도 표시하지 않는다.
@@ -33,7 +36,10 @@ export function checkChannel(channel:string,ownerChannel=channel,observe?:Observ
     const check=async()=>{
       try {
         const signal=AbortSignal.any([lease.owner.signal,AbortSignal.timeout(lifetime)]);
-        if (!await photoAllowed(channel,signal)) throw Error('event access');
+        if (!await photoAllowed(channel,signal)) {
+          if (!lease.owner.signal.aborted) revoke(ownerChannel);
+          return;
+        }
         if (lease.owner.signal.aborted) return;
         if (!lease.allowed) {
           lease.allowed=true;
@@ -41,7 +47,7 @@ export function checkChannel(channel:string,ownerChannel=channel,observe?:Observ
         }
         lease.timer=window.setTimeout(check,lifetime);
       } catch {
-        if (!lease.owner.signal.aborted) revoke(ownerChannel);
+        if (!lease.owner.signal.aborted) revoke(ownerChannel,false);
       }
     };
     access.set(key,lease);
@@ -67,7 +73,12 @@ type Match = {channelId:string;eventChannel?:string;eventId:string;updateTime?:n
 async function readPhoto({eventId,channelId,eventChannel,updateTime}:Match,signal:AbortSignal,scope:(channel:string)=>void) {
   const candidates=eventPhotoChannels(channelId,eventChannel);
   if (!candidates.length) return null;
-  if (!await photoAllowed(channelId,signal)) {
+  const allowed=await photoAllowed(channelId,signal).catch(()=>{
+    if(!signal.aborted)revoke(channelId,false);
+    return null;
+  });
+  if(allowed===null || signal.aborted)return null;
+  if (!allowed) {
     revoke(channelId);
     return null;
   }

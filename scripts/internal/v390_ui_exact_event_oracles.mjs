@@ -470,7 +470,7 @@ const specs = [
       ["available", "boolean", true], ["lines", "contains-fixture-marker", true], ["lines", "not-contains-sensitive-canary", true]
     ))],
     domAssertions: [
-      dom("#dashIncidentTimelineBadges", ["text-includes", "log tail", true]),
+      dom("#dashIncidentTimelineBadges", ["text-includes", "최근 로그", true]),
       dom("#dashIncidentTimeline", ["contains-fixture-marker", "marker", true], ["not-contains-sensitive-canary", "redactionCanary", true]),
     ],
   }),

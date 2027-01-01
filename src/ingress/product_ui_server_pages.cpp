@@ -158,12 +158,6 @@ void AppendOpsShellEndImpl(std::ostringstream& out) {
 
 void AppendOpsDashboardPage(std::ostringstream& out) {
     out << R"(    <section id="vms-main-content" tabindex="-1" class="panel ops-workspace ops-workspace-dashboard" data-ops-panel="dashboard" data-testid="ops-dashboard-page">
-      <div class="ops-workspace-hero">
-      )" << ProductUiToolbarHtml("운영 대시보드",
-                                  "Source, runtime, event evidence를 같은 진단 흐름에서 판독합니다.",
-                                  RefreshIconButtonHtml("opsDashboardRefresh", "button-secondary", "새로고침"),
-                                  "panel-title-toolbar") << R"(
-      </div>
       <div data-vms-ops-summary="dashboard" data-i18n-skip>
       <div class="grid ops-metric-grid">
         <div class="metric-card"><span>활성 세션</span><strong id="dashActiveSessions">-</strong></div>
@@ -179,6 +173,7 @@ void AppendOpsDashboardPage(std::ostringstream& out) {
                                                               "dashHealthBadges") +
                                             R"(<p id="dashHealthText">불러오는 중</p>)") << R"(
       </div>
+      <div id="opsDiagnostics" hidden>
       <div class="grid ops-dashboard-card-grid">
         <section class="section-card runtime-trend-card" data-testid="ops-runtime-trend-card" data-runtime-trend-scope="page-session-only" data-longrun-evidence="not-provided">
           <div>
@@ -843,6 +838,7 @@ void AppendOpsDashboardPage(std::ostringstream& out) {
           </div>
         </div>
       </section>
+      </div>
     </section>
 )";
 }

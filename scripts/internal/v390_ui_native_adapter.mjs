@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { scopeScreens, uiWindows, mutationFields, previewDraft } from "./feature_observations.mjs";
+import { dashboardTarget } from "../../test/vms/dashboard_navigation.mjs";
 import { isolatedChromeArgs } from "./official_test_browser.mjs";
 // 파일 용도: 설치 없는 bundled Playwright를 찾아 wait/click/fill/select/screenshot 네이티브 UI 동작을 제공한다.
 
@@ -2948,6 +2949,7 @@ async function createNativePage(playwright, {
       };
     },
     waitForSelector: async (selector, options = {}) => {
+      if((options.state||"visible")==="visible")await dashboardTarget(page,selector);
       return revealClosedDetailsForSelector(page, selector, {
         state: options.state || "visible",
         timeout: options.timeout || timeoutMs,
@@ -3933,6 +3935,7 @@ async function createNativePage(playwright, {
       };
     },
     snapshot: async (selector) => {
+      await dashboardTarget(page,selector);
       const selectorValue = String(selector || "");
       const locator = page.locator(selectorValue).first();
       const candidateCount = selectorValue.length > 0

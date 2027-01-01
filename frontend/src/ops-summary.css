@@ -33,25 +33,13 @@
 .vms-summary-actions a { color: var(--color-primary); font-weight: 650; }
 #ops-root-cause, #ops-incident-timeline { scroll-margin-top: 7rem; }
 #ops-root-cause:focus, #ops-incident-timeline:focus { outline: 2px solid var(--color-primary); }
-/* 새 판독이 준비될 때까지 이전 세대의 진단과 조작을 표시하지 않는다. */
-body.ops-shell [data-vms-ops-summary="dashboard"]:not([data-runtime-ready]) ~ *,
-body.ops-shell [data-vms-ops-summary="dashboard"]:not(:has([data-diagnostics="ready"])) ~ * :is(.runtime-trend-card, #ops-root-cause, #ops-incident-timeline),
-body.ops-shell [data-vms-ops-summary="dashboard"]:not([data-panels-ready]) ~ .ops-workspace-diagnostic-grid > .ops-workspace-wide,
-body.ops-shell [data-vms-ops-summary="dashboard"]:not([data-events-ready]) ~ [data-testid="ops-va-quality-panel"],
-body.ops-shell [data-vms-ops-summary="dashboard"]:not([data-events-ready]) ~ * [data-testid="ops-runtime-operations-console"] {
-  display: none;
-}
-body.ops-shell .ops-workspace-dashboard {
-  grid-template-columns: minmax(0, 1fr);
-  overflow-wrap: anywhere;
-}
-body.ops-shell .ops-workspace-dashboard :where(section, article, .toolbar, .actions, input, select, pre) {
-  min-width: 0;
-  max-width: 100%;
-}
 @media (max-width: 760px) {
   .vms-summary dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  body.ops-shell .ops-workspace-dashboard :is(.grid, .ops-workspace-diagnostic-grid) {
-    grid-template-columns: minmax(0, 1fr);
-  }
+}
+.ops-diagnostic-summary .vms-summary-grid > section {
+  padding: 14px 0;
+  border: 0;
+  border-top: 1px solid var(--vms-border);
+  border-radius: 0;
+  background: transparent;
 }

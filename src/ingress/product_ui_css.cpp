@@ -577,7 +577,6 @@ std::string ProductUiCss() {
       min-width: 0;
       overflow-wrap: anywhere;
     }
-    body.ops-shell .ops-dashboard-card-grid,
     body.ops-shell .ops-metric-grid {
       gap: 12px;
     }
@@ -1312,13 +1311,8 @@ std::string ProductUiCss() {
       grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
       gap: var(--space-4);
     }
-    .ops-metric-grid,
-    .ops-dashboard-card-grid {
+    .ops-metric-grid {
       grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-    .ops-dashboard-card-grid .section-card {
-      min-height: 142px;
-      align-content: start;
     }
     .runtime-trend-card {
       display: grid;
@@ -4948,7 +4942,6 @@ std::string ProductUiCss() {
       body.ops-shell .rules-workspace-assist-grid,
       body.ops-shell .rules-workspace-catalog-grid,
       body.ops-shell .ops-metric-grid,
-      body.ops-shell .ops-dashboard-card-grid,
       body.ops-shell .v320-resolution-workspace-grid {
         grid-template-columns: minmax(0, 1fr);
       }
@@ -5291,8 +5284,7 @@ std::string ProductUiCss() {
       }
     }
     @media (max-width: 1040px) {
-      .ops-metric-grid,
-      .ops-dashboard-card-grid {
+      .ops-metric-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
       .ops-responsive-table,
@@ -5523,8 +5515,7 @@ std::string ProductUiCss() {
       .grid.rules-metrics-grid {
         grid-template-columns: 1fr;
       }
-      .ops-metric-grid,
-      .ops-dashboard-card-grid {
+      .ops-metric-grid {
         grid-template-columns: 1fr;
       }
       .ops-va-stage-grid {

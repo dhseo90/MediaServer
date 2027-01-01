@@ -7422,7 +7422,7 @@ export function verifyBoundedDashboard(oracle) {
   }
   const peak=Math.max(1,...samples.map(s=>s.loadScore));
   assert.deepEqual(card.bars,samples.map(({loadScore},index)=>({
-    visible:true,label:`sample ${index+1} value ${loadScore}`,title:`sample ${index+1}: ${loadScore}`,
+    visible:true,label:`${index+1}: ${loadScore}`,title:`${index+1}: ${loadScore}`,
     height:Math.max(12,Math.round(100*loadScore/peak))+"%",
   })));
   assert.deepEqual(card.badges.slice(0,2),["sample 3/12","page-session-only"]);
