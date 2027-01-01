@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Bash(git stash:*)",
+      "Bash(git -C * stash)",
+      "Bash(git -C * stash *)",
+      "Bash(git reset --hard:*)",
+      "Bash(git reset * --hard)",
+      "Bash(git reset * --hard *)",
+      "Bash(git -C * reset --hard)",
+      "Bash(git -C * reset --hard *)",
+      "Bash(git clean:*)",
+      "Bash(git -C * clean)",
+      "Bash(git -C * clean *)",
+      "Edit(/frontend/dist/**)",
+      "Edit(/frontend/bundle-lock.json)"
+    ],
+    "ask": [
+      "Bash(./test_release.sh:*)",
+      "Bash(./test_ui.sh:*)",
+      "Bash(./test_server_30min.sh:*)",
+      "Bash(./test_server_120min.sh:*)",
+      "Bash(* ./test_release.sh*)",
+      "Bash(* ./test_ui.sh*)",
+      "Bash(* ./test_server_*min.sh*)",
+      "Bash(*server.sh verify-predev)",
+      "Bash(*server.sh verify-predev *)",
+      "Bash(*server.sh verify-rc-release-gate)",
+      "Bash(*server.sh verify-rc-release-gate *)",
+      "Bash(*server.sh verify-ui-fulltest-one-shot)",
+      "Bash(*server.sh verify-ui-fulltest-one-shot *)",
+      "Bash(*server.sh verify-v390-server-longrun)",
+      "Bash(*server.sh verify-v390-server-longrun *)",
+      "Bash(*server.sh verify-v390-test-acceptance-bundle)",
+      "Bash(*server.sh verify-v390-test-acceptance-bundle *)",
+      "Bash(*server.sh verify-v390-ui-native-exact-cases)",
+      "Bash(*server.sh verify-v390-ui-native-exact-cases *)",
+      "Bash(*server.sh verify-v410-recording-longrun)",
+      "Bash(*server.sh verify-v410-recording-longrun *)",
+      "Bash(*server.sh verify-event-post-longrun)",
+      "Bash(*server.sh verify-event-post-longrun *)",
+      "Bash(*server.sh verify-uri-longrun)",
+      "Bash(*server.sh verify-uri-longrun *)",
+      "Bash(*server.sh verify-va-runtime-console-longrun)",
+      "Bash(*server.sh verify-va-runtime-console-longrun *)",
+      "Bash(*official_run.py*)",
+      "Bash(gh pr create:*)",
+      "Bash(gh pr merge:*)",
+      "Bash(gh release create:*)"
+    ]
+  }
+}
