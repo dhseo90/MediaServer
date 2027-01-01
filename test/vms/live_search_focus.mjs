@@ -1,4 +1,4 @@
-// 파일 용도: 개발 중인 번들과 네이티브 바이너리를 소유한 로컬 환경에서 라이브·검색 브라우저 회귀에 연결한다.
+// 파일 용도: 개발 중인 번들과 네이티브 바이너리를 소유한 로컬 환경에서 라이브·검색·녹화·이벤트 브라우저 회귀에 연결한다.
 import assert from 'node:assert/strict';
 import {randomUUID,createHash} from 'node:crypto';
 import fs from 'node:fs';
@@ -10,12 +10,13 @@ import {ownedUiChromeArgs,secretStrippedProcessEnv,startSelfContainedUiEnvironme
 import {resolvePlaywrightModule} from '../../scripts/internal/v390_ui_native_adapter.mjs';
 import {checkLive,checkLiveLayouts,openLocalIce,liveChromeArgs} from './live_browser.mjs';
 import {checkWorkspace,prepareRecordingInput} from './search_browser.mjs';
-import {prepareRecordingInput as prepareEventInput} from './events_browser.mjs';
-import {checkSearch} from './search_detail_browser.mjs';
+import {checkEvents,prepareRecordingInput as prepareEventInput} from './events_browser.mjs';
+import {checkTimeline,checkRecordingRetirement} from './timeline_browser.mjs';
+import {checkSearch,prepareRecordingInput as prepareTimelineInput} from './search_detail_browser.mjs';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const [suite,binaryArg]=process.argv.slice(2);
-assert(['live','search'].includes(suite),'live 또는 search와 네이티브 바이너리 경로가 필요합니다.');
+assert(['live','search','timeline','events'].includes(suite),'live, search, timeline 또는 events와 네이티브 바이너리 경로가 필요합니다.');
 const buildPath=fs.realpathSync(binaryArg);
 const [prefix]=fs.readFileSync(buildPath+'.native-sdk','utf8').split('\n');
 assert(fs.statSync(prefix).isDirectory());
@@ -39,7 +40,7 @@ async function isolate(context,base){
   return blocked;
 }
 
-const live=suite==='live';
+const live=suite==='live',events=suite==='events';
 const captureEvidence=live && Boolean(process.env.VMS_CONSOLE_CAPTURES);
 const directory=fs.mkdtempSync(path.join(os.tmpdir(),'vms-live-search-'));
 process.env.MEDIA_SERVER_GST_CACHE_DIR=fs.mkdtempSync(path.join(directory,'gst-'));
@@ -50,9 +51,10 @@ try{
   handle=await startSelfContainedUiEnvironment({
     rootDir:root,runId:'focus'+randomUUID().replaceAll('-',''),buildPath,maxPortAttempts:1,
     observeShutdown:true,preserveShutdown:()=>{},observeEventDrain:live,localIcePort:localIce?.port,
-    localSceneIndex:!live,localEvidence:captureEvidence,prepareRecordingInput:captureEvidence?
+    localSceneIndex:suite==='search',localEvidence:captureEvidence || events,prepareRecordingInput:captureEvidence?
       (dir,sources)=>{ input=prepareEventInput(dir,sources,buildPath,{viewerStream:true}); }:live?undefined:(dir,sources)=>{
-      input=prepareRecordingInput(dir,sources,buildPath);
+      input=events?prepareEventInput(dir,sources,buildPath,{viewerStream:true,mismatch:true}):
+        (suite==='timeline'?prepareTimelineInput:prepareRecordingInput)(dir,sources,buildPath);
     },
   });
   const {runtime,attestation:{dependency}}=handle;
@@ -68,6 +70,12 @@ try{
     assertConsoleEvents(ops.normal.events,viewer.normal.events,ops.normal.previewEvents,
       viewer.boundary.eventSeeds,ops.boundary.eventSeeds,ops.normal.frames.map(f=>f.view));
     await checkLiveLayouts(browser,handle,isolate,localIce.port);
+  }else if(events || suite==='timeline'){
+    const target=feature(events?'VMS-EVENTS':'VMS-TIMELINE');
+    const results=await (events?checkEvents:checkTimeline)(browser,handle,target,isolate,input,directory);
+    assert.equal(results.length,target.definition.uiCases.length);
+    assert(results.every(r=>r.result==='PASS'));
+    if (!events) await checkRecordingRetirement(browser,handle,isolate,input);
   }else{
     const workspace=await checkWorkspace(browser,handle,feature('VMS-SEARCH'),isolate,input,directory);
     assert.equal(workspace.length,2);

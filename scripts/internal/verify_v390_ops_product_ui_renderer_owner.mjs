@@ -116,6 +116,7 @@ check("route auth/status and response delegation remain byte-identical", () => {
 
 check("DOM roots, test ids, and visible labels remain present", () => {
   const source = readText(sourcePath);
+  assert(!source.includes('<h2>Operator Event Review Inbox</h2>'), 'obsolete event title');
   for (const token of [
     'aria-label="운영 메뉴"',
     'data-testid="ops-dashboard-page"',
@@ -125,7 +126,7 @@ check("DOM roots, test ids, and visible labels remain present", () => {
     'data-testid="ops-vlm-page"',
     '"운영 대시보드"',
     '<h2>룰 설정</h2>',
-    '<h2>Operator Event Review Inbox</h2>',
+    '<section id="eventDesk" data-i18n-skip><h2>이벤트</h2></section>',
     '<h2>운영 홈</h2>',
     '<h2>VLM 설치/연결 준비</h2>',
   ]) {

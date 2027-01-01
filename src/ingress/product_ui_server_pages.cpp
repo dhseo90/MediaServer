@@ -1528,29 +1528,40 @@ void AppendOpsRulesPage(std::ostringstream& out) {
 
 void AppendRecordingPanel(std::ostringstream& out) {
     out << R"(      <section class="section-card ops-workspace-wide ops-recording-timeline" data-testid="ops-recording-timeline" data-local-labels>
-        <h3>녹화 타임라인</h3>
-        <div id="opsRecordingStatusBadges" class="badge-row"><span class="chip">상태 확인 중</span></div>
-        <p id="opsRecordingStatusText" role="status">녹화 상태를 불러오는 중입니다.</p>
-        <form id="opsRecordingFilterForm" class="actions ops-recording-filters">
-          <label>채널<select id="opsRecordingChannelFilter" required><option value="">채널 선택</option></select></label>
-          <label>시작 시간 (브라우저 현지 시간)<input id="opsRecordingStartTime" type="datetime-local" required /></label>
-          <label>종료 시간 (브라우저 현지 시간)<input id="opsRecordingEndTime" type="datetime-local" required /></label>
-          <button id="opsRecordingLoad" type="submit">조회</button>
-        </form>
-        <div id="opsRecordingClock" data-i18n-skip></div>
-        <label class="ops-recording-original"><input id="opsRecordingOriginalView" type="checkbox" /> 이벤트와 겹치는 상시녹화 원본 보기</label>
-        <p id="opsRecordingListStatus" role="status">채널과 시간 범위를 선택하세요.</p>
-        <div id="opsRecordingTimelineRows" class="ops-recording-rows" aria-label="녹화 구간"></div>
-        <p id="opsRecordingUnplacedStatus" role="status">시간 귀속 미확인 자료는 별도로 표시합니다.</p>
-        <div id="opsRecordingUnplacedRows" class="ops-recording-rows" aria-label="시간 귀속 미확인 녹화"></div>
-        <div class="actions">
-          <button id="opsRecordingPrevious" type="button" class="button-secondary" disabled>이전</button>
-          <button id="opsRecordingNext" type="button" class="button-secondary" disabled>다음</button>
+        <div class="recording-rail">
+          <h3>카메라</h3>
+          <form id="opsRecordingFilterForm" class="recording-query">
+            <label><span class="recording-camera-label">채널</span><select id="opsRecordingChannelFilter" required><option value="">채널 선택</option></select></label>
+            <label>시작 · 현지 시간<input id="opsRecordingStartTime" type="datetime-local" required /></label>
+            <label>종료 · 현지 시간<input id="opsRecordingEndTime" type="datetime-local" required /></label>
+            <button id="opsRecordingLoad" type="submit">조회</button>
+          </form>
+          <div id="recordingEvents" data-i18n-skip></div>
+          <div id="opsRecordingStatusBadges" class="badge-row"><span class="chip">상태 확인 중</span></div>
+          <details><summary>저장 공간</summary>
+            <p id="opsRecordingStatusText" role="status">녹화 상태를 불러오는 중입니다.</p>
+          </details>
+          <h3>녹화 파일</h3>
+          <label class="ops-recording-original"><input id="opsRecordingOriginalView" type="checkbox" /> 이벤트와 겹치는 상시녹화 원본 보기</label>
+          <p id="opsRecordingListStatus" role="status">채널과 시간 범위를 선택하세요.</p>
+          <div id="opsRecordingTimelineRows" class="ops-recording-rows" aria-label="녹화 구간"></div>
+          <p id="opsRecordingUnplacedStatus" role="status">시간 귀속 미확인 자료는 별도로 표시합니다.</p>
+          <div id="opsRecordingUnplacedRows" class="ops-recording-rows" aria-label="시간 귀속 미확인 녹화"></div>
+          <div class="actions">
+            <button id="opsRecordingPrevious" type="button" class="button-secondary" disabled>이전</button>
+            <button id="opsRecordingNext" type="button" class="button-secondary" disabled>다음</button>
+          </div>
         </div>
-        <div class="badge-row"><span id="opsRecordingKindBadge" class="chip">선택 없음</span><span id="opsRecordingCompleteness" class="chip">구간 미선택</span></div>
-        <video id="opsRecordingPlayer" controls preload="metadata" playsinline aria-label="선택한 녹화영상"></video>
-        <p id="opsRecordingPlaybackSupport" role="status">브라우저의 형식·코덱 지원에 따라 재생이 제한될 수 있습니다.</p>
-        <p id="opsRecordingPlaybackStatus" role="status">재생할 구간을 선택하세요.</p>
+        <div class="recording-stage">
+          <video id="opsRecordingPlayer" controls preload="metadata" playsinline aria-label="선택한 녹화영상"></video>
+          <div id="recordingTransport" data-i18n-skip></div>
+          <div id="opsRecordingClock" data-i18n-skip></div>
+          <details class="recording-info"><summary>파일 정보 및 재생 지원</summary>
+            <div class="recording-selection"><span id="opsRecordingKindBadge">선택 없음</span><span id="opsRecordingCompleteness">구간 미선택</span></div>
+            <p id="opsRecordingPlaybackSupport" role="status">브라우저의 형식·코덱 지원에 따라 재생이 제한될 수 있습니다.</p>
+            <p id="opsRecordingPlaybackStatus" role="status">재생할 구간을 선택하세요.</p>
+          </details>
+        </div>
       </section>
 )";
 }
@@ -1619,18 +1630,9 @@ void AppendSearchPanels(std::ostringstream& out, bool workspace = false) {
 
 void AppendOpsEventsPage(std::ostringstream& out) {
     out << R"(    <section id="vms-main-content" tabindex="-1" class="panel ops-workspace ops-workspace-events" data-ops-panel="events" data-testid="ops-events-page" data-route-scope="operator-event-review" data-event-review-workflow="operator-inbox">
-      <div class="toolbar panel-title-toolbar ops-workspace-hero">
-        <div>
-          <h2>Operator Event Review Inbox</h2>
-          <p>Primary nav에는 표시하지 않는 운영자 event review direct route입니다. EventRecord list/detail, evidence refs, review state, operator note, false-positive/action target을 한 작업대에서 확인합니다.</p>
-        </div>
-        <div class="actions">
-          <a class="button button-secondary" href="/ops/dashboard">대시보드</a>
-          <a class="button button-secondary" href="/ops/rules">룰</a>
-          )" << RefreshIconButtonHtml("opsEventsRefresh", "button-secondary", "새로고침") << R"(
-        </div>
-      </div>
-      <section id="eventDesk" class="section-card ops-workspace-wide" data-i18n-skip></section>
+      <div hidden>)" << RefreshIconButtonHtml("opsEventsRefresh", "button-secondary", "새로고침") << R"(</div>
+      <section id="eventDesk" data-i18n-skip><h2>이벤트</h2></section>
+      <section id="eventDiagnostics" tabindex="-1" aria-label="이벤트 진단">
       <div class="grid ops-workspace-event-grid">
         <section class="section-card">
           <h3>이벤트 저장소</h3>
@@ -2013,7 +2015,7 @@ void AppendOpsEventsPage(std::ostringstream& out) {
         </div>
         </div>
       </section>
-      <section class="section-card ops-workspace-wide" data-testid="ops-event-review-inbox" data-event-review-workflow="operator-inbox" data-review-state="separate-from-event-post-payload" data-vlm-review-state="ops-only-event-record-evidence" data-vlm-review-action-workflow="ops-only-review-state" data-incident-action-workflow="ops-only-incident-state">
+      <section id="eventReviewWorkspace" tabindex="-1" class="section-card ops-workspace-wide" data-testid="ops-event-review-inbox" data-event-review-workflow="operator-inbox" data-review-state="separate-from-event-post-payload" data-vlm-review-state="ops-only-event-record-evidence" data-vlm-review-action-workflow="ops-only-review-state" data-incident-action-workflow="ops-only-incident-state">
         <div class="toolbar">
           <div>
             <h3>Rule Event Review Inbox</h3>
@@ -2127,6 +2129,7 @@ void AppendOpsEventsPage(std::ostringstream& out) {
             <tbody id="eventRecordRows"><tr><td colspan="7">로딩 중</td></tr></tbody>
           </table>
         </div>
+      </section>
       </section>
     </section>
 )";

@@ -1,16 +1,90 @@
-/* 두 줄의 동일한 UTC 축에 원본과 이벤트를 구분한다. */
-.recording-clock { margin-block: 1rem; padding: 1rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); overflow-wrap: anywhere; }
-.recording-clock h4 { margin: 0 0 1rem; }
-.recording-clock p { margin-block: .65rem; line-height: 1.5; }
-.recording-axis { display:flex; justify-content:space-between; flex-wrap:wrap; gap:.4rem; font-size:.85rem; font-variant-numeric:tabular-nums; }
-.recording-track { margin-top:.6rem; }
-.recording-band { position:relative; height:2rem; margin-top:.25rem; background:color-mix(in srgb,currentColor 9%,transparent); border:1px solid var(--color-border); cursor:crosshair; overflow:hidden; }
-.recording-band i { position:absolute; inset-block:3px; min-width:1px; background:#168475; }
-.recording-band.event i { background:#c16b17; }
-.recording-band i.uncertain { background-image:repeating-linear-gradient(135deg,transparent 0 4px,#fff9 4px 6px); }
-.recording-band b { position:absolute; inset-block:0; width:2px; background:#111; box-shadow:0 0 0 1px white; }
-.recording-clock form { display:flex; align-items:end; gap:.5rem; flex-wrap:wrap; }
-.recording-clock label { display:grid; gap:.3rem; flex:1 1 18rem; min-width:0; }
-.recording-clock input { width:100%; box-sizing:border-box; font-variant-numeric:tabular-nums; min-width:0; }
-.recording-clock video { width:100%; max-height:60vh; background:#10161e; }
-.recording-clock [data-timeline-phase]:not(:empty) { padding:.75rem; border-inline-start:3px solid currentColor; font-weight:600; }
+/* 파일 용도: 조회 카메라, 선택 영상, 같은 범위의 원본과 이벤트 시간 띠를 정렬한다. */
+.product-page:has([data-ops-panel="recordings"]) {width:100%;max-width:none;padding-block:0;}
+.product-page:has([data-ops-panel="recordings"]) > #vms-main-content {width:100%;max-width:none;margin:0;}
+body.ops-shell [data-ops-panel="recordings"],body.ops-shell .ops-recording-timeline {
+  padding:0;margin:0;border:0;border-radius:0;background:var(--vms-bg);box-shadow:none;
+}
+.ops-recording-timeline,.ops-recording-timeline * {box-sizing:border-box;min-width:0;}
+body.ops-shell .ops-recording-timeline {
+  display:grid;grid-template-columns:254px minmax(0,1fr);align-items:start;gap:0;overflow-wrap:anywhere;
+}
+.recording-title,#recordingTransport,.recording-selection,.recording-time,.recording-clock form {
+  display:flex;align-items:center;flex-wrap:wrap;gap:8px;
+}
+.recording-title {gap:14px;font-size:.9rem;}
+.recording-title h2 {font-size:1rem;margin:0;}
+.recording-title time,.recording-rail label,.ops-recording-timeline p,.recording-time,.recording-axis,.recording-track strong {
+  color:var(--vms-text-muted);font-size:.8rem;line-height:1.5;
+}
+.recording-rail {width:100%;border-inline-end:1px solid var(--vms-border);padding:12px;}
+[data-ops-panel="recordings"] .recording-rail {height:calc(100dvh - var(--console-header-height));overflow-y:auto;}
+.ops-recording-timeline h3,.recording-clock h4 {margin:0;font-size:.9rem;font-weight:650;}
+.ops-recording-timeline p {margin:5px 0;}
+.recording-query,.recording-query label,.ops-recording-rows {display:grid;gap:6px;}
+.recording-query {margin-top:8px;}
+.recording-query :is(select,input),.recording-clock input {
+  width:100%;min-height:32px;padding:4px;background:var(--vms-bg);color:var(--vms-text);
+  border:1px solid var(--vms-border);border-radius:3px;font-variant-numeric:tabular-nums;
+}
+.recording-rail select[size="4"] {height:132px;border:0;padding:0;}
+.recording-rail option {padding:7px 9px;}
+.recording-rail option:checked {background:var(--color-surface-muted);color:var(--vms-text);font-weight:650;}
+.recording-camera-label {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;}
+#recordingEvents {border-block:1px solid var(--vms-border);margin-block:16px;padding-block:14px;}
+#recordingEvents h3 {margin-bottom:8px;}
+#recordingEvents button,.ops-recording-rows button {
+  width:100%;text-align:start;border:0;border-radius:0;background:transparent;color:var(--vms-text);
+  font-size:.8rem;white-space:normal;line-height:1.45;padding:9px 6px;overflow-wrap:anywhere;
+}
+#recordingEvents button {display:flex;align-items:center;gap:6px;}
+#recordingEvents button::before {content:"";width:3px;height:14px;background:#de564d;}
+.recording-event-stamp {margin-left:auto;display:grid;text-align:end;font-weight:500;}
+.recording-event-stamp small {font-size:.73rem;color:var(--vms-text-muted);}
+#recordingEvents button:is(:hover,[aria-pressed="true"]),.ops-recording-rows button:is(:hover,[aria-pressed="true"]) {
+  background:var(--color-surface-muted);color:var(--vms-text);
+}
+.ops-recording-rows button {font-weight:450;border-block-start:1px solid var(--vms-border);}
+.ops-recording-rows button[aria-pressed="true"] {border-inline-start:3px solid var(--color-primary);}
+.ops-recording-original {display:flex;align-items:center;gap:6px;margin-block:8px;}
+.ops-recording-original input[type="checkbox"] {width:18px;height:18px;min-width:18px;min-height:18px;flex:0 0 18px;margin:0;}
+#opsRecordingStatusBadges {margin-block:10px;}
+#opsRecordingStatusBadges .chip {background:none;border:0;padding:0;font-size:.8rem;}
+.ops-recording-timeline summary {cursor:pointer;font-size:.85rem;padding-block:6px;}
+.recording-stage {position:relative;width:100%;--movie-height:clamp(300px,calc(100dvh - 338px),55vw);}
+#opsRecordingPlayer,.recording-clock video {
+  display:block;width:100%;height:var(--movie-height);object-fit:contain;background:#090c10;margin:0;
+}
+.recording-stage:has(.recording-clock video) #opsRecordingPlayer {visibility:hidden;}
+.recording-clock video {position:absolute;inset:0 0 auto;}
+#recordingTransport {padding:10px 16px;}
+.recording-time strong {font-size:1.2rem;color:var(--vms-text);}
+.recording-time {margin-inline-start:6px;}
+.recording-clock,.recording-info {padding:0 16px;}
+.recording-clock {--label:60px;}
+.recording-clock h4 {margin-block:2px 6px;}
+.recording-track {display:grid;grid-template-columns:var(--label) 1fr;align-items:center;margin:3px 0;}
+.recording-axis {display:flex;justify-content:space-between;margin-inline-start:var(--label);}
+.recording-band {position:relative;height:26px;background:color-mix(in srgb,currentColor 9%,transparent);cursor:crosshair;overflow:hidden;}
+.recording-band i {position:absolute;inset-block:3px;min-width:1px;background:#218777;}
+.recording-band.event i {background:#d8544a;}
+.recording-band i.uncertain {background-image:repeating-linear-gradient(135deg,transparent 0 4px,#fff9 4px 6px);}
+.recording-band b {position:absolute;inset-block:0;width:2px;background:var(--vms-text);outline:1px solid var(--vms-bg);}
+.recording-clock label {display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.82rem;}
+.recording-clock input {width:17rem;max-width:100%;font-size:.85rem;}
+.recording-clock [data-timeline-phase]:not(:empty) {border-inline-start:3px solid var(--color-primary);padding-inline-start:8px;color:var(--vms-text);}
+.recording-info {border-top:1px solid var(--vms-border);margin-block:6px;}
+@media(max-width:860px){
+  body.ops-shell .ops-recording-timeline {grid-template-columns:minmax(0,1fr);}
+  .recording-stage {grid-row:1;--movie-height:56.25vw;}
+  [data-ops-panel="recordings"] .recording-rail {height:auto;overflow:visible;}
+  .recording-rail {border-inline-end:0;border-top:1px solid var(--vms-border);}
+  .recording-clock,.recording-info,#recordingTransport {padding-inline:10px;}
+  .recording-time {width:100%;margin:0;}
+  .recording-clock form {align-items:end;}
+  .recording-title {padding-block:5px;}
+}
+@media(max-width:460px){
+  .recording-axis time:nth-child(even) {display:none;}
+  .recording-clock input {width:100%;}
+  .recording-clock form label {width:100%;}
+}

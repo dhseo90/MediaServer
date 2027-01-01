@@ -488,7 +488,7 @@ export async function checkShell(browser, handle, feature, isolateContext) {
             for(const [width,theme] of [[320,'light'],[390,'dark'],[1180,'dark'],[1600,'light']]){
               await page.setViewportSize({width,height:900});
               await page.locator('header.app-chrome[data-vms-shell="'+(width<=860?'compact':'wide')+'"]').waitFor();
-              if(await page.locator('html').getAttribute('data-theme')!==theme)await page.locator('#themeToggleBtn').click();
+              await consoleAppearance(page,await page.locator('html').getAttribute('lang'),theme);
               await page.locator('html[data-theme="'+theme+'"]').waitFor();
               const measured=await measureWorkspace(page);
               checkWorkspace(measured,target,width,theme,false);

@@ -163,7 +163,8 @@ check("ops events UI exposes review inbox controls", () => {
   assertIncludes(pageShell, 'data-testid="ops-event-review-inbox"', "ops events review inbox marker");
   assertIncludes(pageShell, 'data-route-scope="operator-event-review"', "ops events operator review route scope");
   assertIncludes(pageShell, 'data-event-review-workflow="operator-inbox"', "ops events operator inbox workflow marker");
-  assertIncludes(pageShell, "<h2>Operator Event Review Inbox</h2>", "ops events operator inbox title");
+  assertIncludes(pageShell, '<section id="eventDesk" data-i18n-skip><h2>이벤트</h2></section>', "ops events operator inbox title");
+  assert(!pageShell.includes('<h2>Operator Event Review Inbox</h2>'), 'obsolete event title');
   assertIncludes(pageShell, 'data-review-state="separate-from-event-post-payload"', "review state marker");
   assertIncludes(pageShell, 'data-vlm-review-action-workflow="ops-only-review-state"', "VLM review action marker");
   assertIncludes(pageShell, 'id="eventReviewStatusFilter"', "review status filter");

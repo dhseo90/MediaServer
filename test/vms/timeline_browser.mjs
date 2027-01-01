@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {recordingResponse,checkRecordingRequest,assertSearchRange,markRecordingRequest} from './search_detail_browser.mjs';
+import {consoleAppearance} from './ui_observation.mjs';
 import {roleContext} from './live_browser.mjs';
 
 const cases = JSON.parse(fs.readFileSync(new URL('./timeline_cases.json',import.meta.url)));
@@ -162,7 +163,17 @@ async function verifyBands(page,anchor,items) {
     const width=await bars.nth(i).evaluate(e=>parseFloat(e.style.width));
     assert(Math.abs(width-100*(Math.min(anchor+60000,Number(r.endTimeMs))-Math.max(anchor,Number(r.startTimeMs)))/60000)<0.01);
   }
-  assert.deepEqual(await page.locator('.recording-axis time').allTextContents(),[iso(anchor),iso(anchor+60000)]);
+  // 양 끝의 정확한 UTC와 각 눈금의 현지 표시를 독립적으로 대조한다.
+  const ticks=await page.locator('.recording-axis time').evaluateAll(nodes=>nodes.map(n=>[n.dateTime,n.title,n.textContent]));
+  const offset=await page.evaluate(ms=>new Date(ms).getTimezoneOffset(),anchor);
+  assertTimelineTicks(ticks,anchor,offset);
+}
+
+export function assertTimelineTicks(ticks,anchor,offset) {
+  assert.deepEqual(ticks,[0,15000,30000,45000,60000].map(delta=>{
+    const t=anchor+delta;
+    return [iso(t),iso(t),iso(t-offset*60000).slice(11,19)];
+  }));
 }
 
 async function boundaries(page,input,items) {
@@ -261,9 +272,7 @@ async function exact(page,input) {
 
 async function layout(page,dir,width,language,theme) {
   await page.setViewportSize({width,height:1000});
-  const header = page.locator('header.app-chrome');
-  await header.locator('.language-select').selectOption(language);
-  if (await page.locator('html').getAttribute('data-theme')!==theme) await header.locator('#themeToggleBtn').click();
+  await consoleAppearance(page,language,theme);
   await page.waitForFunction(([lang,mode]) => document.documentElement.lang===lang &&
     document.documentElement.dataset.theme===mode,[language,theme]);
   const panel = page.locator(clock);
@@ -379,6 +388,16 @@ export async function checkTimeline(browser,handle,feature,isolateContext,record
     let unknown;
     const {url:list,items}=await lists(test.route);
     const refusals = await boundaries(page,target,items);
+    // 일반 조회의 기본 파일과 같은 카메라를 크게 표시하고, 그 아래에서 시각을 고른다.
+    const layoutState=await page.evaluate(()=>{
+      const rect=selector=>document.querySelector(selector)?.getBoundingClientRect();
+      const cameras=rect('#opsRecordingChannelFilter'), movie=rect('#opsRecordingPlayer'), band=rect('.recording-band');
+      return {side:cameras.right<=movie.left,large:movie.width>innerWidth*.6,below:band.top>=movie.bottom,
+        camera:document.querySelector('#console-toolbar-host')?.textContent.includes(
+          document.querySelector('#opsRecordingChannelFilter').selectedOptions[0].text)??false,
+        controls:document.querySelectorAll('#recordingTransport button').length};
+    });
+    assert.deepEqual(layoutState,{side:true,large:true,below:true,camera:true,controls:3});
     if(duration)refusals.unknown=unknown;
     note('refusals',refusals);
     const {seekUrl,mediaUrl,...normal} = await exact(page,target);
@@ -405,4 +424,36 @@ export async function checkTimeline(browser,handle,feature,isolateContext,record
       oracleSha256:feature.files[definition.oracle],...observations});
     return [result(test,{normal,error:refusals,boundary:{captures,switched,eventsWithoutClock:true}}),result(denied,viewerDenial)];
   } finally { await admin.context.close(); }
+}
+
+// 집중 진단의 격리 컨텍스트만 로그아웃해 본문 교체 시 재생기와 포털의 동시 해제를 확인한다.
+export async function checkRecordingRetirement(browser,handle,isolate,input) {
+  const {runtime}=handle;
+  const grant=await roleContext(browser,runtime,'admin',isolate);
+  try {
+    const page=await grant.context.newPage(),errors=[];
+    page.on('pageerror',error=>errors.push(error.message));
+    await openTimeline(page,runtime.httpBase+'/ops/recordings',false);
+    await queryTimeline(page,input.anchor,input.segment);
+    await page.waitForFunction(()=>document.getElementById('opsRecordingPlayer')?.readyState>=1);
+    const movie=await page.locator('#opsRecordingPlayer').elementHandle();
+    const transport=page.locator('#recordingTransport');
+    assert.match(await transport.innerText(),/(추정 시각|Estimated time) ± 2\.001 ms/);
+    const buttons=transport.locator('button');
+    await buttons.first().click();
+    await page.waitForFunction(()=>!document.getElementById('opsRecordingPlayer').paused);
+    await buttons.first().click();
+    assert(await movie.evaluate(v=>v.paused));
+    await buttons.nth(2).click();
+    assert(await movie.evaluate(v=>v.currentTime===v.duration && v.duration===4));
+    await buttons.nth(1).click();
+    assert.equal(await movie.evaluate(v=>v.currentTime),0);
+    await grant.context.clearCookies();
+    await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    await page.locator('body > [role=alert] a[href="/ops/recordings"]').waitFor();
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+    assert(await movie.evaluate(v=>!v.isConnected && !v.srcObject && v.paused && !v.getAttribute('src')));
+    assert.deepEqual(errors,[]);
+    assert.deepEqual(grant.blocked,[]);
+  } finally { await grant.context.close(); }
 }

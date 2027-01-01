@@ -124,12 +124,12 @@ body.product-shell header[data-vms-shell] [hidden] {
 
 /* 여러 작업 링크가 같은 줄에 맞지 않는 데스크톱에서는 다음 줄 전체로 탐색을 옮긴다. */
 @media (min-width: 861px) and (max-width: 1350px) {
-  body.product-shell header[data-vms-shell]:has(.image-nav:nth-child(4)) .app-header-top {
+  body.product-shell header[data-vms-shell]:not(:where([data-console="/ops/events"],[data-console="/ops/recordings"])):has(.image-nav:nth-child(4)) .app-header-top {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas: "brand account" "navigation navigation";
     row-gap: 0;
   }
-  body.product-shell header[data-vms-shell]:has(.image-nav:nth-child(4)) .image-nav-tabs {
+  body.product-shell header[data-vms-shell]:not(:where([data-console="/ops/events"],[data-console="/ops/recordings"])):has(.image-nav:nth-child(4)) .image-nav-tabs {
     border-block-start: 1px solid var(--color-border);
   }
 }

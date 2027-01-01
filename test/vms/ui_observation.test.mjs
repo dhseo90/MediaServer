@@ -115,7 +115,7 @@ import {
   assertOperatorChannels, createOperatorFixture, disableOperatorFixture, operatorFixturePreflight, operatorWriteTraffic,
 } from './channels_browser.mjs';
 import {assertOperatorRules,assertBasicTemplate} from './rules_browser.mjs';
-import {assertOperatorEvents,assertMediaConflicts} from './events_browser.mjs';
+import {assertOperatorEvents,assertMediaConflicts,cancelSnapshot,missingSnapshot} from './events_browser.mjs';
 import {assertRoleChange,assertPasswordReset} from './users_browser.mjs';
 import {assertReviewedMutationOutcome} from '../../scripts/internal/v390_ui_case_runtime.mjs';
 import {domSnapshotDigest,appendedReview,validatesPersistedMutationReadback,reviewFields} from '../../scripts/internal/v390_ui_completion_oracle_lib.mjs';
@@ -762,4 +762,35 @@ test('임시·고아 파일의 검색과 내보내기 및 JPEG·PPM 연결을 �
   assertLedgerMedia(rows,input,filters);
   filters.searches[1].visible.push('desk-orphan');
   assert.throws(()=>assertLedgerMedia(rows,input,filters));
+});
+
+// 상세 사진과 목록 사진은 같은 API를 쓴다. URL이 같아도 다른 요청의 중단은 증거가 아니다.
+test('상세 사진의 취소는 실제로 보류한 요청에만 결속한다',async()=>{
+  const url='http://127.0.0.1/ops/api/events/media?eventId=desk-both&channelId=9001&updateTime=1000&kind=snapshot';
+  const held={url:()=>url,failure:()=>({errorText:'net::ERR_ABORTED'})};
+  for(const candidate of [held,{...held},{...held,url:()=>url.replace('desk-both','desk-stale')}]) {
+    const page={
+      url:()=>url,
+      route(match,handler) {
+        assert(match(new URL(url)));
+        void handler({request:()=>held,fetch:()=>({status:()=>200}),fulfill:()=>{}});
+      },
+      unroute(){},
+      locator:()=>({click(){},waitFor(){},count:()=>0}),
+      waitForEvent(event,match){
+        assert.equal(event,'requestfailed');
+        if (!match(candidate)) throw Error('unrelated cancellation');
+        return candidate;
+      }
+    };
+    if(candidate===held)assert.equal(await cancelSnapshot(page,{anchor:0}),'net::ERR_ABORTED');
+    else await assert.rejects(cancelSnapshot(page,{anchor:0}),/unrelated cancellation/);
+  }
+});
+
+test('누락 사진 404는 해당 사건의 채널과 시각이 모두 맞아야 한다',()=>{
+  const path='http://127.0.0.1/ops/api/events/media?eventId=desk-stale&channelId=9001&updateTime=1000&kind=snapshot';
+  assert(missingSnapshot(new URL(path),{anchor:0}));
+  for(const [before,after] of [['desk-stale','desk-wrong-id'],['9001','9002'],['1000','1001'],['snapshot','clip']])
+    assert(!missingSnapshot(new URL(path.replace(before,after)),{anchor:0}));
 });

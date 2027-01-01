@@ -3,10 +3,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useEnglish } from './skip-link';
 import { attachVideo } from './search-playback';
-import { locate, parseUtc, spans, type Located, type WindowData } from './timeline-time';
+import { locate, parseUtc, spans, type Located } from './timeline-time';
+import { RecordingControls, type RecordingHost } from './recording-controls';
 import './timeline.css';
 
-type Host = HTMLElement & {range?:WindowData};
+
 const messages = new Map<string,[string,string]>([
   ['loading',['원본과 프레임을 확인하고 있습니다.','Checking the original and its frame.']],
   ['exact',['검증한 원본 위치로 이동했습니다.','Moved to the verified position in the original.']],
@@ -22,7 +23,7 @@ const messages = new Map<string,[string,string]>([
 ]);
 const iso = (ms:number) => new Date(ms).toISOString();
 
-function Timeline({host}:{host:Host}) {
+function Timeline({host}:{host:RecordingHost}) {
   const en = useEnglish();
   const label = (ko:string,english:string) => en ? english : ko;
   const [range,setRange] = useState(host.range);
@@ -61,7 +62,8 @@ function Timeline({host}:{host:Host}) {
     signal.addEventListener('abort',release,{once:true});
     return () => { signal.removeEventListener('abort',release); if (!signal.aborted) release(); };
   },[located]);
-  if (!range) return null;
+  const controls=<RecordingControls host={host} range={range} exact={phase==='exact'?video.current:null}/>;
+  if (!range) return controls;
   const ns = parseUtc(time,range);
   const cursor = ns ? 100*(Number(BigInt(ns)/1000000n)-range.start)/(range.end-range.start) : null;
   const update = (value:string) => {stop(); setTime(value);};
@@ -84,9 +86,12 @@ function Timeline({host}:{host:Host}) {
       if (!controller.signal.aborted) setPhase(error instanceof Error && error.message === 'forbidden' ? 'forbidden' : 'failed');
     }
   }
-  return <section className="recording-clock">
+  return <>{controls}<section className="recording-clock">
     <h4>{label('시각으로 원본 찾기','Find the original by time')}</h4>
-    <div className="recording-axis"><time>{iso(range.start)}</time><time>{iso(range.end)}</time></div>
+    <div className="recording-axis">{[0,1,2,3,4].map(step=>{
+      const ms=range.start+(range.end-range.start)*step/4;
+      return <time key={step} dateTime={iso(ms)} title={iso(ms)}>{new Date(ms).toLocaleTimeString('en-GB',{hour12:false})}</time>;
+    })}</div>
     {(['continuous','event'] as const).map(kind => <div className="recording-track" key={kind}>
       <strong>{kind === 'event' ? label('이벤트','Events') : label('원본','Originals')}</strong>
       <div className={'recording-band '+kind} aria-hidden="true" onClick={event => {
@@ -99,8 +104,8 @@ function Timeline({host}:{host:Host}) {
         {cursor !== null && <b style={{left:cursor+'%'}} />}
       </div>
     </div>)}
-    <p>{label('막대는 현재 페이지의 표시 구간입니다. 빈 곳은 표시된 구간이 없고 빗금은 제공 불가 또는 요청 기준입니다. 막대를 누르거나 UTC를 입력하세요.',
-      'Bars show intervals on this page. Blank areas have no listed interval. Stripes mark unavailable or request-based intervals. Click a track or enter UTC.')}</p>
+    <p className="recording-key">{label('현지 시간 · 빈 곳은 표시 구간 없음 · 빗금은 제공 불가 또는 요청 구간',
+      'Local time · blank areas have no listed intervals · stripes mark unavailable or requested intervals')}</p>
     {(range.total > range.items.length || range.unplaced > 0) && <p>{label('다른 페이지 또는 시간 미확인 자료가 있어 빈 곳에도 녹화가 있을 수 있습니다.',
       'Other pages or undated files may contain recordings in blank areas.')}</p>}
     <form onSubmit={e=>{e.preventDefault(); void seek();}}>
@@ -111,8 +116,8 @@ function Timeline({host}:{host:Host}) {
       <button id="opsRecordingSeek" className="button-primary" disabled={!ns || phase === 'loading'}>{label('원본 위치 확인','Find frame')}</button>
       {phase && <button type="button" className="button-secondary" onClick={stop}>{label('닫기','Close')}</button>}
     </form>
-    <p id="recording-clock-help">{ns ? label('한 프레임으로 확인되는 원본만 엽니다. 아래 목록에서는 파일 시작부터 재생합니다.',
-      'Only a verified original frame opens here. The list below plays files from the start.') :
+    <p id="recording-clock-help">{ns ? label('원본 프레임만 확인합니다. 목록에서는 파일 처음부터 재생합니다.',
+      'Only verified original frames open here. Listed files play from the start.') :
       label('조회 범위 안의 UTC를 입력하세요. 종료 시각은 제외합니다.','Enter UTC within the query range, excluding the end.')+' YYYY-MM-DDTHH:mm:ss.sssZ'}</p>
     <p role="status" data-timeline-phase={phase}>{phase && (messages.get(phase) || messages.get('failed')!)[en?1:0]}</p>
     {located && <>
@@ -121,10 +126,14 @@ function Timeline({host}:{host:Host}) {
         {' ± '+located.uncertainty+' ns · '+label('파일 위치','File position')+' '+located.target.seconds?.toFixed(6)+' s'}</p>
       <video ref={video} controls={phase==='exact'} preload="auto" playsInline aria-label={label('시각으로 찾은 원본','Original at selected time')} />
     </>}
-  </section>;
+  </section></>;
 }
 
 export function mountTimeline() {
   const host = document.getElementById('opsRecordingClock');
-  if (host) createRoot(host).render(<Timeline host={host}/>);
+  if (!host || location.pathname!=='/ops/recordings') return;
+  const root=createRoot(host);
+  // 접근 종료 시 본문과 포털 대상이 함께 제거되기 전에 재생과 상태 갱신을 끝낸다.
+  window.addEventListener('events-access-ended',()=>root.unmount(),{once:true});
+  root.render(<Timeline host={host}/>);
 }

@@ -915,6 +915,24 @@ async function operatingEvents(page,cameras) {
   return observed;
 }
 
+// 저장 키 세 항목과 운영 화면의 표시를 각각 확인한다. 시나리오 원문으로 키를 대신하지 않는다.
+export function checkOperatingDetail(value,event,scenario,competitor) {
+  assert.equal(event.eventType,'presence');
+  assert.deepEqual(value.key,[event.channelId,event.eventId,String(event.updateTime)]);
+  assert.equal(value.title,value.en?'Detection':'감지');
+  assert(!value.text.includes(scenario));
+  if(competitor)assert(!value.text.includes(competitor));
+}
+
+async function readOperatingDetail(detail,event,scenario,competitor) {
+  await detail.locator('h4').waitFor();
+  const value=await detail.evaluate(el=>({
+    key:[el.dataset.eventChannel,el.dataset.eventId,el.dataset.eventUpdateTime],
+    en:document.documentElement.lang.startsWith('en'),title:el.querySelector('h4').innerText,text:el.innerText,
+  }));
+  checkOperatingDetail(value,event,scenario,competitor);
+}
+
 async function openOperatingEvent(page,base,event,scenario,competitor) {
   const href=opsEventLink(event);
   const detail=page.locator('.event-detail');
@@ -930,8 +948,7 @@ async function openOperatingEvent(page,base,event,scenario,competitor) {
   await page.waitForURL(base+href);
   await detail.waitFor();
   assert([200,404].includes(response.status()));
-  assert((await detail.innerText()).includes(scenario));
-  if(competitor) assert(!(await detail.innerText()).includes(competitor));
+  await readOperatingDetail(detail,event,scenario,competitor);
 }
 
 async function verifyConsoleMedia(page,context,base,camera,input) {
@@ -1037,7 +1054,7 @@ async function monitor(page, context, admin, base, test, cameras, flow, captureI
     await page.locator('#eventDesk .event-columns').waitFor();
     assert.equal(await page.locator('.event-detail').count(),0);
     await page.goBack();
-    await page.locator('.event-detail').getByText(exactFixture.scenario,{exact:false}).first().waitFor();
+    await readOperatingDetail(page.locator('.event-detail'),exactFixture.event,exactFixture.scenario,exactFixture.competitor);
     await page.goForward();
     await page.locator('.event-detail').waitFor({state:'detached'});
     await page.reload();

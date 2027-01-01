@@ -64,7 +64,7 @@ import {EventEmitter} from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {checkTimeline,queryTimeline} from './timeline_browser.mjs';
+import {assertTimelineTicks,checkTimeline,queryTimeline} from './timeline_browser.mjs';
 
 // 화면 진입 함수에서 두 채널의 거부 단언을 직접 통과한 뒤 소수 입력 전송 직전에 멈춘다.
 test('혼합채널의 미확정과 전용 원본의 공백을 순서대로 확인한다',async t=>{
@@ -98,10 +98,12 @@ test('혼합채널의 미확정과 전용 원본의 공백을 순서대로 확�
       count:()=>s==='.recording-band.event i'&&id==='9001'?1:0,
       nth:()=>({evaluate:fn=>fn({style:{width:'6.66667%'}})}),
       evaluate:fn=>fn({getBoundingClientRect:()=>({width:4}),parentElement:{clientWidth:60}}),
-      allTextContents:()=>[iso(anchor),iso(anchor+60000)],
       getAttribute:key=>key==='aria-invalid'?'true':rows[0].playbackUrl,
       innerText:()=>id==='9001'?'시각이나 구간 대응을 알 수 없습니다':'원본이 없습니다',
-      evaluateAll:fn=>fn(s.includes('option')?ids.map(value=>({value})):s.includes('Unplaced')?[]:
+      evaluateAll:fn=>fn(s==='.recording-axis time'?[0,15,30,45,60].map(seconds=>{
+        const ms=anchor+seconds*1000;
+        return {dateTime:iso(ms),title:iso(ms),textContent:new Date(ms).toLocaleTimeString('en-GB',{hour12:false})};
+      }):s.includes('option')?ids.map(value=>({value})):s.includes('Unplaced')?[]:
         rows.map((item,i)=>({getAttribute:()=>String(i===0),textContent:item.kind+' '+
           [anchor,anchor+4000].map(ms=>new Date(ms).toLocaleString()).join(' ~ ')}))),
       selectOption:channelId=>{
@@ -166,5 +168,19 @@ test('두 화면에서 자동 응답과 수동 요청을 분리하고 화면·�
       (_,d)=>d.items[0].segmentId='other',(_,d)=>d.items[0].channelId='other',(_,d)=>d.items=[],
       (_,d)=>d.limit=5,(_,d,v)=>v.player='/other',(_,d,v)=>v.text='상시녹화',(_,d,v)=>v.pressed='false'
     ])await assert.rejects(run(page,start,start,mutation));
+  }
+});
+
+test('녹화 시간 띠의 시작·종료 UTC, 현지 시각, 중간 눈금 오류를 각각 거부한다',()=>{
+  const anchor=Date.UTC(2026,0,1,15);
+  const ticks=['00:00:00','00:00:15','00:00:30','00:00:45','00:01:00'].map((label,i)=>{
+    const value=new Date(anchor+i*15000).toISOString();
+    return [value,value,label];
+  });
+  assertTimelineTicks(ticks,anchor,-540);
+  for(const [i,j] of [[0,0],[4,0],[4,1],[0,2],[2,2]]){
+    const changed=structuredClone(ticks);
+    changed[i][j]=ticks[1][j];
+    assert.throws(()=>assertTimelineTicks(changed,anchor,-540),assert.AssertionError);
   }
 });

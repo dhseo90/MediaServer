@@ -11,6 +11,7 @@ import os from 'node:os';
 import {prepareRecordingInput as seedRecording} from './search_detail_browser.mjs';
 import {eventually,observeStart,released as releasedLiveMedia,releasedSubscriptions,selectedPair} from './live_browser.mjs';
 import {parseClient} from '../../scripts/internal/rtsp_lifecycle_gate.mjs';
+import {consoleAppearance} from './ui_observation.mjs';
 
 const read = file => JSON.parse(fs.readFileSync(file));
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -1000,9 +1001,16 @@ async function play(page,width,height) {
   return video.elementHandle();
 }
 
+// 보이는 행의 다른 사진 요청을 상세 단추의 응답으로 판독하지 않는다.
+function detailMedia(url,input,kind,eventId='desk-both') {
+  const expected={...identity(input),eventId,kind};
+  return url.pathname===media && url.searchParams.size===Object.keys(expected).length &&
+    Object.entries(expected).every(([key,value])=>url.searchParams.get(key)===value);
+}
+
 async function evidence(page,input,kind) {
   const button = kind === 'snapshot' ? cases[1].control : '#eventClip';
-  const response = await actionResponse(page,url => url.pathname === media && url.searchParams.get('kind') === kind,
+  const response = await actionResponse(page,url => detailMedia(url,input,kind),
     () => page.locator(button).click());
   assert.equal(response.status(),200);
   assert.deepEqual(Object.fromEntries(new URL(response.url()).searchParams),{...identity(input),kind});
@@ -1028,23 +1036,23 @@ async function released(element,blob) {
 }
 
 // 실제 응답의 전달만 지연한다. 다른 행을 연 뒤 이전 요청의 취소와 화면을 함께 관측한다.
-async function cancel(page) {
+export async function cancelSnapshot(page,input) {
   const origin = new URL(page.url()).origin;
-  const match = url => url.origin === origin && url.pathname === media && url.searchParams.get('kind') === 'snapshot';
+  const match = url => url.origin === origin && detailMedia(url,input,'snapshot');
   const held = Promise.withResolvers(), release = Promise.withResolvers(), done = Promise.withResolvers();
   await page.route(match,async route => {
     try {
       const response = await route.fetch();
       assert.equal(response.status(),200);
-      held.resolve();
+      held.resolve(route.request());
       await release.promise;
       await route.fulfill({response});
       done.resolve();
     } catch (error) { held.reject(error); done.resolve(error); }
   });
   try {
-    await Promise.all([held.promise,page.locator('#eventSnapshot').click()]);
-    const failed = page.waitForEvent('requestfailed',r => match(new URL(r.url())));
+    const [intercepted] = await Promise.all([held.promise,page.locator('#eventSnapshot').click()]);
+    const failed = page.waitForEvent('requestfailed',r => r===intercepted && match(new URL(r.url())));
     await page.locator(row('missing')).click();
     release.resolve();
     const [request,error] = await Promise.all([failed,done.promise]);
@@ -1059,6 +1067,52 @@ async function cancel(page) {
   }
 }
 
+async function readEventsConsole(page) {
+  return page.locator('.event-detail').evaluate(detail => {
+    const toolbar = document.querySelector('header #console-toolbar-host');
+    const selected = document.querySelector('#eventDesk [aria-pressed=true]');
+    return {
+      title:toolbar?.querySelector('h2')?.textContent,
+      refresh:toolbar?.querySelector('#opsEventsRefresh')?.getAttribute('aria-label'),
+      detection:detail.querySelector('h4')?.textContent,
+      selected:selected?.querySelector('strong')?.textContent,
+      rowTime:selected?.querySelector('[data-event-time]')?.textContent,
+      rowText:selected?.innerText,
+      first:detail.firstElementChild?.id,
+      visibleFacts:detail.innerText,
+      formerIntroduction:/Primary nav에는 표시하지 않는|EventRecord list\/detail/.test(
+        document.querySelector('[data-testid="ops-events-page"]')?.innerText ?? ''),
+    };
+  });
+}
+
+function assertEventsConsole(observed,lang) {
+  const [title,refresh,detection]=lang==='ko'?['이벤트','새로고침','침입']:['Events','Refresh','Intrusion'];
+  assert.equal(observed.title,title);
+  assert.equal(observed.refresh,refresh);
+  assert.equal(observed.detection,detection);
+  assert.equal(observed.selected,detection);
+  assert.equal(observed.first,'eventPreview');
+  assert.equal(observed.formerIntroduction,false);
+  assert.match(observed.rowTime,/^\d{2}:\d{2}:\d{2}$/);
+  assert.doesNotMatch(observed.rowText+'\n'+observed.visibleFacts,/desk-both|\bIntrusion_[A-Za-z]|recordingLinkId|event-reference-desk|\d{4}-\d{2}-\d{2}T/);
+}
+
+async function verifyMovedLinks(page) {
+  const toolbar=page.locator('header #console-toolbar-host');
+  const more=toolbar.locator('summary');
+  await more.click();
+  assert.equal(await toolbar.getByRole('link',{name:'Dashboard'}).getAttribute('href'),'/ops/dashboard');
+  assert.equal(await toolbar.getByRole('link',{name:'Rules'}).getAttribute('href'),'/ops/rules');
+  await toolbar.getByRole('button',{name:'Review list'}).click();
+  assert(await page.locator('#eventReviewWorkspace').evaluate(node=>node===document.activeElement));
+  assert(await toolbar.locator('details').evaluate(node=>!node.open));
+  await more.click();
+  await toolbar.getByRole('button',{name:'Event diagnostics'}).click();
+  assert(await page.locator('#eventDiagnostics').evaluate(node=>node===document.activeElement));
+  assert(await toolbar.locator('details').evaluate(node=>!node.open));
+}
+
 async function layout(page,dir) {
   const captures = [];
   const header = page.locator('header.app-chrome');
@@ -1068,14 +1122,16 @@ async function layout(page,dir) {
     [1600,'ko','light'],[1600,'en','dark'],
   ]) {
     await page.setViewportSize({width,height:1000});
-    await header.locator('.language-select').selectOption(lang);
-    if (await page.locator('html').getAttribute('data-theme') !== theme) await header.locator('#themeToggleBtn').click();
+    await consoleAppearance(page,lang,theme);
     await page.waitForFunction(([lang,theme]) => document.documentElement.lang === lang &&
       document.documentElement.dataset.theme === theme,[lang,theme]);
     await page.locator('#eventSnapshot').filter({hasText:lang === 'ko' ? '사진' : 'Snapshot'}).waitFor();
+    await header.getByRole('button',{name:lang==='ko'?'새로고침':'Refresh',exact:true}).waitFor();
+    const console=await readEventsConsole(page);
+    assertEventsConsole(console,lang);
     const filter=page.locator('#eventFilter');
     const hint=page.locator('label:has(#eventFilter) small');
-    assert.equal(await hint.innerText(),lang==='ko'?'채널, 이벤트 또는 시나리오':'Channel, event or scenario');
+    assert.equal(await hint.innerText(),lang==='ko'?'카메라, 이벤트 유형 또는 시나리오':'Camera, event type or scenario');
     await filter.evaluate(n=>n.parentElement.scrollIntoView({block:'center'}));
     await filter.click({trial:true});
     const fit=await hint.evaluate(async node=>{
@@ -1093,7 +1149,7 @@ async function layout(page,dir) {
     const hintFile=['events-hint',width,lang,theme].join('-')+'.png';
     const hintBytes=await page.locator('label:has(#eventFilter)').screenshot({animations:'disabled'});
     write(path.join(dir,hintFile),hintBytes);
-    await page.locator('.event-detail h4').evaluate(n => n.scrollIntoView({block:'start'}));
+    await page.locator('#eventPreview').evaluate(n => n.scrollIntoView({block:'start'}));
     const bounds = await page.locator('#eventDesk').evaluate(desk => {
       const box = selector => {
         const {left,right,top,bottom} = desk.querySelector(selector).getBoundingClientRect();
@@ -1103,8 +1159,9 @@ async function layout(page,dir) {
         selected:box('[aria-pressed=true]'),detail:box('.event-detail'),
         close:box('#eventClose'),image:box('#eventPreview img')};
     });
-    assert(bounds.overflow <= 1);
-    assert(bounds.close.top >= Math.max(0,bounds.header) - 1 && bounds.image.top < 1000);
+    assert(bounds.overflow <= 1,JSON.stringify({width,lang,bounds}));
+    assert(bounds.close.top >= Math.max(0,bounds.header) - 1 && bounds.close.bottom <= 1000);
+    assert(bounds.image.top >= Math.max(0,bounds.header) - 1 && bounds.image.bottom <= 1000,JSON.stringify({width,lang,bounds}));
     for (const box of [bounds.selected,bounds.detail,bounds.close,bounds.image]) {
       assert(box.right > box.left && box.bottom > box.top && box.left >= -1 && box.right <= width + 1);
     }
@@ -1112,8 +1169,16 @@ async function layout(page,dir) {
     const file = 'events-' + width + '-' + lang + '-' + theme + '.png';
     const bytes = await page.screenshot({animations:'disabled'});
     write(path.join(dir,file),bytes);
-    captures.push({file,sha256:hash(bytes),bounds,hint:{file:hintFile,sha256:hash(hintBytes),fit}});
+    captures.push({file,sha256:hash(bytes),bounds,console,hint:{file:hintFile,sha256:hash(hintBytes),fit}});
   }
+  await verifyMovedLinks(page);
+  const heading=page.locator('.event-detail h4');
+  await heading.evaluate(node=>{node.textContent='Intrusion_raw';});
+  try {
+    const mutant=await readEventsConsole(page);
+    assert.throws(()=>assertEventsConsole(mutant,'en'),{code:'ERR_ASSERTION',actual:'Intrusion_raw'});
+  }
+  finally { await heading.evaluate(node=>{node.textContent='Intrusion';}); }
   return captures;
 }
 
@@ -1358,14 +1423,33 @@ async function conflictResponse(page,base,fixture,dir) {
 }
 
 class IncompleteMedia extends Error {}
+export function missingSnapshot(url,input) {
+  return detailMedia(url,input,'snapshot','desk-stale');
+}
+
 async function adminCase(page,base,input,dir,cycle) {
   const filtered = await filters(page,cycle?'desk-':'');
+  // 사진이 있는 행에서만 실제 JPEG를 읽는다. 목록 밖으로 나간 뒤 이전 URL은 폐기되어야 한다.
+  const rowPhoto=page.locator(row('both')+' img[data-ops-scene-photo]');
+  await rowPhoto.waitFor();
+  assert.equal(await page.locator(row('missing')+' img, '+row('clip')+' img').count(),0);
+  const thumb=await rowPhoto.elementHandle();
+  const photo=await thumb.evaluate(async n=>{
+    await n.decode();
+    return {url:n.src,bytes:[...new Uint8Array(await (await fetch(n.src)).arrayBuffer())]};
+  });
+  assert.equal(hash(Buffer.from(photo.bytes)),input.snapshot);
+  await page.locator('#eventDiagnostics').scrollIntoViewIfNeeded();
+  await page.evaluate(()=>document.getElementById('eventDiagnostics').scrollIntoView({block:'start'}));
+  await released(thumb,photo.url);
+  await page.locator(row('both')).scrollIntoViewIfNeeded();
+  await rowPhoto.waitFor();
   const ledger=await measureLedgerMedia(page,base,input,filtered);
   const link = await selectLinked(page,input);
-  const aborted = await cancel(page);
+  const aborted = await cancelSnapshot(page,input);
   assert(await page.locator('#eventSnapshot').isDisabled() && await page.locator('#eventClip').isDisabled());
   await page.locator(row('stale')).click();
-  const missing = await actionResponse(page,url => url.pathname === media && url.searchParams.get('kind') === 'snapshot',
+  const missing = await actionResponse(page,url => missingSnapshot(url,input),
     () => page.locator('#eventSnapshot').click());
   assert.equal(missing.status(),404);
   await page.locator('#eventMessage[data-state=error]').waitFor();
@@ -1402,9 +1486,18 @@ async function adminCase(page,base,input,dir,cycle) {
   await page.locator('#eventClose').press('Enter');
   await released(player);
   assert(await page.locator(row('both')).evaluate(n => document.activeElement === n));
+  const timeRows=['missing','clip'];
+  for (const id of timeRows) {
+    const item=page.locator(row(id));
+    assert.equal(await item.locator('[data-event-time]').innerText(),'Unknown time');
+    assert.doesNotMatch(await item.innerText(),/1500 ms|PTS|Unknown clock/);
+    await item.click();
+    await page.locator('.event-detail .search-technical > summary').click();
+    const stored=await page.locator('[data-event-record-time]').innerText();
+    if (id==='missing') assert.equal(stored,'Media clock · 1500 ms');
+    else assert.match(stored,/^Unknown clock · \d+ ms$/);
+  }
   await selectLinked(page,input);
-  assert.match(await page.locator(row('missing')).innerText(),/PTS · 1500 ms/);
-  assert.match(await page.locator(row('clip')).innerText(),/기준 미확인|Unknown clock/);
   const filteredImage = await evidence(page,input,'snapshot');
   const filteredUrl = await filteredImage.evaluate(n => n.src);
   await page.locator('#eventFilter').fill('desk-missing');
@@ -1424,7 +1517,7 @@ async function operatorCase(browser,page,admin,base,input,isolate,errors,account
   const restricted=await actionResponse(page,url=>url.pathname===files,()=>page.locator(row('both')).click());
   assert.equal(restricted.status(),403);
   await page.locator('#eventFilesState[data-state=denied]').waitFor();
-  const blocked=await actionResponse(page,url=>url.pathname===media,()=>page.locator('#eventSnapshot').click());
+  const blocked=await actionResponse(page,url=>detailMedia(url,input,'snapshot'),()=>page.locator('#eventSnapshot').click());
   assert.equal(blocked.status(),403);
   await page.locator('#eventMessage[data-state=denied]').waitFor();
   assert.equal(await page.locator(preview).count(),0);
@@ -1475,6 +1568,10 @@ async function withdraw(page,admin,base,name,input) {
     const saved=await response.json();
     assert(saved.status===(enabled?'enabled':'disabled') && saved.user.username===name && saved.user.enabled===enabled);
   };
+  const thumbnail=page.locator(row('both')+' img[data-ops-scene-photo]');
+  await thumbnail.waitFor();
+  const picture=await thumbnail.elementHandle();
+  const previous=await picture.evaluate(async img=>{await img.decode();return img.src;});
   await selectLinked(page,input);
   const [access,image] = await Promise.all([
     page.waitForResponse(r => new URL(r.url()).pathname===media && new URL(r.url()).searchParams.get('kind')==='access'),
@@ -1492,6 +1589,7 @@ async function withdraw(page,admin,base,name,input) {
     await page.locator('body > [role=alert] a[href="/ops/events"]').waitFor();
     assert.equal(await page.locator('#eventDesk, #eventReviewRows').count(),0);
     await released(image,blob);
+    await released(picture,previous);
     assert.equal(await page.locator(preview).count(),0);
   } finally {
     await change(true);

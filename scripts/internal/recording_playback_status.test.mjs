@@ -11,6 +11,10 @@ const block = source.slice(source.indexOf(start), source.indexOf(end, source.ind
 assert(block.endsWith('        }\n'));
 class Element {
   value = ''; textContent = ''; children = []; listeners = {}; paused = true; checked = false;
+  closest(selector) {
+    assert(['[data-testid="ops-recording-timeline"]','details'].includes(selector));
+    return this;
+  }
   addEventListener(name, callback) { (this.listeners[name] ||= []).push(callback); }
   emit(name) { for (const callback of this.listeners[name] || []) callback({preventDefault(){}}); }
   replaceChildren(...children) { this.children = children; if (children.length && children[0].value) this.value = children[0].value; }
@@ -32,7 +36,7 @@ async function fixture(initial=result([playable]),typeSupport='probably') {
   let response = initial, failed = false, deferred = null;
   let retire;
   const routes=[];field('opsRecordingPlayer').canPlayType=()=>typeSupport;
-  vm.runInNewContext(block, {window:{location:{pathname:'/ops/events'},addEventListener:(name,handler)=>{if(name==='events-access-ended')retire=handler;}},document:{getElementById:field,createElement:()=>new Element()},Date,Number,Set,URLSearchParams,
+  vm.runInNewContext(block, {AbortController,window:{location:{pathname:'/ops/events'},addEventListener:(name,handler)=>{if(name==='events-access-ended')retire=handler;}},document:{getElementById:field,createElement:()=>new Element()},Date,Number,Set,URLSearchParams,
     setText:(id,text)=>{field(id).textContent=text;},renderBadges:()=>{},
     requestJson:async route=>{if(route.endsWith('/status'))return {channels:[{channelId:'1'}]};routes.push(route);if(failed)throw Error('controlled failure');if(deferred){const value=deferred;deferred=null;return value;}return response;}});
   await flush();

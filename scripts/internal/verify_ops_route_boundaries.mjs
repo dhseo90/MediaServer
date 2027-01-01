@@ -112,10 +112,11 @@ const checks = [
       'data-testid="ops-events-page"',
       'data-route-scope="operator-event-review"',
       'data-event-review-workflow="operator-inbox"',
-      "Primary nav에는 표시하지 않는 운영자 event review direct route",
+      'id="eventDesk"',
+      'id="eventDiagnostics"',
       'id="opsEventsRefresh"',
       "/ops/api/events/status",
-    ], opsShellMustNot),
+    ], [...opsShellMustNot, 'href="/ops/events"', "Primary nav에는 표시하지 않는 운영자 event review direct route"]),
   },
   {
     name: "ops-sources-shell",

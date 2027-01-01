@@ -1,6 +1,7 @@
 // 파일 용도: 라이브 상태 카드의 한영 표시·등급과 공식 판독기의 채널·표시·비노출 거부 사례를 검증한다.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { checkOperatingDetail } from './live_browser.mjs';
 import { buildViewerSummaryCards } from '../../frontend/src/client-live/live-types.ts';
 import * as runtime from '../../scripts/internal/v460_client_live_digest_oracle.mjs';
 
@@ -220,5 +221,17 @@ test('선택마다 두 운영 이벤트와 시청자 하나의 이름·시각·�
     a=>a[1].title='person',a=>a[1].otherEventPresent=true,a=>a[2].nonExposure=false,
     a=>a[2].fixtureEvent='event-0',a=>a[1].href=a[0][0][0].href]){
     const copy=structuredClone(args);alter(copy);assert.throws(()=>assertConsoleEvents(...copy));
+  }
+});
+
+test('운영 상세는 정확한 이벤트 키와 언어를 요구하고 시나리오 원문과 경쟁 기록을 거부한다',()=>{
+  const event={channelId:'A',eventId:'evt-1',updateTime:1234,eventType:'presence'};
+  const detail={key:['A','evt-1','1234'],title:'감지',en:false,text:'감지 · 정문'};
+  const read=patch=>checkOperatingDetail({...detail,...patch},event,'Live camera 1','conflicting row');
+  read({});
+  read({en:true,title:'Detection'});
+  for(const patch of [{key:['B','evt-1','1234']},{key:['A','evt-2','1234']},{key:['A','evt-1','1235']},
+    {en:true},{title:'presence'},{text:'Live camera 1'},{text:'conflicting row'}]) {
+    assert.throws(()=>read(patch),assert.AssertionError);
   }
 });

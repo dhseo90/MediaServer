@@ -10586,11 +10586,12 @@ void AppendOpsShellScript(std::ostringstream& out,
           const panel = player.closest('[data-testid="ops-recording-timeline"]');
           const labels = new Map(Object.entries({
             '녹화 타임라인':'Recording timeline','채널':'Channel','채널 선택':'Choose a channel',
-            '시작 시간 (브라우저 현지 시간)':'Start (browser local time)','종료 시간 (브라우저 현지 시간)':'End (browser local time)',
+            '시작 · 현지 시간':'Start · local time','종료 · 현지 시간':'End · local time',
+            '카메라':'Cameras','녹화 파일':'Recordings','저장 공간':'Storage','파일 정보 및 재생 지원':'File details and playback support',
             '조회':'Load','이전':'Previous','다음':'Next','선택 없음':'No file selected','구간 미선택':'No interval selected',
             '이벤트와 겹치는 상시녹화 원본 보기':'Include originals covered by events',
             '이벤트 우선':'Event first','상시녹화 원본':'Continuous original','녹화 활성':'Recording enabled','녹화 비활성':'Recording disabled',
-            'catalog 정상':'Catalog ready','catalog 복구·저하 상태':'Catalog recovering or degraded',
+            '저장소 정상':'Storage ready','저장소 복구 중 또는 성능 저하':'Storage recovering or degraded',
             '채널과 시간 범위를 선택하세요.':'Choose a channel and time range.',
             '채널과 올바른 시작·종료 시간을 선택하세요.':'Choose a channel and a valid time range.',
             '녹화 구간 조회 중…':'Loading intervals…','해당 시간 범위에 시간 확인 녹화 데이터가 없습니다.':'No dated recordings in this range.',
@@ -10619,6 +10620,11 @@ void AppendOpsShellScript(std::ostringstream& out,
           if (panel) panel.translateLocalLabel = (text, element) => {
             if (element.matches('option[value]:not([value=""])')) return '';
             if (labels.has(text)) return labels.get(text);
+            if (element.id === 'opsRecordingStatusText' && text==='조회 가능한 채널이 없습니다.') return 'No channels available.';
+            if (element.id === 'opsRecordingStatusText' && text==='녹화 상태를 불러오지 못했습니다.') return 'Recording status unavailable.';
+            if (element.id === 'opsRecordingStatusText')
+              return text.replace(/녹화 중 아님|녹화 중|저장 공간 차단|무제한|상시 |이벤트 /g, key =>
+                ({'녹화 중 아님':'Not recording','녹화 중':'Recording','저장 공간 차단':'Storage blocked','무제한':'Unlimited','상시 ':'Continuous ','이벤트 ':'Events '})[key]);
             if (element.id === 'opsRecordingPlaybackStatus' && text.startsWith('파일 시작부터'))
               return 'Play from the start. The displayed interval does not identify a position in this file.' +
                 (text.includes('대체 영상') ? ' Coverage of the requested range is unverified.' : '');
@@ -10670,6 +10676,10 @@ void AppendOpsShellScript(std::ostringstream& out,
           const clearPlayer = () => {
             selected = '';
             player.pause(); player.removeAttribute('src'); player.load();
+            if (clock) {
+              clock.selection = null;
+              clock.dispatchEvent(new Event('timeline-selection'));
+            }
             setText('opsRecordingKindBadge', '선택 없음');
             setText('opsRecordingCompleteness', '구간 미선택');
             setText('opsRecordingPlaybackStatus', '재생할 구간을 선택하세요.');
@@ -10684,6 +10694,10 @@ void AppendOpsShellScript(std::ostringstream& out,
             clock?.dispatchEvent(new Event('timeline-file'));
             clearPlayer();
             selected = item.itemId;
+            if (clock) {
+              clock.selection = item;
+              clock.dispatchEvent(new Event('timeline-selection'));
+            }
             setText('opsRecordingKindBadge', item.kind === 'event' ? '이벤트 우선' : '상시녹화 원본');
             setText('opsRecordingCompleteness', `${stateText(item)}${item.kind === 'event' ? ` · ${requestText(item)}` : overlapText(item)}`);
             if (!item.playable || !/^\/ops\/api\/recordings\/media\/[A-Za-z0-9._:-]+$/.test(item.playbackUrl || '')) {
@@ -10712,6 +10726,7 @@ void AppendOpsShellScript(std::ostringstream& out,
               const button = document.createElement('button');
               button.type = 'button'; button.className = 'button-secondary';
               button.setAttribute('aria-pressed', String(item.itemId === selected));
+              button.setAttribute('data-recording-item', item.itemId);
               const overlap = item.kind === 'continuous' && (item.eventOverlaps || []).length ?
                 (item.hideByEvent ? ' · 전체 구간 이벤트 우선' : ' · 이벤트와 부분 중첩 — 원본 유지') : '';
               button.textContent = `${item.kind === 'event' ? '이벤트' : '상시녹화'} · ${unplaced ? '시간 미확인' : `${displayTime(item.startTimeMs)} ~ ${displayTime(item.endTimeMs)}${timingText(item)}`} · ${stateText(item)} · ${item.playable ? '파일 제공 가능 · 디코딩 미확인' : '파일 제공 불가'}${overlap}`;
@@ -10769,13 +10784,21 @@ void AppendOpsShellScript(std::ostringstream& out,
                 option.textContent = channel.displayName || channel.channelId; return option;
               });
               field('opsRecordingChannelFilter').replaceChildren(...options);
-              if (channels.some(channel => channel.channelId === chosen)) field('opsRecordingChannelFilter').value = chosen;
+              // 여러 행이 보이는 단일 선택 목록도 첫 조회에서 원래 첫 채널을 사용한다.
+              if (channels.length) field('opsRecordingChannelFilter').value =
+                channels.some(channel => channel.channelId === chosen) ? chosen : channels[0].channelId;
               renderBadges('opsRecordingStatusBadges', [
                 { text: data.enabled ? '녹화 활성' : '녹화 비활성', tone: data.enabled ? '' : 'warn' },
-                { text: data.degraded ? 'catalog 복구·저하 상태' : 'catalog 정상', tone: data.degraded ? 'warn' : '' }
+                { text: data.degraded ? '저장소 복구 중 또는 성능 저하' : '저장소 정상', tone: data.degraded ? 'warn' : '' }
               ]);
+              const storage = field('opsRecordingStatusText').closest('details');
+              if (storage && !channels.length) storage.open = true;
               setText('opsRecordingStatusText', channels.length ? channels.map(channel => `${channel.displayName || channel.channelId}: ${channel.active ? '녹화 중' : '녹화 중 아님'}${channel.storageBlocked ? ' · 저장 공간 차단' : ''} · 상시 ${channel.continuousBytes}/${channel.continuousMaxBytes || '무제한'} bytes · 이벤트 ${channel.eventBytes}/${channel.eventMaxBytes || '무제한'} bytes`).join(' / ') : '조회 가능한 채널이 없습니다.');
-            } catch { setText('opsRecordingStatusText', '녹화 상태를 불러오지 못했습니다.'); }
+            } catch {
+              const storage = field('opsRecordingStatusText').closest('details');
+              if (storage) storage.open = true;
+              setText('opsRecordingStatusText', '녹화 상태를 불러오지 못했습니다.');
+            }
           };
           field('opsRecordingFilterForm').addEventListener('submit', event => { event.preventDefault(); offset = 0; load(); });
           field('opsRecordingChannelFilter').addEventListener('change', () => { offset = 0; load(); });
