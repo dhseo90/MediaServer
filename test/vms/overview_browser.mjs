@@ -1,5 +1,6 @@
 // 파일 용도: 실제 운영 화면에서 상태별 조치와 불완전한 자료, 진단의 지연 로드와 공유 주소를 대조한다.
 import assert from 'node:assert/strict';
+import {checkOverviewPhotos} from './overview_photos.mjs';
 import {dashboardTarget} from './dashboard_navigation.mjs';
 import {roleContext} from './live_browser.mjs';
 import {seedEventRecordFixture} from '../../scripts/internal/v390_ui_case_runtime.mjs';
@@ -73,6 +74,84 @@ export async function checkOverview(browser,{runtime},isolate){
       assert.equal(await page.getByText('서문 홀',{exact:true}).count(),0);
       assert.equal(await page.locator('[data-ops-scene-photo]').count(),0);
     });
+    const past=Array.from({length:600},(_,i)=>JSON.stringify({...seed,eventId:'old-'+i,timeBasis:'utc-ms',
+      startTime:now-5*86400000,updateTime:now-5*86400000,endTime:now-5*86400000})).join('\n')+'\n';
+    const totals=async(n,prefix='≥')=>{
+      assert.equal(await page.locator('[data-camera] td').last().innerText(),prefix+String(n));
+      const bars=page.locator('[data-hourly] rect title');
+      assert.equal(await bars.count(),24);
+      assert.deepEqual(await bars.allTextContents(),Array.from({length:24},(_,i)=>i+'시 '+prefix+(i===new Date(now).getHours()?n:0)+'건'));
+    };
+    await check('600 older records plus 5 today and unfiltered recents',async()=>{
+      fs.writeFileSync(file,past+data(5));
+      await load('good');
+      await totals(5);
+      assert.equal(await page.locator('.overview-feed a').count(),7);
+      assert.match(await page.locator('.overview-feed a').last().getAttribute('href'),/eventId=old-598/);
+    });
+    await check('500 today is complete',async()=>{
+      fs.writeFileSync(file,data(500)+past);
+      await load('good');await totals(500);
+    });
+    await check('one corrupt line only marks the graph',async()=>{
+      fs.writeFileSync(file,'corrupt\n'+past+data(5));
+      await load('idle');
+      assert.equal(await page.locator('[data-attention]').innerText(),'확인할 일이 없습니다');
+      await totals(5);
+      assert.match(await page.locator('[data-hourly]').innerText(),/손상.*1.*제외/);
+    });
+    await check('corruption never creates a home alert',async()=>{
+      fs.writeFileSync(file,'corrupt\n'+data(5));
+      await page.goto(base+'/ops/home',{waitUntil:'networkidle'});
+      assert.equal(await page.locator('[data-home-camera]').count(),1);
+      assert.equal(await page.locator('[data-attention]').count(),0);
+    });
+    for(const behind of [false,true])await check('mixed media clock, hidden in storage '+behind,async()=>{
+      const pts={...seed,eventId:'pts',startTime:10,updateTime:20,endTime:20,timeBasis:'media-pts-ms',
+        timeAnchorUtcMs:now,timeAnchorPtsMs:10};
+      fs.writeFileSync(file,JSON.stringify(pts)+'\n'+(behind?past:'')+data(5));
+      const text=await load('good');
+      assert.match(text,/일부 기록/);
+      assert.equal(await page.locator('[data-hourly] rect').count(),0);
+      assert.equal(await page.locator('[data-camera] td').last().innerText(),'—');
+    });
+    await check('explicit UTC before the absolute clock threshold',async()=>{
+      const early={...seed,eventId:'old-utc',timeBasis:'utc-ms',startTime:100,updateTime:100,endTime:100};
+      fs.writeFileSync(file,JSON.stringify(early)+'\n'+data(5));
+      await load('good');await totals(5,'');
+    });
+    await check('an unobserved epoch-sized media time cannot imply a complete day',async()=>{
+      const old=now-5*86400000;
+      const pts={...seed,eventId:'old-pts',timeBasis:'media-pts-ms',startTime:old,updateTime:old,endTime:old,
+        timeAnchorUtcMs:now,timeAnchorPtsMs:old};
+      fs.writeFileSync(file,JSON.stringify(pts)+'\n'+past+data(5));
+      await load('good');await totals(5);
+    });
+    await check('hidden older events are not an empty home list',async()=>{
+      const removed=Array.from({length:12},(_,i)=>JSON.stringify({...seed,eventId:'former-'+i,channelId:'gone',timeBasis:'utc-ms',
+        startTime:now,updateTime:now,endTime:now})).join('\n')+'\n';
+      fs.writeFileSync(file,data(1)+removed);
+      await page.goto(base+'/ops/home',{waitUntil:'networkidle'});
+      assert.match(await page.locator('.home-feed').innerText(),/최근 이벤트를 확인할 수 없습니다/);
+      fs.writeFileSync(file,'');
+      await page.goto(base+'/ops/home',{waitUntil:'networkidle'});
+      assert.match(await page.locator('.home-feed').innerText(),/최근 이벤트가 없습니다/);
+    });
+    await check('midnight daylight saving gap uses the next local midnight',async()=>{
+      const zone=await roleContext(browser,runtime,'admin',isolate);
+      const dst=await zone.context.newPage();
+      try{
+        const cdp=await zone.context.newCDPSession(dst);
+        await cdp.send('Emulation.setTimezoneOverride',{timezoneId:'America/Sao_Paulo'});
+        await dst.clock.setFixedTime(new Date('2018-11-04T12:00:00Z'));
+        const [request]=await Promise.all([dst.waitForRequest(r=>new URL(r.url()).searchParams.has('startTimeMs')),
+          dst.goto(url)]);
+        const query=new URL(request.url()).searchParams;
+        assert.equal(Number(query.get('startTimeMs')),Date.parse('2018-11-04T03:00:00Z'));
+        assert.equal(Number(query.get('endTimeMs')),Date.parse('2018-11-05T02:00:00Z')-1);
+        assert.deepEqual(zone.blocked,[]);
+      }finally{await zone.context.close();}
+    });
     await check('limited scan is not a day total',async()=>{
       fs.writeFileSync(file,data(1100));
       const text=await load('good');assert.match(text,/일부/);
@@ -137,7 +216,9 @@ export async function checkOverview(browser,{runtime},isolate){
       try{
         fs.writeFileSync(file,JSON.stringify({...JSON.parse(data(1)),snapshotPath:'fixture.jpg'})+'\n');
         await load('idle');
-        assert.match(await page.locator('[data-attention]').innerText(),/다시 확인합니다/);
+        assert.equal(await page.locator('[data-attention]').innerText(),'확인할 일이 없습니다');
+        assert.equal(await page.locator('[data-ops-scene-photo]').count(),0);
+        assert.match(await page.locator('[data-camera]').innerText(),/서문 홀/);
         fs.writeFileSync(file,data(3));fail=false;
         await page.clock.fastForward(15100);
         await page.locator('[data-camera]').waitFor();
@@ -174,6 +255,7 @@ export async function checkOverview(browser,{runtime},isolate){
       assert.equal(await page.locator('#dashIncidentTimeline [data-incident-unit]').count(),0);
       assert(!await page.locator('#opsDiagnostics').isVisible());
     });
+    await checkOverviewPhotos(context,base,file,seed,check);
     assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);assert.deepEqual(failures,[]);
   }finally{fs.writeFileSync(file,original);await context.close();}
 }

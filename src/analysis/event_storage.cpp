@@ -1052,6 +1052,9 @@ bool ParseEventRecordLine(const std::string& line, ParsedEventRecordLine* record
         return false;
     }
     record->event_id = ExtractTopLevelString(line, "eventId").value_or("");
+    record->start_time_ms = *start_time;
+    record->update_time_ms = *update_time;
+    record->end_time_ms = *end_time;
     if (key_only) return true;
     record->event_type = ExtractTopLevelString(line, "eventType").value_or("");
     record->stream_id = ExtractTopLevelString(line, "streamId").value_or("");
@@ -1065,9 +1068,6 @@ bool ParseEventRecordLine(const std::string& line, ParsedEventRecordLine* record
     record->scenario_phase = ExtractTopLevelString(line, "scenarioPhase").value_or("");
     record->snapshot_path = ExtractTopLevelString(line, "snapshotPath").value_or("");
     record->clip_path = ExtractTopLevelString(line, "clipPath").value_or("");
-    record->start_time_ms = *start_time;
-    record->update_time_ms = *update_time;
-    record->end_time_ms = *end_time;
     return true;
 }
 
@@ -1178,11 +1178,23 @@ struct EventStorageRecoveryScan {
     std::string last_error;
 };
 
+std::int64_t EventQueryEnd(const ParsedEventRecordLine& record) {
+    if (record.end_time_ms > 0) return record.end_time_ms;
+    return record.update_time_ms > 0 ? record.update_time_ms : record.start_time_ms;
+}
+
+// 초 단위로 범위를 넓혀 후보만 추린 뒤 원본의 밀리초와 모든 필터를 다시 대조한다.
+// 범위 밖 값도 양 끝에 모아 누락을 막고 행당 색인 크기를 32바이트 이내로 유지한다.
+std::uint32_t EventIndexSecond(std::int64_t ms) {
+    return static_cast<std::uint32_t>(std::clamp<std::int64_t>(ms / 1000, 0, UINT32_MAX));
+}
+
 // 해시는 후보만 좁힌다. 원문과 권한 자료는 보관하지 않고 실제 후보를 다시 판독한다.
 struct EventIdPosition {
     std::size_t hash;
     std::streamoff offset;
     std::uint32_t valid_before, corrupt_before;
+    std::uint32_t start_second, end_second;
 };
 
 struct EventFileIndex {
@@ -1274,7 +1286,8 @@ EventStorageRecoveryScan ScanActiveEventStorageFile(
         }
         index.valid_tail = !read.had_newline;
         index.rows.push_back({std::hash<std::string>{}(parsed.event_id), start,
-            static_cast<std::uint32_t>(index.rows.size()), static_cast<std::uint32_t>(scan.skipped_corrupt_lines)});
+            static_cast<std::uint32_t>(index.rows.size()), static_cast<std::uint32_t>(scan.skipped_corrupt_lines),
+            EventIndexSecond(parsed.start_time_ms), EventIndexSecond(EventQueryEnd(parsed))});
     }
     if (index.complete) {
         const auto by_id = [](const auto& a, const auto& b) {
@@ -1365,11 +1378,7 @@ bool EventRecordMatchesQuery(const ParsedEventRecordLine& record,
             return false;
         }
     }
-    const std::int64_t record_end = record.end_time_ms > 0
-                                        ? record.end_time_ms
-                                        : (record.update_time_ms > 0 ? record.update_time_ms
-                                                                     : record.start_time_ms);
-    if (options.has_start_time_ms && record_end < options.start_time_ms) {
+    if (options.has_start_time_ms && EventQueryEnd(record) < options.start_time_ms) {
         return false;
     }
     if (options.has_end_time_ms && record.start_time_ms > options.end_time_ms) {
@@ -1390,11 +1399,28 @@ bool TryIndexedEventQuery(const std::filesystem::path& path, const EventRecordQu
     if (!input.good()) return false;
 
     const auto& rows = index->rows;
-    const auto hash = std::hash<std::string>{}(options.event_id);
-    auto first = std::lower_bound(rows.begin(), rows.end(), hash,
-        [](const auto& entry, auto key) { return entry.hash < key; });
-    auto last = std::upper_bound(first, rows.end(), hash,
-        [](auto key, const auto& entry) { return key < entry.hash; });
+    auto first = rows.begin(), last = rows.end();
+    std::vector<EventIdPosition> window;
+    if (!options.event_id.empty()) {
+        const auto hash = std::hash<std::string>{}(options.event_id);
+        first = std::lower_bound(first, last, hash,
+            [](const auto& entry, auto key) { return entry.hash < key; });
+        last = std::upper_bound(first, last, hash,
+            [](auto key, const auto& entry) { return key < entry.hash; });
+    } else {
+        // 색인은 ID 순서다. 좁은 시간 조회에 한해 파일 순서를 복원하고, 큰 범위는 순차 조회에 맡긴다.
+        const auto lower = EventIndexSecond(options.start_time_ms);
+        const auto upper = EventIndexSecond(options.end_time_ms);
+        for (const auto& entry : rows) {
+            if (options.has_start_time_ms && entry.end_second < lower) continue;
+            if (options.has_end_time_ms && entry.start_second > upper) continue;
+            if (window.size() >= 4096) return false;
+            window.push_back(entry);
+        }
+        std::sort(window.begin(), window.end(), [](const auto& a, const auto& b) { return a.offset < b.offset; });
+        first = window.cbegin();
+        last = window.cend();
+    }
 
     // 개행 없는 마지막 행은 정방향에서만 완성된 JSON을 허용한다.
     const bool reverse = options.newest_first;
@@ -4509,7 +4535,8 @@ bool QueryEventRecordPath(const std::filesystem::path& path,
         return false;
     }
     // 종료 신호가 있는 내부 검색은 기존의 행·블록별 중단 경계를 지킨다.
-    if (!options.event_id.empty() && !options.search_facts_only && !options.cancelled &&
+    const bool time_window = options.newest_first && (options.has_start_time_ms || options.has_end_time_ms);
+    if ((!options.event_id.empty() || time_window) && !options.search_facts_only && !options.cancelled &&
         TryIndexedEventQuery(path, options, limit, archive_file, *result)) {
         if (error_message) error_message->clear();
         return true;

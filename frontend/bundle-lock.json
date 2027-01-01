@@ -36,11 +36,11 @@
     "src/ops-diagnostics.tsx": "26b2f8f54d5ec80a26644718099f1c1fe2701c3245e02bbeb65b6304a0dfc80e",
     "src/ops-live-recordings.tsx": "019fe2d0ce4fb452407b3409db5c9f3db2e0b63fae3bffbd4b92a78ef32b2f06",
     "src/ops-live.tsx": "7997df488f1fbdb0d64d9824d360f75ebcf1e26b98ae78c1530b737c9e575386",
-    "src/ops-overview-data.ts": "3d47e17f882df0d84146f72d7d1e5393b306df3069a379697dcfcf6c51711ce2",
+    "src/ops-overview-data.ts": "79cd661d3ba1a7a3b8f3d0837269657e3abcd02b889938ceb635ee43b85d2575",
     "src/ops-overview.css": "91ce5f5bbe8f1af8763febcb7286d5ee88b1e5f4dfa2980ecd5721b3f51560a0",
-    "src/ops-overview.tsx": "0d105a0de6e3882514b1f21888cc917fcd58abe2bde722041ead2f0b0da5c886",
+    "src/ops-overview.tsx": "e131fd76dbc5099ec2978b6250850a71bf9a8f5cdc02c9c29863229247ae186a",
     "src/ops-scene-media.ts": "368947903c95d7bd9a5ad56fa0c9022a47594c3a68c212e9aa11a681c2150d58",
-    "src/ops-scene-thumbnail.tsx": "32607bc6542bef37b78d7654029ae39b777170cfe20c51a9164e0bff32cfeb7e",
+    "src/ops-scene-thumbnail.tsx": "1b36de9ceb54919e8808d69c826b848120fd69edf2e69425a0811d5e0b4693c7",
     "src/ops-summary-data.ts": "25694de45e94161232453a4822f099e20c33cc72f3f5b405aeee50cb40ccce8d",
     "src/ops-summary.css": "c10cd6d05223f2f098a75334bc080f58087f4b2c0db7a7e6f21223f491785799",
     "src/ops-summary.tsx": "16e8d266568e109b9a920c337bb0bc1c72779b8cff91559a9bd57e3258f9e819",
@@ -75,8 +75,8 @@
     "dist/client/.vite/manifest.json": "2d60626c0bf1d0cbc03e2e9cc2203b9ea2f79b98677732bbffa68e53336d2600",
     "dist/client/assets/client-BGBYVllU.css": "a6d6282f0eaf88486c97b4aed2428785e8b851801ef218f342975f150948ce48",
     "dist/client/assets/client-CoSP7tbb.js": "717bc632e6590f0368cf91dd67e4702f0c906d10e896a3f65da3be528c39984e",
-    "dist/ops/.vite/manifest.json": "7624ed9979df2dcf2028e608d0864bf2b81358f48cd20622e87650e87ea11ef2",
+    "dist/ops/.vite/manifest.json": "17b7cae4ab70a92196011135b2b8372dc14ac13af192876df3d1b36c438753ba",
     "dist/ops/assets/ops-BUXgtTgC.css": "68f5bc62b941cad8eb9038d23d4698d6a07093ece654ad7c354a6129ac0de632",
-    "dist/ops/assets/ops-CJSBlKn4.js": "8a4239c6c6992496402e40f83e1ade536a154f4d2015a2eb0f5a5a8aa6fbac28"
+    "dist/ops/assets/ops-Bh-v5N2i.js": "9bd17d49749e72a18462d9d0eb0278240fe2e895c5777d5bd632b45a1c156be3"
   }
 }

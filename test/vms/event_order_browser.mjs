@@ -66,6 +66,20 @@ export async function checkEventOrder(browser,{runtime},isolate) {
       assert.equal(requests.length,1);
       assert.equal(new URLSearchParams(requests[0]).get('limit'),'12');
     });
+    await check('time range crosses files and keeps newest offsets and scan counts',async()=>{
+      const key='order=newest&includeArchives=1&startTimeMs='+row(3980).startTime+'&endTimeMs='+row(4004).startTime;
+      const result=await get(key+'&limit=5&offset=2');
+      assert.deepEqual(ids(result.records),ids(many.slice(3998,4003).reverse()));
+      assert.equal(result.matchedRecords,8);
+      assert.equal(result.archiveFilesScanned,2);
+      assert.equal(result.archiveRecordsScanned,4003);
+      assert.equal(result.nextOffset,7);
+      assert(result.hasMore && result.truncated);
+      const empty=await get(key+'&channelId=absent');
+      assert.equal(empty.matchedRecords,0);
+      assert.equal(empty.archiveRecordsScanned,8000);
+      assert.deepEqual(empty.records,[]);
+    });
     const outside={...row(12000),channelId:'outside',sourceId:'outside',streamId:'outside'};
     write(0,lines(Array.from({length:1100},(_,i)=>({...outside,eventId:'outside-'+i}))));
     await check('bounded partial feed',async()=>{
@@ -95,6 +109,22 @@ export async function checkEventOrder(browser,{runtime},isolate) {
       assert.equal(page.archiveFilesScanned,2);
       assert.equal(page.archiveRecordsScanned,9);
       assert.deepEqual(ids((await get('order=newest&limit=25')).records),ids(active.slice().reverse()));
+    });
+    await check('inclusive milliseconds, corruption and incomplete tail in time query',async()=>{
+      const p=await get(args+'&startTimeMs='+row(5).startTime+'&endTimeMs='+row(29).startTime);
+      assert.deepEqual(ids(p.records),ids(newest.slice(4,29)));
+      assert.equal(p.matchedRecords,25);
+      assert.equal(p.hasMore,false);
+      assert.equal(p.archiveRecordsScanned,46);
+      assert.equal(p.skippedCorruptLines,2);
+      assert.equal(p.partialLineCount,1);
+      const at=row(80).startTime;
+      const fallback=[{...row(1),endTime:0,updateTime:at},{...row(80),updateTime:0,endTime:0}];
+      write(0,lines(fallback));
+      try{
+        const single=await get('order=newest&startTimeMs='+at+'&endTimeMs='+at);
+        assert.deepEqual(ids(single.records),ids(fallback.slice().reverse()));
+      }finally{write(0,stored+'{"eventId":');}
     });
     await check('valid JSON without newline is still being written',async()=>{
       write(0,stored+JSON.stringify(row(100)));

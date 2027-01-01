@@ -37,7 +37,9 @@ function useOverview(active:boolean,home:boolean){
       setData('failed');
       if(active && !away)timer=window.setTimeout(refresh,15000);
     };
-    const mediaFailure=(event:Event)=>(event as CustomEvent<boolean>).detail?deny():unavailable();
+    const mediaFailure=(event:Event)=>{
+      if((event as CustomEvent<boolean>).detail)deny();
+    };
     const refresh=async()=>{
       if(document.hidden||away)return;
       current?.abort();
@@ -61,10 +63,17 @@ function useOverview(active:boolean,home:boolean){
         }catch{/* 다른 영역의 정상 응답은 계속 표시한다. */}
         return {};
       };
-      const [who,sources,health,events,recording,bindings]=await Promise.all([
+      const date=new Date();
+      const start=new Date(date.getFullYear(),date.getMonth(),date.getDate()).getTime();
+      const nextDay=new Date(date.getFullYear(),date.getMonth(),date.getDate()+1).getTime();
+      const newest='events/status?order=newest&includeArchives=1&limit=';
+      // 최근 목록과 현지 날짜를 분리한다. 절대 시각으로 쓸 수 없는 낮은 원본 시각도 한 건만 확인한다.
+      const [who,sources={},health={},events={},recording={},bindings,daily={},early={}]=await Promise.all([
         read('/auth/whoami'),...(active?[read('sources'),read('source-health'),
-          read('events/status?order=newest&includeArchives=1&limit='+(home?12:500)),read('recordings/status'),
-          ...(home?[read('/client/api/views')]:[])]:[]),
+          read(newest+(home?12:499)),read('recordings/status'),
+          home?read('/client/api/views'):undefined,
+          ...(!home?[read(newest+'500&startTimeMs='+start+'&endTimeMs='+(nextDay-1)),
+            read(newest+'1&endTimeMs=1000000000000')]:[])]:[]),
       ]);
       if(signal.aborted)return;
       const {username,role,authenticated,scopes,setupRequired,passwordChangeRequired,authMode}=object(who);
@@ -79,7 +88,8 @@ function useOverview(active:boolean,home:boolean){
         return;
       }
       principal.current=key;
-      if(active)setData(overview(sources,health,events,recording,new Date(),id=>allows('source:read:'+id),bindings));
+      if(active)setData(overview(sources,health,events,recording,new Date(),id=>allows('source:read:'+id),bindings,
+        home?undefined:{events:daily,early,start,end:nextDay}));
       timer=window.setTimeout(refresh,15000);
     };
     const hide=()=>{away=true;stop();};
@@ -128,15 +138,16 @@ function Recents({data,t,en}:{data:Overview;t:Label;en:boolean}){
   return <section className="overview-feed">
     <h3>{t('최근 이벤트','Recent events')}</h3>
     {data.recent.slice(0,7).map(row=><a key={row.href} href={row.href}>
-      {row.photo && <SceneThumbnail match={row.photo}/>}
+      {row.photo && <SceneThumbnail match={row.photo} refreshed={data.at}/>}
       <span className="overview-event"><strong>{eventLabel(row.event.eventType??'',en)}</strong><span>{row.camera}</span></span>
       <time dateTime={row.time?new Date(row.time).toISOString():undefined}>{row.time?clock(new Date(row.time)):'—'}</time>
     </a>)}
-    {!data.recent.length && <p>{data.eventError||!data.hourly?t('최근 이벤트를 확인할 수 없습니다.','Recent events unavailable.'):t('최근 이벤트가 없습니다.','No recent events.')}</p>}
+    {!data.recent.length && <p>{!data.recentEmpty?t('최근 이벤트를 확인할 수 없습니다.','Recent events unavailable.'):t('최근 이벤트가 없습니다.','No recent events.')}</p>}
   </section>;
 }
 function Dashboard({data,t,en}:{data:Overview;t:Label;en:boolean}){
   const max=Math.max(1,...data.hourly??[]);
+  const count=(n:number)=>(data.lowerBound?'≥':'')+n;
   const limited=t('일부 기록만 확인해 오늘 합계를 표시할 수 없습니다.','Only part of the event history is available. Today’s totals are unavailable.');
   return <div className="ops-overview">
     <div className="overview-main">
@@ -157,7 +168,7 @@ function Dashboard({data,t,en}:{data:Overview;t:Label;en:boolean}){
           <thead><tr><th>{t('이름','Name')}</th><th>{t('상태','Status')}</th><th>{t('영상','Video')}</th><th>{t('오늘 이벤트','Events today')}</th></tr></thead>
           <tbody>{data.cameras.map(camera=><tr data-camera="" key={camera.sourceId}>
             <td>{camera.name}</td><td><State camera={camera} t={t}/></td>
-            <td>{camera.fps?camera.fps+' fps':'—'}</td><td>{data.today?data.today.get(camera.sourceId)??0:'—'}</td>
+            <td>{camera.fps?camera.fps+' fps':'—'}</td><td>{data.today?count(data.today.get(camera.sourceId)??0):'—'}</td>
           </tr>)}</tbody>
         </table>}
         {data.cameraError?<p>{t('카메라를 확인할 수 없습니다.','Camera list unavailable.')}</p>:
@@ -166,11 +177,13 @@ function Dashboard({data,t,en}:{data:Overview;t:Label;en:boolean}){
       <section data-hourly="">
         <h3>{t('시간대별 이벤트','Events by hour')}</h3>
         {data.hourly?<><svg viewBox="0 0 720 110" preserveAspectRatio="none" role="img"
-          aria-label={data.hourly.map((n,i)=>t(`${i}시 ${n}건`,`${i}:00 · ${n}`)).join(', ')}>
+          aria-label={data.hourly.map((n,i)=>t(`${i}시 ${count(n)}건`,`${i}:00 · ${count(n)}`)).join(', ')}>
           {data.hourly.map((n,i)=><rect key={i} x={i*30} y={109-100*n/max} width="25" height={100*n/max}>
-            <title>{t(`${i}시 ${n}건`,`${i}:00 · ${n}`)}</title></rect>)}
+            <title>{t(`${i}시 ${count(n)}건`,`${i}:00 · ${count(n)}`)}</title></rect>)}
         </svg><div className="overview-hours">{['00','06','12','18','23'].map(h=><span key={h}>{h+t('시',':00')}</span>)}</div></>:
-          <p>{data.eventError?t('오늘 이벤트를 확인할 수 없습니다.','Events for today unavailable.'):limited}</p>}
+          <p>{data.eventError||data.dayError?t('오늘 이벤트를 확인할 수 없습니다.','Events for today unavailable.'):limited}</p>}
+        {data.skipped>0 && <p data-skipped-lines="">{t(`손상된 기록 ${data.skipped}줄 제외`,
+          `${data.skipped} corrupt line${data.skipped===1?'':'s'} excluded`)}</p>}
       </section>
     </div>
     <Recents data={data} t={t} en={en}/>
@@ -194,11 +207,11 @@ function Home({data,t,en}:{data:Overview;t:Label;en:boolean}){
         const time=row.time?new Date(row.time):null;
         const date=time && time.toDateString()!==data.at.toDateString()?time.toLocaleDateString(en?'en-US':'ko-KR')+' ':'';
         return <a data-home-event="" key={row.href} href={row.href}>
-          {row.photo && <SceneThumbnail match={row.photo} loading={index===0?t('사진 확인 중','Loading photo'):undefined}/>}
+          {row.photo && <SceneThumbnail match={row.photo} refreshed={data.at} loading={index===0?t('사진 확인 중','Loading photo'):undefined}/>}
           <span className="overview-event"><strong>{eventLabel(row.event.eventType??'',en)}</strong><span>{row.camera}</span></span>
           <time dateTime={time?.toISOString()}>{time?date+clock(time):'—'}</time>
         </a>;
-      }):<p>{data.eventError||data.cameraError||!data.hourly?t('최근 이벤트를 확인할 수 없습니다.','Recent events unavailable.'):t('최근 이벤트가 없습니다.','No recent events.')}</p>}
+      }):<p>{!data.recentEmpty||data.cameraError?t('최근 이벤트를 확인할 수 없습니다.','Recent events unavailable.'):t('최근 이벤트가 없습니다.','No recent events.')}</p>}
     </section>
     <section className="home-cameras">
       <div className="home-heading"><h3>{t('등록 카메라','Registered cameras')} <span id="homeChannelCount">{data.registered??'—'}</span></h3>

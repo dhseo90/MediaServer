@@ -70,11 +70,12 @@ export function checkChannel(channel:string,ownerChannel=channel,observe?:Observ
 type Match = {channelId:string;eventChannel?:string;eventId:string;updateTime?:number};
 
 // 목록은 EventRecord와 정확히 결합한 JPEG만 요청한다. 검색 관측의 이벤트 ID가 하나로 확정되지 않으면 조회하지 않는다.
-async function readPhoto({eventId,channelId,eventChannel,updateTime}:Match,signal:AbortSignal,scope:(channel:string)=>void) {
+async function readPhoto({eventId,channelId,eventChannel,updateTime}:Match,signal:AbortSignal,scope:(channel:string)=>void,overview:boolean) {
   const candidates=eventPhotoChannels(channelId,eventChannel);
   if (!candidates.length) return null;
   const allowed=await photoAllowed(channelId,signal).catch(()=>{
-    if(!signal.aborted)revoke(channelId,false);
+    if(!overview && !signal.aborted)revoke(channelId,false);
+    if(overview)throw Error('event media unavailable');
     return null;
   });
   if(allowed===null || signal.aborted)return null;
@@ -87,13 +88,18 @@ async function readPhoto({eventId,channelId,eventChannel,updateTime}:Match,signa
     if(eventChannel!==undefined && candidate!==eventChannel) continue;
     const result=await opsGet('/ops/api/events/status?'+new URLSearchParams({channelId:candidate,eventId,includeArchives:'1',limit:'30'}),signal);
     if ([401,403].includes(result.status)) revoke(channelId);
+    if (overview && result.status>=500)throw Error('event lookup unavailable');
     if (!result.ok) return null;
     const record=eventSnapshotRecord(await result.json(),candidate,eventId,updateTime);
     if (!record) continue;
-    if(candidate!==channelId && !await photoAllowed(candidate,signal))return null;
+    if(candidate!==channelId && !await photoAllowed(candidate,signal)){
+      if(overview)revoke(channelId);
+      return null;
+    }
     scope(candidate);
     const data=await opsGet(eventMediaPath+new URLSearchParams({...record,updateTime:String(record.updateTime),kind:'snapshot'}),signal);
     if ([401,403].includes(data.status)) revoke(channelId);
+    if (overview && data.status>=500)throw Error('snapshot unavailable');
     if (!data.ok) return null;
     const blob=await data.blob();
     return blob.type==='image/jpeg' && blob.size ? blob : null;
@@ -101,23 +107,28 @@ async function readPhoto({eventId,channelId,eventChannel,updateTime}:Match,signa
   return null;
 }
 
-export function SceneThumbnail({match,loading}:{match:Match;loading?:string}) {
+export function SceneThumbnail({match,loading,refreshed}:{match:Match;loading?:string;refreshed?:Date}) {
   const {channelId,eventChannel,eventId,updateTime}=match;
   const marker=useRef<HTMLSpanElement>(null);
   const [url,setUrl]=useState<string|null>(null);
   const [missing,setMissing]=useState(false);
   const reserve=!!loading;
+  const overview=!!refreshed;
+  const retry=useRef<(()=>void)|null>(null);
+  useLayoutEffect(()=>{retry.current?.();},[refreshed]);
   useLayoutEffect(()=>{
     const row=marker.current?.parentElement;
     if (!row) return;
     if(reserve)setMissing(false);
     let stop:(()=>void)|null=null;
     let release:(()=>void)|null=null;
+    let failed=false;
     const hide=()=>{
       stop?.();
       stop=null;
       release?.();
       release=null;
+      failed=false;
       setUrl(null);
     };
     const observer=new IntersectionObserver(entries=>{
@@ -128,12 +139,21 @@ export function SceneThumbnail({match,loading}:{match:Match;loading?:string}) {
       stop=requests.observe(channelId,async signal=>{
         let photo:Blob|null=null;
         try{
-          photo=await readPhoto({channelId,eventChannel,eventId,updateTime},signal,c=>{mediaChannel=c;});
+          const deadline=overview?AbortSignal.any([signal,AbortSignal.timeout(lifetime)]):signal;
+          photo=await readPhoto({channelId,eventChannel,eventId,updateTime},deadline,c=>{mediaChannel=c;},overview);
           return photo;
+        }catch{
+          if(overview && !signal.aborted)revoke(channelId,false);
+          return null;
         }finally{
+          if(!signal.aborted)failed=!photo;
           if(reserve && !signal.aborted)setMissing(!photo);
         }
       },next=>{
+        if(overview && !next){
+          failed=true;
+          if(reserve)setMissing(true);
+        }
         setUrl(next);
         release?.();
         release=null;
@@ -144,6 +164,14 @@ export function SceneThumbnail({match,loading}:{match:Match;loading?:string}) {
         }
       });
     });
+    // 자동 갱신 때 실패한 행만 다시 관찰한다. 다른 카메라의 사진과 접근 확인은 유지한다.
+    retry.current=()=>{
+      if(!failed || document.hidden)return;
+      observer.unobserve(row);
+      hide();
+      if(reserve)setMissing(false);
+      observer.observe(row);
+    };
     const close=()=>{observer.disconnect();hide();};
     const visibility=()=>{
       if (document.hidden) close();
@@ -157,6 +185,7 @@ export function SceneThumbnail({match,loading}:{match:Match;loading?:string}) {
     window.addEventListener('pageshow',restore);
     document.addEventListener('visibilitychange',visibility);
     return ()=>{
+      retry.current=null;
       close();
       window.removeEventListener('search-access-denied',close);
       window.removeEventListener('events-access-ended',close);
@@ -164,7 +193,7 @@ export function SceneThumbnail({match,loading}:{match:Match;loading?:string}) {
       window.removeEventListener('pageshow',restore);
       document.removeEventListener('visibilitychange',visibility);
     };
-  },[channelId,eventChannel,eventId,updateTime,reserve]);
+  },[channelId,eventChannel,eventId,updateTime,reserve,overview]);
   return <span ref={marker} className="ops-scene-slot" hidden={!url && (!reserve || missing)}>
     {url?<img data-ops-scene-photo="" src={url} alt="" onError={()=>{setUrl(null);if(reserve)setMissing(true);}} />:!missing && loading}
   </span>;
