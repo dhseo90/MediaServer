@@ -756,29 +756,6 @@ std::string ProductUiCss() {
     body.ops-shell .ops-channels-audit-panel {
       min-width: 0;
     }
-    body.ops-shell .ops-users-access-workspace {
-      display: grid;
-      gap: var(--space-4);
-    }
-    body.ops-shell .ops-users-access-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: var(--space-3);
-      align-items: start;
-    }
-    body.ops-shell .ops-users-lifecycle-panel {
-      grid-column: 1 / -1;
-    }
-    body.ops-shell .ops-users-lifecycle-panel,
-    body.ops-shell .ops-users-request-panel,
-    body.ops-shell .ops-users-invite-panel,
-    body.ops-shell .ops-users-role-scope-panel,
-    body.ops-shell .ops-users-audit-panel {
-      min-width: 0;
-    }
-    body.ops-shell .ops-users-role-scope-panel {
-      scroll-margin-top: 96px;
-    }
     body.ops-shell .ops-vlm-containment-workspace {
       display: grid;
       gap: var(--space-4);
@@ -2982,23 +2959,6 @@ std::string ProductUiCss() {
     .event-record-col-scenario { width: 142px; }
     .event-record-col-evidence { width: 156px; }
     .event-record-col-time { width: 156px; }
-    .user-col-username { width: 136px; }
-    .user-col-name { width: 108px; }
-    .user-col-role { width: 86px; }
-    .user-col-status { width: 150px; }
-    .user-col-scopes { width: auto; }
-    .user-col-last-login { width: 132px; }
-    .user-col-locked-until { width: 96px; }
-    .user-col-password { width: 92px; }
-    .user-col-actions { width: 154px; }
-    .request-col-username { width: 136px; }
-    .request-col-name { width: 124px; }
-    .request-col-contact { width: 136px; }
-    .request-col-channel { width: 104px; }
-    .request-col-reason { width: auto; }
-    .request-col-status { width: 84px; }
-    .request-col-decision { width: 132px; }
-    .request-col-actions { width: 148px; }
     .ops-data-table th,
     .ops-data-table td,
     .user-table th,
@@ -4794,7 +4754,6 @@ std::string ProductUiCss() {
       body.ops-shell .ops-command-workspace .ops-command-workspace-detail-grid,
       body.ops-shell .ops-action-control-workspace .ops-action-control-grid,
       body.ops-shell .ops-action-outcome-observer .ops-action-outcome-grid,
-      body.ops-shell .ops-users-access-grid,
       body.ops-shell .ops-vlm-containment-grid,
       body.ops-shell .ops-metric-grid,
       body.ops-shell .v320-resolution-workspace-grid {
@@ -4807,7 +4766,6 @@ std::string ProductUiCss() {
       }
       body.ops-shell .ops-workspace-hero .actions,
       body.ops-shell .ops-workspace .actions,
-      body.ops-shell .ops-users-access-workspace .actions,
       body.ops-shell .ops-vlm-containment-workspace .actions,
       body.ops-shell .incident-timeline-controls,
       body.ops-shell .event-review-controls,
@@ -4819,7 +4777,6 @@ std::string ProductUiCss() {
       }
       body.ops-shell .ops-workspace-hero .actions > *,
       body.ops-shell .ops-workspace .actions > *,
-      body.ops-shell .ops-users-access-workspace .actions > *,
       body.ops-shell .ops-vlm-containment-workspace .actions > *,
       body.ops-shell .incident-timeline-controls > *,
       body.ops-shell .event-review-controls > *,
@@ -5128,11 +5085,6 @@ std::string ProductUiCss() {
         min-width: 30px;
         min-height: 30px;
         height: 30px;
-      }
-    }
-    @media (max-width: 1180px) {
-      body.ops-shell .ops-users-access-grid {
-        grid-template-columns: minmax(0, 1fr);
       }
     }
     @media (max-width: 1040px) {

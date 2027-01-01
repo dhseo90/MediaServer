@@ -1,5 +1,6 @@
 // 파일 용도: 격리한 제품에서 접근 요청부터 역할 변경과 마지막 관리자 보호까지 확인한다.
 import assert from 'node:assert/strict';
+import {consoleAppearance} from './ui_observation.mjs';
 import fs from 'node:fs';
 import {createHash, randomBytes} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
@@ -80,6 +81,7 @@ async function recoverList(page, base) {
   const failed = page.locator('[data-users-jump=requests][data-state=error]');
   await failed.waitFor();
   assert.equal(await failed.getAttribute('data-count'), null);
+  await jump(page,'requests');
   await page.locator('[data-users-retry=requests]').waitFor();
   assert.match(await page.locator('#access-requests-body').innerText(), /목록을 확인하지 못했습니다|Could not load this list/);
   assert.equal(await page.locator('[data-request-approve]').count(), 0);
@@ -171,8 +173,8 @@ async function checkAccess(page, guest, base, viewId, dir, direct, password) {
   const pendingAccess = await unassigned(page, guest, base, applicant, 'pending');
   await page.setViewportSize({width:390,height:900});
   const header = page.locator('header.app-chrome[data-vms-shell=compact]');
-  await header.locator('.language-select').selectOption('en');
-  if (await page.locator('html').getAttribute('data-theme') !== 'dark') await header.locator('#themeToggleBtn').click();
+  await header.waitFor();
+  await consoleAppearance(page,'en','dark');
   await page.waitForFunction(() => document.documentElement.lang === 'en' && document.documentElement.dataset.theme === 'dark');
   const mobile = await jump(page, 'requests', 'Access requests');
   await page.locator('#access-requests-body').getByText('No sign-in, session or channel access before approval',{exact:true}).first().waitFor();
@@ -238,6 +240,7 @@ async function checkAccess(page, guest, base, viewId, dir, direct, password) {
   assert.equal(issued.filter(item => item.username === invited).length, 1);
   assert(issued.every(item => !item.token && !item.setupUrl && item.username !== declined));
   await page.reload();
+  await jump(page,'invites','Invitations');
   await page.locator('#invite-list-body tr').filter({hasText:invited}).waitFor();
   assert(!await page.locator('#invite-create-output').isVisible());
   assert(!await page.locator('#request-invite-output').isVisible());
@@ -255,8 +258,8 @@ async function checkAccess(page, guest, base, viewId, dir, direct, password) {
 
 async function toggle(page, name, enable, status) {
   const button = page.locator('[data-user-action-username="' + name + '"][data-user-set-enabled="' + enable + '"]');
-  const menu = page.locator('details').filter({has:button});
-  await menu.locator('summary').click();
+  await page.locator('[data-user-view="'+name+'"]').click();
+  await page.locator('#user-account-actions').waitFor();
   if (!enable) {
     await button.click();
     assert((await read(page, users)).users.some(user => user.username === name && user.enabled));
@@ -340,8 +343,8 @@ async function checkRole(page, guest, admin, viewId, dir, signIn) {
   const routes={admin:await roleRoutes(page,base,'admin'),viewer:await roleRoutes(guest,base,'viewer')};
   assert.equal((await guest.request.post(base+'/logout',{maxRedirects:0})).status(),302);
   assert.equal((await read(guest,'/auth/whoami',401)).authenticated,false);
-  await page.locator('[data-user-action-username="' + applicant + '"][data-user-set-enabled=false]').waitFor({state:'attached'});
   await page.locator('[data-user-view="' + applicant + '"]').click();
+  await page.locator('[data-user-action-username="' + applicant + '"][data-user-set-enabled=false]').waitFor();
   await page.locator('#user-edit-selected:focus').waitFor();
   await page.locator('#user-edit-selected').click();
   const roleField=page.locator('#user-form [name=role]');
@@ -350,7 +353,10 @@ async function checkRole(page, guest, admin, viewId, dir, signIn) {
   assert.deepEqual(await roleField.selectOption({value:'integrator'}),['integrator']);
   assert(await page.locator('[data-assignment-view][value="' + viewId + '"]').isChecked());
   assert(!await page.locator('#user-reset-password-panel').isVisible());
+  let asked=false;
+  page.once('dialog',async d=>{asked=d.type()==='confirm';await d.dismiss();});
   await page.locator('#add-user-btn').click();
+  assert(asked);
   await page.locator('#status').filter({hasText:'편집 중인 계정'}).waitFor();
   assert.equal(await page.locator('#user-form [name=role]').inputValue(),'integrator');
   await page.locator('#apply-view-scope-template').click();
@@ -439,7 +445,7 @@ async function resetActiveAccount(admin,session,base,username,password,account) 
   assert(next && next!==password);
   await admin.goto(base+'/ops/users');
   const reset=admin.locator('[data-user-reset-password="'+username+'"]');
-  await admin.locator('details').filter({has:reset}).locator('summary').click();
+  await admin.locator('[data-user-view="'+username+'"]').click();
   await reset.click();
   for (const selector of ['#user-reset-password','#user-reset-password-confirm']) {
     const input=admin.locator(selector);
@@ -448,11 +454,14 @@ async function resetActiveAccount(admin,session,base,username,password,account) 
   }
   const control='#user-reset-password-button';
   let request;
+  let confirmed=false;
+  admin.once('dialog',async d=>{confirmed=d.type()==='confirm';await d.accept();});
   await submit(admin,admin.locator(control),target,200,'POST',response=>{
     const sent=response.request();
     request={control,method:sent.method(),account:sha256(decodeURIComponent(new URL(sent.url()).pathname.split('/').at(-2))),
       status:response.status(),matched:sent.postDataJSON().password===next};
   });
+  assert(confirmed);
   await admin.locator('#user-reset-password-status').filter({hasText:'초기화 완료'}).waitFor();
   const after=await state();
   const changed=(await read(admin,path)).entries.filter(item=>!old.has(item.id) && item.area==='users' &&

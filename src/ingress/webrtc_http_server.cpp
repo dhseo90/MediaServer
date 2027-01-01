@@ -4438,19 +4438,29 @@ std::string BuildOpsUsersPageHtml(const auth::Principal& principal) {
                         ProductUiPrincipalViewFromAuthPrincipal(principal),
                         "users",
                         "관리자가 사용자 계정과 접근 범위를 관리합니다.");
-    out << R"USERS(    <section id="vms-main-content" tabindex="-1" class="panel ops-users-access-workspace" data-ops-panel="users" data-testid="ops-users-page" data-access-workspace="task-units">
-      <div class="toolbar panel-title-toolbar ops-workspace-hero">
-        <div>
-          <h2>사용자 관리</h2>
-          <p>접근 요청을 검토하고 계정별 역할과 시청 채널을 관리합니다.</p>
-        </div>
-        <div class="actions">
-          <button id="add-user-btn" class="button-primary" type="button">사용자 추가</button>
-	          )USERS" << RefreshIconButtonHtml("refresh-btn", "button-secondary", "새로고침") << R"USERS(
-          <span id="status" role="status" tabindex="-1" class="status"></span>
-        </div>
+    out << R"USERS(    <section id="vms-main-content" tabindex="-1" class="panel ops-users-access-workspace management" data-ops-panel="users" data-testid="ops-users-page" data-access-workspace="task-units">
+      <div class="manage-bar">
+        <h2>사용자</h2>
+        <div id="users-tasks" data-i18n-skip></div>
+        <div class="push"></div>
+        )USERS" << RefreshIconButtonHtml("refresh-btn", "button-secondary", "새로고침") << R"USERS(
+        <button id="add-user-btn" class="button-primary" type="button">사용자 추가</button>
       </div>
-      <div id="users-tasks" data-i18n-skip></div>
+      <div id="status" role="status" tabindex="-1" class="status"></div>
+      <div class="ops-users-access-grid">
+      <section class="ops-users-lifecycle-panel" data-access-task="users">
+        <div data-users-recovery data-i18n-skip></div>
+        <div class="manage-split" id="accounts-split">
+          <div class="user-directory">
+            <div class="manage-tools">
+              <input id="user-find" type="search" aria-label="계정 검색" placeholder="이름, 계정, 카메라 검색" />
+            </div>
+            <table class="manage-table" aria-label="계정">
+)USERS";
+    AppendTableHead(out, {"이름", "권한", "시청 채널", "상태"});
+    out << R"USERS(              <tbody id="users-body"></tbody>
+            </table>
+            <div id="user-no-match" class="manage-empty" hidden>일치하는 계정이 없습니다.</div>
       <details class="users-policy"><summary>계정 정책 보기</summary>
       <section class="section-card user-lifecycle-policy ops-users-lifecycle-policy" data-testid="user-lifecycle-policy">
         <div class="toolbar">
@@ -4458,7 +4468,6 @@ std::string BuildOpsUsersPageHtml(const auth::Principal& principal) {
             <h2>계정 라이프사이클 정책</h2>
             <p>초대 만료, 비밀번호 초기화, 비활성화/복구, 사용자 감사 export를 같은 운영 절차로 확인합니다.</p>
           </div>
-          <span class="chip info">auth/session 계약 변경 없음</span>
         </div>
         <div class="status-stat-grid">
           <div class="status-stat">
@@ -4481,113 +4490,13 @@ std::string BuildOpsUsersPageHtml(const auth::Principal& principal) {
         <p class="hint">초대 링크는 기본 24시간 동안만 유효하며, 만료 후에는 새 초대를 발급합니다. 비밀번호 초기화는 임시 비밀번호를 설정하고 기존 세션을 회수합니다. 복구 시 로그인 잠금과 실패 횟수는 초기화됩니다.</p>
       </section>
       </details>
-      <div class="ops-users-access-grid">
-      <section class="section-card ops-users-lifecycle-panel" data-access-task="users">
-        <div data-users-recovery data-i18n-skip></div>
-        <h2>사용자 목록</h2>
-        <div class="table-wrap">
-          <table class="ops-data-table ops-responsive-table user-table">
-            <colgroup>
-              <col class="user-col-username" />
-              <col class="user-col-name" />
-              <col class="user-col-role" />
-              <col class="user-col-status" />
-              <col class="user-col-scopes" />
-              <col class="user-col-last-login" />
-              <col class="user-col-locked-until" />
-              <col class="user-col-password" />
-              <col class="user-col-actions" />
-            </colgroup>
-)USERS";
-    AppendTableHead(out,
-                    {"계정명", "이름", "권한", "상태", "권한 범위", "마지막 로그인", "잠금 만료", "비밀번호 변경", "작업"});
-    out << R"USERS(            <tbody id="users-body"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <section class="section-card ops-users-request-panel" data-access-task="requests">
-        <div data-users-recovery data-i18n-skip></div>
-        <div class="toolbar">
-          <div>
-            <h2>승인 대기 요청</h2>
-            <p>공개 회원가입이 아니라, 별도 요청 페이지로 들어온 계정을 관리자가 검토한 뒤 초대 링크를 발급합니다.</p>
           </div>
-          <a class="button button-secondary" href="/client/request-access">요청 페이지</a>
-          <span id="request-status" role="status" tabindex="-1" class="status"></span>
-        </div>
-        <pre data-i18n-skip id="request-invite-output" hidden></pre>
-        <div class="table-wrap">
-          <table class="ops-data-table ops-responsive-table user-table">
-            <colgroup>
-              <col class="request-col-username" />
-              <col class="request-col-name" />
-              <col class="request-col-contact" />
-              <col class="request-col-channel" />
-              <col class="request-col-reason" />
-              <col class="request-col-status" />
-              <col class="request-col-decision" />
-              <col class="request-col-actions" />
-            </colgroup>
-)USERS";
-    AppendTableHead(out, {"계정명", "이름", "연락처", "채널", "사유", "상태", "요청/결정", "작업"});
-    out << R"USERS(            <tbody id="access-requests-body"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <section class="section-card ops-users-invite-panel" data-access-task="invites" data-testid="ops-invites-panel">
-        <div data-users-recovery data-i18n-skip></div>
-        <div class="toolbar">
-          <div>
-            <h2>초대 발급</h2>
-            <p>관리자가 직접 초대 링크를 발급하고, 사용 전/사용 완료 초대 상태를 확인합니다.</p>
-          </div>
-          <span id="invite-status" role="status" tabindex="-1" class="status"></span>
-        </div>
-        <form id="invite-create-form" class="inline-form">
-          <label>계정명<input name="username" required /></label>
-          <label>표시 이름<input name="displayName" /></label>
-          <label>권한
-            <select name="role">
-              <option value="viewer">시청자</option>
-              <option value="operator">운영자</option>
-              <option value="integrator">연동</option>
-              <option value="admin">관리자</option>
-            </select>
-          </label>
-          <label>채널 ID<input name="viewId" placeholder="viewer/integrator 범위" /></label>
-          <label>유효 시간(초)<input name="ttlSeconds" type="number" min="60" step="60" value="86400" /></label>
-          <button class="button-primary" type="submit">초대 발급</button>
-        </form>
-        <p class="hint">발급 직후에만 토큰과 설정 링크를 표시합니다. 목록에는 토큰/토큰 해시를 노출하지 않습니다.</p>
-        <pre data-i18n-skip id="invite-create-output" hidden></pre>
-        <div class="table-wrap">
-          <table class="ops-data-table ops-responsive-table user-table">
-            <colgroup>
-              <col class="request-col-username" />
-              <col class="request-col-name" />
-              <col class="user-col-role" />
-              <col class="request-col-channel" />
-              <col class="request-col-status" />
-              <col class="request-col-decision" />
-              <col class="request-col-decision" />
-            </colgroup>
-)USERS";
-    AppendTableHead(out, {"계정명", "이름", "권한", "채널", "상태", "만료", "발급/사용"});
-    out << R"USERS(            <tbody id="invite-list-body"></tbody>
-          </table>
-        </div>
-      </section>
-
-      </div>
-
-      <section id="user-detail-panel" class="section-card ops-detail-panel ops-users-role-scope-panel" data-access-task="role-scope" data-scope-contract="role-scope-unchanged" hidden>
-        <div class="toolbar">
+      <section id="user-detail-panel" class="manage-detail ops-detail-panel ops-users-role-scope-panel" data-access-task="role-scope" data-scope-contract="role-scope-unchanged" hidden>
+        <div class="manage-tools">
           <div>
             <div class="badge-row"><span id="user-editor-mode" class="chip info">상세</span><span id="user-editor-id" class="chip">@-</span></div>
             <h3 id="user-editor-title">사용자 상세</h3>
-            <p id="user-editor-help">저장된 내용입니다.</p>
+
           </div>
           <div class="actions">
             <button id="user-edit-selected" class="button-secondary" type="button">수정</button>
@@ -4595,7 +4504,7 @@ std::string BuildOpsUsersPageHtml(const auth::Principal& principal) {
             <button id="user-close" class="button-secondary" type="button">닫기</button>
           </div>
         </div>
-        <form id="user-form">
+        <form id="user-form" class="manage-fields">
             <div class="row">
               <label>계정명<input name="username" required /></label>
               <label>표시 이름<input name="displayName" /></label>
@@ -4620,7 +4529,6 @@ std::string BuildOpsUsersPageHtml(const auth::Principal& principal) {
                 <input name="viewId" type="hidden" />
                 <div id="view-assignment-options" class="channel-assignment-list" data-testid="user-channel-assignment-list"></div>
               </div>
-              <p class="hint">채널명과 사이트/그룹 위치를 확인해 여러 채널을 선택합니다. 시청자 템플릿은 선택한 채널의 라이브, 대시보드, 이벤트와 메타데이터를 허용합니다. 연동 템플릿은 이벤트와 메타데이터만 허용합니다.</p>
             </div>
             <div class="scope-template-actions">
               <button id="apply-view-scope-template" class="button-secondary" type="button">채널 범위 적용</button>
@@ -4628,14 +4536,21 @@ std::string BuildOpsUsersPageHtml(const auth::Principal& principal) {
               <button id="clear-custom-scopes" class="button-secondary" type="button">직접 입력 비우기</button>
             </div>
             <div id="user-effective-scopes" data-i18n-skip></div>
-            <p id="scope-template-preview" class="hint">역할과 채널 ID를 기준으로 권한 범위를 미리 계산합니다.</p>
+            <details id="user-advanced">
+              <summary>자세한 설정</summary>
+              <p id="scope-template-preview" class="hint">역할과 채널 ID를 기준으로 권한 범위를 미리 계산합니다.</p>
             <label>권한 범위<textarea id="user-scopes-input" name="scopes" placeholder="비워두면 권한/채널 기준 템플릿 사용"></textarea></label>
+              <div id="user-saved-scopes" hidden></div>
+              <p id="user-facts" hidden></p>
+              <p id="user-editor-help">저장된 내용입니다.</p>
+            </details>
             <div class="checks">
               <label><input name="enabled" type="checkbox" checked /> 활성화</label>
               <label><input name="mustChangePassword" type="checkbox" checked /> 다음 로그인 시 비밀번호 변경</label>
             </div>
             <p id="user-lifecycle-summary" class="hint">활성 상태와 다음 로그인 비밀번호 변경 여부를 확인합니다.</p>
         </form>
+        <div id="user-account-actions" class="manage-tools" hidden></div>
         <div id="user-reset-password-panel" class="user-reset-password-panel" hidden>
           <div>
             <strong>비밀번호 초기화</strong>
@@ -4651,16 +4566,72 @@ std::string BuildOpsUsersPageHtml(const auth::Principal& principal) {
           </div>
         </div>
       </section>
-      <section class="section-card ops-audit-panel ops-users-audit-panel" data-access-task="audit">
+        </div>
+      </section>
+
+      <section class="ops-users-request-panel" data-access-task="requests" hidden>
+        <div data-users-recovery data-i18n-skip></div>
+        <div class="toolbar">
+          <div>
+            <h2>승인 대기 요청</h2>
+          </div>
+          <a class="button button-secondary" href="/client/request-access">요청 페이지</a>
+          <span id="request-status" role="status" tabindex="-1" class="status"></span>
+        </div>
+        <pre data-i18n-skip id="request-invite-output" hidden></pre>
+        <div class="table-wrap">
+          <table class="manage-table">
+)USERS";
+    AppendTableHead(out, {"계정명", "이름", "연락처", "채널", "사유", "상태", "요청/결정", "작업"});
+    out << R"USERS(            <tbody id="access-requests-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="ops-users-invite-panel" data-access-task="invites" hidden data-testid="ops-invites-panel">
+        <div data-users-recovery data-i18n-skip></div>
+        <div class="toolbar">
+          <div>
+            <h2>초대 발급</h2>
+          </div>
+          <span id="invite-status" role="status" tabindex="-1" class="status"></span>
+        </div>
+        <form id="invite-create-form" class="inline-form">
+          <label>계정명<input name="username" required /></label>
+          <label>표시 이름<input name="displayName" /></label>
+          <label>권한
+            <select name="role">
+              <option value="viewer">시청자</option>
+              <option value="operator">운영자</option>
+              <option value="integrator">연동</option>
+              <option value="admin">관리자</option>
+            </select>
+          </label>
+          <label>시청 채널<input name="viewId" list="invite-cameras" /><datalist id="invite-cameras"></datalist></label>
+          <label>유효 시간(초)<input name="ttlSeconds" type="number" min="60" step="60" value="86400" /></label>
+          <button class="button-primary" type="submit">초대 발급</button>
+        </form>
+        <p class="hint">발급 직후에만 토큰과 설정 링크를 표시합니다. 목록에는 토큰/토큰 해시를 노출하지 않습니다.</p>
+        <pre data-i18n-skip id="invite-create-output" hidden></pre>
+        <div class="table-wrap">
+          <table class="manage-table">
+)USERS";
+    AppendTableHead(out, {"계정명", "이름", "권한", "채널", "상태", "만료", "발급/사용"});
+    out << R"USERS(            <tbody id="invite-list-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="ops-audit-panel ops-users-audit-panel" data-access-task="audit" hidden>
         <div class="toolbar">
           <div>
             <h2>변경 이력</h2>
-            <p>서버 감사 로그에서 사용자 변경의 작업자, 전/후 값, 시각을 확인하고 사용자 감사 JSON/CSV/Diff JSON export를 내려받습니다.</p>
           </div>
           <button id="user-audit-refresh" class="button-secondary" type="button">새로고침</button>
         </div>
         <div id="user-audit-list" class="audit-list" data-audit-area="users"></div>
       </section>
+      </div>
     </section>
 )USERS";
     AppendOpsUsersPageScript(out);

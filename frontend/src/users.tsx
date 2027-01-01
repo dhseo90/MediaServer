@@ -3,7 +3,14 @@ import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
 import { useEnglish } from './skip-link';
+import { editGuard, label } from './management';
 import './users.css';
+
+type AccessWorkspace = HTMLElement & {
+  editGuard:ReturnType<typeof editGuard>;
+  leaveTask:()=>boolean;
+  clearAccess:()=>void;
+};
 
 const tasks = [
   ['users', '계정', 'Accounts'],
@@ -19,7 +26,19 @@ function jump(panel: HTMLElement) {
 }
 
 // 목록 원본은 서버 화면에만 두고, 개수와 조회 상태만 탐색에 전달한다.
-function AccessTasks({ workspace }: { workspace: HTMLElement }) {
+function AccessTasks({ workspace }: { workspace: AccessWorkspace }) {
+  const [active,select]=useState('users');
+  const show=(key:string,panel:HTMLElement)=>{
+    if(active!==key){
+      if(!workspace.leaveTask())return;
+      for(const section of workspace.querySelectorAll<HTMLElement>('.ops-users-access-grid > [data-access-task]')){
+        section.hidden=section!==panel;
+      }
+      workspace.querySelector<HTMLElement>('#add-user-btn')!.hidden=key!=='users';
+      select(key);
+    }
+    jump(panel);
+  };
   const en = useEnglish();
   const [, update] = useState(0);
   useEffect(() => {
@@ -45,8 +64,10 @@ function AccessTasks({ workspace }: { workspace: HTMLElement }) {
         : (en ? `${count} total` : `전체 ${count}건`);
       const recovery = panel.querySelector<HTMLElement>('[data-users-recovery]');
       return <div key={key}>
-        <button type="button" data-users-jump={key} data-state={state} data-count={count} onClick={() => jump(panel)}>
-          <strong>{label}</strong><span>{hint}</span>
+        <button type="button" data-users-jump={key} data-state={state} data-count={count} aria-pressed={active===key} onClick={() => show(key,panel)}>
+          <strong>{label}</strong>
+          {(key==='users'||key==='requests'&&Number(count)>0||state!=='ready') &&
+            <span aria-label={hint}>{count??hint}</span>}
         </button>
         {recovery && createPortal(state === 'error' ? <div className="users-recovery" role="status">
           {en ? 'Could not refresh this list. Check its current state before repeating a change.'
@@ -79,5 +100,24 @@ function ScopeSummary({ en, state }: { en: boolean; state: DOMStringMap }) {
 export function mountUsers() {
   const workspace = document.querySelector<HTMLElement>('.ops-users-access-workspace');
   const root = workspace?.querySelector<HTMLElement>('#users-tasks');
-  if (workspace && root) createRoot(root).render(<AccessTasks workspace={workspace} />);
+  if(!workspace || !root)return;
+  const host=workspace as AccessWorkspace;
+  const guard=editGuard(()=>{
+    host.clearAccess();
+    const error=document.createElement('p');
+    error.className='manage-empty';
+    error.textContent=label('접근 권한을 확인하세요.','Check your access.');
+    host.append(error);
+  });
+  host.editGuard=guard;
+  const track=(event:Event)=>{
+    if((event.target as Element).closest('#user-form,#user-reset-password-panel,#invite-create-form'))
+      guard.changed();
+  };
+  for(const type of ['input','change'])workspace.addEventListener(type,track);
+  void fetch('/auth/whoami',{cache:'no-store'}).then(async response=>{
+    const principal=response.ok && await response.json();
+    if(principal?.role!=='admin'||!guard.accept(principal))guard.revoke();
+  }).catch(guard.revoke);
+  createRoot(root).render(<AccessTasks workspace={host} />);
 }

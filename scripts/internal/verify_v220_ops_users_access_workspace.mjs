@@ -8,7 +8,7 @@ const checks = [];
 const read = path => fs.readFileSync(path, 'utf8');
 const source = readWebRtcHttpServerBundle(read) + read('src/ingress/product_ui_auth_pages.cpp');
 const auth = read('src/ingress/http_auth.cpp');
-const css = read('src/ingress/product_ui_css.cpp');
+const css = read('frontend/src/users.css');
 const pageScript = read('src/ingress/product_ui_ops_users_script.cpp');
 const inventory = read('docs/project-feature-test-inventory.md');
 const stream = read('docs/stream-verification.md');
@@ -86,10 +86,12 @@ check(
   [
     '.ops-users-access-workspace',
     '.ops-users-access-grid',
-    '.ops-users-lifecycle-panel',
+    '#accounts-split',
+    '.users-jumps',
+    '@media(max-width:760px)',
     '.ops-users-request-panel',
     '.ops-users-invite-panel',
-    '.ops-users-role-scope-panel',
+    '#user-detail-panel',
     '.ops-users-audit-panel',
   ].every(needle => css.includes(needle))
 );

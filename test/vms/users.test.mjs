@@ -160,20 +160,30 @@ for (const operation of ['disable','reset-password']) {
     const audit = [];
     const feedback = [];
     const panel = {hidden:false};
+    const originalUser={username:'sample',role:'viewer',enabled:true,scopes:['view:read:1']};
+    const writes=[];
+    let confirmed=0;
     const state = {
       editorMode:'view',userDetailPanel:panel,form:{elements:{username:{value:'sample'}}},
       resetPasswordInput:{value:'fixture'},resetPasswordConfirmInput:{value:'fixture'},
-      findLoadedUser:() => null,requestJson:async () => ({}),loadAll:async () => {},
+      originalUser,document:{documentElement:{lang:'ko'}},window:{confirm:()=>{confirmed++;return true;}},
+      findLoadedUser:() => null,requestJson:async (path,options) => {
+        if(path==='/ops/api/users'&&!options)return {users:[originalUser]};
+        writes.push([path,options.method]);
+        return {};
+      },loadAll:async () => {},
       hideUserEditor:() => {panel.hidden=true;},recordOpsAudit:async entry => audit.push(entry),
       renderOpsAuditTrail() {},setStatus:(message,failed) => feedback.push({message,failed}),
       setResetPasswordStatus:() => assert.fail('stale editor')
     };
-    const start = source.indexOf('    async function setEnabled');
+    const start = source.indexOf('    async function checkAccount');
     const end = source.indexOf('    function approveViewIdFor',start);
     assert(start >= 0 && end > start);
     const api = vm.runInNewContext(source.slice(start,end) + '\n({setEnabled,resetUserPassword})',state);
     if (operation === 'disable') await api.setEnabled('sample',false);
     else await api.resetUserPassword('sample');
+    assert.deepEqual(writes,[['/ops/api/users/sample/'+operation,'POST']]);
+    assert.equal(confirmed,operation==='reset-password'?1:0);
     assert.equal(audit.length,1);
     assert.equal(audit[0].action,operation);
     assert.equal(audit[0].after.readback,'unconfirmed');

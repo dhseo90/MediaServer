@@ -458,7 +458,9 @@ function tracePage(page,tab,log,work,fields){
   page.on('pageerror',e=>log.pageErrors.push({tab,at:now(),message:failure(e)}));
   page.on('dialog',d=>{
     log.dialogs.push({at:now(),type:d.type(),message:redact(d.message())});
-    work.push(d.dismiss().catch(e=>log.errors.push(failure(e))));
+    const reset=d.type()==='confirm' && new URL(page.url()).pathname==='/ops/users' &&
+      /비밀번호를 초기화하고 기존 세션을 종료할까요|Reset the password and end existing sessions/.test(d.message());
+    work.push((reset?d.accept():d.dismiss()).catch(e=>log.errors.push(failure(e))));
   });
   page.on('download',d=>work.push((async()=>{
     const p=await d.path();
@@ -698,7 +700,24 @@ function notebook(log,page,base){
       await menu.locator(':scope > summary').click({timeout});
     }
   };
+  async function userTarget(sel) {
+    if(new URL(page.url()).pathname!=='/ops/users')return;
+    const task=/data-request-|request-invite-output|access-requests-body/.test(sel)?'requests':
+      /invite-create|invite-list-body/.test(sel)?'invites':/user-audit/.test(sel)?'audit':
+      /#add-user-btn|data-user-|#user-form|#user-scopes/.test(sel)?'users':null;
+    if(task){
+      const tab=page.locator('[data-users-jump="'+task+'"]');
+      if(await tab.getAttribute('aria-pressed')!=='true')await tab.click();
+    }
+    const target=/data-user-(?:action-username|reset-password)="([^"]+)"/.exec(sel);
+    if(target && !await page.locator(sel).isVisible()){
+      const account=page.locator('[data-user-view="'+target[1]+'"]');
+      await account.click();
+    }
+    if(sel==='#user-scopes-input' && !await page.locator(sel).isVisible())await page.locator('#user-advanced > summary').click();
+  }
   const use=async(sel,value,op='click',nth=0)=>{
+    await userTarget(sel);
     const channelAction=/^\[data-(?:delete|toggle|clone)-channel="(\d+)"\]$/.exec(sel);
     if(channelAction && !await page.locator(sel).count()){
       const target='[data-view-channel="'+channelAction[1]+'"]';
@@ -728,6 +747,7 @@ function notebook(log,page,base){
   const select=(sel,v)=>use(sel,v,'select');
   const key=(sel,v)=>use(sel,v,'key');
   const see=async(sel,timeout=4000)=>{
+    await userTarget(sel);
     if(/liveAllStop|user-set-enabled|user-reset-password|data-user-action-username|data-request-|data-invite-/.test(sel))await reveal(loc(sel),sel,timeout);
     await loc(sel).waitFor({state:'visible',timeout});
   };
@@ -2221,6 +2241,7 @@ async function scopes(admin,roleTab,name,pwd,view,assignmentOnly=false){
       // 선택 해제만으로는 이전에 저장한 명시 권한이 바뀌지 않는다. 변경된 채널 범위를 입력란에 적용한다.
       assert.equal(await loc(assignment).isChecked(),state==='복구');
       await click('#apply-view-scope-template');
+      if(!await loc('#user-scopes-input').isVisible())await click('#user-advanced > summary');
       await snap(state+' 채널 범위 적용','#user-scopes-input');
     }
     await click('#user-save-selected');

@@ -11,7 +11,9 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
     const workspace = document.querySelector('.ops-users-access-workspace');
     const labels = new Map(Object.entries({
       '접근 요청을 검토하고 계정별 역할과 시청 채널을 관리합니다.': 'Review access requests, assign roles and choose channels for each account.',
-      '계정 정책 보기': 'Account policies',
+      '계정 중지': 'Disable account', '승인 채널': 'Approved camera', '카메라 선택': 'Choose a camera',
+      '시청 채널':'Viewable cameras', '일치하는 계정이 없습니다.':'No matching accounts.',
+      '자세한 설정':'Advanced settings', '계정 정책 보기': 'Account policies',
       '변경 요청 후 계정 상태를 확인하지 못했습니다. 목록을 다시 조회하세요.': 'Account state could not be confirmed after the change. Refresh the list.',
       '채널명과 사이트/그룹 위치를 확인해 여러 채널을 선택합니다. 시청자 템플릿은 선택한 채널의 라이브, 대시보드, 이벤트와 메타데이터를 허용합니다. 연동 템플릿은 이벤트와 메타데이터만 허용합니다.': 'Choose one or more channels by name, site and group. The viewer template allows live video, dashboard, events and metadata for selected channels. The integrator template allows only events and metadata.',
       '채널 범위 적용': 'Apply channel scopes',
@@ -99,7 +101,7 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
     let pendingUserDangerAction = '';
     const {
       escapeHtml,
-      requestJson,
+      requestJson: sendUserRequest,
       formDataObject,
       setFeedback,
       splitList,
@@ -113,6 +115,22 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
       recordOpsAudit,
       renderOpsAuditTrail
     } = window.MediaServerUi;
+    const split = document.getElementById('accounts-split');
+    const actions = document.getElementById('user-account-actions');
+    const search = document.getElementById('user-find');
+    let originalUser;
+    const guard = () => workspace.editGuard;
+    async function requestJson(url, options) {
+      if (!activePage) throw new Error('로그인 상태를 확인하세요.');
+      try {
+        const result = await sendUserRequest(url, options);
+        if (!activePage) throw new Error('로그인 상태를 확인하세요.');
+        return result;
+      } catch (error) {
+        if (error.status === 401 || error.status === 403) guard()?.revoke();
+        throw error;
+      }
+    }
     const setStatus = (message, failed = false) => setFeedback(statusEl, message, failed, { collapseEmpty: true });
     const setRequestStatus = (message, failed = false) => setFeedback(requestStatusEl, message, failed, { collapseEmpty: true });
     const setInviteStatus = (message, failed = false) => setFeedback(inviteStatusEl, message, failed, { collapseEmpty: true });
@@ -129,7 +147,7 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
     let editorTrigger;
     // 별도 계정 작업이 저장하지 않은 역할·채널 선택을 덮어쓰지 않도록 한다.
     function keepDraft() {
-      if (userDetailPanel.hidden || editorMode === 'view') return false;
+      if (!guard()?.dirty() || guard().discard()) return false;
       pendingUserDangerAction = '';
       setStatus('편집 중인 계정을 저장하거나 닫은 뒤 다시 시도하세요.', true);
       focusTask(statusEl);
@@ -141,6 +159,13 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
       element.scrollIntoView({ block: 'center' });
     }
     function hideUserEditor() {
+      guard()?.changed(false);
+      pendingUserDangerAction = '';
+      originalUser = null;
+      split.removeAttribute('data-detail');
+      actions.replaceChildren();
+      actions.hidden = true;
+      for (const row of usersBody.rows) row.removeAttribute('aria-selected');
       form.elements.password.value = '';
       form.elements.confirmPassword.value = '';
       resetPasswordInput.value = '';
@@ -203,6 +228,10 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
     }
     function setEditorMode(mode, title, username = '') {
       editorMode = mode;
+      pendingUserDangerAction = '';
+      split.setAttribute('data-detail', '');
+      actions.hidden = mode !== 'view';
+      for (const row of usersBody.rows) row.setAttribute('aria-selected', String(row.dataset.account === username));
       setOpsDetailPanelOpen(userDetailPanel, true);
       userEditorTitle.textContent = title;
       userEditorMode.textContent = mode === 'new' ? '새 사용자' : (mode === 'view' ? '상세' : '수정 중');
@@ -214,7 +243,7 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
       closeUserButton.textContent = '닫기';
       setFormDisabled(mode === 'view');
       setUsernameLocked(mode !== 'new');
-      if (resetPasswordPanel) resetPasswordPanel.hidden = mode !== 'view';
+      if (resetPasswordPanel) resetPasswordPanel.hidden = true;
       setResetPasswordStatus('');
       if (resetPasswordInput) resetPasswordInput.value = '';
       if (resetPasswordConfirmInput) resetPasswordConfirmInput.value = '';
@@ -359,6 +388,7 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
       }
       const viewIds = useRoleDefault ? [] : selectedAssignmentViewIds();
       const scopes = scopeTemplateForRole(role, viewIds);
+      guard()?.changed();
       form.elements.scopes.value = scopes.join('\n');
       updateScopeTemplatePreview();
     }
@@ -449,6 +479,25 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
       lifecycleSummary.textContent = userLifecycleText(candidate);
     }
     function fillForm(user) {
+      setStatus('');
+      originalUser = user;
+      guard()?.changed(false);
+      document.getElementById('user-advanced').open = false;
+      actions.replaceChildren();
+      const reset = userActionButton('비밀번호 초기화', 'secondary');
+      reset.dataset.userResetPassword = user.username;
+      const toggle = userActionButton(user.enabled ? '계정 중지' : '복구', 'secondary');
+      toggle.dataset.userSetEnabled = String(!user.enabled);
+      toggle.dataset.userActionUsername = user.username;
+      actions.append(reset, toggle);
+      const facts = document.getElementById('user-facts');
+      facts.textContent = (document.documentElement.lang === 'en' ? 'Last sign-in · ' : '마지막 로그인 · ') +
+        (user.lastLoginAt || '—') + ' / ' + (document.documentElement.lang === 'en' ? 'Locked until · ' : '잠금 만료 · ') +
+        (user.lockedUntil || '—');
+      facts.hidden = false;
+      const permissions = document.getElementById('user-saved-scopes');
+      permissions.hidden = false;
+      permissions.innerHTML = userScopeHtml(user.scopes);
       form.elements.username.value = user.username;
       form.elements.displayName.value = user.displayName || '';
       form.elements.role.value = user.role || 'viewer';
@@ -463,6 +512,13 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
       focusTask(editSelectedButton);
     }
     function resetUserForm() {
+      guard()?.changed(false);
+      originalUser = null;
+      document.getElementById('user-facts').hidden = true;
+      document.getElementById('user-saved-scopes').replaceChildren();
+      document.getElementById('user-saved-scopes').hidden = true;
+      actions.replaceChildren();
+      document.getElementById('user-advanced').open = false;
       form.reset();
       form.elements.role.value = 'viewer';
       setAssignmentSelection([]);
@@ -576,46 +632,94 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
         const preview = labels.slice(0, 3).join(', ');
         return userValueHtml(`${labels.length}개 범위`, labels.length > 3 ? `${preview} 외 ${labels.length - 3}개` : preview);
       }
-      function appendUserRow(user) {
-        const tr = document.createElement('tr');
-        appendLabeledCell(tr, '계정명', `<div class="user-id-cell" data-i18n-skip><span class="table-identity-pill table-identity-user">${escapeHtml(displayValue(user.username))}</span></div>`);
-        appendLabeledCell(tr, '이름', literalValue(user.displayName));
-        appendLabeledCell(tr, '권한', userValueHtml(roleLabel(user.role)));
-        appendLabeledCell(
-          tr,
-          '상태',
-          opsRowActionsHtml(
-            `${chip(user.enabled ? '활성' : '비활성', user.enabled ? '' : 'warn')}<span class="user-note">${escapeHtml(userLifecycleTableText(user))}</span>`,
-            'ops-status-actions user-status-actions'
-          ),
-          'table-cell-status'
-        );
-        appendLabeledCell(tr, '권한 범위', userScopeHtml(user.scopes), 'user-scope-cell');
-        appendLabeledCell(tr, '마지막 로그인', userValueHtml(user.lastLoginAt || '미제공'));
-        appendLabeledCell(tr, '잠금 만료', userValueHtml(user.lockedUntil || '없음'));
-        appendLabeledCell(tr, '비밀번호 변경', userValueHtml(yesNo(user.mustChangePassword)));
-        const nextEnabled = user.enabled ? 'false' : 'true';
-        const lifecycleAction = user.enabled ? '비활성화' : '복구';
-        const lifecycleClass = user.enabled ? 'danger' : 'secondary';
-        const actionsHtml = opsContextActionsHtml(
-          `<button type="button" class="secondary" data-user-view="${escapeHtml(displayValue(user.username))}">상세</button>`,
-          `<button type="button" class="secondary" data-user-reset-password="${escapeHtml(displayValue(user.username))}">초기화</button>
-          <button type="button" class="${lifecycleClass}" data-user-set-enabled="${nextEnabled}" data-user-action-username="${escapeHtml(displayValue(user.username))}">${lifecycleAction}</button>`,
-          'user-row-actions',
-          '추가 작업'
-        );
-        appendLabeledCell(tr, '작업', actionsHtml, 'table-cell-actions');
-        usersBody.appendChild(tr);
+    function cameraNames(user) {
+      const scopes = user.scopes || [];
+      if (scopes.includes('*') || scopes.includes('view:read:*')) return '전체';
+      const ids = new Set(scopes.map(scope => /^view:read:(.+)$/.exec(scope)?.[1])
+        .filter(id => id && id !== '__unassigned__'));
+      return Array.from(ids, id => findClientView(id)?.displayName || id).join(', ') || '없음';
+    }
+    function filterUsers() {
+      const query = search.value.trim().toLowerCase();
+      let count = 0;
+      for (const row of usersBody.rows) {
+        row.hidden = Boolean(row.dataset.account && !row.textContent.toLowerCase().includes(query));
+        if (!row.hidden) count++;
       }
+      document.getElementById('user-no-match').hidden = count > 0 || !loadedUsers.length;
+    }
+    search.addEventListener('input', filterUsers);
+    function appendUserRow(user) {
+      const tr = document.createElement('tr');
+      tr.dataset.account = user.username;
+      tr.setAttribute('aria-selected', String(!userDetailPanel.hidden && originalUser?.username === user.username));
+      const name = userActionButton(user.displayName || user.username, 'user-name');
+      name.dataset.userEdit = user.username;
+      name.dataset.i18nSkip = '';
+      const login = document.createElement('small');
+      login.textContent = '@' + user.username;
+      const display = document.createElement('span');
+      display.textContent = user.displayName || user.username;
+      name.replaceChildren(display, login);
+      tr.insertCell().append(name);
+      appendLabeledCell(tr, '권한', userValueHtml(roleLabel(user.role)));
+      const cameras = tr.insertCell();
+      cameras.dataset.cameras = user.username;
+      cameras.dataset.i18nSkip = '';
+      cameras.textContent = cameraNames(user);
+      const status = tr.insertCell();
+      const state = document.createElement('span');
+      state.textContent = user.enabled ? '활성' : '비활성';
+      if (user.lockedUntil) {
+        const lock = document.createElement('small');
+        lock.textContent = '잠금 중';
+        status.append(lock);
+      }
+      const detail = userActionButton('상세', 'secondary');
+      detail.dataset.userView = user.username;
+      status.append(state, detail);
+      tr.onclick = event => { if (!event.target.closest('button')) name.click(); };
+      usersBody.appendChild(tr);
+    }
     function renderUsers(users) {
-      usersBody.textContent = '';
-      if (!Array.isArray(users) || users.length === 0) {
-        setTableEmpty(usersBody, 9, '등록된 사용자가 없습니다. 사용자 추가로 계정을 생성하세요.');
-        return;
+      usersBody.replaceChildren();
+      if (!Array.isArray(users) || !users.length) setTableEmpty(usersBody, 4, '등록된 사용자가 없습니다. 사용자 추가로 계정을 생성하세요.');
+      else for (const user of users) appendUserRow(user);
+      filterUsers();
+    }
+    // 한 행만 처리해도 다른 승인 대기 행에서 선택한 카메라는 유지한다.
+    const requestDrafts = new Map();
+    requestsBody.addEventListener('change', event => {
+      const select = event.target.closest('[data-request-approve-view]');
+      if (!select) return;
+      if (select.value === select.dataset.requested) requestDrafts.delete(select.dataset.requestApproveView);
+      else requestDrafts.set(select.dataset.requestApproveView, select.value);
+      guard()?.changed(requestDrafts.size > 0);
+    });
+    function finishRequest(request) {
+      requestDrafts.delete(String(request.requestId));
+      guard()?.changed(requestDrafts.size > 0);
+    }
+    function cameraOptions(select) {
+      const value = requestDrafts.get(select.dataset.requestApproveView) ?? select.dataset.requested ?? '';
+      select.replaceChildren(new Option('카메라 선택', ''));
+      for (const view of loadedClientViews) {
+        const option = new Option(view.displayName || view.viewId, view.viewId);
+        option.dataset.i18nSkip = '';
+        select.add(option);
       }
-      for (const user of users) {
-        appendUserRow(user);
+      select.value = loadedClientViews.some(view => view.viewId === value) ? value : '';
+      select.disabled = !viewsReady;
+    }
+    function updateCameras() {
+      const byUser = new Map(loadedUsers.map(user => [user.username,user]));
+      for (const cell of usersBody.querySelectorAll('[data-cameras]')) {
+        const user = byUser.get(cell.dataset.cameras);
+        if (user) cell.textContent = cameraNames(user);
       }
+      filterUsers();
+      requestsBody.querySelectorAll('[data-request-approve-view]').forEach(cameraOptions);
+      document.getElementById('invite-cameras').replaceChildren(...loadedClientViews.map(view => new Option(view.displayName, view.viewId)));
     }
       function appendRequestRow(request) {
         const tr = document.createElement('tr');
@@ -637,14 +741,16 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
         const actionsHtml = request.status === 'pending'
           ? opsRowActionsHtml(`
               <label class="request-approve-view">
-                <span>승인 채널 ID</span>
-                <input data-request-approve-view="${escapeHtml(displayValue(request.requestId))}" value="${escapeHtml(displayValue(request.viewId || ''))}" placeholder="채널 ID" />
+                <span>승인 채널</span>
+                <select data-request-approve-view="${escapeHtml(displayValue(request.requestId))}" data-requested="${escapeHtml(displayValue(request.viewId || ''))}"></select>
               </label>
               <button type="button" class="primary" data-request-approve="${escapeHtml(displayValue(request.requestId))}">승인</button>
               <button type="button" class="danger" data-request-reject="${escapeHtml(displayValue(request.requestId))}">거절</button>
             `, 'user-row-actions')
           : chip('처리 완료');
         appendLabeledCell(tr, '작업', actionsHtml, 'table-cell-actions');
+        const select = tr.querySelector('[data-request-approve-view]');
+        if (select) cameraOptions(select);
         requestsBody.appendChild(tr);
       }
     function renderAccessRequests(requests) {
@@ -701,7 +807,7 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
       }
     // 같은 목록의 이전 응답은 폐기한다. 승인 대기 수는 확인한 요청에서만 계산한다.
     const lists = {
-      users: { url: '/ops/api/users', field: 'users', body: usersBody, columns: 9,
+      users: { url: '/ops/api/users', field: 'users', body: usersBody, columns: 4,
         assign: rows => { loadedUsers = rows; }, render: renderUsers },
       requests: { url: '/ops/api/access-requests', field: 'accessRequests', body: requestsBody, columns: 8,
         assign: rows => { loadedRequests = rows; }, render: renderAccessRequests },
@@ -759,11 +865,13 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
         loadedClientViews = rows;
         renderAssignmentOptions();
         viewsReady = true;
+        updateCameras();
         assignmentOptions.inert = false;
         if (editorMode === 'view') setFormDisabled(true);
         updateScopeTemplatePreview();
       }, () => {
         loadedClientViews = [];
+        updateCameras();
         assignmentOptions.textContent = '채널을 확인하지 못했습니다. 새로고침 후 다시 시도하세요.';
         updateScopeTemplatePreview();
       });
@@ -788,7 +896,10 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
       workspace.inert = true;
       workspace.setAttribute('aria-busy', 'true');
       try {
-        await action();
+        // 같은 출처의 탭끼리는 원본 대조부터 저장 후 재조회까지 겹치지 않게 한다.
+        if (window.navigator?.locks) {
+          await window.navigator.locks.request('ops-user-edit', async () => { if (activePage) await action(); });
+        } else await action();
       } finally {
         changing = false;
         workspace.inert = false;
@@ -809,9 +920,21 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
     window.addEventListener('pageshow', event => {
       if (event.persisted) window.location.reload();
     });
+    // 창을 연 뒤 목록이 갱신돼도 다른 관리자가 고친 계정에 덮어쓰지 않는다.
+    async function checkAccount(username, before) {
+      const rows = (await requestJson('/ops/api/users')).users;
+      const current = rows?.find(item => item.username === username);
+      const saved = user => JSON.stringify([user.username, user.displayName, user.role, user.enabled,
+        user.mustChangePassword, [...(user.scopes || [])].sort()]);
+      if (!current || !before || saved(current) !== saved(before)) {
+        throw new Error(document.documentElement.lang === 'en' ? 'Account changed. Refresh and review it.' :
+          '계정이 변경됐습니다. 새로고침 후 다시 확인하세요.');
+      }
+    }
     async function setEnabled(username, enabled) {
       try {
-        const before = findLoadedUser(username);
+        const before = originalUser;
+        await checkAccount(username, before);
         if (!enabled && username === 'admin') {
           setStatus('마지막 활성 admin이면 서버가 비활성화를 거부합니다.', true);
         }
@@ -853,7 +976,10 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
         return;
       }
       try {
-        const before = findLoadedUser(username);
+        if (!window.confirm(document.documentElement.lang === 'en' ? 'Reset the password and end existing sessions?' :
+            '비밀번호를 초기화하고 기존 세션을 종료할까요?')) return;
+        const before = originalUser;
+        await checkAccount(username, before);
         await requestJson(`/ops/api/users/${encodeURIComponent(username)}/reset-password`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -878,6 +1004,7 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
           return;
         }
         fillForm(afterUser);
+        resetPasswordPanel.hidden = false;
         setResetPasswordStatus('비밀번호 초기화 완료. 다음 로그인에서 변경이 필요합니다.');
         setStatus(`사용자 @${username} 비밀번호 초기화 완료. 기존 세션은 회수됩니다.`);
       } catch (error) {
@@ -907,6 +1034,7 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
         });
         const invite = result.invite || {};
         const setupUrl = invite.setupUrl || (invite.token ? `/invite/setup?token=${encodeURIComponent(invite.token)}` : '');
+        finishRequest(request);
         setInviteOutput([
           `계정: ${request.username || ''}`,
           setupUrl ? `초대 링크: ${setupUrl}` : '',
@@ -932,6 +1060,7 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
       try {
         await requestJson(`/ops/api/access-requests/${encodeURIComponent(request.requestId)}/reject`, { method: 'POST' });
         setInviteOutput('');
+        finishRequest(request);
         setRequestStatus('접근 요청 거절 완료');
         await loadAll({ clearMessages: false });
         await recordOpsAudit({
@@ -983,6 +1112,7 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
         });
         renderOpsAuditTrail('user-audit-list', 'users');
         setInviteStatus('초대 발급 완료');
+        guard()?.changed(false);
         inviteCreateForm.reset();
         inviteCreateForm.elements.role.value = 'viewer';
         inviteCreateForm.elements.ttlSeconds.value = '86400';
@@ -1023,7 +1153,10 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
           return;
         }
         if (!payload.username) return;
-        const before = findLoadedUser(payload.username);
+        const before = originalUser;
+        if (before?.enabled && !payload.enabled && !window.confirm(document.documentElement.lang === 'en'
+            ? 'Disable this account and end existing sessions?' : '계정을 중지하고 기존 세션을 종료할까요?')) return;
+        await checkAccount(payload.username, before);
         delete payload.password;
         delete payload.confirmPassword;
         await requestJson(`/ops/api/users/${encodeURIComponent(payload.username)}`, {
@@ -1042,7 +1175,10 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
         renderOpsAuditTrail('user-audit-list', 'users');
         hideUserEditor();
         const saved = findLoadedUser(payload.username);
-        if (!saved || saved.role !== payload.role || saved.enabled !== payload.enabled) {
+        if (!saved || saved.role !== payload.role || saved.enabled !== payload.enabled ||
+            (saved.displayName || '') !== payload.displayName ||
+            Boolean(saved.mustChangePassword) !== payload.mustChangePassword ||
+            JSON.stringify([...(saved.scopes || [])].sort()) !== JSON.stringify([...payload.scopes].sort())) {
           return setStatus('변경 요청 후 계정 상태를 확인하지 못했습니다. 목록을 다시 조회하세요.', true);
         }
         setStatus('사용자 저장 완료');
@@ -1060,11 +1196,13 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
     });
     editSelectedButton.onclick = () => {
       const username = String(form.elements.username.value || '').trim();
-      if (!username) return;
+      if (!username || keepDraft()) return;
       setEditorMode('edit', `사용자 @${username}`, username);
       updateLifecycleSummary();
     };
     closeUserButton.onclick = () => {
+      if (keepDraft()) return;
+      setStatus('');
       hideUserEditor();
       focusTask(editorTrigger?.isConnected ? editorTrigger : document.querySelector('#add-user-btn'));
     };
@@ -1075,6 +1213,17 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
     document.querySelector('#user-audit-refresh')?.addEventListener('click', () => renderOpsAuditTrail('user-audit-list', 'users'));
     renderOpsAuditTrail('user-audit-list', 'users');
     document.addEventListener('click', event => {
+      const direct = event.target.closest('[data-user-edit]');
+      if (direct) {
+        const user = findLoadedUser(direct.dataset.userEdit);
+        if (user && !keepDraft()) {
+          editorTrigger = direct;
+          fillForm(user);
+          editSelectedButton.click();
+          focusTask(form.elements.displayName);
+        }
+        return;
+      }
       const viewButton = event.target.closest('[data-user-view]');
       if (viewButton) {
         const user = (loadedUsers || []).find(item => String(item.username || '') === String(viewButton.dataset.userView || ''));
@@ -1083,10 +1232,9 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
       }
       const resetButton = event.target.closest('[data-user-reset-password]');
       if (resetButton) {
-        const user = (loadedUsers || []).find(item => String(item.username || '') === String(resetButton.dataset.userResetPassword || ''));
+        const user = originalUser;
         if (user && !keepDraft()) {
-          editorTrigger = resetButton;
-          fillForm(user);
+          resetPasswordPanel.hidden = false;
           resetPasswordInput?.focus();
           setResetPasswordStatus('임시 비밀번호를 입력해 초기화합니다.');
         }
@@ -1136,13 +1284,25 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
     document.querySelector('#apply-role-default-scope-template').onclick = () => applyScopeTemplate(true);
     document.querySelector('#clear-custom-scopes').onclick = () => {
       form.elements.scopes.value = '';
+      guard()?.changed();
       updateScopeTemplatePreview();
     };
     document.querySelector('#refresh-btn').onclick = () => {
+      if (guard()?.dirty()) {
+        setStatus(document.documentElement.lang === 'en' ? 'Finish or discard your changes before refreshing.' :
+          '입력을 저장하거나 취소한 뒤 새로고침하세요.', true);
+        return;
+      }
       pendingUserDangerAction = '';
       setInviteOutput('');
       setInviteCreateOutput('');
-      loadAll().catch(error => setStatus(error.message, true));
+      const account = originalUser?.username;
+      loadAll().then(() => {
+        if (!account || originalUser?.username !== account || guard()?.dirty()) return;
+        const current = findLoadedUser(account);
+        if (current) fillForm(current);
+        else hideUserEditor();
+      }).catch(error => setStatus(error.message, true));
     };
     let previousLanguage = document.documentElement.lang;
     new MutationObserver(() => {
@@ -1153,6 +1313,26 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
     }).observe(document.documentElement, {
       attributes: true, attributeFilter: ['lang']
     });
+    workspace.leaveTask = () => {
+      if (changing || keepDraft()) return false;
+      setStatus('');
+      hideUserEditor();
+      inviteCreateForm.reset();
+      requestDrafts.clear();
+      if (loadedRequests.length) renderAccessRequests(loadedRequests);
+      setInviteOutput('');
+      setInviteCreateOutput('');
+      return true;
+    };
+    workspace.clearAccess = () => {
+      activePage = false;
+      for (const read of reads.values()) read.abort();
+      reads.clear();
+      hideUserEditor();
+      requestDrafts.clear();
+      loadedUsers = loadedRequests = loadedInvites = loadedClientViews = [];
+      workspace.replaceChildren();
+    };
     window.MediaServerUi.translatePage(workspace);
     updateAssignmentVisibility();
     loadAll().catch(error => setStatus(error.message, true));

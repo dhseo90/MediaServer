@@ -1580,25 +1580,33 @@ async function openRow(button){
   await button.click();
 }
 
+export async function readAccountRow(button) {
+  return button.evaluate(b=>{
+    const tr=b.closest("tr");
+    const login=tr.querySelector(".user-name small").textContent.trim();
+    if(!login.startsWith("@")||login.slice(1)!==b.dataset.userView)throw Error("account row identity mismatch");
+    return {username:login.slice(1), name:tr.querySelector(".user-name span").textContent.trim(),
+      role:tr.cells[1].textContent.trim(),enabled:tr.cells[3].querySelector('span').textContent.trim()};
+  });
+}
+
 async function accountScreen(screen,target,stored,secrets){
   const {page}=screen;
   const list=await screen.reply("/ops/api/users");
   const user=list.users.find(u=>u.username===target);
   const button=page.locator('[data-user-view="'+target+'"]');
   await button.waitFor({state:"attached"});
-  const row=await button.evaluate(b=>{
-    const tr=b.closest("tr");
-    return {username:tr.querySelector(".user-id-cell .table-identity-user").textContent.trim(),
-      name:tr.cells[1].textContent.trim(),role:tr.cells[2].textContent.trim(),
-      scope:tr.querySelector(".user-scope-cell strong").textContent.trim(),
-      note:tr.querySelector(".user-scope-cell .user-note")?.textContent.trim()||"",
-      enabled:tr.querySelector(".user-status-actions .chip").textContent.trim()};
-  });
+  const row=await readAccountRow(button);
   const snapshot=()=>page.evaluate(()=>document.body.innerHTML+"\n"+
     Array.from(document.querySelectorAll("input,textarea"),v=>v.value).join("\n"));
   const initial=await snapshot();
   await openRow(button);
   await page.locator("#user-detail-panel").waitFor();
+  await page.locator('#user-advanced > summary').click();
+  const summary=page.locator('#user-saved-scopes');
+  await summary.locator('strong').waitFor();
+  row.scope=(await summary.locator('strong').innerText()).trim();
+  row.note=await summary.evaluate(node=>node.querySelector('.user-note')?.textContent.trim()||'');
   const detail=await page.locator("#user-form").evaluate(f=>({username:f.elements.username.value,
     displayName:f.elements.displayName.value,role:f.elements.role.value,
     scopes:f.elements.scopes.value.split(/[\n,]+/).map(x=>x.trim()).filter(Boolean),enabled:f.elements.enabled.checked}));

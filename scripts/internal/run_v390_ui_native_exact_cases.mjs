@@ -4204,6 +4204,7 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
       }
       if(item.caseId==="RULE-008")await set("#opsVaRuleEnabledInput","false","select");
       for(const field of registeredRuleForm(lifecycle.adapter,value).filter(row=>row.path.startsWith('analysis.trackingPolicy.'))){
+        if(!await browser.evaluate("document.querySelector('#rule-advanced').open"))await browser.click('#rule-advanced > summary');
         if(field.path==='analysis.trackingPolicy.reid' && value.tracker==='none'){
           const snapshot=await browser.snapshot(field.selector);
           assert(snapshot.exists && snapshot.value===field.value,"tracker without re-identification changed the dependent selection");
@@ -4295,6 +4296,7 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
       const roleSelector='#user-form [name="role"]',enabledSelector='#user-form [name="enabled"]';
       const scopeText=editedFixtureAccount.scopes.join('\n');
       await browser.select(roleSelector,editedFixtureAccount.role);
+      await browser.click('#user-advanced > summary');
       await browser.fill('#user-scopes-input',scopeText);
       if((await browser.snapshot(enabledSelector)).checked!==editedFixtureAccount.enabled)await browser.click(enabledSelector);
       caseContext.mutationSelection={
@@ -4309,13 +4311,14 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
   }
 
   if (["auth-access-approve", "auth-access-reject"].includes(lifecycle.adapter)) {
+    await browser.click('[data-users-jump="requests"]');
     const approve = lifecycle.adapter === "auth-access-approve";
     const actionSelector = approve
       ? `[data-request-approve=${JSON.stringify(fixtureId)}]`
       : `[data-request-reject=${JSON.stringify(fixtureId)}]`;
     await browser.waitForSelector(actionSelector);
     if (approve) {
-      await browser.fill(`[data-request-approve-view=${JSON.stringify(fixtureId)}]`,
+      await browser.select(`[data-request-approve-view=${JSON.stringify(fixtureId)}]`,
         caseRuntimeOwner.descriptor?.auth?.defaultViewId || "9001");
     }
     return {
@@ -4519,6 +4522,7 @@ async function prepareFormSubmitUiLifecycle(browser, item, action, caseRuntimeOw
   assert(Array.isArray(lifecycle.fieldControls) && lifecycle.fieldControls.length === action.fields.length &&
     lifecycle.fieldControls.every((field, index) => field.name === action.fields[index]),
   `${item.caseId} typed form UI lifecycle field order drift`);
+  if (lifecycle.adapter === "auth-invite-create") await browser.click('[data-users-jump="invites"]');
   if (lifecycle.entrySelector) {
     const entry = await browser.snapshot(lifecycle.entrySelector);
     assert(entry.exists && entry.visible && !entry.disabled,

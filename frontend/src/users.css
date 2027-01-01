@@ -1,42 +1,82 @@
-/* 파일 용도: 사용자 관리의 작업 선택, 목록 복구 및 편집 위치를 화면 폭에 맞춘다. */
-.users-jumps {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  gap: var(--space-2);
-  margin-block: var(--space-3);
+/* 파일 용도: 계정 편집과 요청, 초대 및 이력을 한 번에 한 보기로 표시한다. */
+#vms-main-content.ops-users-access-workspace {overflow-wrap:anywhere}
+.ops-users-access-grid {display:block}
+#users-tasks {min-width:0;max-width:100%}
+.users-jumps {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#vms-main-content .users-jumps button {
+  display:flex;align-items:baseline;gap:6px;background:none;color:var(--vms-text-muted);border:0;
+  border-bottom:2px solid transparent;border-radius:0;min-height:34px
 }
-.users-jumps button {
-  display: grid;
-  width: 100%;
-  gap: .35rem;
-  text-align: start;
-  padding: 1rem;
+#vms-main-content .users-jumps button[aria-pressed=true] {border-color:var(--vms-accent);color:var(--vms-text)}
+.users-jumps [data-state=error] span,.users-recovery {color:var(--color-danger)}
+.users-jumps button span {font-size:.78rem}
+.ops-users-access-workspace .status:not(:empty),.users-recovery {display:block;padding:9px 16px}
+.ops-users-access-workspace .users-policy {padding:12px}
+#accounts-split:not([data-detail]) {grid-template-columns:minmax(0,1fr)}
+#accounts-split .user-directory {grid-column:1}
+#accounts-split .manage-tools {justify-content:space-between}
+#accounts-split #user-find {max-width:400px}
+#accounts-split .user-name small {display:block;font-weight:400;line-height:1.6}
+#accounts-split .manage-table [data-user-view] {font-size:.8rem;font-weight:400;color:var(--vms-text-muted)}
+#accounts-split .manage-table :is(th,td):nth-child(1) {width:27%}
+#accounts-split .manage-table :is(th,td):nth-child(2) {width:18%}
+#accounts-split .manage-table :is(th,td):last-child {width:19%}
+#user-detail-panel {padding:0;min-width:0}
+#user-detail-panel h3 {margin:0;font-size:1rem;overflow-wrap:anywhere}
+#user-detail-panel .badge-row {display:flex;align-items:center;gap:8px}
+#vms-main-content.ops-users-access-workspace :is(.chip,.table-identity-pill,.ops-status-actions,.section-card,.user-reset-password-panel) {
+  padding:0;border:0;background:none;border-radius:0;box-shadow:none;min-width:0
 }
-.users-jumps button span { font-size: .875rem; font-weight: 500; }
-.users-jumps button[data-state="error"] { border-color: currentColor; }
-.users-recovery { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; padding-block: .75rem; }
-body.ops-shell .ops-users-access-grid { grid-template-columns: minmax(0, 1fr); }
-.ops-users-access-workspace,
-.ops-users-access-workspace :is(form, .row, label, input, select, textarea, pre) {
-  min-width: 0;
-  max-width: 100%;
-  overflow-wrap: anywhere;
+#vms-main-content.ops-users-access-workspace :is(.actions,.scope-template-actions,.checks,.user-row-actions) {
+  display:flex;flex-flow:row wrap;min-width:0;gap:6px;width:auto
 }
-.ops-users-access-workspace pre { white-space: pre-wrap; }
-body.ops-shell .ops-users-access-workspace :is([data-access-task], button, input, select, textarea, [tabindex]) {
-  scroll-margin-block-start: 10rem;
+#vms-main-content.ops-users-access-workspace :is(.actions,.scope-template-actions,.user-row-actions) button {
+  flex:none;width:auto;font-size:.8rem;padding:5px 8px
 }
-.ops-users-access-workspace [data-access-task]:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 2px;
+#vms-main-content.ops-users-access-workspace .user-reset-password-panel {padding:14px}
+#accounts-split .manage-fields {margin:0;gap:12px}
+#accounts-split .row {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#accounts-split :is(.row,label,.channel-assignment-field,.channel-assignment-list,.checks,.manage-tools > div) {min-width:0;max-width:100%}
+#accounts-split :is(p,.hint,.form-label,.users-scope-summary) {font-size:.82rem;color:var(--vms-text-muted);margin:0;line-height:1.5}
+#accounts-split .users-scope-summary strong {color:var(--vms-text)}
+#accounts-split .channel-assignment-list {display:grid;grid-template-columns:minmax(0,1fr);padding:0;max-height:224px;overflow:auto;border-radius:0}
+#accounts-split .channel-assignment-option {display:flex;align-items:center;gap:10px;padding:9px 4px;margin:0;color:var(--vms-text);background:none;border:0}
+#accounts-split .channel-assignment-option span {white-space:normal}
+#accounts-split input[type=checkbox] {width:auto;min-width:16px;flex:none}
+#accounts-split .manage-fields details[open] {display:grid;gap:10px}
+#accounts-split #user-account-actions {border-block:1px solid var(--vms-border)}
+#vms-main-content .ops-users-access-grid > :is(.ops-users-request-panel,.ops-users-invite-panel,.ops-users-audit-panel) {
+  padding:14px 16px;min-width:0;max-width:100%;background:none;border-radius:0;border:0
 }
-@media (min-width: 1041px) {
-  .user-table .user-col-username { width: 12%; }
-  .user-table .user-col-name { width: 9%; }
-  .user-table .user-col-role { width: 8%; }
-  .user-table .user-col-status { width: 12%; }
-  .user-table .user-col-last-login { width: 11%; }
-  .user-table .user-col-locked-until { width: 9%; }
-  .user-table .user-col-password { width: 9%; }
-  .user-table .user-col-actions { width: 15%; }
+.ops-users-access-grid .toolbar {display:flex;flex-wrap:wrap;justify-content:space-between}
+.ops-users-access-grid .toolbar h2 {font-size:1rem;margin:0}
+.ops-users-access-grid .table-wrap {max-width:100%;overflow:auto;border:0;border-radius:0}
+.ops-users-access-grid .manage-table :is(td,th) {overflow-wrap:anywhere;white-space:normal}
+#vms-main-content .ops-users-request-panel .manage-table :is(th,td):last-child {width:22%}
+#vms-main-content .ops-users-request-panel label {display:grid;gap:4px;min-width:0;flex:1 1 100%;font-size:.8rem}
+#vms-main-content .ops-users-request-panel select {width:100%;max-width:100%}
+#vms-main-content .ops-users-invite-panel .inline-form {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:12px;align-items:end}
+.ops-users-invite-panel :is(input,label,select),.ops-users-request-panel :is(td,th) {min-width:0;max-width:100%}
+.ops-users-access-grid pre {white-space:pre-wrap;max-width:100%;overflow-wrap:anywhere}
+@media(max-width:1050px){
+  .ops-users-access-grid :is(.ops-users-request-panel,.ops-users-invite-panel) .manage-table thead {display:none}
+  .ops-users-access-grid :is(.ops-users-request-panel,.ops-users-invite-panel) .manage-table tr {
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px 0;border-bottom:1px solid var(--vms-border)
+  }
+  #vms-main-content .ops-users-access-grid :is(.ops-users-request-panel,.ops-users-invite-panel) .manage-table td {
+    padding:0;width:auto;min-width:0;max-width:100%;border:0
+  }
+  .ops-users-access-grid :is(.ops-users-request-panel,.ops-users-invite-panel) .manage-table td:last-child {grid-column:1/-1}
+}
+@media(max-width:760px){
+  #users-tasks {order:5;flex-basis:100%}
+  .users-jumps {justify-content:space-between;gap:2px}
+  #vms-main-content .users-jumps button {padding:6px 4px;white-space:normal;gap:4px;font-size:.8rem}
+  #vms-main-content .ops-users-access-grid > :is(.ops-users-request-panel,.ops-users-invite-panel,.ops-users-audit-panel) {padding:10px}
+  #accounts-split .row {grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:500px) {
+  #accounts-split .manage-table tr {grid-template-columns:minmax(0,1fr) minmax(70px,auto)}
+  #accounts-split .manage-table tr td {width:auto;max-width:100%;grid-column:auto}
+  #accounts-split .manage-table tr td:last-child {display:flex;gap:10px;align-items:center}
 }
