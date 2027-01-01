@@ -113,7 +113,7 @@ void AppendOpsShellStartImpl(std::ostringstream& out,
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>운영 콘솔</title>
-)" << ProductThemeBootScript() << ProductUiCss() << ProductSharedUiScript() << VmsBundleHead(VmsSurface::Ops) << R"(</head>
+)" << ProductThemeBootScript() << ProductUiCss() << ProductSharedUiScript(/*include_ops_messages=*/true) << VmsBundleHead(VmsSurface::Ops) << R"(</head>
 <body class="product-shell ops-shell sketch-shell">
   <div data-vms-entry="ops"></div>
   <main class="product-page">
@@ -130,9 +130,10 @@ void AppendOpsShellStartImpl(std::ostringstream& out,
           <nav class="image-nav-tabs" aria-label="운영 메뉴">
 )";
     AppendImageNavLink(out, "/ops/home", "home", "홈", active == "home");
-    AppendImageNavLink(out, "/ops/dashboard", "dashboard", "대시보드", active == "dashboard");
-    AppendImageNavLink(out, "/ops/recordings", "live", "녹화·재생", active == "recordings");
+    AppendImageNavLink(out, "/ops/live", "live", "라이브", active == "live");
+    AppendImageNavLink(out, "/ops/recordings", "recordings", "녹화·재생", active == "recordings");
     AppendImageNavLink(out, "/ops/search", "search", "검색", active == "search");
+    AppendImageNavLink(out, "/ops/dashboard", "dashboard", "대시보드", active == "dashboard");
     AppendImageNavLink(out, "/ops/sources", "channels", "채널", active == "sources");
     AppendImageNavLink(out, "/ops/rules", "rules", "룰", active == "rules");
     if (principal.is_admin) {
@@ -2176,7 +2177,7 @@ void AppendOpsHomePage(std::ostringstream& out) {
       </section>
       </div>
       </div>
-      <div data-vms-ops-live></div>
+      <a class="button button-secondary" href="/ops/live">라이브 열기</a>
       <section class="section-card compact-card" data-testid="ops-home-vlm-entry">
         <div class="toolbar">
           <div>
@@ -2447,6 +2448,8 @@ std::string OpsShellPageHtmlImpl(const std::string& stream_route,
                         "운영 상태, channel, rule, event, 계정 관리를 같은 제품 shell에서 확인합니다.");
     if (active == "dashboard") {
         AppendOpsDashboardPage(out);
+    } else if (active == "live") {
+        out << R"(<section id="vms-main-content" tabindex="-1" class="ops-live-page" data-ops-panel="live"><div data-vms-ops-live></div></section>)";
     } else if (active == "recordings" || active == "search") {
         out << R"(<section id="vms-main-content" tabindex="-1" class="panel ops-workspace" data-ops-panel=")"
             << active << R"(">)";

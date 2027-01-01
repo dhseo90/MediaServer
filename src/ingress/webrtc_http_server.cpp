@@ -4035,12 +4035,13 @@ std::string ClientShellPageHtml(const auth::Principal& principal, const std::str
 
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 5352 function
 bool IsOpsOverviewShellRoute(const std::string& path) {
-    return path == "/ops" || path == "/ops/home" || path == "/ops/dashboard" ||
+    return path == "/ops" || path == "/ops/home" || path == "/ops/live" || path == "/ops/dashboard" ||
            path == "/ops/recordings" || path == "/ops/search" || path == "/ops/vlm";
 }
 
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 5357 function
 std::string OpsOverviewActiveForPath(const std::string& path) {
+    if (path == "/ops/live") return "live";
     if (path == "/ops/recordings") return "recordings";
     if (path == "/ops/search") return "search";
     if (path == "/ops/dashboard") {

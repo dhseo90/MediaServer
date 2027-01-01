@@ -216,7 +216,7 @@ std::string ProductAuthUiScript() {
 }
 
 // 주요 동작: 폼 직렬화, toast, API 호출, 테이블/감사 이력 helper를 전역 객체로 노출한다.
-std::string ProductSharedUiScript() {
+std::string ProductSharedUiScript(bool include_ops_messages) {
     return std::string(R"SCRIPT(  <script>
     window.MediaServerUi = window.MediaServerUi || (() => {
       const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, ch => ({
@@ -943,9 +943,10 @@ std::string ProductSharedUiScript() {
         '현재 선택/profile 기준으로 표시할 VLM-only 실패 사유가 없습니다.': 'No VLM failure reported for this selection or profile.',
         'prompt/raw response/source URL/credential 비노출': 'Prompts, raw responses, source URLs and credentials stay private',
         'auto activate 없음': 'Manual activation',
-        'Event POST 변경 없음': 'Event POST unchanged',
+)SCRIPT" + (include_ops_messages ? R"SCRIPT(        'Event POST 변경 없음': 'Event POST unchanged',
         'Event POST payload 변경 없음': 'Event POST payload unchanged',
-        '반영됨': 'Applied',
+        'Rule event 알림은 Event POST payload와 분리된 delivery state, retry policy, dry-run, audit로 관리합니다.': 'Manage delivery, retries, previews and audit records for rule alerts separately from Event POST.',
+)SCRIPT" : "") + R"SCRIPT(        '반영됨': 'Applied',
         'profile draft 반영': 'Apply to draft',
         '외부 전송 후보': 'External transfer option',
         'local-only 후보': 'Local-only option',
@@ -961,7 +962,6 @@ std::string ProductSharedUiScript() {
         '저장된 VLM profile이 없습니다.': 'No saved VLM profiles.',
         '읽기 전용입니다. 저장과 삭제에는 rule:write 권한이 필요합니다.': 'Read-only. Saving and deleting require rule:write.',
         '후보 중 하나만 선택해 다음 단계의 profile 저장 전 검토 상태로 둡니다.': 'Choose an option to review before saving a profile.',
-        'Rule event 알림은 Event POST payload와 분리된 delivery state, retry policy, dry-run, audit로 관리합니다.': 'Manage delivery, retries, previews and audit records for rule alerts separately from Event POST.',
         '라벨': 'Label',
         'Fixture 전송': 'Run fixture',
         '미실행': 'Not run',
@@ -1089,8 +1089,8 @@ std::string ProductSharedUiScript() {
           [/^(\d+)회$/u, (_, count) => count + ' attempts'],
           [/^(.+) 비저장$/u, (_, field) => field + ' excluded from storage'],
           [/^(.+) 확인 필요$/u, (_, field) => 'Check ' + field],
-          [/^(.+) 상태는 media\/Event\/metadata\/Event POST 실패로 전파하지 않습니다\.$/u, (_, reason) => reason + ' affects VLM only.'],
-          [/^추천 평가 후보 (.+); 아직 profile draft에는 반영하지 않았습니다\.$/u, (_, id) => 'Recommended candidate ' + id + ' is available to apply.'],
+)SCRIPT" + (include_ops_messages ? R"SCRIPT(          [/^(.+) 상태는 media\/Event\/metadata\/Event POST 실패로 전파하지 않습니다\.$/u, (_, reason) => reason + ' affects VLM only.'],
+)SCRIPT" : "") + R"SCRIPT(          [/^추천 평가 후보 (.+); 아직 profile draft에는 반영하지 않았습니다\.$/u, (_, id) => 'Recommended candidate ' + id + ' is available to apply.'],
           [/^(.+) 상태를 profile draft에 반영했습니다\.$/u, (_, status) => status + ' applied to draft.'],
           [/^(.+) 평가 후보와 일치하는 선택 가능 option이 없습니다\.$/u, (_, id) => 'No available option matches ' + id + '.'],
           [/^선택 차단: (.+)$/u, (_, reason) => 'Selection blocked: ' + reason],

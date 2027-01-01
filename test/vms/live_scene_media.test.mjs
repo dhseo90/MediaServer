@@ -1,0 +1,75 @@
+// 파일 용도: 운영 전용 사진 요청의 취소·동시 제한·권한 회수와 사진·녹화의 정확한 채널 연결을 검증한다.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {createSnapshotRequests, eventSnapshotRecord, recordingChannelForView, recordingBands} from '../../frontend/src/ops-scene-media.ts';
+
+const wait=()=>new Promise(resolve=>setImmediate(resolve));
+
+test('표시 중인 사진만 정해진 동시 요청 수로 읽고 이탈 시 취소한다',async()=>{
+  const calls=[];
+  const manager=createSnapshotRequests(2);
+  const pending=[];
+  const close=[];
+  for(const id of ['a','b','c']){
+    close.push(manager.observe('camera',signal=>{
+      calls.push([id,signal]);
+      const next=Promise.withResolvers();pending.push(next);
+      return next.promise;
+    },url=>assert.equal(url,null,'cancelled image published')));
+  }
+  await wait();
+  assert.deepEqual(calls.map(x=>x[0]),['a','b']);
+  close[0]();
+  assert(calls[0][1].aborted);
+  assert.equal(calls.length,2);
+  pending[0].resolve(new Blob(['photo'],{type:'image/jpeg'}));
+  await wait();
+  assert.deepEqual(calls.map(x=>x[0]),['a','b','c']);
+  close[1]();close[2]();
+  pending.slice(1).forEach(p=>p.resolve(null));
+});
+
+test('권한 회수는 같은 채널의 모든 이미지와 진행 중 요청을 해제한다',async()=>{
+  const manager=createSnapshotRequests(2);
+  const updates=[], other=[];
+  const jpeg=new Blob(['photo'],{type:'image/jpeg'});
+  manager.observe('camera',async()=>jpeg,v=>updates.push(v));
+  manager.observe('other',async()=>jpeg,v=>other.push(v));
+  await wait();
+  assert.match(updates.at(-1),/^blob:/);
+  const gate=Promise.withResolvers();
+  let pending;
+  manager.observe('camera',signal=>{pending=signal;return gate.promise;},v=>updates.push(v));
+  await wait();
+  const old=updates.at(-1);
+  manager.revoke('camera');
+  assert.equal(updates.at(-1),null);
+  assert(pending.aborted);
+  assert.match(other.at(-1),/^blob:/);
+  await assert.rejects(fetch(old));
+  gate.resolve(jpeg);
+  await wait();
+  assert.equal(updates.at(-1),null);
+  manager.revoke('other');
+});
+
+test('정확한 이벤트 기록 한 개와 사진이 있을 때만 키를 반환한다',()=>{
+  const row={eventId:'example',channelId:'source',updateTime:123,snapshotPath:'private.jpg'};
+  const reply=(records,extra={})=>({records:{records,...extra}});
+  assert.deepEqual(eventSnapshotRecord(reply([row]),'source','example'),{channelId:'source',eventId:'example',updateTime:123});
+  for(const data of [reply([]),reply([row,row]),reply([row],{hasMore:true}),reply([row],{truncated:true}),
+    reply([{...row,channelId:'other'}]),reply([{...row,snapshotPath:''}])]){
+    assert.equal(eventSnapshotRecord(data,'source','example'),null);
+  }
+  assert.equal(eventSnapshotRecord(reply([row]),'source','example',999),null);
+});
+
+test('녹화 띠는 공개 뷰의 실제 소스와 허용 녹화 채널이 맞을 때만 표시한다',()=>{
+  const view={viewId:'published',sourceId:'71',enabled:true};
+  assert.equal(recordingChannelForView([view],[{channelId:'71'}],'published'),'71');
+  assert.equal(recordingChannelForView([view],[{channelId:'published'}],'published'),null);
+  assert.equal(recordingChannelForView([view,{...view,sourceId:'72'}],[{channelId:'71'}],'published'),null);
+  const segment={channelId:'71',startTimeMs:'70',endTimeMs:'120',kind:'continuous',playable:true};
+  assert.deepEqual(recordingBands([segment,{...segment,channelId:'72'},{...segment,playable:false}],'71',100,200),
+    [{start:0,width:20,event:false}]);
+});

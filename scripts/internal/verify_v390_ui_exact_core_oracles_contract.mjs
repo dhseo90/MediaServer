@@ -2,6 +2,7 @@
 // 파일 용도: UI/AUTH/SRC/RULE immutable exact runtime oracle catalog의 제품 source 결속과 false-PASS 거부를 검증한다.
 
 import fs from "node:fs";
+import {extractNamedFunctionBlock} from "./source_block_assertion_utils.mjs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -113,16 +114,48 @@ check("runner-facing route/role/control/request/DOM/network/state/cleanup shape 
   }
 });
 
-check("owner/action anchors and visible controls resolve in product source", () => {
-  for (const caseId of coreExactOracleCaseIds) {
-    const oracle = coreExactOracleFor(caseId);
-    const ownerPath = path.join(rootDir, oracle.owner.file);
-    const actionPath = path.join(rootDir, oracle.owner.actionFile);
-    assert(fs.existsSync(ownerPath) && fs.existsSync(actionPath), `${caseId} product owner/action file missing`);
-    assert(fs.readFileSync(ownerPath, "utf8").includes(oracle.owner.anchor), `${caseId} product owner anchor missing`);
-    const token = selectorSourceToken(oracle.visibleControl.selector);
-    if (token) assert(productSource.includes(token), `${caseId} visible control token is not in product source: ${token}`);
+// 이력 결속은 보존하고 이동한 화면 생산자의 현재 파일·조작 지점까지 함께 확인한다.
+const movedOwners = new Map();
+function bind(ids, previous, file, anchor) {
+  for (const id of ids.split(" ")) movedOwners.set(id, {previous,file,anchor});
+}
+const client = "frontend/src/client-dashboard.tsx";
+const live = "frontend/src/client-live/live-types.ts";
+const ops = "src/ingress/product_ui_page_scripts.cpp";
+bind("UI-016","async function loadDetail() {",client,"renderer.renderDashboard(target, payload, selected)");
+bind("UI-017","async function loadDetail() {",client,"renderer.renderEventPage(target, payload)");
+for (const [id,field,notice] of [
+  ["UI-068","resolutionDigest"],["UI-072","sourceStatusDigest"],["UI-077","maintenanceDigest"],
+  ["UI-083","clientImpactForecast"],["UI-084","clientOperationsNotice",true],
+]) bind(id,"function renderEventPage(payload) {",live,"digestRecords(events?."+field+(notice?", true":"")+")");
+bind("UI-103","function renderEventPage(payload) {","src/ingress/product_ui_client_scripts.cpp",
+  "renderClientActionNoticePreview(events.clientActionNoticePreview || {})");
+bind("UI-023 UI-111","async function saveOpsVlmProfile() {",ops,"async function saveOpsVlmProfile(signal) {");
+bind("UI-029","async function deleteOpsVlmProfile(id) {",ops,"async function deleteOpsVlmProfile(id, signal) {");
+bind("UI-031","async function refreshOpsVlmInstallConnection() {",ops,"async function refreshOpsVlmInstallConnection(signal, expected) {");
+bind("UI-056 RULE-001 RULE-002 RULE-003 RULE-015","async function refreshRules() {",ops,"async function refreshRules(owner = null) {");
+
+function currentOwnerMatches(oracle,content) {
+  const target=movedOwners.get(oracle.caseId);
+  if(oracle.caseId==="UI-103"){
+    if(!extractNamedFunctionBlock(content,"renderDashboard").includes("renderClientDigests(events)")) return false;
+    content=extractNamedFunctionBlock(content,"renderClientDigests");
   }
+  return (!target || oracle.owner.anchor===target.previous) && content.includes(target?.anchor ?? oracle.owner.anchor);
+}
+
+check("owner/action anchors and visible controls resolve in product source", () => {
+  const missing=[];
+  for (const caseId of coreExactOracleCaseIds) {
+    const oracle=coreExactOracleFor(caseId), target=movedOwners.get(caseId);
+    const content=fs.readFileSync(path.join(rootDir,target?.file ?? oracle.owner.file),"utf8");
+    if (!fs.existsSync(path.join(rootDir,oracle.owner.actionFile)) || !currentOwnerMatches(oracle,content)) missing.push(caseId+" owner");
+    if (target && currentOwnerMatches(oracle,content.replace(target.anchor,""))) missing.push(caseId+" removed anchor accepted");
+    const token=selectorSourceToken(oracle.visibleControl.selector);
+    const controlSource=target?.file===live ? fs.readFileSync(path.join(rootDir,"frontend/src/client-live/LiveWorkspace.tsx"),"utf8") : productSource;
+    if (token && !controlSource.includes(token)) missing.push(caseId+" "+token);
+  }
+  assert(!missing.length,missing.join(", "));
 });
 
 check("runtime response paths/tokens resolve to product JSON or HTML output anchors", () => {

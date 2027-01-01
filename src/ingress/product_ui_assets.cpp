@@ -44,6 +44,9 @@ std::string ProductNavIconSvg(const std::string& key) {
     if (key == "search") {
         return R"(<svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><circle cx="20" cy="20" r="12"/><path d="m29 29 11 11"/></g></svg>)";
     }
+    if (key == "recordings") {
+        return R"(<svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="3"><circle cx="24" cy="24" r="16"/><path d="M24 13v12l8 5"/></g></svg>)";
+    }
     if (key == "live") {
         return R"(<svg viewBox="0 0 48 48" role="img" aria-hidden="true" focusable="false"><rect x="8" y="11" width="32" height="26" rx="4" fill="none" stroke="currentColor" stroke-width="3"/><path d="m21 18 11 6-11 6V18Z" fill="currentColor"/></svg>)";
     }

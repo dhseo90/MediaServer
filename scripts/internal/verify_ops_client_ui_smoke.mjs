@@ -674,7 +674,7 @@ function assertOpsPrimaryNavContract(name, html) {
     throw new Error(`${name}: ops primary nav block not found`);
   }
   const nav = match[0];
-  for (const href of ['href="/ops/home"', 'href="/ops/dashboard"', 'href="/ops/recordings"', 'href="/ops/search"', 'href="/ops/sources"', 'href="/ops/rules"', 'href="/client/live"']) {
+  for (const href of ['href="/ops/home"', 'href="/ops/live"', 'href="/ops/recordings"', 'href="/ops/search"', 'href="/ops/dashboard"', 'href="/ops/sources"', 'href="/ops/rules"', 'href="/client/live"']) {
     if (!nav.includes(href)) {
       throw new Error(`${name}: primary nav missing ${href}`);
     }

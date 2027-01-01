@@ -55,7 +55,7 @@ body.client-shell[data-client-active="live"] #detail.client-detail-panel {
 }
 
 /* 툴바를 독립 상단 행으로 배치해 도크 제목과 겹치지 않게 한다. */
-body.client-shell[data-vms-react-live="true"] .live-console-shell .live-toolbar.client-live-toolbar {
+body[data-vms-react-live="true"] .live-console-shell .live-toolbar.client-live-toolbar {
   position: static;
   inset: auto;
   width: 100%;
@@ -73,7 +73,7 @@ body.client-shell[data-vms-react-live="true"] .live-console-shell .live-toolbar.
   box-shadow: none;
 }
 
-body.client-shell[data-vms-react-live="true"] .live-console-shell .live-toolbar-brand {
+body[data-vms-react-live="true"] .live-console-shell .live-toolbar-brand {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -81,14 +81,14 @@ body.client-shell[data-vms-react-live="true"] .live-console-shell .live-toolbar-
   min-width: 0;
 }
 
-body.client-shell[data-vms-react-live="true"] .live-console-shell .live-toolbar-brand h2 {
+body[data-vms-react-live="true"] .live-console-shell .live-toolbar-brand h2 {
   margin: 0;
   font-size: 0.96rem;
   font-weight: 700;
   color: var(--vms-text);
 }
 
-body.client-shell[data-vms-react-live="true"] .live-console-shell .live-summary-rail {
+body[data-vms-react-live="true"] .live-console-shell .live-summary-rail {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -125,7 +125,7 @@ body.client-shell[data-vms-react-live="true"] .live-console-shell .live-summary-
   color: var(--vms-status-warn);
 }
 
-body.client-shell[data-vms-react-live="true"] .live-console-shell .live-toolbar-controls {
+body[data-vms-react-live="true"] .live-console-shell .live-toolbar-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -133,7 +133,7 @@ body.client-shell[data-vms-react-live="true"] .live-console-shell .live-toolbar-
   min-width: 0;
 }
 
-body.client-shell[data-vms-react-live="true"] .live-console-shell .live-toolbar-controls label {
+body[data-vms-react-live="true"] .live-console-shell .live-toolbar-controls label {
   display: inline-flex;
   flex-direction: row;
   align-items: center;
@@ -147,7 +147,7 @@ body.client-shell[data-vms-react-live="true"] .live-console-shell .live-toolbar-
   padding: 0;
 }
 
-body.client-shell[data-vms-react-live="true"] .live-console-shell .live-toolbar-controls select {
+body[data-vms-react-live="true"] .live-console-shell .live-toolbar-controls select {
   min-height: 32px;
   height: 32px;
   padding: 2px 8px;
@@ -159,7 +159,7 @@ body.client-shell[data-vms-react-live="true"] .live-console-shell .live-toolbar-
   font-variant-numeric: tabular-nums;
 }
 
-body.client-shell[data-vms-react-live="true"] .live-console-shell .live-toolbar .live-info-toggle {
+body[data-vms-react-live="true"] .live-console-shell .live-toolbar .live-info-toggle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -176,13 +176,13 @@ body.client-shell[data-vms-react-live="true"] .live-console-shell .live-toolbar 
   user-select: none;
 }
 
-body.client-shell[data-vms-react-live="true"] .live-console-shell .live-toolbar .live-info-toggle:has(input:checked) {
+body[data-vms-react-live="true"] .live-console-shell .live-toolbar .live-info-toggle:has(input:checked) {
   border-color: var(--vms-accent);
   background: var(--vms-accent-soft);
   color: var(--vms-accent);
 }
 
-body.client-shell[data-vms-react-live="true"] .live-console-shell .live-toolbar .live-info-toggle span {
+body[data-vms-react-live="true"] .live-console-shell .live-toolbar .live-info-toggle span {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -195,7 +195,7 @@ body.client-shell[data-vms-react-live="true"] .live-console-shell .live-toolbar 
   font-weight: 700;
 }
 
-body.client-shell[data-vms-react-live="true"] .live-console-shell .live-toolbar .live-info-toggle input {
+body[data-vms-react-live="true"] .live-console-shell .live-toolbar .live-info-toggle input {
   position: absolute;
   opacity: 0;
   width: 1px;
@@ -495,7 +495,7 @@ body.client-shell[data-vms-react-live="true"] .live-console-shell .live-toolbar 
 }
 
 /* 비디오 월 영역 */
-body.client-shell[data-vms-react-live="true"] .live-console-shell .client-live-primary {
+body[data-vms-react-live="true"] .live-console-shell .client-live-primary {
   display: grid;
   gap: var(--vms-space-2);
   align-content: start;
@@ -564,7 +564,7 @@ body.client-shell[data-vms-react-live="true"] .live-console-shell .client-live-p
   background: var(--vms-stage-bg);
 }
 
-body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-head {
+body[data-vms-react-live="true"] .live-console-shell .tile-head {
   position: absolute;
   inset: 0 0 auto 0;
   z-index: 4;
@@ -582,7 +582,7 @@ body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-head {
   pointer-events: auto;
 }
 
-body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-title {
+body[data-vms-react-live="true"] .live-console-shell .tile-title {
   display: inline-flex;
   flex-direction: row;
   align-items: center;
@@ -593,7 +593,7 @@ body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-title {
   text-shadow: none;
 }
 
-body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-title h3 {
+body[data-vms-react-live="true"] .live-console-shell .tile-title h3 {
   margin: 0;
   min-height: 0;
   font-size: 0.78rem;
@@ -625,7 +625,7 @@ body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-title h3
   background: var(--vms-status-danger);
 }
 
-body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-actions {
+body[data-vms-react-live="true"] .live-console-shell .tile-actions {
   display: inline-flex;
   flex: 0 0 auto;
   flex-wrap: nowrap;
@@ -633,7 +633,7 @@ body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-actions 
   gap: 4px;
 }
 
-body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-status-pill {
+body[data-vms-react-live="true"] .live-console-shell .tile-status-pill {
   min-width: 0;
   max-width: none;
   min-height: 22px;
@@ -647,25 +647,25 @@ body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-status-p
   color: var(--vms-hud-text);
 }
 
-body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-status-pill.live {
+body[data-vms-react-live="true"] .live-console-shell .tile-status-pill.live {
   background: var(--vms-status-live-bg);
   border-color: color-mix(in srgb, var(--vms-status-live) 40%, transparent);
   color: var(--vms-status-live);
 }
 
-body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-status-pill.warn {
+body[data-vms-react-live="true"] .live-console-shell .tile-status-pill.warn {
   background: var(--vms-status-warn-bg);
   border-color: color-mix(in srgb, var(--vms-status-warn) 40%, transparent);
   color: var(--vms-status-warn);
 }
 
-body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-status-pill.bad {
+body[data-vms-react-live="true"] .live-console-shell .tile-status-pill.bad {
   background: var(--vms-status-danger-bg);
   border-color: color-mix(in srgb, var(--vms-status-danger) 40%, transparent);
   color: var(--vms-status-danger);
 }
 
-body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-mode-controls {
+body[data-vms-react-live="true"] .live-console-shell .tile-mode-controls {
   display: inline-flex;
   flex-wrap: nowrap;
   gap: 1px;
@@ -676,7 +676,7 @@ body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-mode-con
   overflow: hidden;
 }
 
-body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-mode-button {
+body[data-vms-react-live="true"] .live-console-shell .tile-mode-button {
   min-width: 0;
   min-height: 22px;
   padding: 2px 6px;
@@ -689,12 +689,12 @@ body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-mode-but
   cursor: pointer;
 }
 
-body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-mode-button[aria-pressed="true"] {
+body[data-vms-react-live="true"] .live-console-shell .tile-mode-button[aria-pressed="true"] {
   background: var(--vms-accent);
   color: var(--vms-accent-text);
 }
 
-body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-actions .tile-icon-btn {
+body[data-vms-react-live="true"] .live-console-shell .tile-actions .tile-icon-btn {
   width: 26px;
   min-width: 26px;
   height: 26px;
@@ -708,17 +708,17 @@ body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-actions 
   cursor: pointer;
 }
 
-body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-actions .tile-icon-btn.tile-action-primary {
+body[data-vms-react-live="true"] .live-console-shell .tile-actions .tile-icon-btn.tile-action-primary {
   background: var(--vms-accent);
   border-color: var(--vms-accent);
   color: var(--vms-accent-text);
 }
 
-body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-actions .tile-icon-btn:hover:not(:disabled) {
+body[data-vms-react-live="true"] .live-console-shell .tile-actions .tile-icon-btn:hover:not(:disabled) {
   border-color: var(--vms-accent);
 }
 
-body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-actions .tile-icon-btn:disabled {
+body[data-vms-react-live="true"] .live-console-shell .tile-actions .tile-icon-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
@@ -769,7 +769,7 @@ body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-actions 
   gap: 4px 10px;
 }
 
-body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-status {
+body[data-vms-react-live="true"] .live-console-shell .tile-status {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -783,7 +783,7 @@ body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-status {
   font-variant-numeric: tabular-nums;
 }
 
-body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-status .metric {
+body[data-vms-react-live="true"] .live-console-shell .tile-status .metric {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -793,13 +793,13 @@ body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-status .
   background: transparent;
 }
 
-body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-status .metric strong {
+body[data-vms-react-live="true"] .live-console-shell .tile-status .metric strong {
   color: var(--vms-text);
   font-size: 0.76rem;
 }
 
 /* 선택 채널 상세 및 사용자 친화적 요약 (레거시 display: none 규칙보다 높은 특이도로 표시) */
-body.client-shell[data-vms-react-live="true"] .live-console-shell .live-selected-detail {
+body[data-vms-react-live="true"] .live-console-shell .live-selected-detail {
   padding: var(--vms-space-3);
   border: 1px solid var(--vms-border);
   border-radius: var(--vms-radius-md);
@@ -978,3 +978,177 @@ body.client-shell.vms-embedded-monitor .client-live-primary {
 body.client-shell.vms-embedded-monitor .client-live-dock {
   order: 1;
 }
+
+/* 카메라와 이벤트는 벽의 한쪽 열에 두고, 타일과 녹화 띠를 독립된 시청 영역에 맞춘다. */
+body[data-vms-react-live="true"] .live-console-shell {
+  --live-wall-height: max(24rem, calc(100dvh - 212px));
+  gap: 0;
+  background: var(--vms-bg);
+}
+
+body[data-vms-react-live="true"] .live-console-shell .live-toolbar.client-live-toolbar {
+  border: 0;
+  border-bottom: 1px solid var(--vms-border);
+  border-radius: 0;
+  gap: 8px 18px;
+  padding: 6px 12px;
+}
+
+.live-console-shell .live-summary-pill,
+.live-console-shell .live-count-chip {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.live-console-shell .live-summary-pill + .live-summary-pill {
+  padding-inline-start: 10px;
+  border-inline-start: 1px solid var(--vms-border);
+}
+
+.live-console-shell .live-workspace-layout { gap: 0; }
+
+.live-console-shell .client-live-dock {
+  gap: 14px;
+  border: 0;
+  border-radius: 0;
+  padding: 14px 10px;
+}
+
+.live-console-shell .live-source-node {
+  border: 0;
+  border-bottom: 1px solid var(--vms-border);
+  border-radius: 0;
+  background: transparent;
+}
+
+.live-console-shell .live-source-node[aria-selected="true"] {
+  background: var(--vms-accent-soft);
+  box-shadow: none;
+  outline: 1px solid var(--vms-accent);
+  outline-offset: -1px;
+}
+
+.live-console-shell .live-dock-events-list { gap: 0; }
+.live-console-shell .live-dock-event {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 1px solid var(--vms-border);
+  background: transparent;
+  border-radius: 0;
+}
+.live-event-copy { display: grid; min-width: 0; flex: 1; }
+.live-event-copy strong { overflow-wrap: anywhere; }
+.live-console-shell .live-dock-event a.live-event-open { min-height: 24px; }
+.live-console-shell .live-preview-link { color: var(--vms-text); font-size: .78rem; }
+
+.live-console-shell .client-live-video-grid,
+.live-console-shell .client-live-video-grid[data-density="compact"] {
+  background: var(--vms-stage-bg);
+  gap: 2px;
+}
+.live-console-shell .tile.live-sketch-tile {
+  border-radius: 0;
+  border: 0;
+}
+.live-console-shell .tile.live-sketch-tile.selected,
+.live-console-shell .tile.live-sketch-tile[aria-current="true"] {
+  outline: 2px solid var(--vms-accent);
+  outline-offset: -2px;
+  z-index: 1;
+  box-shadow: none;
+}
+body[data-vms-react-live="true"] .live-console-shell .tile-head {
+  inset: auto 0 0;
+  background: var(--vms-hud-bg);
+  border: 0;
+}
+body[data-vms-react-live="true"] .live-console-shell .tile-status { display: none; }
+
+.ops-scene-slot:not([hidden]) { display: block; flex: none; }
+.ops-scene-slot img { display: block; width: 76px; aspect-ratio: 16 / 10; object-fit: cover; }
+.ops-live-recording {
+  display: grid;
+  gap: 5px;
+  padding: 7px 12px 10px;
+  border-top: 1px solid var(--vms-border);
+  background: var(--vms-panel);
+  font-variant-numeric: tabular-nums;
+}
+.ops-live-recording header,
+.ops-live-recording-hours { display: flex; align-items: center; gap: 9px; font-size: .78rem; }
+.ops-live-recording header span,
+.ops-live-recording-hours { color: var(--vms-text-muted); }
+.ops-live-recording-note { margin-inline-start: auto; }
+.ops-live-recording-hours { justify-content: space-between; }
+.ops-live-recording-band { height: 17px; position: relative; overflow: hidden; background: var(--vms-panel-raised); }
+.ops-live-recording-band i { position: absolute; inset-block: 0; background: var(--vms-status-live); opacity: .55; }
+.ops-live-recording-band i[data-recording-kind="event"] { background: var(--vms-status-danger); opacity: 1; }
+.ops-live-recording-band .ops-live-recording-now { width: 1px; background: var(--vms-text); opacity: 1; }
+
+@media (min-width: 960px) {
+  .live-console-shell .live-workspace-layout[data-dock-side="left"] {
+    grid-template-columns: 232px minmax(0,1fr);
+  }
+  .live-console-shell .live-workspace-layout[data-dock-side="right"] {
+    grid-template-columns: minmax(0,1fr) 232px;
+  }
+  .live-console-shell .client-live-dock {
+    height: var(--live-wall-height);
+    overflow: auto;
+    border-inline-end: 1px solid var(--vms-border);
+    align-content: start;
+  }
+  .live-console-shell [data-dock-side="right"] .client-live-dock {
+    border-inline-end: 0;
+    border-inline-start: 1px solid var(--vms-border);
+  }
+  .live-console-shell .live-dock-events-list { max-height: none; overflow: visible; }
+  .live-console-shell .client-live-video-grid {
+    grid-auto-rows: minmax(0,1fr);
+    height: var(--live-wall-height);
+  }
+  .live-console-shell[data-live-surface="client"] { --live-wall-height: max(24rem, calc(100dvh - 142px)); }
+  .live-console-shell .tile-stage { height: 100%; aspect-ratio: auto; place-self: stretch; }
+}
+
+@media (max-width: 959px) {
+  .live-console-shell .live-workspace-layout > .client-live-primary { grid-row: 1; }
+  .live-console-shell .client-live-dock { border-top: 1px solid var(--vms-border); }
+}
+
+@media (max-width: 679px) {
+  .live-console-shell .client-live-video-grid[data-grid-size="2"],
+  .live-console-shell .client-live-video-grid[data-grid-size="4"],
+  .live-console-shell .client-live-video-grid[data-grid-size="6"],
+  .live-console-shell .client-live-video-grid[data-grid-size="9"] {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+  body[data-vms-react-live="true"] .live-console-shell .tile-head { position: static; }
+  .live-console-shell .tile-stage { display: block; aspect-ratio: auto; }
+  .live-console-shell .tile-stage video { aspect-ratio: 16 / 9; width: 100%; }
+  .live-console-shell .tile-mode-controls { overflow: auto; }
+}
+
+/* 좁은 화면에서도 보기 설정과 복사 도구는 영상보다 많은 행을 차지하지 않는다. */
+@media (max-width: 679px) {
+  body[data-vms-react-live] .live-console-shell .live-toolbar-controls {
+    display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 5px; width: 100%;
+  }
+  body[data-vms-react-live] .live-console-shell .live-toolbar-controls > label {
+    display: grid; min-width: 0; font-size: .72rem;
+  }
+  body[data-vms-react-live] .live-console-shell .live-toolbar-controls select { width: 100%; min-width: 0; }
+  body[data-vms-react-live] .live-console-shell .live-toolbar-controls .live-copy-actions {
+    grid-column: span 2; display: flex; flex-direction: row; gap: 3px;
+  }
+  body[data-vms-react-live] .live-console-shell .live-copy-actions button { padding-inline: 4px; min-width: 0; }
+}
+.live-console-shell .live-meta-pill,
+.live-console-shell .tile .tile-status-pill { border: 0; border-radius: 0; background: transparent; }
+.live-console-shell .live-summary-card { box-shadow: none; border-radius: 0; }

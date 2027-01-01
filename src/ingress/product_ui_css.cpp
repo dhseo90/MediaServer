@@ -9,31 +9,31 @@ namespace ingress {
 std::string ProductDesignTokensCss() {
     return R"CSS(
     :root {
-      --color-bg: #f3f6f8;
+      --color-bg: #f3f3f1;
       --color-bg-elevated: #ffffff;
-      --color-surface: #ffffff;
-      --color-surface-raised: #ffffff;
-      --color-surface-muted: #eef3f5;
-      --color-surface-subtle: #f8fafb;
-      --color-surface-hover: #e5f2ef;
-      --color-border: #d7dee5;
+      --color-surface: #fff;
+      --color-surface-raised: #fff;
+      --color-surface-muted: #e4e4e0;
+      --color-surface-subtle: #f8f8f6;
+      --color-surface-hover: #e8e8e5;
+      --color-border: #d3d3ce;
       --color-border-strong: #aebbc6;
-      --color-text: #171c1f;
-      --color-text-muted: #5c6972;
+      --color-text: #1b1b1a;
+      --color-text-muted: #686862;
       --color-text-subtle: #87939c;
       --color-link: #0f766e;
-      --color-primary: #0f766e;
-      --color-primary-hover: #0b5f59;
-      --color-primary-weak-bg: #e0f2f1;
-      --color-primary-weak-text: #0f766e;
-      --color-success: #15803d;
+      --color-primary: #1b1b1a;
+      --color-primary-hover: #343431;
+      --color-primary-weak-bg: #e4e4e0;
+      --color-primary-weak-text: #1b1b1a;
+      --color-success: #3f7566;
       --color-warning: #b45309;
-      --color-danger: #b91c1c;
+      --color-danger: #b92d14;
       --color-danger-hover: #b91c1c;
       --color-danger-weak-bg: #fff1f1;
       --color-info: #1d4ed8;
       --color-neutral: #64748b;
-      --color-on-primary: #ffffff;
+      --color-on-primary: #fff;
       --color-on-danger: #ffffff;
       --color-success-bg: #dcfce7;
       --color-warning-bg: #fff4d6;
@@ -151,31 +151,31 @@ std::string ProductDesignTokensCss() {
       --shadow: var(--shadow-md);
     }
     :root[data-theme="dark"] {
-      --color-bg: #151719;
+      --color-bg: #161616;
       --color-bg-elevated: #1d2023;
-      --color-surface: #202427;
-      --color-surface-raised: #242a2e;
-      --color-surface-muted: #2a3034;
-      --color-surface-subtle: #191c1f;
-      --color-surface-hover: #1f3d39;
-      --color-border: #3c454c;
+      --color-surface: #1e1e1e;
+      --color-surface-raised: #1e1e1e;
+      --color-surface-muted: #2a2a2a;
+      --color-surface-subtle: #1a1a1a;
+      --color-surface-hover: #303030;
+      --color-border: #343434;
       --color-border-strong: #65717a;
-      --color-text: #f5f7f8;
-      --color-text-muted: #c6cdd2;
+      --color-text: #ececea;
+      --color-text-muted: #aaa9a5;
       --color-text-subtle: #969fa7;
       --color-link: #5eead4;
-      --color-primary: #2dd4bf;
-      --color-primary-hover: #5eead4;
-      --color-primary-weak-bg: rgba(45, 212, 191, 0.14);
-      --color-primary-weak-text: #99f6e4;
-      --color-success: #4ade80;
+      --color-primary: #e9e7e1;
+      --color-primary-hover: #fff;
+      --color-primary-weak-bg: #303030;
+      --color-primary-weak-text: #ececea;
+      --color-success: #7fae9f;
       --color-warning: #fbbf24;
-      --color-danger: #f87171;
+      --color-danger: #ff5a3c;
       --color-danger-hover: #fb7185;
       --color-danger-weak-bg: rgba(248, 113, 113, 0.14);
       --color-info: #63a8ff;
       --color-neutral: #cbd5e1;
-      --color-on-primary: #06231f;
+      --color-on-primary: #161616;
       --color-on-danger: #260606;
       --color-success-bg: rgba(34, 197, 94, 0.18);
       --color-warning-bg: rgba(245, 158, 11, 0.17);
@@ -249,8 +249,6 @@ std::string ProductUiCss() {
       box-shadow: var(--shadow-sm);
     }
     body.product-shell {
-      --color-primary: var(--color-info);
-      --color-primary-hover: color-mix(in srgb, var(--color-info) 84%, var(--color-text));
       --color-primary-weak-bg: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface-raised));
       --color-primary-weak-text: color-mix(in srgb, var(--color-primary) 82%, var(--color-text));
       --color-link: var(--color-primary);

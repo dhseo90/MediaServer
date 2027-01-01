@@ -236,3 +236,31 @@ body.product-shell header[data-vms-shell="compact"] .account-menu > form {
     border-color: Highlight;
   }
 }
+
+/* 넓은 운영 화면의 왼쪽 탐색과 상단 계정 도구는 서로 독립적으로 스크롤한다. */
+@media (min-width: 861px) {
+  body.ops-shell .product-page { padding-inline-start: 72px; }
+  body.ops-shell header.app-chrome[data-vms-shell="wide"] {
+    position: sticky; top: 0; z-index: 30; min-height: 48px; backdrop-filter: none;
+    padding-inline: 16px; background: var(--color-surface);
+  }
+  body.ops-shell header[data-vms-shell="wide"] .app-header-top {
+    min-height: 48px; grid-template-columns: 1fr auto; grid-template-areas: "brand account";
+  }
+  body.ops-shell header[data-vms-shell="wide"] nav.image-nav-tabs {
+    position: fixed; inset: 0 auto 0 0; width: 72px; height: 100dvh;
+    padding: 8px 0; display: flex; flex-flow: column nowrap; align-items: stretch;
+    overflow-y: auto; border-right: 1px solid var(--color-border); background: var(--color-surface);
+  }
+  body.ops-shell header[data-vms-shell="wide"] .image-nav {
+    flex: none; flex-direction: column; justify-content: center; gap: 4px;
+    padding: 7px 3px; min-height: 54px; border: 0; border-radius: 0;
+    border-inline-start: 3px solid transparent; font-size: 11px; text-align: center;
+  }
+  body.ops-shell header[data-vms-shell="wide"] .image-nav span { white-space: normal; }
+  body.ops-shell header[data-vms-shell="wide"] .image-nav[aria-current="page"] {
+    border-inline-start-color: var(--color-primary); background: var(--color-surface-muted); color: var(--color-text);
+  }
+  body.ops-shell header[data-vms-shell="wide"] .image-nav:last-child { margin-top: auto; }
+}
+body.product-shell { font-family: "Apple SD Gothic Neo", "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; }

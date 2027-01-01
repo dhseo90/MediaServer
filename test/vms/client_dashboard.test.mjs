@@ -102,7 +102,7 @@ test('display and copy keep public fields and drop unavailable metadata and unre
 
 test('client and operator navigation keep every direct denial, including anonymous search',async()=>{
   const {verifyShellAccess}=await import('./shell_browser.mjs');
-  const ops=['/ops/home','/ops/dashboard','/ops/recordings','/ops/search','/ops/sources','/ops/rules'];
+  const ops=['/ops/home','/ops/live','/ops/recordings','/ops/search','/ops/dashboard','/ops/sources','/ops/rules'];
   const denied=(role,route)=>({role,route,status:403,location:null});
   const login=route=>({role:'anonymous',route,status:302,location:'/login'});
   const row=(role,route,visits,links,error)=>({id:'VMS-SHELL-'+role.toUpperCase(),role,route,result:'PASS',

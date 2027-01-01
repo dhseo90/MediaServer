@@ -6,14 +6,14 @@ import {verifyRecordingUiStaticContract} from '../../scripts/internal/verify_v41
 const cases = JSON.parse(fs.readFileSync(new URL('shell_cases.json', import.meta.url)));
 const nav = 'nav.image-nav-tabs';
 const toggle = 'button.vms-nav-toggle';
-const opsLinks = ['/ops/home','/ops/dashboard','/ops/recordings','/ops/search','/ops/sources','/ops/rules'];
+const opsLinks = ['/ops/home','/ops/live','/ops/recordings','/ops/search','/ops/dashboard','/ops/sources','/ops/rules'];
 const clientLinks = ['/client/live','/client/dashboard'];
 
 async function menu(page, expectedLinks, current) {
   const links = await page.locator(nav + ' a[href]').evaluateAll(nodes => nodes.map(a => ({
     path:a.getAttribute('href'), current:a.getAttribute('aria-current'), label:a.textContent.trim(),
   })));
-  assert.deepEqual(links.map(link => link.path).sort(), [...expectedLinks].sort(), 'role navigation differs');
+  assert.deepEqual(links.map(link => link.path), expectedLinks, 'role navigation differs');
   assert.deepEqual(links.filter(link => link.current === 'page').map(link => link.path), current ? [current] : []);
   assert(links.every(link => link.label.length > 0));
   return links;
@@ -389,7 +389,7 @@ export function verifyShellAccess(rows){
   for(const row of rows){
     const {links,access}=row.normal;
     const expected=row===viewer?clientLinks:[...opsLinks,...(row===admin?['/ops/users']:[]),'/client/live'];
-    assert.deepEqual(links.map(item=>item.path).sort(),[...expected].sort(),'unexpected shell navigation');
+    assert.deepEqual(links.map(item=>item.path),expected,'unexpected shell navigation');
     assert.deepEqual(links.filter(l=>l.current==='page').map(l=>l.path),[row.route],'wrong current shell route');
     assert(links.every(l=>l.label.trim()) && row.result==='PASS','missing shell labels');
     assert.deepEqual(row.boundary.map(b=>b.width),[320,390,760,1180,1600],'missing shell layout');

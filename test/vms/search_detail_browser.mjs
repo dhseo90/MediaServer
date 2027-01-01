@@ -190,7 +190,13 @@ export async function checkSearchRows(page,visual,data,input,pages=false){
   const id=visual?'#opsVisual':'#opsSearch',q=data.appliedQuery;
   assert(q.startTimeMs===input.anchor && q.endTimeMs===input.anchor+60000);
   assert.deepEqual(q.channelIds,['9001']);
-  const applied=await page.locator(id+'Applied').innerText();
+  const appliedNode=page.locator(id+'Applied');
+  const disclosure=appliedNode.locator('..');
+  const opened=await disclosure.evaluate(node=>!node.open);
+  if(opened)await disclosure.locator('summary').click();
+  await appliedNode.waitFor({state:'visible'});
+  const applied=await appliedNode.innerText();
+  if(opened)await disclosure.locator('summary').click();
   for(const part of ['9001',new Date(input.anchor).toISOString(),new Date(input.anchor+60000).toISOString()])assert(applied.includes(part));
   assert.equal(q.limit,visual||pages?20:50);
   if(visual)assert(q.text==='A moving ball' && q.threshold===-1 && applied.includes(q.text));

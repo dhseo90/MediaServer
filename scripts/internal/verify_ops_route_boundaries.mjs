@@ -271,6 +271,72 @@ async function assertHtmlContract(path, shellNeedles, pageNeedles, forbiddenNeed
   return text;
 }
 
+async function observeClientPlayback() {
+  const workspace = document.querySelector('[data-testid="client-live-workspace"]');
+  const camera = workspace?.querySelector('[data-source-view]');
+  if (!camera) throw Error("client live camera missing");
+  const tile = workspace.querySelector('[data-tile="0"]');
+  const video = tile?.querySelector('video[playsinline]');
+  const stop = tile?.querySelector('[data-action="stop"]');
+  const control = selector => Boolean(tile?.querySelector(selector));
+  const endpoint = '/client/api/views/' + encodeURIComponent(camera.dataset.sourceView) + '/webrtc/session';
+  const created = Promise.withResolvers();
+  const deleted = Promise.withResolvers();
+  let pendingCreate;
+  let sessionPath;
+  let returned = false;
+  const original = window.fetch;
+  window.fetch = async function(input, options) {
+    const req = new Request(input, options);
+    const sent = original.call(window,input,options);
+    if (req.method === 'POST' && new URL(req.url).origin === location.origin && new URL(req.url).pathname === endpoint) {
+      pendingCreate = sent.then(async response => {
+        const body = await response.clone().json();
+        if (response.ok && typeof body.sessionId === 'string' && body.sessionId) {
+          sessionPath = endpoint + '/' + encodeURIComponent(body.sessionId);
+        }
+        created.resolve({created:response.status === 200 && Boolean(sessionPath),offer:/^v=0/.test(body.offer)});
+      }).catch(error => created.reject(error));
+    }
+    const response = await sent;
+    if (new URL(req.url).origin !== location.origin) return response;
+    const path = new URL(req.url).pathname;
+    if (req.method === 'DELETE' && path === sessionPath) {
+      returned = response.status === 200;
+      deleted.resolve(returned);
+    }
+    return response;
+  };
+  // CDP 평가가 시간 초과로 끝나도 별도 평가에서 이 조작이 발급받은 ID만 반환한다.
+  window.releaseBoundarySession = async () => {
+    window.fetch = original;
+    await pendingCreate;
+    if (sessionPath && !returned) {
+      const result = await original.call(window,sessionPath,{method:'DELETE',credentials:'same-origin'});
+      if (![200,404].includes(result.status)) throw Error('probe session cleanup failed');
+    }
+  };
+  try {
+    camera.click();
+    const session = await created.promise;
+    if (!session.created || !session.offer) throw Error("client session offer missing");
+    const frame = () => new Promise(resolve => video.requestVideoFrameCallback((_, metadata) => resolve(metadata)));
+    const first = await frame();
+    const next = await frame();
+    const track = video.srcObject?.getVideoTracks()[0];
+    const media = track?.readyState === 'live' && video.videoWidth > 0 && next.presentedFrames > first.presentedFrames &&
+      next.mediaTime > first.mediaTime;
+    stop.click();
+    return {workspace:Boolean(workspace), video:Boolean(video), playbackControl:control('[data-action="toggle-playback"]'),
+      overlayControl:control('[data-testid="client-live-va-overlay-toggle"]'),
+      infoOverlay:control('[data-testid="client-live-tile-info-overlay"]'),
+      sessionCreate:session.created,sessionOffer:session.offer,sessionMedia:media,
+      sessionCleanup:await deleted.promise && video.srcObject === null};
+  } finally {
+    window.fetch = original;
+  }
+}
+
 async function assertClientLiveBrowserContract() {
   const browser = await openBrowserPage({
     httpBase,
@@ -282,27 +348,8 @@ async function assertClientLiveBrowserContract() {
     height: 900,
   });
   try {
-    const observed = await browser.evaluate(`
-      (() => {
-        const workspace = document.querySelector('[data-testid="client-live-workspace"]');
-        const video = workspace?.querySelector('video[playsinline]');
-        const playback = workspace?.querySelector('[data-action="toggle-playback"]');
-        const overlay = workspace?.querySelector('[data-testid="client-live-va-overlay-toggle"]');
-        const infoOverlay = workspace?.querySelector('[data-testid="client-live-tile-info-overlay"]');
-        const scripts = Array.from(document.scripts).map(node => node.textContent || '').join('\n');
-        return {
-          workspace: Boolean(workspace),
-          video: Boolean(video),
-          playbackControl: Boolean(playback),
-          overlayControl: Boolean(overlay),
-          infoOverlay: Boolean(infoOverlay),
-          sessionCreate: scripts.includes('/client/api/views/') && scripts.includes('/webrtc/session'),
-          sessionOffer: scripts.includes("payload.sessionId || ''") && scripts.includes("payload.offer"),
-          sessionMedia: scripts.includes('video.srcObject = event.streams[0]'),
-          sessionCleanup: scripts.includes('cleanupClientLiveSession') && scripts.includes('video.srcObject = null'),
-        };
-      })()
-    `, timeoutMs);
+    // 현재 열린 화면의 실제 세션 요청과 같은 타일의 디코딩·반환을 대조한다.
+    const observed = await browser.evaluate(`(${observeClientPlayback.toString()})()`, timeoutMs);
     assert(observed?.workspace === true, "client-live-workspace browser oracle missing");
     assert(observed?.video === true, "client-live browser video element missing");
     assert(observed?.playbackControl === true, "client-live browser playback control missing");
@@ -313,7 +360,11 @@ async function assertClientLiveBrowserContract() {
     assert(observed?.sessionMedia === true && observed?.sessionCleanup === true,
       "client-live browser media attachment/cleanup workflow missing");
   } finally {
-    await browser.close();
+    try {
+      await browser.evaluate('window.releaseBoundarySession?.()',timeoutMs);
+    } finally {
+      await browser.close();
+    }
   }
 }
 
@@ -355,9 +406,8 @@ function assertOpsPrimaryNavContract(name, text) {
   }
   const nav = match[0];
   const requiredHrefs = [
-    'href="/ops/home"',
-    'href="/ops/dashboard"',
-    'href="/ops/recordings"', 'href="/ops/search"', 'href="/ops/sources"',
+    'href="/ops/home"', 'href="/ops/live"',
+    'href="/ops/recordings"', 'href="/ops/search"', 'href="/ops/dashboard"', 'href="/ops/sources"',
     'href="/ops/rules"',
     'href="/client/live"',
   ];

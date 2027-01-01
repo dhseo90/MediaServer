@@ -10,6 +10,7 @@ import {ownedUiChromeArgs,secretStrippedProcessEnv,startSelfContainedUiEnvironme
 import {resolvePlaywrightModule} from '../../scripts/internal/v390_ui_native_adapter.mjs';
 import {checkLive,checkLiveLayouts,openLocalIce,liveChromeArgs} from './live_browser.mjs';
 import {checkWorkspace,prepareRecordingInput} from './search_browser.mjs';
+import {prepareRecordingInput as prepareEventInput} from './events_browser.mjs';
 import {checkSearch} from './search_detail_browser.mjs';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
@@ -39,16 +40,18 @@ async function isolate(context,base){
 }
 
 const live=suite==='live';
+const captureEvidence=live && Boolean(process.env.VMS_CONSOLE_CAPTURES);
 const directory=fs.mkdtempSync(path.join(os.tmpdir(),'vms-live-search-'));
 process.env.MEDIA_SERVER_GST_CACHE_DIR=fs.mkdtempSync(path.join(directory,'gst-'));
-process.env.MEDIA_SERVER_RECORDING_ENABLED=live?'0':'1';
+process.env.MEDIA_SERVER_RECORDING_ENABLED=live && !captureEvidence?'0':'1';
 let localIce,handle,browser,input;
 try{
   if(live)localIce=await openLocalIce();
   handle=await startSelfContainedUiEnvironment({
     rootDir:root,runId:'focus'+randomUUID().replaceAll('-',''),buildPath,maxPortAttempts:1,
     observeShutdown:true,preserveShutdown:()=>{},observeEventDrain:live,localIcePort:localIce?.port,
-    localSceneIndex:!live,prepareRecordingInput:live?undefined:(dir,sources)=>{
+    localSceneIndex:!live,localEvidence:captureEvidence,prepareRecordingInput:captureEvidence?
+      (dir,sources)=>{ input=prepareEventInput(dir,sources,buildPath,{viewerStream:true}); }:live?undefined:(dir,sources)=>{
       input=prepareRecordingInput(dir,sources,buildPath);
     },
   });
@@ -58,7 +61,7 @@ try{
   browser=await playwright.chromium.launch({headless:true,chromiumSandbox:true,
     args:live?liveChromeArgs(args):args,executablePath:dependency.browserExecutable,env:secretStrippedProcessEnv()});
   if(live){
-    const rows=await checkLive(browser,handle,feature('VMS-LIVE'),isolate,localIce.port,true);
+    const rows=await checkLive(browser,handle,feature('VMS-LIVE'),isolate,localIce.port,true,input);
     assert.equal(rows.length,2);
     await checkLiveLayouts(browser,handle,isolate,localIce.port);
   }else{

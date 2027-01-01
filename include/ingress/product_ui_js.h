@@ -7,7 +7,7 @@
 namespace ingress {
 
 std::string ProductThemeBootScript();
-std::string ProductSharedUiScript();
+std::string ProductSharedUiScript(bool include_ops_messages = false);
 void AppendProductThemeScript(std::ostringstream& out);
 
 }  // namespace ingress

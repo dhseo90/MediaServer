@@ -1,4 +1,5 @@
 // 파일 용도: 격리된 원본의 페이지 순서와 실제 장면 색인, 취소·복구·원본 디코드를 함께 대조한다.
+import {captureConsole} from './console_capture.mjs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import fs from 'node:fs';
@@ -99,7 +100,8 @@ export async function checkWorkspacePlayback(page,visual,listing,index,input) {
   assert.equal(body.playable,true);
   assert.equal(body.seekAvailable,true);
   assert.equal(body.playbackUrl,api+'media/'+input.segment);
-  const expected = visual ? Number(BigInt(item.timeNs)-BigInt(input.anchor)*1000000n)/1e9 : 0.1;
+  const expected = visual ? Number(BigInt(item.timeNs)-BigInt(input.anchor)*1000000n)/1e9
+    : Number(/^search-frame-(\d+)$/.exec(item.observationId)?.[1])/30;
   assert(expected>=0 && expected<4 && Math.abs(body.targetSeconds-expected)<1/30);
   const selector = scope+' video';
   await page.waitForFunction(({selector,expected})=>{
@@ -243,6 +245,10 @@ async function pages(page,input,dir) {
   assert.equal(first.body.knownCount,21);
   assert.equal(first.body.items.length,20);
   assert(first.body.nextCursor && first.body.snapshotId && first.applied.includes('track-pages'));
+  if(process.env.VMS_CONSOLE_CAPTURES){
+    await checkWorkspacePlayback(page,false,first,0,input);
+    await captureConsole(page,'ops-search');
+  }
   const last=await listing(page,false,'Next',input,first.body.nextCursor);
   assert.equal(last.query.get('cursor'),first.body.nextCursor);
   assert.equal(last.body.snapshotId,first.body.snapshotId);

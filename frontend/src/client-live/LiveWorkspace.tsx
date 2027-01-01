@@ -1,5 +1,5 @@
 // 파일 용도: 클라이언트 라이브 관제 화면의 전체 레이아웃, 카메라 트리, 비디오 월, 이벤트 도크와 수명을 소유한다.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useEnglish } from '../skip-link';
 import {
@@ -23,6 +23,7 @@ import {
   safeViewerText,
   sourceKindLabel,
   viewMaxTiles,
+  type ClientEventItem,
   type ClientEventsPayload,
   type ClientView,
   type LiveLayoutPreference,
@@ -102,6 +103,15 @@ function connectionLabel(tile: TileSnapshot, en: boolean): string {
   return map[raw] ?? raw;
 }
 
+function liveEventLabel(eventType:string,en:boolean) {
+  const labels:Record<string,[string,string]> = {
+    intrusion:['구역 침입','Intrusion'], linecrossing:['선 통과','Line crossing'],
+    presence:['감지','Detection'], person:['사람 감지','Person detected'], vehicle:['차량 감지','Vehicle detected'],
+  };
+  const words=labels[eventType.toLowerCase()] ?? ['이벤트','Event'];
+  return words[en?1:0];
+}
+
 function gridOptionLabel(count: number, en: boolean): string {
   if (count === 1) return en ? '1x1' : '1개';
   if (count === 2) return '1x2';
@@ -110,14 +120,20 @@ function gridOptionLabel(count: number, en: boolean): string {
   return '3x3';
 }
 
-function LiveWorkspace({
+export function LiveWorkspace({
   views,
   isPreviewMode,
   embeddedViewId,
+  ops,
 }: {
   views: ClientView[];
   isPreviewMode: boolean;
   embeddedViewId: string;
+  ops?: {
+    preview: (viewId:string)=>string;
+    eventPhoto: (viewId:string,event:ClientEventItem)=>ReactNode;
+    recording: (view:ClientView)=>ReactNode;
+  };
 }) {
   const en = useEnglish();
   const enRef = useRef(en);
@@ -137,7 +153,8 @@ function LiveWorkspace({
     localStorage.getItem('mediaServerClientLiveDensity') === 'compact' ? 'compact' : 'comfortable',
   );
   const [dockSide, setDockSide] = useState<'left' | 'right'>(() =>
-    localStorage.getItem('mediaServerClientLiveDockSide') === 'right' ? 'right' : 'left',
+    localStorage.getItem('mediaServerClientLiveDockSide') === 'left' ? 'left'
+      : localStorage.getItem('mediaServerClientLiveDockSide') === 'right' || !ops ? 'right' : 'left',
   );
   const [infoOverlay, setInfoOverlay] = useState<boolean>(
     () => localStorage.getItem('mediaServerClientLiveInfoOverlay') === 'on',
@@ -656,6 +673,7 @@ function LiveWorkspace({
   return (
     <div
       className="live-console-shell live-monitor live-sketch-monitor client-live-workspace"
+      data-live-surface={ops?'ops':'client'}
       data-testid="client-live-action-reduction"
       data-viewer-flow="video-first"
       data-client-redaction-review="viewer-safe-no-locator-debug"
@@ -667,8 +685,8 @@ function LiveWorkspace({
       {/* 상단 독립 관제 툴바: 도크와 별도 행으로 분리해 겹침을 원천 차단한다. */}
       <div className="live-toolbar live-sketch-toolbar client-live-toolbar">
         <div className="live-toolbar-brand">
-          <h2>{t('라이브 관제', 'Live Control')}</h2>
-          <div className="summary live-summary-rail" id="liveSummary">
+          <h2>{t('라이브', 'Live')}</h2>
+          <div className="summary live-summary-rail" id="liveSummary" aria-live="off">
             <span className="live-summary-pill">
               <span>{t('타일', 'Tiles')}</span>
               <strong data-summary="total">{summaryCounts.total}</strong>
@@ -693,6 +711,9 @@ function LiveWorkspace({
         </div>
 
         <div className="live-toolbar-controls">
+          {ops && selectedView && <a className="live-preview-link" data-live-client-preview="" href={ops.preview(selectedView.viewId)}>
+            {t('시청자 미리보기', 'Viewer preview')}
+          </a>}
           <label>
             {t('그리드', 'Grid')}
             <select
@@ -985,30 +1006,22 @@ function LiveWorkspace({
                 <p className="live-summary-empty">{t('선택한 채널의 최근 이벤트가 없습니다.', 'No recent events for this channel.')}</p>
               ) : (
                 recentEvents.map((ev, idx) => {
+                  const eventType = ev.eventType || ev.type || '';
                   const title = safeViewerText(
-                    ev.scenarioName || ev.className || ev.eventId || ev.type || ev.eventType || ev.ruleName,
-                    t('이벤트', 'Event'),
+                    ev.scenarioName || ev.className || ev.ruleName,
+                    liveEventLabel(eventType,en),
                   );
-                  const eventTypeLabel = safeViewerText(ev.eventType || ev.type, 'event');
-                  const eventStatusLabel = safeViewerText(ev.status, t('기록됨', 'recorded'));
-                  const eventClassLabel = ev.className && ev.className !== title ? safeViewerText(ev.className) : '';
-                  const href = ev.eventId
-                    ? `/client/events#${new URLSearchParams({ view: selectedView.viewId, event: ev.eventId }).toString()}`
-                    : `/client/events#${new URLSearchParams({ view: selectedView.viewId }).toString()}`;
+                  const href = '/client/events#'+new URLSearchParams({view:selectedView.viewId,...(ev.eventId?{event:ev.eventId}:{})});
                   return (
-                    <article key={ev.eventId ?? idx} className="live-dock-event">
-                      <div className="live-dock-event-chips">
-                        <span className="live-meta-pill">{eventTypeLabel}</span>
-                        <span className="live-meta-pill">{eventStatusLabel}</span>
-                        {eventClassLabel && <span className="live-meta-pill">{eventClassLabel}</span>}
+                    <article key={JSON.stringify([ev.eventId,ev.updateTime,idx])} className="live-dock-event">
+                      <div className="live-event-copy">
+                        <strong>{title}</strong>
+                        <div className="live-dock-event-foot">
+                          <a className="live-event-open" href={href}>{t('이벤트 상세', 'Event details')}</a>
+                          <span className="live-dock-event-time">{formatEventTime(resolveClientEventTimestamp(ev), en)}</span>
+                        </div>
                       </div>
-                      <strong>{title}</strong>
-                      <div className="live-dock-event-foot">
-                        <a className="live-event-open" href={href}>
-                          {t('이벤트 상세', 'Event details')}
-                        </a>
-                        <span className="live-dock-event-time">{formatEventTime(resolveClientEventTimestamp(ev), en)}</span>
-                      </div>
+                      {ops?.eventPhoto(selectedView.viewId,ev)}
                     </article>
                   );
                 })
@@ -1282,7 +1295,8 @@ function LiveWorkspace({
             })}
           </div>
 
-          <section className="detail-box live-selected-detail" id="liveSelectedDetail">
+          {ops && selectedView && ops.recording(selectedView)}
+          {!ops && <section className="detail-box live-selected-detail" id="liveSelectedDetail">
             {activeTile && selectedView ? (
               <>
                 <header className="live-selected-header" data-dashboard-access={dashboardDenied ? 'denied' : 'granted'}>
@@ -1301,7 +1315,7 @@ function LiveWorkspace({
                 {t('타일을 선택하면 채널 연결 상태와 요약 정보가 표시됩니다.', 'Select a tile to inspect channel connection status and summaries.')}
               </p>
             )}
-          </section>
+          </section>}
         </section>
       </div>
     </div>

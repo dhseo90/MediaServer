@@ -127,7 +127,7 @@ check(
     'client-safe-incident-digest',
     'client-safe-followup-digest',
   ].every((needle) => reactLive.includes(needle)) &&
-    reactCss.includes('body.client-shell[data-vms-react-live="true"] .live-console-shell .live-selected-detail')
+    /body\[data-vms-react-live="true"\] \.live-console-shell \.live-selected-detail\s*\{[^}]*display:\s*grid\s*;/.test(reactCss)
 );
 
 let pass = 0;

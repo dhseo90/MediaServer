@@ -1,4 +1,5 @@
 // 파일 용도: 소유한 파일 소스의 실제 WebRTC 영상, 채널별 이벤트 및 시청 종료를 두 제품 역할에서 관측한다.
+import {captureConsole} from './console_capture.mjs';
 import {fixtureViewerScopes} from '../../scripts/internal/feature_observations.mjs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -17,7 +18,7 @@ const read = filename => JSON.parse(fs.readFileSync(filename));
 const cases = read(new URL('./live_cases.json', import.meta.url));
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const tile = '[data-tile="0"]';
-const frameSelector = '[data-vms-live-frame]';
+
 const observedDeletes = new WeakMap();
 const ownedFiles = ['sample_h264.mp4', 'va_four_scene_sample.mp4'];
 
@@ -472,12 +473,13 @@ async function selectedEvents(surface, context, base, camera, other) {
   assert.equal(response.status(), 200);
   const payload = await response.json();
   assert.equal(payload.view.viewId, camera.view);
+  assert.doesNotMatch(JSON.stringify(payload), /"(snapshotPath|clipPath|recordingLinkId|playbackUrl|recordings)"\s*:/);
   console.log('Selected events', {provided:payload.events.provided,count:payload.events.recent?.length,
     matched:payload.events.recent?.some(e => e.eventId === camera.event.eventId)});
   assert(payload.events.provided && payload.events.recent.some(e => e.eventId === camera.event.eventId));
   assert(!payload.events.recent.some(e => e.eventId === other.event.eventId));
   const cards = surface.locator('#liveDockEvents .live-dock-event');
-  const target = '/client/events#' + new URLSearchParams({view:camera.view,event:camera.event.eventId});
+  const target = '/client/events#'+new URLSearchParams({view:camera.view,event:camera.event.eventId});
   const card = surface.locator('#liveDockEvents .live-dock-event:has(a.live-event-open[href="' + target + '"]) strong');
   await card.scrollIntoViewIfNeeded();
   await card.waitFor({state:'visible'});
@@ -732,29 +734,90 @@ async function logoutPlaying(page,context,admin,base,camera,control) {
     subscriptions:await releasedSubscriptions(admin,base)};
 }
 
-async function monitor(page, context, admin, base, test, cameras, flow) {
+// 촬영 행의 파일 바이트와 선택 채널의 실제 녹화 구간을 각각 독립 입력에 대조한다.
+async function verifyConsoleMedia(page,context,base,camera,input) {
+  const href='/client/events#'+new URLSearchParams({view:camera.view,event:'desk-both'});
+  const image=page.locator('.live-dock-event:has(a[href="'+href+'"]) [data-ops-scene-photo]');
+  await image.waitFor();
+  const bytes=await image.evaluate(async img=>{
+    await img.decode();
+    if(!img.naturalWidth || !img.naturalHeight)throw Error('empty decoded event image');
+    return Array.from(new Uint8Array(await (await fetch(img.src)).arrayBuffer()));
+  });
+  assert.equal(digest(Buffer.from(bytes)),input.snapshot,'displayed photo differs from the event JPEG');
+  const textHref='/client/events#'+new URLSearchParams({view:camera.view,event:camera.event.eventId});
+  const textRow=page.locator('.live-dock-event:has(a[href="'+textHref+'"])');
+  assert.equal(await textRow.count(),1);
+  assert.equal(await textRow.locator('img,.ops-scene-slot:not([hidden])').count(),0);
+  const query=new URLSearchParams({channelId:'9001',startTimeMs:String(input.anchor),endTimeMs:String(input.anchor+60000),limit:'1000'});
+  const response=await context.request.get(base+'/ops/api/recordings/timeline?'+query);
+  assert.equal(response.status(),200);
+  const {items}=await response.json();
+  const recordings=items.filter(item=>item.channelId==='9001' && item.playable &&
+    ['continuous','event'].includes(item.kind) && Number(item.endTimeMs)>Number(item.startTimeMs));
+  assert(recordings.length,'required seeded recordings missing');
+  const strip=page.locator('[data-ops-live-recording-strip]');
+  await strip.waitFor();
+  assert.equal(await strip.locator('strong').innerText(),camera.name);
+  const bands=await strip.locator('[data-recording-kind]').evaluateAll(nodes=>nodes.map(i=>({
+    kind:i.dataset.recordingKind,left:parseFloat(i.style.left),width:parseFloat(i.style.width)
+  })));
+  const [start,end]=await page.evaluate(ms=>{
+    const a=new Date(ms);a.setHours(0,0,0,0);
+    const b=new Date(a);b.setDate(b.getDate()+1);
+    return [a.getTime(),b.getTime()];
+  },input.anchor);
+  for(const row of recordings){
+    const left=(Number(row.startTimeMs)-start)*100/(end-start);
+    const width=(Number(row.endTimeMs)-Number(row.startTimeMs))*100/(end-start);
+    assert(bands.some(b=>b.kind===row.kind && Math.abs(b.left-left)<0.0001 && Math.abs(b.width-width)<0.000001),
+      'displayed recording interval differs from the selected channel timeline');
+  }
+  console.log('Decoded event JPEG matches original SHA-256; matched recording intervals:',recordings.length);
+  return image;
+}
+
+async function monitor(page, context, admin, base, test, cameras, flow, captureInput) {
+  await page.locator('#liveGridSize').selectOption('1');
   const channels = page.locator(test.control);
   await channels.first().waitFor();
-  const viewIds = await channels.evaluateAll(nodes => nodes.map(n => n.dataset.monitorView));
+  const viewIds = await channels.evaluateAll(nodes => nodes.map(n => n.dataset.sourceView));
   const list = await context.request.get(base + '/client/api/views', {maxRedirects:0});
   assert.equal(list.status(), 200);
   assert.deepEqual([...viewIds].sort(), (await list.json()).views.map(v => v.viewId).sort());
   const sessions = [], frames = [], events = [], retired = [];
   for (const [index, camera] of cameras.entries()) {
-    const button = page.locator(test.control + '[data-monitor-view="' + camera.view + '"]');
+    const button = page.locator(test.control + '[data-source-view="' + camera.view + '"]');
     const session = await observeStart(page, camera, () => button.click());
-    const embed = page.frameLocator(frameSelector);
-    const frame = await page.locator(frameSelector).getAttribute('src');
-    assert.equal(frame, '/client/live?monitor=1#view=' + camera.view);
-    assert.equal(await button.getAttribute('aria-pressed'), 'true');
-    await embed.locator('body.vms-embedded-monitor').waitFor();
-    frames.push({...await playing(embed, camera),source:await playingSource(admin,base,camera)});
-    events.push(await selectedEvents(embed, context, base, camera, cameras[1-index]));
+    assert.equal(await page.locator('[data-vms-ops-live] iframe').count(),0);
+    assert.equal(await button.getAttribute('aria-selected'), 'true');
+    frames.push({...await playing(page, camera),source:await playingSource(admin,base,camera)});
+    events.push(await selectedEvents(page, context, base, camera, cameras[1-index]));
     if (sessions.length) retired.push(await releasedLive(context, base, sessions.at(-1)));
     sessions.push(session);
   }
-  await page.locator('[data-vms-ops-live] .vms-monitor-head button').click();
-  await page.locator(frameSelector).waitFor({state:'detached'});
+  if(process.env.VMS_CONSOLE_CAPTURES){
+    await page.locator('#liveGridSize').selectOption('2');
+    await page.locator('[data-tile="1"]').click();
+    const other=await observeStart(page,cameras[0],()=>page.locator('[data-source-view="'+cameras[0].view+'"]').click());
+    await playing(page,cameras[0]);
+    await selectedEvents(page,context,base,cameras[0],cameras[1]);
+    const image=await verifyConsoleMedia(page,context,base,cameras[0],captureInput);
+    await captureConsole(page,'ops-live');
+    const access=url=>url.pathname==='/ops/api/events/media' && url.searchParams.get('kind')==='access' &&
+      url.searchParams.get('channelId')==='9001';
+    await image.scrollIntoViewIfNeeded();
+    await image.waitFor();
+    await page.route(access,route=>route.fulfill({status:403,body:''}));
+    try{
+      await page.waitForResponse(r=>access(new URL(r.url())) && r.status()===403);
+      await image.waitFor({state:'detached'});
+    }finally{await page.unroute(access);}
+    await page.locator('[data-tile="1"] [data-action="toggle-playback"]').click();
+    await releasedLive(context,base,other);
+    await page.locator('[data-tile="0"]').click();
+  }
+  await page.locator('[data-tile="0"] [data-action="toggle-playback"]').click();
   retired.push(await releasedLive(context, base, sessions.at(-1)));
   const afterClose = await resources(admin, base);
   assert.deepEqual(afterClose,{aliases:0,peers:0});
@@ -770,16 +833,16 @@ async function monitor(page, context, admin, base, test, cameras, flow) {
   const preview = cameras[1];
   const direct = '/client/live#view=' + preview.view;
   try {
-    await page.locator(test.control + '[data-monitor-view="' + preview.view + '"]').click();
+    await page.locator(test.control + '[data-source-view="' + preview.view + '"]').click();
     lastSession = await Promise.race([received.promise,delay(9000).then(() => {throw Error('owned session response missing');})]);
     assert.deepEqual(await resources(admin, base), {aliases:1,peers:1});
     // capture의 표준 동작은 그대로 두고 bubble 종료 시 navigation이 실제 취소됐는지 관측한다.
     await page.evaluate(() => document.addEventListener('click', event => {
       window.__vmsPreviewDefaultPrevented = event.defaultPrevented;
     }, {once:true}));
-    await page.locator('.vms-monitor-head a').click({noWaitAfter:true});
+    await page.locator('a[href="'+direct+'"]').first().click({noWaitAfter:true});
     assert(await page.evaluate(() => window.__vmsPreviewDefaultPrevented === true));
-    assert.equal(new URL(page.url()).pathname,'/ops/home');
+    assert.equal(new URL(page.url()).pathname,'/ops/live');
   } finally {
     delete flow.afterCreate;
     release.resolve();
@@ -878,6 +941,11 @@ async function durationTiles(browser,runtime,admin,isolate,localIcePort,cameras,
         await checkSelectedDigests(page,base,cameras[i].view,assigned,privateValues);
       }
     }
+    if(checkDigests && process.env.VMS_CONSOLE_CAPTURES){
+      await page.locator('#liveGridSize').selectOption('2');
+      await captureConsole(page,'client-live');
+      await page.locator('#liveGridSize').selectOption('4');
+    }
     const layout=await page.locator('[data-tile]').evaluateAll(els=>els.map(e=>{
       const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom};
     }));
@@ -900,13 +968,42 @@ async function durationTiles(browser,runtime,admin,isolate,localIcePort,cameras,
   return {...proof,accountReturned:true};
 }
 
-export async function checkLive(browser, handle, feature, isolateContext, localIcePort, checkDigests=false) {
+export async function checkLive(browser, handle, feature, isolateContext, localIcePort, checkDigests=false, captureInput) {
   const {runtime} = handle;
   const base = runtime.httpBase;
   assert.match(base, /^http:\/\/127\.0\.0\.1:\d+$/);
   const {context:admin, blocked:adminBlocked} = await roleContext(browser,runtime,'admin',isolateContext);
   const results = [];
   try {
+    // 운영 라이브도 기존 홈과 같은 역할·로그인 경계에서 제공한다.
+    const anonymous=await browser.newContext();
+    const viewerState=await roleContext(browser,runtime,'viewer',isolateContext);
+    const operatorState=await roleContext(browser,runtime,'operator',isolateContext);
+    try {
+      const observed=[];
+      for(const [context,role] of [[anonymous,'anonymous'],[viewerState.context,'viewer'],[operatorState.context,'operator'],[admin,'admin']]){
+        const options={maxRedirects:0};
+        const baseline=await context.request.get(base+'/ops/home',options);
+        const response=await context.request.get(base+'/ops/live',options);
+        observed.push({role,status:response.status(),expected:baseline.status(),
+          match:(role==='admin'||role==='operator')?(await response.text()).includes('data-vms-ops-live'):
+            response.status()===baseline.status() && !((await response.text()).includes('data-vms-ops-live'))});
+      }
+      assert(observed.every(r=>r.match && r.status===r.expected),JSON.stringify(observed));
+    } finally {await anonymous.close();await viewerState.context.close();await operatorState.context.close();}
+    if(checkDigests){
+      const page=await admin.newPage();
+      try {
+        await Promise.all([page.waitForResponse(r=>r.url()===base+'/ops/api/views'),page.goto(base+'/ops/live')]);
+        await page.locator('[data-source-view]').first().waitFor();
+        const restored=page.waitForResponse(r=>r.url()===base+'/ops/api/views' && r.status()===200,{timeout:4000});
+        await page.evaluate(()=>{
+          window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));
+          window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
+        });
+        await restored;
+      } finally {await page.close();}
+    }
     const config = await admin.request.get(base + '/webrtc/config', {maxRedirects:0});
     assert.equal(config.status(), 200); assertLocalIceConfig(await config.json(), localIcePort);
     for (const test of cases) {
@@ -942,7 +1039,7 @@ export async function checkLive(browser, handle, feature, isolateContext, localI
         assert(entry.status() === 200 && new URL(page.url()).pathname === test.route);
         console.log('Checking live role',role);
         const observation = role === 'viewer' ? await viewer(page,context,admin.request,base,test,cameras) :
-          await monitor(page,context,admin.request,base,test,cameras,flow);
+          await monitor(page,context,admin.request,base,test,cameras,flow,captureInput);
         if (role === 'viewer') {
           await page.locator('nav.image-nav-tabs a[href="/client/dashboard"]').click();
           await page.waitForURL(base + '/client/dashboard');

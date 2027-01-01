@@ -150,17 +150,21 @@ async function monitor(page,context,runtime,port){
   const camera=views.find(v=>v.viewId===runtime.auth.defaultViewId && v.enabled && v.allowedOverlayModes.includes('va-overlay'));
   assert(camera,'owned preview missing');
   const view=camera.viewId;
-  const button=page.locator('[data-vms-ops-live] button[data-monitor-view="'+view+'"]');
+  const homePage=await context.newPage();
+  try {
+  await homePage.goto(base+home);
+  await page.locator('nav a[href="/ops/live"]').click();
+  const button=page.locator('[data-vms-ops-live] [data-source-view="'+view+'"]');
   const session=await observeStart(page,{view},()=>button.click());
-  const video=page.frameLocator('[data-vms-live-frame]').locator('[data-tile][aria-current=true] video');
+  const video=page.locator('[data-tile][aria-current=true] video');
   await video.waitFor();await video.scrollIntoViewIfNeeded();
   const pair=await selectedPair(video,Date.now()+17000,view);
   const before=await video.evaluate(el=>el.currentTime);
-  const during=await snapshot(page,true,()=>page.click('#opsHomeRefresh'));
+  const during=await snapshot(homePage,true,()=>homePage.click('#opsHomeRefresh'));
   await eventually(async()=>video.evaluate((el,t)=>el.videoWidth>0 && el.currentTime>t && !el.paused,before),'preview stopped on refresh');
-  assert.equal(await button.getAttribute('aria-pressed'),'true');
+  assert.equal(await button.getAttribute('aria-selected'),'true');
   assert.deepEqual(await resources(request,base),{aliases:1,peers:1});
-  await page.locator('[data-vms-ops-live] .vms-monitor-head button').click();
+  await page.locator('nav a[href="/ops/home"]').click();
   const retired=await released(context,base,session);
   await eventually(async()=>{
     const response=await request.get(base+runtimePath);assert.equal(response.status(),200);
@@ -170,6 +174,7 @@ async function monitor(page,context,runtime,port){
   },'owned preview not returned');
   const subscriptions=await releasedSubscriptions(request,base);
   return {during,view,pairConfirmed:Boolean(pair),retired,subscriptions};
+  } finally { await homePage.close(); }
 }
 
 async function capture(page,dir,name,width,language,theme,anchor=summary){

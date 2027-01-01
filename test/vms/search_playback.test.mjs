@@ -265,8 +265,15 @@ test('검색과 증거 화면의 질의와 적용 범위·선택 행·스냅샷�
       snapshotId:'snapshot-a',searchBasis:{snapshotId:'snapshot-a'},items:['one','two'].map(id=>({id,channelId:'9001'}))};
     const title=['9001',new Date(input.anchor).toISOString(),new Date(end).toISOString(),
       visual?'A moving ball':'ball '+track+' snapshot-a'].join(' ');
-    const read=(text=title,ids=['one','two'],result=data)=>checkSearchRows({locator:()=>({innerText:()=>text,
-      evaluateAll:fn=>fn(ids.map(hitId=>({dataset:{hitId}})))})},visual,result,input,pages);
+    const read=async(text=title,ids=['one','two'],result=data)=>{
+      let open=false;
+      const disclosure={evaluate:fn=>fn({open}),locator:()=>({click:()=>{open=!open;}})};
+      const applied={locator:()=>disclosure,waitFor:()=>assert(open),innerText:()=>open?text:''};
+      const rows={evaluateAll:fn=>fn(ids.map(hitId=>({dataset:{hitId}})))};
+      const value=await checkSearchRows({locator:id=>id.endsWith('Applied')?applied:rows},visual,result,input,pages);
+      assert.equal(open,false);
+      return value;
+    };
     await read();
     await assert.rejects(read(title,['two','one']));
     await assert.rejects(read(title,['one']));
@@ -342,7 +349,7 @@ test('재생할 행과 현재 조회의 원본 요청, 응답의 hit 및 거부�
   const {createHash}=await import('node:crypto');
   const base='http://127.0.0.1:9020/ops/api/recordings/',file=Buffer.from('original');
   const input={anchor:1800000000000,segment:'segment',sha256:createHash('sha256').update(file).digest('hex')};
-  const item={id:'selected',channelId:'9001',timeNs:String(BigInt(input.anchor+1000)*1000000n)};
+  const item={id:'selected',observationId:'search-frame-3',channelId:'9001',timeNs:String(BigInt(input.anchor+1000)*1000000n)};
   const batch={query:new URLSearchParams('channelIds=9001&track=track-pages&cursor=cursor1'),
     body:{snapshotId:'fresh',items:[item]}};
   const packages=qs=>({url:()=>base+'evidence?'+qs});

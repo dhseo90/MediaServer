@@ -35,6 +35,7 @@ mountTimeline();
 
 // 서버가 이 사용자에게 제공한 실제 링크의 텍스트만 번역한다.
 for (const [href, ko, en] of [
+  ['/ops/live', '라이브', 'Live'],
   ['/ops/recordings', '녹화·재생', 'Recordings'],
   ['/ops/search', '검색', 'Search'],
 ]) {

@@ -1,6 +1,7 @@
 // 파일 용도: 운영 검색의 목록, 선택 상세, 증거 작업과 파일 재생의 수명을 연결한다.
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useEnglish } from './skip-link';
+import {SceneThumbnail} from './ops-scene-thumbnail';
 import { attachVideo, hitQuery, resolveTarget, type Batch, type Hit, type Phase, type Target } from './search-playback';
 import './search-detail.css';
 
@@ -146,11 +147,15 @@ export function Results({ batch, visual }: { batch: Batch; visual: boolean }) {
           window.dispatchEvent(new Event('search-selection'));
           select({ batch, hit, trigger: event.currentTarget });
         }}>
-        <strong className="search-hit-title">{hit.channelId} · {visual ? (hit.kind === 'event-snapshot' ? t('이벤트 장면', 'Event snapshot') : t('대표 장면', 'Sample frame'))
-          : hit.kind === 'observation' ? t('분석 관측', 'Observation') : t('녹화 구간', 'Recording')}</strong>
         <span className="search-hit-time">{utc(hit.timeNs ?? hit.startTimeNs) ?? t('시각 미확인', 'Unknown time')}</span>
-        <span className="search-hit-meta">{[hit.object, hit.track && 'Track ' + hit.track, hit.score?.toFixed(3),
-          hit.playable ? t('재생 가능', 'Playable') : t('재생 불가', 'Unavailable')].filter(Boolean).join(' · ')}</span>
+        <span className="search-hit-copy">
+          <strong className="search-hit-title">{hit.channelId} · {visual ? (hit.kind === 'event-snapshot' ? t('이벤트 장면', 'Event snapshot') : t('대표 장면', 'Sample frame'))
+            : hit.kind === 'observation' ? t('분석 관측', 'Observation') : t('녹화 구간', 'Recording')}</strong>
+          <span className="search-hit-meta">{[hit.object, hit.track && t('추적 ', 'Track ') + hit.track, hit.score?.toFixed(3),
+            hit.playable ? t('재생 가능', 'Playable') : t('재생 불가', 'Unavailable')].filter(Boolean).join(' · ')}</span>
+        </span>
+        {hit.eventIds?.length === 1 && hit.eventIds[0] &&
+          <SceneThumbnail match={{channelId:hit.channelId,eventId:hit.eventIds[0]}}/>}
       </button>)}
     </div>
     {current ? <Detail key={current.hit.id} selection={current} visual={visual} close={() => {

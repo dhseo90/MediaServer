@@ -33,7 +33,7 @@ test('라이브 관제 스타일은 관제실 토큰만 사용하고 상세 패�
   }
   const liveCss = read('frontend/src/client-live/live-console.css');
   assert(
-    liveCss.includes('body.client-shell[data-vms-react-live="true"] .live-console-shell .live-selected-detail'),
+    /body\[data-vms-react-live="true"\] \.live-console-shell \.live-selected-detail\s*\{[^}]*display:\s*grid\s*;/.test(liveCss),
     '레거시 body.client-shell .live-selected-detail { display: none }을 덮어쓰는 높은 특이도 선택자가 필요합니다',
   );
   assert(

@@ -30,10 +30,6 @@ function WorkspaceNav() {
   const en = useEnglish();
   const t: Translate = (ko, english) => en ? english : ko;
   return <nav className="search-workspace-nav" data-search-workspace-nav="" aria-label={t('검색 작업 영역', 'Search workspace')}>
-    <div className="search-workspace-title">
-      <span className="search-workspace-kicker">{t('관제 검색 콘솔', 'VMS Search Console')}</span>
-      <strong>{t('녹화 검색 · 원본 검증 · 증거 보존', 'Footage Search · Original Verification · Evidence')}</strong>
-    </div>
     <div className="search-workspace-links">
       <a href="#opsSearchTitle">{t('구조화 검색', 'Metadata search')}</a>
       <a href="#opsVisualTitle">{t('장면 검색', 'Scene search')}</a>
@@ -306,7 +302,10 @@ function Panel({ visual, host }: { visual: boolean; host: Host }) {
           </div>}
         </div>
 
-        <p className="search-applied" id={id('Applied')}>{listing?.applied(t)}</p>
+        <details className="search-applied-details" hidden={!listing}>
+          <summary>{t('적용한 검색 조건', 'Applied search filters')}</summary>
+          <p className="search-applied" id={id('Applied')}>{listing?.applied(t)}</p>
+        </details>
         {visual && listing?.used && <details className="search-index" open>
           <summary>{t('이 검색이 사용한 색인', 'Index used for these results')}</summary>
           <p id={id('UsedIndex')}>{listing.used(t)}</p>

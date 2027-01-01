@@ -101,7 +101,7 @@ engine/version·fallback·provenance를 숨기지 않는다. DOM으로 video/ove
 - 권한: admin/operator/viewer/integrator와 미인증·pending·invite 전후의 role/scope를 각각 확인한다.
 - 위험 action: native alert/confirm/prompt가 아니라 제품 화면 안 2회 확인을 쓴다.
   첫 클릭에는 write POST가 없고, 두 번째 클릭 뒤 의도한 상태·감사 이력만 바뀌어야 한다.
-- Ops primary nav는 Home/Dashboard/Channels/Rules/Users/Client Preview다. Users는 admin,
+- Ops primary nav는 Home/Live/Recordings/Search/Dashboard/Channels/Rules/Users/Client Preview다. Users는 admin,
   `/ops/events`는 직접 진단 route 또는 Dashboard 내부 섹션이다.
 - Client nav는 Live/Dashboard이고 `/client/events`는 primary nav가 아니다.
   viewer의 Ops/Lab 접근을 거부하고 admin에는 `Client Preview as admin`을 표시한다.

@@ -7104,14 +7104,14 @@ async function extraVisits(a,ctx,roleTab,creds,bootstrap,env){
       }
       else if(a.id==='VMS-LIVE'&&v.role==='admin'){
         for(let n=0;n<2;n++){
-          await click('[data-vms-ops-live] button[data-monitor-view]',n);
-          const tile=page.frameLocator('[data-vms-ops-live] iframe').locator('video').first();
+          await click('[data-vms-ops-live] [data-source-view]',n);
+          const tile=page.locator('[data-vms-ops-live] [aria-current=true] video').first();
           await tile.waitFor();
           item.monitor??=[];
           item.monitor.push(await tile.evaluate(v=>({width:v.videoWidth,frames:v.getVideoPlaybackQuality().totalVideoFrames})));
           await snap('모니터 '+n);
         }
-        await click('[data-vms-ops-live] .vms-monitor-head button');
+        await click('[data-vms-ops-live] [aria-current=true] [data-action="toggle-playback"]');
       }else if(a.id==='VMS-REVIEW'&&primary)await reviewPanel(tab,env);
       else if(a.id==='VMS-INTEGRATIONS'&&v.role==='operator')await alerts(tab);
       else if(a.id==='VMS-USERS'&&i===0){
