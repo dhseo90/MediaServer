@@ -83,7 +83,15 @@ body.product-shell header[data-vms-shell] .image-nav:hover {
   background: var(--color-surface-hover);
 }
 
-body.product-shell header[data-vms-shell] .image-nav[aria-current="page"] {
+body.client-shell header[data-vms-shell] .image-nav[aria-current="page"] {
+  color: var(--color-text);
+  border-color: transparent;
+  border-bottom: 2px solid currentColor;
+  border-radius: 0;
+  background: transparent;
+  font-weight: 750;
+}
+body.ops-shell header[data-vms-shell] .image-nav[aria-current="page"] {
   color: var(--color-primary-weak-text);
   background: var(--color-primary-weak-bg);
   border-color: color-mix(in srgb, var(--color-primary) 36%, transparent);
@@ -267,7 +275,7 @@ body.product-shell header[data-vms-shell="compact"] .account-menu > form {
     grid-template-areas:"tools account";
   }
   body.ops-shell header[data-console][data-vms-shell="wide"] .app-brand {
-    position:fixed; inset:0 auto auto 0; width:72px; height:52px; display:grid; place-content:center; z-index:2;
+    position:fixed; inset:0 auto auto 0; width:72px; height:52px; display:grid; grid-template-columns:30px; place-content:center; z-index:2;
   }
   body.ops-shell header[data-console][data-vms-shell="wide"] .brand-copy {display:none;}
   body.ops-shell header[data-console][data-vms-shell="wide"] nav.image-nav-tabs {padding-top:52px;}

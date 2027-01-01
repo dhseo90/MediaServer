@@ -143,7 +143,8 @@ body.client-shell[data-vms-react-live] .client-preview-redaction-strip {
   align-items: center;
 }
 .live-console-shell .client-live-dock h3 { margin: 0; font-size: .86rem; font-weight: 680; }
-.live-console-shell .live-count-chip { font-size: .75rem; color: var(--vms-text-muted); }
+.live-console-shell .live-dock-event-head h3 { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.live-console-shell .live-count-chip { flex: none; font-size: .75rem; color: var(--vms-text-muted); }
 .live-console-shell .live-source-search { padding: 0 12px 8px; }
 .live-console-shell .live-source-search input {
   width: 100%;
@@ -210,10 +211,10 @@ body[data-vms-react-live] .live-console-shell .client-live-video-grid {
   grid-template-columns: repeat(var(--live-cols,1), minmax(0,1fr));
   grid-template-rows: repeat(var(--live-rows,1), minmax(0,1fr));
   padding: 0;
-  gap: 2px;
-  background: var(--vms-border);
+  gap: var(--live-tile-gap, 2px);
+  background: var(--vms-stage-bg);
 }
-.live-console-shell .client-live-video-grid[data-density="compact"] { gap: 1px; }
+.live-console-shell .client-live-video-grid[data-density="compact"] { --live-tile-gap: 1px; }
 .live-console-shell .client-live-video-grid[data-grid-size="2"] { --live-rows: 2; }
 .live-console-shell .client-live-video-grid[data-grid-size="4"] { --live-cols: 2; --live-rows: 2; }
 .live-console-shell .client-live-video-grid[data-grid-size="6"] { --live-cols: 3; --live-rows: 2; }
@@ -227,7 +228,7 @@ body[data-vms-react-live] .live-console-shell .tile.live-drop-tile {
   padding: 0;
   border: 0;
   border-radius: 0;
-  background: var(--vms-bg);
+  background: var(--vms-stage-bg);
   overflow: hidden;
 }
 .live-console-shell .tile[aria-current="true"] { outline: 2px solid var(--vms-accent); outline-offset: -2px; }
@@ -237,7 +238,7 @@ body[data-vms-react-live] .live-console-shell .tile-stage {
   display: block;
   width: 100%;
   height: 100%;
-  background: var(--vms-bg);
+  background: var(--vms-stage-bg);
   border-radius: 0;
   min-height: 0;
   overflow: hidden;
@@ -247,7 +248,7 @@ body[data-vms-react-live] .live-console-shell .tile-stage video {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  background: var(--vms-bg);
+  background: var(--vms-stage-bg);
 }
 body[data-vms-react-live] .live-console-shell .tile-head {
   position: absolute;
@@ -256,7 +257,7 @@ body[data-vms-react-live] .live-console-shell .tile-head {
   justify-content: space-between;
   align-items: center;
   gap: 5px;
-  min-height: 32px;
+  height: 32px;
   width: 100%;
   box-sizing: border-box;
   padding: 2px 7px;
@@ -278,22 +279,42 @@ body[data-vms-react-live] .live-console-shell .tile-head {
   .live-console-shell .tile:hover .tile-actions { visibility: visible; }
 }
 .live-console-shell .tile-mode-controls { display: flex; gap: 2px; }
-.live-console-shell :is(.tile-icon-btn,.tile-mode-button) {
+.live-console-shell .tile-actions :is(.tile-icon-btn,.tile-mode-button) {
   padding: 1px 4px;
+  height: 26px;
   min-height: 26px;
   font-size: .68rem;
   line-height: 1;
   color: var(--vms-hud-text);
 }
+.live-console-shell .tile-actions .tile-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  min-width: 26px;
+  border-color: transparent;
+  background: transparent;
+}
+.live-console-shell .tile-actions .tile-icon-btn:hover { background: var(--vms-hud-border); }
+.live-console-shell .tile-icon-btn [data-icon="play"] {
+  border-block: 5px solid transparent;
+  border-inline-start: 8px solid currentColor;
+}
+.live-console-shell .tile-icon-btn [data-icon="stop"] {
+  width: 8px;
+  height: 8px;
+  background: currentColor;
+}
+.live-console-shell .tile-icon-btn [data-icon="clear"] { font-size: 1rem; }
 .live-console-shell .tile-mode-button[aria-pressed="true"] { background: var(--vms-hud-text); color: var(--vms-stage-bg); }
 .live-console-shell .tile [data-role="placeholder"] {
   position: absolute;
-  inset: 0;
+  inset: 0 0 32px;
   display: grid;
   place-items: center;
   padding: 12px;
   pointer-events: none;
-  color: var(--vms-text-muted);
+  color: var(--vms-hud-text);
   font-size: .8rem;
 }
 .live-console-shell .tile-info-overlay {

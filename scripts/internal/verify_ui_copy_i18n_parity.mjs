@@ -106,7 +106,7 @@ check("English screenshot-visible copy QA is pinned", () => {
   const manifest = readText("config/docs_ui_assets.json");
   for (const snippet of [
     "English visual copy QA checklist",
-    "Home, Dashboard, Channels, Rules, Users, Client Preview",
+    "Ops primary nav는 Home, Live, Recordings, Search, Dashboard, Channels, Rules, Users, Client Preview로 보이는지 확인합니다.",
     "Live, Dashboard",
     "nav, card title, table header, table action, tile control text",
     "Korean residue",

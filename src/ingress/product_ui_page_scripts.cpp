@@ -4516,19 +4516,59 @@ void AppendOpsShellScript(std::ostringstream& out,
           });
         });
       }
-      function eventRecordQueryParams() {
+      async function eventRecordQueryParams(signal) {
         const eventParams = new URLSearchParams({
           limit: String(OPS_EVENT_RECORD_LIMIT),
           offset: String(Math.max(0, opsEventRecordsOffset))
         });
-        const channelFilter = String(opsHashParams().get('channel') || '').trim();
+        const hash = opsHashParams();
+        const channelFilter = String(hash.get('channel') || '').trim();
+        const eventId = String(hash.get('eventId') || '');
+        const time = String(hash.get('updateTime') || '');
+        const updateTime = Number(time);
+        let requested;
         if (channelFilter) eventParams.set('channelId', channelFilter);
+        if (channelFilter && eventId && /^-?\d+$/.test(time) && Number.isSafeInteger(updateTime)) {
+          let channelId = channelFilter;
+          if (hash.get('recordChannel') === 'canonical') {
+            const {sources} = await requestJson('/ops/api/sources', {signal});
+            const matches = (Array.isArray(sources) ? sources : []).filter(source=>source.sourceId===channelFilter && source.enabled);
+            if (matches.length !== 1 || !matches[0].canonicalSourceKey ||
+                sources.filter(source=>source.enabled && source.canonicalSourceKey===matches[0].canonicalSourceKey).length !== 1) {
+              throw new Error('Event channel unavailable');
+            }
+            channelId = matches[0].canonicalSourceKey;
+          }
+          requested = {channelId,eventId,updateTime};
+          eventParams.set('channelId',channelId);
+          eventParams.set('eventId',eventId);
+          eventParams.set('offset','0');
+        }
         const evidence = String(document.getElementById('eventRecordsEvidenceSelect')?.value || '').trim();
         if (evidence) eventParams.set('evidence', evidence);
-        if (document.getElementById('eventRecordsIncludeArchives')?.checked) {
+        if (requested || document.getElementById('eventRecordsIncludeArchives')?.checked) {
           eventParams.set('includeArchives', '1');
         }
-        return { eventParams, channelFilter, evidence };
+        return { eventParams, channelFilter, evidence, requested };
+      }
+      async function linkedEventRecords(payload,eventParams,requested,signal) {
+        const exact = row => row?.eventId===requested.eventId && row.channelId===requested.channelId &&
+          row.updateTime===requested.updateTime;
+        let page = payload.records;
+        const matches = [];
+        while (Array.isArray(page?.records)) {
+          for (const row of page.records) if (exact(row)) matches.push(row);
+          if (matches.length>1 || (!page.hasMore && !page.truncated)) {
+            return {...payload.records, records:matches.length===1?matches:[], hasMore:false,
+              truncated:false, matchedRecords:matches.length};
+          }
+          if (!page.hasMore || !Number.isSafeInteger(page.nextOffset) ||
+              page.nextOffset<=Number(eventParams.get('offset'))) break;
+          eventParams.set('offset',String(page.nextOffset));
+          const next = await requestJson('/ops/api/events/status?'+eventParams.toString(),{signal});
+          page = next.records;
+        }
+        throw new Error('Event records unavailable');
       }
       function eventReviewQueryParams(eventParams) {
         const reviewParams = new URLSearchParams(eventParams.toString());
@@ -6220,9 +6260,16 @@ void AppendOpsShellScript(std::ostringstream& out,
         eventRefreshOwner = new AbortController();
         const {signal} = eventRefreshOwner;
         publishEventPage({state:'loading'});
-        const { eventParams, channelFilter, evidence } = eventRecordQueryParams();
+        const query = await eventRecordQueryParams(signal).catch(error => {
+          if (!signal.aborted) { publishEventPage({state:'error'}); throw error; }
+        });
+        if (signal.aborted) return;
+        const { eventParams, channelFilter, evidence, requested } = query;
         document.querySelector('[data-vms-integrations="alerts"]')?.reload?.();
-        const payload = await requestJson(`/ops/api/events/status?${eventParams.toString()}`, {signal}).catch(error => {
+        const payload = await requestJson(`/ops/api/events/status?${eventParams.toString()}`, {signal}).then(async payload=>{
+          if (requested) payload.records=await linkedEventRecords(payload,new URLSearchParams(eventParams),requested,signal);
+          return payload;
+        }).catch(error => {
           if (!signal.aborted) { publishEventPage({state:'error'}); throw error; }
         });
         if (signal.aborted) return;
@@ -6312,7 +6359,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         if (records.nextOffset != null) nextButton?.setAttribute('data-next-offset', String(records.nextOffset));
         publishEventPage(records.error || !Array.isArray(records.records) ? {state:'error'} : {
           state:'ready', items:eventItems, evidence, offset:opsEventRecordsOffset, more:!!records.hasMore,
-          reviews:reviewItems, reviewError:!!reviewPayload.error
+          reviews:reviewItems, reviewError:!!reviewPayload.error, requested
         });
         eventDiagnostics = { storage, post, records, reviews: reviewPayload, incidentTriageBoard: reviewPayload.incidentTriageBoard || {}, incidentDecisionScorecard: reviewPayload.incidentDecisionScorecard || {}, operationalActionPack: reviewPayload.operationalActionPack || {}, incidentActionReadinessQueue: reviewPayload.incidentActionReadinessQueue || {}, evidenceIntakeFieldReadiness: reviewPayload.evidenceIntakeFieldReadiness || {}, runtimeEvidenceWindow: reviewPayload.runtimeEvidenceWindow || {}, ruleWhatIfPreview: reviewPayload.ruleWhatIfPreview || {}, approvalGatedRuleDraftReadiness: reviewPayload.approvalGatedRuleDraftReadiness || {}, operatorOutcomeMemory: reviewPayload.operatorOutcomeMemory || {}, eventEvidenceSearch: reviewPayload.eventEvidenceSearch || {}, unifiedResolutionWorkspace: reviewPayload.unifiedResolutionWorkspace || {}, replayTimeline: reviewPayload.replayTimeline || {}, operatorFeatureCorrection: reviewPayload.operatorFeatureCorrection || {}, memorySearch: reviewPayload.memorySearch || {}, vlmSummaryCandidateReview: reviewPayload.memorySearch?.vlmSummaryCandidateReview || {}, similarIncidents: reviewPayload.similarIncidents || {}, timelineGraph: reviewPayload.timelineGraph || {}, incidentBrief: reviewPayload.incidentBrief || {} };
         renderEventDiagnostics();
@@ -10520,6 +10567,12 @@ void AppendOpsShellScript(std::ostringstream& out,
         document.getElementById('dashIncidentTimelineSource')?.addEventListener('change', () => handleDashboardIncidentFilterChange());
         document.getElementById('dashIncidentTimelineShare')?.addEventListener('click', () => copyDashboardIncidentFilterLink().catch(error => showToast(error.message || '인시던트 필터 링크 복사 실패', true)));
         window.addEventListener('hashchange', () => handleDashboardIncidentHashChange());
+        if (window.location.pathname === '/ops/events') {
+          window.addEventListener('hashchange', () => {
+            opsEventRecordsOffset = 0;
+            refreshEvents().catch(error => setText('eventRecordSummary', error.message));
+          });
+        }
         document.getElementById('opsEventsRefresh')?.addEventListener('click', () => refreshEvents().catch(error => setText('eventRecordSummary', error.message)));
         if (['/ops/events', '/ops/recordings'].includes(window.location.pathname) && document.getElementById('opsRecordingFilterForm')) {
           const field = id => document.getElementById(id);
@@ -11172,8 +11225,8 @@ void AppendOpsShellScript(std::ostringstream& out,
               button.dataset.evidenceCreate = analysis ? 'A' : 'v1';
               button.dataset.i18nSkip = '';
               button.translateLabel = english => {
-                button.textContent = analysis ? (english ? 'Preserve for A record review' : 'A 기록 검토용 보존') :
-                  (english ? 'Preserve evidence' : '증거 보존');
+                button.textContent = analysis ? (english ? 'Save for tracking review' : '추적 기록 검토용으로 보존') :
+                  (english ? 'Preserve as evidence' : '증거로 보존');
               };
               button.translateLabel(document.documentElement.lang.startsWith('en'));
               button.disabled = !host.canPreserve || creating;

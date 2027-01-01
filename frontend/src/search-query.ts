@@ -4,7 +4,7 @@ import type { Hit } from './search-playback';
 export type Label = readonly [string, string];
 export type Translate = (ko: string, en: string) => string;
 export const filters: Record<'object' | 'track' | 'event' | 'zone' | 'rule' | 'behaviour', Label> = {
-  object: ['객체', 'Object'], track: ['Track', 'Track'], event: ['이벤트 ID', 'Event ID'],
+  object: ['대상', 'Object'], track: ['Track', 'Track'], event: ['이벤트 ID', 'Event ID'],
   zone: ['영역 ID', 'Zone ID'], rule: ['규칙 ID', 'Rule ID'], behaviour: ['행동', 'Behaviour'],
 } as const;
 export const keys = Object.keys(filters) as (keyof typeof filters)[];
@@ -49,6 +49,15 @@ export function scope(form: FormData, optional: boolean) {
   params.set('endTimeMs', String(end));
   return params;
 }
+const objectLabels = new Map([['person','사람'], ['ball','공'], ['car','차량']]);
+const objectKeys = new Map(Array.from(objectLabels, ([value,label])=>[label,value]));
+export function objectInput(value:string, english:boolean) {
+  return value.split(',').map(part=>{
+    const key=objectKeys.get(part.trim()) ?? part.trim();
+    return english ? key : objectLabels.get(key) ?? key;
+  }).join(', ');
+}
+
 export function query(form: FormData, visual: boolean) {
   const params = scope(form, visual);
   params.set('limit', String(form.get('limit')));
@@ -64,7 +73,7 @@ export function query(form: FormData, visual: boolean) {
       if (!value) continue;
       const parts = value.split(',').map(part => part.trim());
       if (parts.length > 32 || parts.includes('')) throw new SearchError(invalid);
-      params.set(key, parts.join(','));
+      params.set(key, (key === 'object' ? parts.map(part=>objectKeys.get(part) ?? part) : parts).join(','));
     }
   }
   return params;
@@ -180,7 +189,7 @@ export function page(raw: unknown, params: URLSearchParams, visual: boolean, sna
   if (visual) {
     check(q.text === params.get('text') && text(q.encoderText) && count(q.bodyTokens) && q.bodyTokens <= 63 &&
       q.maxBodyTokens === 63 && q.threshold === Number(params.get('threshold')) && data.returnedItems === items.length);
-    return { items, count:items.length, bound, next: '', used: indexSummary(data, ids, true),
+    return { items, count:items.length, unknown:0, bound, next: '', used: indexSummary(data, ids, true),
       applied: (t: Translate) => [range(t), t('장면 설명', 'Description') + ' ' + q.text,
         q.text !== q.encoderText && t('인코더 입력', 'Encoder input') + ' ' + q.encoderText,
         t('본문 토큰', 'Body tokens') + ' ' + q.bodyTokens + '/63 · ' + t('최소 유사도', 'Minimum similarity') + ' ' + q.threshold +
@@ -194,7 +203,7 @@ export function page(raw: unknown, params: URLSearchParams, visual: boolean, sna
   check(q.includeUnplaced === (params.get('includeUnplaced') === 'true'));
   for (const key of keys) check(sameList(q[key], params.get(key)?.split(',') ?? []));
   bound.set('snapshotId', id);
-  return { items, count:data.knownCount + data.unplacedCount, bound, next: next ?? '', used: null,
+  return { items, count:data.knownCount + data.unplacedCount, unknown:data.unplacedCount, bound, next: next ?? '', used: null,
     applied: (t: Translate) => [range(t), keys.map(key => t(...filters[key]) + ' ' + (params.get(key) || '—')).join(' · '),
       t('시각 미확인 포함', 'Include unknown times') + ' ' + (q.includeUnplaced ? t('예','Yes') : t('아니오','No')) +
       ' · ' + t('페이지 한도', 'Page limit') + ' ' + limit,

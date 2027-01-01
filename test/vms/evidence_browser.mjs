@@ -73,6 +73,7 @@ async function select(page,input,visual,duration=false) {
     await page.locator(p+'Threshold').fill('-1');
   } else {
     await page.locator(p+'Object').fill('ball');
+    if(!await page.locator(p+'Track').isVisible())await page.locator(p+'Form .search-extra > summary').click();
     await page.locator(p+'Track').fill('track-ui');
   }
   await page.locator(p+'Channels').selectOption('9001');

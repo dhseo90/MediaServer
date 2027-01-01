@@ -236,11 +236,18 @@ async function pages(page,input,dir) {
   await page.locator('#opsSearchChannels').selectOption('9001');
   await page.locator('#opsSearchStart').fill(stamp(input.anchor));
   await page.locator('#opsSearchEnd').fill(stamp(input.anchor+60000));
-  await page.locator('#opsSearchObject').fill('ball');
+  const object=page.locator('#opsSearchObject');
+  for(const button of ['Cancel','ToVisual','Refresh','Event'])assert.equal(await page.locator('#opsSearch'+button).isVisible(),false,button);
+  assert.equal(await page.locator('#opsSearchSubmit').innerText(),'검색');
+  assert.equal(await page.locator('#opsSearchForm [data-time-preset]').evaluateAll(nodes=>new Set(nodes.map(n=>n.offsetTop)).size),1);
+  await object.fill('person');
+  await object.blur();
+  assert.equal(await object.inputValue(),'사람');
+  await object.fill('ball');
   const advanced=page.locator('#opsSearchForm details.search-extra');
   assert.equal(await advanced.count(),1,'advanced search filters need a disclosure');
   assert.equal(await advanced.evaluate(el=>el.open),false);
-  await advanced.locator('summary').click();
+  await advanced.locator(':scope > summary').click();
   await page.locator('#opsSearchTrack').fill('track-pages');
   await page.locator('#opsSearchLimit').selectOption('20');
   const error=await interrupt(page,false,input);
@@ -262,6 +269,24 @@ async function pages(page,input,dir) {
   const decoded=await checkWorkspacePlayback(page,false,last,0,input);
   const files=await capture(page,dir,false);
   const old=await page.locator('#opsSearchRows video').elementHandle();
+  // 같은 ID의 이름만 바꾼 상태 응답으로 재생 중 상세의 최신화를 확인한다.
+  await old.evaluate(v=>{v.loop=true;return v.play();});
+  await page.locator('#opsSearchRows [data-play-original]').waitFor({state:'hidden'});
+  const name='새 카메라 이름';
+  await page.route(match('status'),async route=>{
+    const response=await route.fetch(),dto=await response.json();
+    dto.channels.find(c=>c.channelId==='9001').displayName=name;
+    await route.fulfill({response,json:dto});
+  },{times:1});
+  await page.locator('#opsSearchRefresh').click();
+  const selected=page.locator('#opsSearchRows [data-hit-id][aria-pressed="true"]');
+  await selected.getByText(name,{exact:true}).waitFor();
+  assert.equal(await selected.getAttribute('data-hit-id'),last.body.items[0].id);
+  assert((await page.locator('#opsSearchRows h3').innerText()).startsWith(name+' · '));
+  assert(await old.evaluate(v=>v===document.querySelector('#opsSearchRows video') && !v.paused && v.isConnected));
+  await page.locator('#opsSearchRefresh').click();
+  await selected.getByText('UI Fulltest Sample H264',{exact:true}).waitFor();
+  assert((await page.locator('#opsSearchRows h3').innerText()).startsWith('UI Fulltest Sample H264 · '));
   await page.locator('a[href="#opsVisualTitle"]:visible').click();
   await page.locator('#opsVisualForm').waitFor();
   assert(await old.evaluate(v=>!v.isConnected && v.paused && !v.getAttribute('src')), 'inactive search retained its player');
@@ -300,7 +325,11 @@ async function scenes(page,input,dir) {
   const scene=await listing(page,true,'Submit',input),{body,applied}=scene;
   assert.equal(body.appliedQuery.text,'A moving ball');
   assert(applied.includes('A moving ball') && body.items.length>0);
-  const used=await page.locator('#opsVisualUsedIndex').innerText();
+  const usedIndex=page.locator('#opsVisualUsedIndex');
+  assert.equal(await usedIndex.isVisible(),false);
+  await usedIndex.locator('..').locator('summary').click();
+  await usedIndex.waitFor();
+  const used=await usedIndex.innerText();
   assert(body.index.instanceId && used.includes(body.index.instanceId));
   for (const hit of body.items) assert(hit.channelId==='9001' && hit.kind==='representative-frame' && Number.isFinite(hit.score));
   // 작성기가 앵커부터 30fps 120장을 기록한다. 1초 간격이면 순위와 무관하게 네 원본만 남는다.

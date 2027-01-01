@@ -160,6 +160,7 @@ export async function openRecordingSearch(page,url){
 
 export async function refreshVisualIndex(page){
   if(!await page.locator('#opsVisualRefresh').isVisible())await page.locator('a[href="#opsVisualTitle"]:visible').click();
+  if(!await page.locator('#opsVisualRefresh').isVisible())await page.locator('#opsVisualForm .search-extra > summary').click();
   const [response]=await Promise.all([recordingResponse(page,visualStatus),page.locator('#opsVisualRefresh').click()]);
   assert.equal(response.status(),200);
   assert.equal(response.url(),new URL(visualStatus,page.url()).href);
@@ -223,7 +224,7 @@ async function submit(page, test, input) {
   await page.locator('#opsSearchEnd').fill(local(input.anchor + 60000));
   await page.locator('#opsSearchObject').fill('ball');
   const extra=page.locator('#opsSearchForm details.search-extra');
-  if(!await extra.evaluate(el=>el.open))await extra.locator('summary').click();
+  if(!await extra.evaluate(el=>el.open))await extra.locator(':scope > summary').click();
   await page.locator('#opsSearchTrack').fill('track-ui');
   return submitQuery(page,test,input);
 }
@@ -345,6 +346,7 @@ async function exact(page, batch, index, input) {
     return !v.paused && !v.error && v.currentTime >= time + 0.1 && v.getVideoPlaybackQuality().totalVideoFrames > frames;
   }, {selector:player,time:before.time,frames:before.frames});
   const advanced = await video.evaluate(v => v.currentTime);
+  assert.equal(await page.locator(play).isVisible(),false,'playing original must not offer a second play action');
   return {sample:expected*30, before, advanced, range:transfer.headers()['content-range'], seekUrl:response.url()};
 }
 
@@ -542,6 +544,8 @@ async function evictedSelection(page, test, input, record) {
   }
   for (let i=0; i<7; ++i) await issue();
   const valid = await exact(page,batch,1,input);
+  await page.locator(player).press('Space');
+  await page.locator(play).waitFor();
   await issue();
   record('boundary',{snapshotId:batch.snapshot,hitId:hit.id,issued,valid});
 
@@ -668,7 +672,11 @@ async function layout(page, batch, width, language, theme, index, dir) {
   assert.equal(await selected.getAttribute('data-hit-id'), batch.items[index].id);
   const heading = page.locator(detail + ' h3');
   await heading.filter({hasText:'UI Fulltest Sample H264'}).waitFor();
+  if (!await page.locator(player).evaluate(v=>v.paused)) await page.locator(player).press('Space');
+  await page.locator(play).waitFor();
   assert.equal(await page.locator(play).innerText(),language === 'en' ? 'Play original' : '원본 재생');
+  assert.equal(await page.locator(detail+' [data-evidence-create="v1"]').innerText(),language==='en'?'Preserve as evidence':'증거로 보존');
+  assert.equal(await page.locator(detail+' [data-evidence-create="A"]').isVisible(),false);
   const panel = page.locator(detail);
   const technical=panel.locator('.search-technical');
   if(!await technical.evaluate(el=>el.open))await technical.locator('summary').click();
@@ -778,6 +786,8 @@ async function deniedViewer(context, base, test, urls, input) {
 async function checkSearchLogout(page, test, latest, input, record) {
   const base = new URL(test.route,page.url()).origin;
   await page.locator('#opsSearchStatus').getByText('Known time 2 · Unknown time 0 · This page 2', {exact:true}).waitFor();
+  assert.equal(await page.locator('.search-titlebar span').innerText(),'Results 2');
+  assert.equal(await page.locator('#opsSearchNext').isVisible(),false);
   await select(page,latest,0);
   const logout = await page.context().request.post(base + '/logout',{headers:{Origin:base},maxRedirects:0});
   record('logout',{status:logout.status()});

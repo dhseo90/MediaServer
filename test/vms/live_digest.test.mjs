@@ -201,3 +201,24 @@ if(process.env.VMS_LIVE_DIGEST_BROWSER==='1') test('제품 라이브 DOM 결함 
     }
   }finally{await browser.close();}
 });
+
+test('선택마다 두 운영 이벤트와 시청자 하나의 이름·시각·상세·비노출을 대조한다',async()=>{
+  const {assertConsoleEvents}=await import('../../scripts/internal/current_feature_registry.mjs');
+  const seeds=['9001','9002'].map((channelId,i)=>({channelId,id:'event-'+i,updateTime:1700000000010+i}));
+  const row=(i,ops)=>{
+    const {channelId:view,id:fixtureEvent,updateTime}=seeds[i];
+    const href=ops?'/ops/events#channel='+view+'&eventId='+fixtureEvent+'&updateTime='+updateTime:
+      '/client/events#view='+view+'&event='+fixtureEvent;
+    return {view,fixtureEvent,updateTime,href,lang:i?'en':'ko',title:i?'Person detected':'사람 감지',
+      text:i?'UI Fulltest VA Visual Matrix':'UI Fulltest Playback',visible:true,nonExposure:true,otherEventPresent:false};
+  };
+  const events=[[row(0,true),row(1,true)],[row(0,true),row(1,true)]];
+  const args=[events,row(0,false),row(1,false),seeds,seeds,['9001','9002']];
+  assertConsoleEvents(...args);
+  for(const alter of [a=>a[0][1].pop(),a=>a[0][0].reverse(),a=>a[0][0][1].updateTime++,
+    a=>a[0][1][1].href+='&extra=1',a=>a[0][1][0].text='Live camera 1',a=>a[0][0][0].visible=false,
+    a=>a[1].title='person',a=>a[1].otherEventPresent=true,a=>a[2].nonExposure=false,
+    a=>a[2].fixtureEvent='event-0',a=>a[1].href=a[0][0][0].href]){
+    const copy=structuredClone(args);alter(copy);assert.throws(()=>assertConsoleEvents(...copy));
+  }
+});

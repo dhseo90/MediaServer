@@ -63,6 +63,10 @@ try{
   if(live){
     const rows=await checkLive(browser,handle,feature('VMS-LIVE'),isolate,localIce.port,true,input);
     assert.equal(rows.length,2);
+    const {assertConsoleEvents}=await import('../../scripts/internal/current_feature_registry.mjs');
+    const [viewer,ops]=rows;
+    assertConsoleEvents(ops.normal.events,viewer.normal.events,ops.normal.previewEvents,
+      viewer.boundary.eventSeeds,ops.boundary.eventSeeds,ops.normal.frames.map(f=>f.view));
     await checkLiveLayouts(browser,handle,isolate,localIce.port);
   }else{
     const workspace=await checkWorkspace(browser,handle,feature('VMS-SEARCH'),isolate,input,directory);

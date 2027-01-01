@@ -356,7 +356,7 @@ export function checkWorkspace(sample,route,width,theme,assessContrast=true){
     }
     if(width<=390 && ['button','label','a','h1','h2','h3','status'].includes(row.kind) && row.width>0)
       assert(row.content<=row.width+1 || row.textOverflow==='ellipsis' || ['auto','scroll'].includes(row.overflow),
-        'unexpected text overflow');
+        'unexpected text overflow '+JSON.stringify({route,width,kind:row.kind,box:row.box,overflow:row.overflow,content:row.content}));
   }
   const collisions=[];
   for(const i of frames)for(const j of frames){
@@ -451,7 +451,11 @@ export async function checkShell(browser, handle, feature, isolateContext) {
         }
         assert.notEqual(boundary[0].background, boundary[1].background, 'theme control did not change shell paint');
         if (role === 'admin') {
-          assert.equal(await page.locator(test.control).innerText(), '관리자 클라이언트 미리보기');
+          const preview = page.locator(test.control);
+          assert.equal(await preview.innerText(), '미리보기');
+          for (const attribute of ['title','aria-label']) {
+            assert.equal(await preview.getAttribute(attribute), '관리자 클라이언트 미리보기');
+          }
           visits.push(await follow(page, test.control, base, '/client/live'));
           assert.equal(await page.locator('body').getAttribute('data-client-preview'), 'true');
           await menu(page, clientLinks, '/client/live');

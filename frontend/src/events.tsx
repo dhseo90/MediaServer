@@ -8,14 +8,14 @@ type Row = {eventId:string; channelId:string; updateTime:number; timeBasis?:stri
   snapshotPath?:string; clipPath?:string; status?:string};
 type Review = {event?:Row; review?:{reviewStatus?:string; classification?:string}};
 type Page = {state:'loading'|'error'|'closed'} | {state:'ready';items:Row[];reviews:Review[];
-  evidence:string;offset:number;more:boolean;reviewError:boolean};
+  evidence:string;offset:number;more:boolean;reviewError:boolean;requested?:Pick<Row,'channelId'|'eventId'|'updateTime'>};
 type Host = HTMLElement & {page?:Page};
 type FileItem = {kind:'original'|'clip';segmentId:string};
 type State = 'loading'|'ready'|'missing'|'error'|'denied';
 type Preview = {eventMs?:number;url:string;image:boolean;channel:string;owner:AbortController};
 type Label = (ko:string,en:string)=>string;
 const byId = (id:string) => document.getElementById(id);
-const keyOf = (row:Row) => JSON.stringify([row.eventId,row.channelId,row.updateTime]);
+const keyOf = (row:Pick<Row,'channelId'|'eventId'|'updateTime'>) => JSON.stringify([row.eventId,row.channelId,row.updateTime]);
 const valid = (row:Row) => Boolean(row.eventId && row.channelId && Number.isSafeInteger(row.updateTime));
 const params = (row:Row) => new URLSearchParams({eventId:row.eventId,channelId:row.channelId,updateTime:String(row.updateTime)});
 const media = '/ops/api/events/media?';
@@ -182,7 +182,14 @@ function Desk({host}:{host:Host}) {
   const [selected,select]=useState<Row|null>(null);
   const trigger=useRef<HTMLButtonElement|null>(null);
   useLayoutEffect(()=>{
-    const update=()=>{select(null);setPage(host.page || {state:'error'});};
+    const update=()=>{
+      const next=host.page || {state:'error'};
+      const matches=next.state==='ready' && next.requested
+        ? next.items.filter(row=>valid(row) && keyOf(row)===keyOf(next.requested!)) : [];
+      trigger.current=null;
+      setPage(next);
+      select(matches.length===1?matches[0]:null);
+    };
     host.addEventListener('event-page',update);
     update();
     return ()=>host.removeEventListener('event-page',update);

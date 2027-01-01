@@ -1278,6 +1278,28 @@ function evidenceSelection(rows,s,log){
   assert.equal(at,requests.length,'unexpected evidence exchange');
 }
 
+// 운영 목록은 두 선택에서 모두 두 채널을 보인다. 시청자와 미리보기는 선택 채널만 허용한다.
+export function assertConsoleEvents(lists,viewer,preview,viewerSeeds,opsSeeds,views) {
+  const names=['UI Fulltest Playback','UI Fulltest VA Visual Matrix'];
+  const check=(v,seed,i,ops)=>{
+    const view=views[i];
+    const {id,channelId,updateTime}=seed;
+    assert(channelId===view && Number.isSafeInteger(updateTime) && updateTime>0);
+    const href=ops?'/ops/events#'+new URLSearchParams({channel:channelId,eventId:id,updateTime:String(updateTime)}):
+      '/client/events#'+new URLSearchParams({view,event:id});
+    assert(v?.view===view && v.fixtureEvent===id && v.href===href && v.updateTime===updateTime &&
+      v.text===names[i] && ['ko','en'].includes(v.lang) && v.title===(v.lang==='en'?'Person detected':'사람 감지') &&
+      v.visible===true && v.nonExposure===true && v.otherEventPresent===false,'wrong live event or audience');
+  };
+  assert.equal(lists.length,2);
+  for(const list of lists) {
+    assert(Array.isArray(list) && list.length===2);
+    for(const [i,item] of list.entries())check(item,opsSeeds[i],i,true);
+  }
+  check(viewer,viewerSeeds[0],0,false);
+  check(preview,opsSeeds[1],1,false);
+}
+
 export function compareDurationScreenCases(id,rows,s,owners){
   const key=screenDurationOwner(id);
   const role=(r,suffix,role)=>r?.id===key+'-'+suffix && r.role===role && r.result==='PASS' && hashPattern.test(r.oracleSha256);
@@ -1374,13 +1396,12 @@ export function compareDurationScreenCases(id,rows,s,owners){
       e.filter(v=>v.status===403).length>=3 && new Set(b.normal.frames.map(f=>f.view)).size===2 &&
       b.boundary.retired.length>=3 && b.boundary.retired.every(r=>r.deleteRequested && r.staleIceStatus===404));
     const [first,second]=b.normal.frames;
-    const event=(v,owner,i)=>v?.view===b.normal.frames[i].view && v.fixtureEvent===owner.boundary.eventSeeds[i].id &&
-      v.text==='Live camera '+(i+1) && v.visible===true && v.otherEventPresent===false;
+    assertConsoleEvents(b.normal.events,n.events,b.normal.previewEvents,q.eventSeeds,b.boundary.eventSeeds,
+      b.normal.frames.map(frame=>frame.view));
     assert(first.view==='9001' && n.frames.view===first.view && n.frames.fileSha256===first.fileSha256 &&
       first.fileSha256!==second.fileSha256 && b.normal.frames.every((v,i)=>v.source?.file===
         ['sample_h264.mp4','va_four_scene_sample.mp4'][i] && v.source.sha256===v.fileSha256 &&
-        v.source.activeTaps>0 && b.normal.viewIds.includes(v.view) && event(b.normal.events[i],b,i)) &&
-      event(n.events,a,0) && event(b.normal.previewEvents,b,1) &&
+        v.source.activeTaps>0 && b.normal.viewIds.includes(v.view)) &&
       n.detail==='/client/events#'+new URLSearchParams({view:first.view,event:q.eventSeeds[0].id}) &&
       n.back==='/client/live#view='+first.view,'wrong assigned camera or selected event');
     const denied='/client/api/views/'+second.view;

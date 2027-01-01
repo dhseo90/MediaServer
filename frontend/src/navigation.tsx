@@ -15,6 +15,18 @@ function NavigationToggle({ header, nav, breakpoint }: {
   breakpoint: MediaQueryList;
 }) {
   const english = useEnglish();
+  useLayoutEffect(() => {
+    const preview = nav.closest('body.ops-shell') && nav.querySelector<HTMLAnchorElement>('a[href="/client/live"]');
+    const caption = preview?.querySelector('span');
+    if (!preview || !caption) return;
+    const admin = !!nav.querySelector('a[href="/ops/users"][data-admin-only]');
+    const full = admin ? (english ? 'Client Preview as admin' : '관리자 클라이언트 미리보기')
+      : (english ? 'Client Preview' : '클라이언트 미리보기');
+    preview.dataset.i18nSkip = '';
+    preview.title = full;
+    preview.setAttribute('aria-label', full);
+    caption.textContent = english ? 'Preview' : '미리보기';
+  }, [nav, english]);
   const button = useRef<HTMLButtonElement>(null);
   const pendingFocus = useRef<'button' | 'link' | undefined>(undefined);
   const [compact, setCompact] = useState(breakpoint.matches);

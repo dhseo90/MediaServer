@@ -1,5 +1,6 @@
 // 파일 용도: 소유한 파일 소스의 실제 WebRTC 영상, 채널별 이벤트 및 시청 종료를 두 제품 역할에서 관측한다.
 import {captureConsole} from './console_capture.mjs';
+import {consoleAppearance} from './ui_observation.mjs';
 import {fixtureViewerScopes} from '../../scripts/internal/feature_observations.mjs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -118,6 +119,25 @@ function fixtures(runtime, role) {
   });
   assert.equal(selected[0].view, runtime.auth.defaultViewId);
   return selected;
+}
+
+function exactOpsFixture(runtime,cameras) {
+  const [first,second]=cameras.map(camera=>camera.event);
+  const eventId='vms-live-'+runtime.runId+'-shared';
+  const updateTime=Math.max(first.updateTime,second.updateTime)+1000;
+  const scenario='Owned loading gate record';
+  const competitor='Owned competing gate record';
+  const unauthorized='vms-live-'+runtime.runId+'-out-of-scope';
+  const event={...second,eventId,updateTime,scenarioName:scenario};
+  // 저장 페이지 경계를 만들되 허용 채널의 최근 6건과 처리 요약은 오염시키지 않는다.
+  const outside={...first,channelId:'outside-ops-live',sourceId:'outside-ops-live',streamId:'outside-ops-live'};
+  const older=Array.from({length:500},(_,i)=>({...outside,eventId:eventId+'-older-'+i,
+    updateTime:updateTime-86400000+i}));
+  const rows=[...older,event,{...second,eventId,updateTime:updateTime-1,scenarioName:competitor},
+    {...first,eventId,updateTime,scenarioName:competitor},
+    {...first,eventId:unauthorized,channelId:'outside-ops-live',sourceId:'outside-ops-live',updateTime:updateTime+1}];
+  fs.appendFileSync(runtime.eventStoragePath,rows.map(row=>JSON.stringify(row)).join('\n')+'\n',{mode:0o600});
+  return {event,scenario,competitor,unauthorized};
 }
 
 const loopback = new Set(['127.0.0.1','::1']);
@@ -491,6 +511,11 @@ async function selectedEvents(surface, context, base, camera, other) {
     return node.contains(element);
   }), 'selected camera event is obscured');
   const language=await surface.locator('html').getAttribute('lang');
+  assert.equal(await surface.locator('.live-dock-event-head h3').innerText(),
+    language==='en'?'Recent events for '+camera.name:camera.name+' 최근 이벤트');
+  const liveHeading=surface.getByRole('heading',{name:language==='en'?'Live':'라이브',exact:true});
+  assert(await liveHeading.evaluate(h=>h.getBoundingClientRect().width<=1 && getComputedStyle(h).overflow==='hidden'),
+    'viewer Live heading must remain accessible and visually hidden');
   const row=card.locator('..').locator('..');
   assert.equal(await card.textContent(),language==='en'?'Person detected':'사람 감지');
   assert.equal(await row.locator('.live-event-camera').innerText(),camera.name);
@@ -502,8 +527,13 @@ async function selectedEvents(surface, context, base, camera, other) {
     {hour:'2-digit',minute:'2-digit',hour12:false,timeZone:timezone}));
   assert(!(await cards.locator('.live-event-camera').allTextContents()).includes(other.name));
   assert.equal(await cards.locator('a[href*="event=' + other.event.eventId + '"]').count(),0);
-  return {view:payload.view.viewId, fixtureEvent:camera.event.eventId, text:await card.textContent(), visible:await card.isVisible(),
-    otherEventPresent:payload.events.recent.some(e => e.eventId === other.event.eventId)};
+  assert.equal(await surface.locator('[data-ops-live-recording-strip],[data-ops-scene-photo],#liveDockEvents a[href^="/ops"]').count(),0);
+  const nonExposure=!(await row.innerText()).includes(camera.event.scenarioName);
+  assert(nonExposure,'viewer live event exposes scenario details');
+  return {view:payload.view.viewId,fixtureEvent:camera.event.eventId,href:target,text:await row.locator('.live-event-camera').innerText(),
+    title:await card.textContent(),lang:language,updateTime:camera.event.updateTime,visible:await card.isVisible(),
+    nonExposure,
+    otherEventPresent:payload.events.recent.some(e=>e.eventId===other.event.eventId)};
 }
 
 export async function observeStart(page, camera, action) {
@@ -566,6 +596,96 @@ async function openLiveTools(page) {
   return async()=>{if(await menu.evaluate(node=>node.open))await menu.locator('summary').click();};
 }
 
+async function liveTileGeometry(page) {
+  return page.locator('.client-live-video-grid').evaluate(grid=>{
+    const tiles=[...grid.querySelectorAll('[data-tile]')];
+    const [topLeft,topRight,bottomLeft]=tiles.map(tile=>tile.getBoundingClientRect());
+    const background=node=>getComputedStyle(node).backgroundColor.match(/[\d.]+/g).map(Number);
+    return {
+      row:Number.parseFloat(getComputedStyle(grid).rowGap),
+      column:Number.parseFloat(getComputedStyle(grid).columnGap),
+      separation:[topRight.left-topLeft.right,bottomLeft.top-topLeft.bottom],
+      tiles:tiles.map(tile=>{
+        const stage=tile.querySelector('.tile-stage');
+        const video=stage.querySelector('video');
+        const head=stage.querySelector('.tile-head');
+        const bounds=video.getBoundingClientRect();
+        const label=head.getBoundingClientRect();
+        return {backgrounds:[tile,stage,video].map(background),label:background(head),height:label.height,
+          overlay:Math.abs(label.bottom-bounds.bottom)<1 && label.top>=bounds.top};
+      }),
+    };
+  });
+}
+
+async function readLiveDensities(page) {
+  await page.locator('#liveSaveLayoutPreference[data-layout-loaded="true"]').waitFor();
+  await page.locator('#liveGridSize').selectOption('4');
+  const close=await openLiveTools(page);
+  const select=page.locator('#liveDensity');
+  await select.selectOption('comfortable');
+  const comfortable=await liveTileGeometry(page);
+  await select.selectOption('compact');
+  const compact=await liveTileGeometry(page);
+  await close();
+  return {comfortable,compact};
+}
+
+function inspectLiveDensities({comfortable,compact},route,theme) {
+  const defects=[];
+  if (![comfortable.row,comfortable.column,compact.row,compact.column].every(Number.isFinite) ||
+      !(comfortable.row>compact.row && comfortable.column>compact.column)){
+    defects.push(`${route} ${theme}: comfortable ${comfortable.row}/${comfortable.column}px, compact ${compact.row}/${compact.column}px`);
+  }
+  for(const {row,column,separation,tiles} of [comfortable,compact]){
+    if (Math.abs(separation[0]-column)>0.5 || Math.abs(separation[1]-row)>0.5 ||
+        tiles.some(t=>!t.overlay || t.height!==tiles[0].height || t.height<=0 || t.height>36 ||
+          t.backgrounds.some(rgb=>rgb.slice(0,3).some(component=>component>16)) ||
+          t.label.slice(0,3).some(component=>component>24))){
+      defects.push(`${route} ${theme}: unexpected tile geometry ${JSON.stringify({row,column,separation,tiles})}`);
+    }
+  }
+  return defects;
+}
+
+async function verifyDensityPersistence(page,base,geometries) {
+  const grid=page.locator('.client-live-video-grid');
+  const read=async()=>grid.evaluate(node=>[getComputedStyle(node).rowGap,getComputedStyle(node).columnGap].map(Number.parseFloat));
+  for(const [density,other] of [['compact','comfortable'],['comfortable','compact']]){
+    const close=await openLiveTools(page);
+    await page.locator('#liveDensity').selectOption(density);
+    await close();
+    const expected=[geometries[density].row,geometries[density].column];
+    assert.deepEqual(await read(),expected);
+    const [saved]=await Promise.all([
+      page.waitForResponse(r=>r.url()===base+'/client/api/preferences/live-layout' && r.request().method()==='PUT'),
+      page.locator('#liveSaveLayoutPreference').click(),
+    ]);
+    assert.equal(saved.status(),200);
+    assert.equal(saved.request().postDataJSON().workspaceLayout.density,density);
+    assert.equal((await saved.json()).saved,true);
+    await page.evaluate(value=>localStorage.setItem('mediaServerClientLiveDensity',value),other);
+    await page.reload();
+    await page.locator('#liveSaveLayoutPreference[data-layout-loaded="true"]').waitFor();
+    assert.equal(await grid.getAttribute('data-density'),density);
+    assert.deepEqual(await read(),expected);
+  }
+}
+
+async function tileActionLabels(page,current) {
+  const language=await page.locator('html').getAttribute('lang');
+  const names=language==='en' ? [current==='play'?'Play tile 1':'Stop tile 1','Clear tile 1']
+    : [current==='play'?'타일 1 재생':'타일 1 정지','타일 1 비우기'];
+  const controls=page.locator(tile);
+  for(const [index,icon] of [current,'clear'].entries()){
+    const button=controls.getByRole('button',{name:names[index],exact:true});
+    assert.equal(await button.getAttribute('title'),names[index]);
+    const glyph=button.locator('[aria-hidden="true"][data-icon="'+icon+'"]');
+    assert.equal(await glyph.count(),1);
+    assert(glyph && (await glyph.boundingBox())?.width>0,'drawn tile icon '+icon);
+  }
+}
+
 async function overlay(surface, camera) {
   const toggle = surface.locator('#liveInfoOverlayToggle');
   const panel = surface.locator(tile + ' [data-role="info-overlay"]');
@@ -612,6 +732,7 @@ async function viewer(page, context, admin, base, test, cameras) {
   await site.press('Enter'); await source.waitFor();
   const session = await observeStart(page, first, () => source.press('Enter'));
   const frames = {...await playing(page, first),source:await playingSource(admin,base,first)};
+  await tileActionLabels(page,'stop');
   const originalTrack = await page.locator(tile + ' video').evaluateHandle(video => video.srcObject.getVideoTracks()[0]);
   const layouts = [];
   try {
@@ -761,8 +882,60 @@ async function logoutPlaying(page,context,admin,base,camera,control) {
 }
 
 // 촬영 행의 파일 바이트와 선택 채널의 실제 녹화 구간을 각각 독립 입력에 대조한다.
+function opsEventLink(event) {
+  return '/ops/events#'+new URLSearchParams({channel:event.channelId,eventId:event.eventId,updateTime:String(event.updateTime)});
+}
+
+async function operatingEvents(page,cameras) {
+  const rows=page.locator('#liveDockEvents .live-dock-event');
+  const fixtures=cameras.map(camera=>({camera,href:opsEventLink(camera.event)}));
+  const language=await page.locator('html').getAttribute('lang');
+  const timeZone=await page.evaluate(()=>Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const observed=[];
+  for(const {camera,href} of fixtures){
+    const row=rows.filter({has:page.locator('a[href="'+href+'"]')});
+    await row.waitFor();
+    assert.equal(await row.locator('.live-event-camera').innerText(),camera.name);
+    const time=row.locator('time');
+    const expectedTime=new Date(camera.event.updateTime);
+    assert.equal(await time.getAttribute('datetime'),expectedTime.toISOString());
+    assert.equal(await time.innerText(),expectedTime.toLocaleTimeString(language==='en'?'en-GB':'ko',
+      {hour:'2-digit',minute:'2-digit',hour12:false,timeZone}));
+    const title=await row.locator('strong').innerText();
+    assert.equal(title,language==='en'?'Person detected':'사람 감지');
+    const competitor=cameras.find(item=>item.view!==camera.view);
+    const nonExposure=!(await row.innerText()).includes(camera.event.scenarioName);
+    const otherEventPresent=Boolean(competitor && (await row.locator('a').getAttribute('href')).includes(competitor.event.eventId));
+    assert(nonExposure && !otherEventPresent);
+    observed.push({view:camera.view,fixtureEvent:camera.event.eventId,href,text:await row.locator('.live-event-camera').innerText(),
+      title,lang:language,updateTime:camera.event.updateTime,visible:await row.isVisible(),nonExposure,otherEventPresent});
+  }
+  const dates=await rows.locator('time').evaluateAll(nodes=>nodes.map(node=>Date.parse(node.dateTime)));
+  assert.deepEqual(dates,[...dates].sort((a,b)=>b-a));
+  return observed;
+}
+
+async function openOperatingEvent(page,base,event,scenario,competitor) {
+  const href=opsEventLink(event);
+  const detail=page.locator('.event-detail');
+  const [response]=await Promise.all([
+    page.waitForResponse(r=>{
+      const url=new URL(r.url());
+      return url.origin===base && url.pathname==='/ops/api/recordings/event-files' &&
+        url.searchParams.get('eventId')===event.eventId && url.searchParams.get('channelId')===event.channelId &&
+        url.searchParams.get('updateTime')===String(event.updateTime);
+    }),
+    page.locator('#liveDockEvents a[href="'+href+'"]').click(),
+  ]);
+  await page.waitForURL(base+href);
+  await detail.waitFor();
+  assert([200,404].includes(response.status()));
+  assert((await detail.innerText()).includes(scenario));
+  if(competitor) assert(!(await detail.innerText()).includes(competitor));
+}
+
 async function verifyConsoleMedia(page,context,base,camera,input) {
-  const href='/client/events#'+new URLSearchParams({view:camera.view,event:'desk-both'});
+  const href=opsEventLink({channelId:camera.event.channelId,eventId:'desk-both',updateTime:input.anchor+1000});
   const image=page.locator('.live-dock-event:has(a[href="'+href+'"]) [data-ops-scene-photo]');
   await image.waitFor();
   const bytes=await image.evaluate(async img=>{
@@ -771,7 +944,7 @@ async function verifyConsoleMedia(page,context,base,camera,input) {
     return Array.from(new Uint8Array(await (await fetch(img.src)).arrayBuffer()));
   });
   assert.equal(digest(Buffer.from(bytes)),input.snapshot,'displayed photo differs from the event JPEG');
-  const textHref='/client/events#'+new URLSearchParams({view:camera.view,event:camera.event.eventId});
+  const textHref=opsEventLink(camera.event);
   const textRow=page.locator('.live-dock-event:has(a[href="'+textHref+'"])');
   assert.equal(await textRow.count(),1);
   assert.equal(await textRow.locator('img,.ops-scene-slot:not([hidden])').count(),0);
@@ -803,7 +976,7 @@ async function verifyConsoleMedia(page,context,base,camera,input) {
   return image;
 }
 
-async function monitor(page, context, admin, base, test, cameras, flow, captureInput) {
+async function monitor(page, context, admin, base, test, cameras, flow, captureInput, exactFixture) {
   await page.locator('#liveGridSize').selectOption('1');
   const channels = page.locator(test.control);
   await channels.first().waitFor();
@@ -818,7 +991,7 @@ async function monitor(page, context, admin, base, test, cameras, flow, captureI
     assert.equal(await page.locator('[data-vms-ops-live] iframe').count(),0);
     assert.equal(await button.getAttribute('aria-selected'), 'true');
     frames.push({...await playing(page, camera),source:await playingSource(admin,base,camera)});
-    events.push(await selectedEvents(page, context, base, camera, cameras[1-index]));
+    events.push(await operatingEvents(page,cameras));
     if (sessions.length) retired.push(await releasedLive(context, base, sessions.at(-1)));
     sessions.push(session);
   }
@@ -827,7 +1000,7 @@ async function monitor(page, context, admin, base, test, cameras, flow, captureI
     await page.locator('[data-tile="1"]').click();
     const other=await observeStart(page,cameras[0],()=>page.locator('[data-source-view="'+cameras[0].view+'"]').click());
     await playing(page,cameras[0]);
-    await selectedEvents(page,context,base,cameras[0],cameras[1]);
+    await operatingEvents(page,cameras);
     const image=await verifyConsoleMedia(page,context,base,cameras[0],captureInput);
     await captureConsole(page,'ops-live');
     const access=url=>url.pathname==='/ops/api/events/media' && url.searchParams.get('kind')==='access' &&
@@ -843,8 +1016,40 @@ async function monitor(page, context, admin, base, test, cameras, flow, captureI
     await releasedLive(context,base,other);
     await page.locator('[data-tile="0"]').click();
   }
+  await tileActionLabels(page,'stop');
   await page.locator('[data-tile="0"] [data-action="toggle-playback"]').click();
   retired.push(await releasedLive(context, base, sessions.at(-1)));
+  assert.equal(await page.locator(tile).getAttribute('data-view-id'),cameras[1].view);
+  await tileActionLabels(page,'play');
+  if(exactFixture){
+    assert.equal(await page.locator('#liveDockEvents a[href*="'+exactFixture.unauthorized+'"]').count(),0);
+    await openOperatingEvent(page,base,exactFixture.event,exactFixture.scenario,exactFixture.competitor);
+    const missing=opsEventLink({...exactFixture.event,updateTime:exactFixture.event.updateTime+1});
+    // 같은 문서 이동에서도 이전 키의 상세를 버리고, 뒤로 가면 정확한 기록만 다시 연다.
+    const [changed]=await Promise.all([
+      page.waitForResponse(r=>{
+        const url=new URL(r.url());
+        return url.pathname==='/ops/api/events/status' && url.searchParams.get('eventId')===exactFixture.event.eventId;
+      }),page.goto(base+missing,{waitUntil:'domcontentloaded'}),
+    ]);
+    assert.equal(changed.status(),200);
+    await page.locator('.event-detail').waitFor({state:'detached'});
+    await page.locator('#eventDesk .event-columns').waitFor();
+    assert.equal(await page.locator('.event-detail').count(),0);
+    await page.goBack();
+    await page.locator('.event-detail').getByText(exactFixture.scenario,{exact:false}).first().waitFor();
+    await page.goForward();
+    await page.locator('.event-detail').waitFor({state:'detached'});
+    await page.reload();
+    await page.locator('#eventDesk .event-columns').waitFor();
+    assert.equal(await page.locator('.event-detail').count(),0);
+  }else{
+    const target=cameras[0].event;
+    await openOperatingEvent(page,base,target,target.scenarioName);
+  }
+  await page.goto(base+test.route);
+  await page.locator(test.control).first().waitFor();
+  await page.locator('#liveGridSize').selectOption('1');
   const afterClose = await resources(admin, base);
   assert.deepEqual(afterClose,{aliases:0,peers:0});
   // 실제 서버의 신규 세션 응답만 보류해 상위 메뉴가 늦은 ID의 반환까지 기다리는지 판독한다.
@@ -1019,6 +1224,25 @@ export async function checkLive(browser, handle, feature, isolateContext, localI
       assert(observed.every(r=>r.match && r.status===r.expected),JSON.stringify(observed));
     } finally {await anonymous.close();await viewerState.context.close();await operatorState.context.close();}
     if(checkDigests){
+      const densityDefects=[];
+      const viewerState=await roleContext(browser,runtime,'viewer',isolateContext);
+      try{
+        for(const [context,route] of [[viewerState.context,'/client/live'],[admin,'/ops/live']]){
+          const page=await context.newPage();
+          try{
+            await page.setViewportSize({width:1440,height:900});
+            await page.goto(base+route);
+            let geometries;
+            for(const theme of ['light','dark']){
+              await consoleAppearance(page,'en',theme);
+              geometries=await readLiveDensities(page);
+              densityDefects.push(...inspectLiveDensities(geometries,route,theme));
+            }
+            if(!densityDefects.length) await verifyDensityPersistence(page,base,geometries);
+          }finally{await page.close();}
+        }
+      }finally{await viewerState.context.close();}
+      assert.deepEqual(densityDefects,[],'Both Live routes must render distinct density spacing and a dark stage');
       const viewerPage=await admin.newPage();
       try {
         await viewerPage.setViewportSize({width:1440,height:900});
@@ -1052,6 +1276,7 @@ export async function checkLive(browser, handle, feature, isolateContext, localI
     assert.equal(config.status(), 200); assertLocalIceConfig(await config.json(), localIcePort);
     for (const test of cases) {
       const cameras = fixtures(runtime, test.role);
+      const exactFixture = test.role==='admin' && checkDigests ? exactOpsFixture(runtime,cameras) : undefined;
       let password;
       if (test.role==='viewer') {
         password = JSON.parse(handle.exactCaseEnv.MEDIA_SERVER_V390_UI_ROLE_SECRETS).roles.viewer;
@@ -1075,27 +1300,37 @@ export async function checkLive(browser, handle, feature, isolateContext, localI
         const errors = [];
         page.on('pageerror', e => errors.push(e.name));
         const polls = [];
+        let opsPolls=0, secondPage=false;
         page.on('request', r => {
           const p = new URL(r.url());
           if (r.method() === 'GET' && /^\/client\/api\/views\/[^/]+\/events$/.test(p.pathname) && p.search === '?limit=6') polls.push(p.pathname);
+          if (r.method()==='GET' && p.pathname==='/ops/api/events/status' &&
+              p.searchParams.get('limit')==='500' && !p.searchParams.has('channelId')) {
+            opsPolls++;
+            if(Number(p.searchParams.get('offset'))>=500)secondPage=true;
+          }
         });
         const entry = await page.goto(base + test.route, {waitUntil:'domcontentloaded'});
         assert(entry.status() === 200 && new URL(page.url()).pathname === test.route);
         console.log('Checking live role',role);
         const observation = role === 'viewer' ? await viewer(page,context,admin.request,base,test,cameras) :
-          await monitor(page,context,admin.request,base,test,cameras,flow,captureInput);
+          await monitor(page,context,admin.request,base,test,cameras,flow,captureInput,exactFixture);
         if (role === 'viewer') {
           await page.locator('nav.image-nav-tabs a[href="/client/dashboard"]').click();
           await page.waitForURL(base + '/client/dashboard');
         }
+        if(exactFixture)assert(secondPage,'second page of unfiltered Ops events was not read');
         const sampled = polls.length;
+        const sampledOps=opsPolls;
         assert(sampled > 1, 'repeated selected-view requests missing');
+        assert(role==='viewer'?sampledOps===0:sampledOps>1,'unscoped Ops feed must stay on the Ops route');
         await delay(5150);
         assert.equal(polls.length,sampled,'live event polling continued after leaving');
+        assert.equal(opsPolls,sampledOps,'Ops Live event polling continued after leaving');
         const after = await resources(admin.request,base);
         assert.deepEqual(after,before);
         assert.deepEqual(blocked,[]); assert.deepEqual(errors,[]);
-        observation.boundary.eventSeeds=cameras.map(({event})=>({id:event.eventId,
+        observation.boundary.eventSeeds=cameras.map(({event})=>({id:event.eventId,updateTime:event.updateTime,channelId:event.channelId,
           sha256:createHash('sha256').update(JSON.stringify(event)).digest('hex')}));
         observation.boundary.releasedSubscriptions = await releasedSubscriptions(admin.request,base);
         observation.boundary.subscription = {priorPolls:sampled, afterExit:polls.length - sampled, before, after};

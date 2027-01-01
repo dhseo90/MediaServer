@@ -5,11 +5,11 @@ import {SceneThumbnail} from './ops-scene-thumbnail';
 import { attachVideo, hitQuery, resolveTarget, type Batch, type Hit, type Phase, type Target } from './search-playback';
 import './search-detail.css';
 
-type Selection = { batch: Batch; hit: Hit; name:string; trigger: HTMLButtonElement };
+type Selection = { batch: Batch; hit: Hit; trigger: HTMLButtonElement };
 type Request = { original: boolean; serial: number };
 const messages: Record<Phase, [string, string]> = {
   loading: ['파일과 재생 위치를 확인하고 있습니다.', 'Checking the file and playback position.'],
-  exact: ['검색 위치로 이동했습니다. 재생을 눌러 확인하세요.', 'Reached the search position. Press play to review.'],
+  exact: ['검색 위치', 'Search position'],
   start: ['검색 위치를 확인할 수 없어 파일 처음부터 재생합니다.', 'Position unavailable. Playback starts at the beginning.'],
   failed: ['영상을 열거나 해당 위치로 이동하지 못했습니다. 다시 시도하세요.', 'Could not load or position the video. Try again.'],
   unavailable: ['현재 이 파일을 재생할 수 없습니다. 다시 검색하세요.', 'This file is unavailable. Run the search again.'],
@@ -33,7 +33,9 @@ function detection(object:string|undefined,en:boolean) {
   return object && (labels[object]?.[en ? 1 : 0] ?? object);
 }
 
-function Playback({ selection, visual, request }: { selection: Selection; visual: boolean; request: Request }) {
+function Playback({ selection, visual, request, playing }: {
+  selection: Selection; visual: boolean; request: Request; playing:(original:boolean)=>void;
+}) {
   const en = useEnglish();
   const [phase, setPhase] = useState<Phase>('loading');
   const [target, setTarget] = useState<Target | null>(null);
@@ -68,38 +70,47 @@ function Playback({ selection, visual, request }: { selection: Selection; visual
   useLayoutEffect(() => {
     if (active && video.current) return attachVideo(video.current, active, setPhase);
   }, [active]);
+  useLayoutEffect(()=>{ if (!active) playing(false); },[active,playing]);
   const label = active?.original ? (en ? 'Original recording' : '원본 녹화') : (en ? 'Event video' : '이벤트 영상');
   return <div className="search-stage-shell" data-search-stage={phase}>
-    <p className="search-stage-status" role="status" data-playback-state={phase}>
+    <p className={phase==='exact'?'sr-only':'search-stage-status'} role="status" data-playback-state={phase}>
       {active && <strong>{label} · </strong>}{messages[phase][en ? 1 : 0]}
     </p>
     {active && <div className="search-video-frame">
-      <video ref={video} playsInline preload="auto" controls={phase === 'exact' || phase === 'start'} aria-label={label} />
+      <video ref={video} playsInline onPlaying={()=>playing(active.original)}
+        onPause={()=>playing(false)} onEnded={()=>playing(false)} preload="auto" controls={phase === 'exact' || phase === 'start'} aria-label={label} />
     </div>}
   </div>;
 }
 
-function Detail({ selection, visual, close }: { selection: Selection; visual: boolean; close: () => void }) {
+function Detail({ selection, name, visual, close }: { selection: Selection; name:string; visual: boolean; close: () => void }) {
   const en = useEnglish();
   const t = (ko: string, english: string) => en ? english : ko;
   const { batch, hit } = selection;
   const heading = useRef<HTMLHeadingElement>(null);
   const actions = useRef<HTMLDivElement>(null);
+  const review = useRef<HTMLDivElement>(null);
+  const [playingOriginal,setPlayingOriginal]=useState(false);
   const [request, setRequest] = useState<Request | null>(null);
   useLayoutEffect(() => {
     heading.current?.focus({ preventScroll: true });
     if (matchMedia('(max-width:600px)').matches) window.scrollTo(0,0);
     else heading.current?.scrollIntoView({ block: 'start' });
     const node = actions.current!;
-    const buttons = batch.actions(hit, hitQuery(batch, hit, visual));
-    node.replaceChildren(...buttons);
-    return () => node.replaceChildren();
+    const secondary=review.current!;
+    const [preserve,analyse] = batch.actions(hit, hitQuery(batch, hit, visual));
+    if (preserve) {
+      preserve.className='button-primary';
+      node.replaceChildren(preserve);
+    }
+    if (analyse) secondary.replaceChildren(analyse);
+    return () => {node.replaceChildren();secondary.replaceChildren();};
   }, [batch, hit, visual]);
   useLayoutEffect(() => {
-    const buttons = actions.current!.querySelectorAll('button');
-    if (buttons[0]) buttons[0].textContent = en ? 'Preserve evidence' : '증거 보존';
-    if (buttons[1]) buttons[1].textContent = en ? 'Preserve for A record review' : 'A 기록 검토용 보존';
-  }, [batch, hit, en]);
+    const primary=actions.current?.firstElementChild, secondary=review.current?.firstElementChild;
+    if (primary) primary.textContent=en?'Preserve as evidence':'증거로 보존';
+    if (secondary) secondary.textContent=en?'Save for tracking review':'추적 기록 검토용으로 보존';
+  }, [batch,hit,en]);
   const play = (original: boolean) => setRequest(old => ({ original, serial: (old?.serial ?? 0) + 1 }));
   const basis = new Map([
     ['source-capture', t('원본 시각', 'Source capture')], ['server-observed', t('서버 관측', 'Server observation')],
@@ -112,35 +123,45 @@ function Detail({ selection, visual, close }: { selection: Selection; visual: bo
       hit.selectionReason === 'event-priority' ? t('이벤트 우선', 'Event preferred') :
       hit.selectionReason === 'original-fallback' ? t('원본 대체', 'Original fallback') : t('원본', 'Original')],
     [t('시간 오차', 'Uncertainty'), hit.uncertaintyNs && hit.uncertaintyNs + ' ns'],
-    [t('객체', 'Object'), hit.object], ['Track', hit.track], [t('이벤트', 'Events'), hit.eventIds?.join(', ')],
+    [t('대상', 'Object'), hit.object], ['Track', hit.track], [t('이벤트', 'Events'), hit.eventIds?.join(', ')],
     [t('구역', 'Zones'), hit.zoneIds?.join(', ')], [t('규칙', 'Rules'), hit.ruleIds?.join(', ')],
     [t('원본 구간', 'Original segment'), hit.segmentId],
     [t('유사도', 'Similarity'), hit.score?.toFixed(3)],
   ];
+  const facts = [
+    [t('감지','Detection'), detection(hit.object,en)],
+    [t('이벤트','Events'), hit.eventIds?.join(', ')],
+    [t('구역','Zones'), hit.zoneIds?.join(', ')],
+    [t('영상','Video'), hit.playable ? hit.selectionReason==='event-priority' ?
+      t('이벤트 영상 · 원본 녹화','Event video · Original recording') : t('원본 녹화','Original recording')
+      : t('재생 불가','Unavailable')],
+  ];
   return <section className="search-detail-card" data-search-detail="" onKeyDown={event => {
     if (event.key === 'Escape' && !document.fullscreenElement) close();
   }}>
-    {request ? <Playback key={request.serial} selection={selection} visual={visual} request={request} />
-      : <div className="search-stage-shell search-stage-idle" data-search-stage="idle">
-          <p className="search-stage-placeholder">{t('원본 재생을 눌러 해당 시점의 실제 영상을 확인하세요.', 'Select Play original to inspect the verified recording at this timestamp.')}</p>
-        </div>}
+    {request ? <Playback key={request.serial} selection={selection} visual={visual} request={request} playing={setPlayingOriginal} />
+      : <div className="search-stage-shell search-stage-idle" data-search-stage="idle" />}
     <div className="search-tools search-detail-head">
-      <h3 ref={heading} tabIndex={-1}>{selection.name} · {clock(hit.timeNs ?? hit.startTimeNs,en)}</h3>
+      <h3 ref={heading} tabIndex={-1}>{name} · {clock(hit.timeNs ?? hit.startTimeNs,en)}</h3>
+      <div className="search-evidence-actions" ref={actions} />
       <button type="button" className="button-secondary" data-close-detail="" onClick={close}>{t('닫기', 'Close')}</button>
     </div>
     <div className="search-tools search-play-bar">
-      {hit.selectionReason === 'event-priority' && <button type="button" className="button-primary" onClick={() => play(false)}>{t('이벤트 우선 재생', 'Prefer event video')}</button>}
-      <button type="button" className="button-primary" data-play-original="" onClick={() => play(true)}>{t('원본 재생', 'Play original')}</button>
+      {!playingOriginal && <button type="button" className="button-primary" data-play-original="" onClick={() => play(true)}>{t('원본 재생', 'Play original')}</button>}
+      <details className="search-more"><summary>{t('더보기','More')}</summary>
+        {hit.selectionReason === 'event-priority' && <button type="button" className="button-secondary" onClick={() => play(false)}>{t('이벤트 우선 재생', 'Prefer event video')}</button>}
+        <div ref={review} />
+      </details>
     </div>
-    <div className="search-tools search-evidence-actions" ref={actions} />
-    <p>{detection(hit.object,en)}</p>
+    <dl className="review-facts">{facts.map(([label,value])=>value &&
+      <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     <details className="search-technical"><summary>{t('기술 정보','Technical details')}</summary>
     <dl className="search-meta-grid"><div><dt>{t('채널 번호','Channel ID')}</dt><dd>{hit.channelId}</dd></div>
     {fields.map(([name, value]) => value && <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl></details>
   </section>;
 }
 
-export function Results({ batch, visual, cameras }: { batch: Batch; visual: boolean; cameras:{id:string;name:string}[] }) {
+export function Results({ batch, visual, cameras, children }: { children: React.ReactNode; batch: Batch; visual: boolean; cameras:{id:string;name:string}[] }) {
   const en = useEnglish();
   const t = (ko: string, english: string) => en ? english : ko;
   const [selected, select] = useState<Selection | null>(null);
@@ -153,7 +174,7 @@ export function Results({ batch, visual, cameras }: { batch: Batch; visual: bool
   const name=(hit:Hit)=>cameras.find(c=>c.id===hit.channelId)?.name || t('이름 없는 카메라','Unnamed camera');
   const current = selected?.batch === batch ? selected : null;
   return <div className="search-review">
-    <div className="search-hits" role="group" aria-label={t('검색 결과', 'Search results')}>
+    <div className="search-list-column"><div className="search-hits" role="group" aria-label={t('검색 결과', 'Search results')}>
       {batch.items.map(hit => <button type="button" className="button-secondary search-hit-row" key={hit.id} data-hit-id={hit.id}
         data-playable={hit.playable ? 'true' : 'false'} aria-pressed={current?.hit === hit} onClick={event => {
           if (current?.hit === hit) {
@@ -161,7 +182,7 @@ export function Results({ batch, visual, cameras }: { batch: Batch; visual: bool
             return;
           }
           window.dispatchEvent(new Event('search-selection'));
-          select({ batch, hit, name:name(hit), trigger: event.currentTarget });
+          select({ batch, hit, trigger: event.currentTarget });
         }}>
         <span className="search-hit-time">{clock(hit.timeNs ?? hit.startTimeNs,en)}</span>
         <span className="search-hit-copy"><strong className="search-hit-title">{name(hit)}</strong>
@@ -170,13 +191,11 @@ export function Results({ batch, visual, cameras }: { batch: Batch; visual: bool
         {hit.eventIds?.length === 1 && hit.eventIds[0] &&
           <SceneThumbnail match={{channelId:hit.channelId,eventId:hit.eventIds[0]}}/>}
       </button>)}
-    </div>
-    {current ? <Detail key={current.hit.id} selection={current} visual={visual} close={() => {
+    </div>{children}</div>
+    {current ? <Detail name={name(current.hit)} key={current.hit.id} selection={current} visual={visual} close={() => {
       select(null);
       current.trigger.focus({ preventScroll: true });
       current.trigger.scrollIntoView({ block: 'nearest' });
-    }} /> : <div className="search-detail-empty">
-      <p>{t('결과를 선택해 상세 정보와 원본 영상을 확인하세요.', 'Select a result to review its details and original recording.')}</p>
-    </div>}
+    }} /> : null}
   </div>;
 }

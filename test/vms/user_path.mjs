@@ -1156,7 +1156,7 @@ async function query(ctx,input,track,invalid=false){
   await fill('#opsSearchEnd',await localTime(page,input.anchor+(invalid?0:60000)));
   await fill('#opsSearchObject','ball');
   const extra=page.locator('#opsSearchForm .search-extra');
-  if(!await extra.evaluate(el=>el.open))await click('#opsSearchForm .search-extra summary');
+  if(!await extra.evaluate(el=>el.open))await click('#opsSearchForm .search-extra > summary');
   await fill('#opsSearchTrack',track);
   await select('#opsSearchLimit','20');
   if(invalid){await click('#opsSearchSubmit');return snap('빈 시간 구간','#opsSearchStatus');}
@@ -1197,6 +1197,7 @@ async function recording(ctx,env,area,newTab){
     await attempt('사용자 장면 검색',async()=>{
       await click('#opsSearchToVisual');await fill('#opsVisualText','A moving ball');
       await fill('#opsVisualThreshold','-1');
+      if(!await loc('#opsVisualRefresh').isVisible())await click('#opsVisualForm .search-extra > summary');
       await response(()=>click('#opsVisualRefresh'),/\/visual-search\/status$/);
       await response(()=>click('#opsVisualSubmit'),/\/visual-search$/);
       await see('#opsVisualRows [data-hit-id]');

@@ -17,7 +17,7 @@ std::string ProductDesignTokensCss() {
       --color-surface-subtle: #f8f8f6;
       --color-surface-hover: #e8e8e5;
       --color-border: #d3d3ce;
-      --color-border-strong: #aebbc6;
+      --color-border-strong: #bcbcb9;
       --color-text: #1b1b1a;
       --color-text-muted: #686862;
       --color-text-subtle: #87939c;
@@ -41,13 +41,13 @@ std::string ProductDesignTokensCss() {
       --color-info-bg: #dbeafe;
       --color-neutral-bg: #e2e8f0;
       --color-input-bg: #ffffff;
-      --color-input-border: #cbd5e1;
+      --color-input-border: #ccccca;
       --color-input-focus: #14b8a6;
       --color-focus-ring: rgba(20, 184, 166, 0.28);
       --color-selection-ring: rgba(15, 118, 110, 0.16);
       --color-modal-backdrop: rgba(15, 23, 42, 0.44);
-      --color-input-disabled-bg: #eef2f6;
-      --color-placeholder: #94a3b8;
+      --color-input-disabled-bg: #eeeeec;
+      --color-placeholder: #858585;
       --color-table-header-bg: #edf2f5;
       --color-table-row-hover: #f4fbf9;
       --color-table-row-selected: #d9f0ed;
@@ -152,14 +152,14 @@ std::string ProductDesignTokensCss() {
     }
     :root[data-theme="dark"] {
       --color-bg: #161616;
-      --color-bg-elevated: #1d2023;
+      --color-bg-elevated: #202020;
       --color-surface: #1e1e1e;
       --color-surface-raised: #1e1e1e;
       --color-surface-muted: #2a2a2a;
       --color-surface-subtle: #1a1a1a;
       --color-surface-hover: #303030;
       --color-border: #343434;
-      --color-border-strong: #65717a;
+      --color-border-strong: #656565;
       --color-text: #ececea;
       --color-text-muted: #aaa9a5;
       --color-text-subtle: #969fa7;
@@ -182,14 +182,14 @@ std::string ProductDesignTokensCss() {
       --color-danger-bg: rgba(239, 68, 68, 0.16);
       --color-info-bg: rgba(59, 130, 246, 0.20);
       --color-neutral-bg: rgba(148, 163, 184, 0.18);
-      --color-input-bg: #171a1d;
-      --color-input-border: #4a555e;
+      --color-input-bg: #191919;
+      --color-input-border: #505050;
       --color-input-focus: #5eead4;
       --color-focus-ring: rgba(94, 234, 212, 0.28);
       --color-selection-ring: rgba(45, 212, 191, 0.20);
       --color-modal-backdrop: rgba(2, 6, 23, 0.62);
-      --color-input-disabled-bg: #262c31;
-      --color-placeholder: #7f8fa3;
+      --color-input-disabled-bg: #2b2b2b;
+      --color-placeholder: #999999;
       --color-table-header-bg: #2a3034;
       --color-table-row-hover: #213530;
       --color-table-row-selected: #214c45;

@@ -124,7 +124,10 @@ export function LiveWorkspace({
   embeddedViewId: string;
   ops?: {
     preview: (viewId:string)=>string;
-    eventPhoto: (viewId:string,event:ClientEventItem)=>ReactNode;
+    events: {
+      state:'loading'|'ready'|'error';
+      items:{event:ClientEventItem;camera:string;time?:number;href:string;photo?:ReactNode}[];
+    };
     recording: (view:ClientView)=>ReactNode;
   };
 }) {
@@ -655,6 +658,7 @@ export function LiveWorkspace({
   if (views.length === 0) {
     return (
       <div className="live-empty-panel" data-testid="client-live-action-reduction">
+        {!ops && <h2 className="sr-only" aria-label={t('라이브', 'Live')} />}
         <h3>{t('시청 가능한 채널이 없습니다', 'No live channels available')}</h3>
         <p>
           {isPreviewMode
@@ -671,13 +675,23 @@ export function LiveWorkspace({
   // 현재 선택된 채널과 일치하는 페이로드만 화면에 노출해 채널 전환 중 교차 오염을 차단한다.
   const activeChannelPayload =
     selectedView && eventsPayload?.view?.viewId === selectedView.viewId ? eventsPayload : null;
-  const recentEvents = activeChannelPayload?.events?.recent ?? [];
+  const selectedCamera=selectedView ? safeViewerText(selectedView.displayName,selectedView.viewId) : '';
+  const recentEvents = ops?.events.items ?? (selectedView && selectedView.showEvents!==false
+    ? (activeChannelPayload?.events?.recent ?? []).map(event=>({
+      event,camera:selectedCamera,time:resolveClientEventTimestamp(event) ?? undefined,
+      href:'/client/events#'+new URLSearchParams({view:selectedView.viewId,...(event.eventId?{event:event.eventId}:{})}),
+      photo:null,
+    })) : []);
+  const feedState=ops?.events.state ?? eventsState;
+  const feedDisabled=!ops && selectedView?.showEvents===false;
+  const eventHeading=ops || !selectedCamera ? t('최근 이벤트','Recent events')
+    : t(`${selectedCamera} 최근 이벤트`,`Recent events for ${selectedCamera}`);
   const infoToggleLabel = infoOverlay ? t('정보 오버레이 숨김', 'Hide info overlay') : t('정보 오버레이 표시', 'Show info overlay');
 
   const toolbar = (
     <div className="live-toolbar client-live-toolbar" data-i18n-skip="">
       <div className="live-toolbar-brand">
-        <h2>{t('라이브', 'Live')}</h2>
+        {ops ? <h2>{t('라이브', 'Live')}</h2> : <h2 className="sr-only" aria-label={t('라이브', 'Live')} />}
         <div id="liveSummary" aria-live="polite">
           {problems.filter(problem => problem.count > 0).map(problem => <span key={problem.name} data-problem={problem.name}>
             {problem.label} <strong data-summary={problem.name}>{problem.count}</strong>
@@ -977,13 +991,13 @@ export function LiveWorkspace({
             aria-live="polite"
           >
             <div className="live-dock-event-head">
-              <h3>{t('최근 이벤트', 'Recent events')}</h3>
+              <h3>{eventHeading}</h3>
               <span className="live-count-chip" data-role="event-feed-status">
-                {eventsState === 'loading'
+                {feedState === 'loading'
                   ? t('갱신 중', 'Updating')
-                  : eventsState === 'error'
+                  : feedState === 'error'
                     ? t('오류', 'Error')
-                    : selectedView?.showEvents === false
+                    : feedDisabled
                       ? t('꺼짐', 'Off')
                       : recentEvents.length > 0
                         ? t(`${recentEvents.length}건`, `${recentEvents.length}`)
@@ -991,32 +1005,29 @@ export function LiveWorkspace({
               </span>
             </div>
             <div id="liveDockEvents" className="live-dock-events-list">
-              {!selectedView ? (
+              {!ops && !selectedView ? (
                 <p className="live-summary-empty">{t('채널을 선택하면 최근 이벤트가 표시됩니다.', 'Select a channel to view recent events.')}</p>
-              ) : selectedView.showEvents === false ? (
+              ) : feedDisabled ? (
                 <p className="live-summary-empty">{t('이 채널은 이벤트 표시가 비활성화돼 있습니다.', 'Events are hidden for this channel.')}</p>
-              ) : eventsState === 'loading' && !activeChannelPayload ? (
-                <p className="live-summary-empty">{t('선택한 채널의 이벤트를 불러오는 중입니다.', 'Loading channel events…')}</p>
-              ) : eventsState === 'error' && !activeChannelPayload ? (
-                <p className="live-summary-empty">{t('이벤트를 불러오지 못했습니다. 연결 상태를 확인하세요.', 'Unable to load events for this channel.')}</p>
               ) : recentEvents.length === 0 ? (
-                <p className="live-summary-empty">{t('선택한 채널의 최근 이벤트가 없습니다.', 'No recent events for this channel.')}</p>
+                <p className="live-summary-empty">{feedState==='loading'
+                  ? t('이벤트를 불러오는 중입니다.', 'Loading events…')
+                  : feedState==='error'
+                    ? t('이벤트를 불러오지 못했습니다. 연결 상태를 확인하세요.', 'Unable to load events.')
+                    : ops ? t('최근 이벤트가 없습니다.', 'No recent events.')
+                      : t('선택한 채널의 최근 이벤트가 없습니다.', 'No recent events for this channel.')}</p>
               ) : (
-                recentEvents.map((ev, idx) => {
+                recentEvents.map(({event:ev,camera,time,href,photo}, idx) => {
                   const kind = (ev.className || '').toLowerCase();
                   const eventType = (ev.eventType || ev.type || '').toLowerCase();
                   const subject = (eventType === '' || eventType === 'presence') && (kind === 'person' || kind === 'vehicle');
                   const title = liveEventLabel(subject ? kind : eventType, en);
-                  const camera = safeViewerText(selectedView.displayName, selectedView.viewId);
-                  const timestamp = resolveClientEventTimestamp(ev);
-                  const when = timestamp && timestamp > 1_000_000_000_000 && timestamp <= 8_640_000_000_000_000
-                    ? new Date(timestamp) : null;
-                  const href = '/client/events#' + new URLSearchParams({view:selectedView.viewId,...(ev.eventId?{event:ev.eventId}:{})});
+                  const when = time && time > 1_000_000_000_000 && time <= 8_640_000_000_000_000 ? new Date(time) : null;
                   return (
-                    <article key={JSON.stringify([ev.eventId,ev.updateTime,idx])} className="live-dock-event"
+                    <article key={ops ? href : JSON.stringify([href,ev.updateTime,idx])} className="live-dock-event"
                       data-alert={eventType === 'intrusion' ? '' : undefined}>
                       <a className="live-event-open" href={href}>
-                        {ops?.eventPhoto(selectedView.viewId,ev)}
+                        {photo}
                         <div className="live-event-copy">
                           <strong>{title}</strong>
                           <span className="live-event-camera">{camera}</span>
@@ -1059,6 +1070,7 @@ export function LiveWorkspace({
               const playLabel = playing
                 ? t(`타일 ${tile.index + 1} 정지`, `Stop tile ${tile.index + 1}`)
                 : t(`타일 ${tile.index + 1} 재생`, `Play tile ${tile.index + 1}`);
+              const clearLabel=t(`타일 ${tile.index + 1} 비우기`, `Clear tile ${tile.index + 1}`);
 
               return (
                 <article
@@ -1190,9 +1202,7 @@ export function LiveWorkspace({
                           aria-label={playLabel}
                           onClick={() => void togglePlayback(tile.index)}
                         >
-                          <span data-role="tile-playback-icon" aria-hidden="true">
-                            {playing ? '■' : '▶'}
-                          </span>
+                          <span data-role="tile-playback-icon" data-icon={playing ? 'stop' : 'play'} aria-hidden="true" />
                         </button>
                         <button
                           type="button"
@@ -1210,11 +1220,12 @@ export function LiveWorkspace({
                           className="tile-icon-btn icon-button"
                           data-action="stop"
                           data-disconnect-scope="tile"
-                          title={t(`타일 ${tile.index + 1} 연결 해제`, `Disconnect tile ${tile.index + 1}`)}
-                          aria-label={t(`타일 ${tile.index + 1} 연결 해제`, `Disconnect tile ${tile.index + 1}`)}
+                          disabled={!tile.viewId}
+                          title={clearLabel}
+                          aria-label={clearLabel}
                           onClick={() => void disconnectTile(tile.index)}
                         >
-                          <span aria-hidden="true">⏹</span>
+                          <span aria-hidden="true" data-icon="clear">×</span>
                         </button>
                       </div>
                     </div>

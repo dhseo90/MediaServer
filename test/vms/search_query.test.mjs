@@ -50,3 +50,12 @@ test('scene results retain the used index and reject unrelated channels or incon
   }
   assert.equal(cameras({enabled:true,searchAvailable:false,channels:[{channelId:'9001'}]},true).enabled,false);
 });
+
+test('대상의 번역과 사용자 입력을 분리하고 미확인 결과만 따로 센다',()=>{
+  const f=form();
+  f.set('object','사람, 공, custom-label, car');
+  assert.equal(query(f,false).get('object'),'person,ball,custom-label,car');
+  const q=query(form(),false);
+  assert.equal(page(structured,q,false).unknown,0);
+  assert.equal(page({...structured,unplacedCount:2},q,false).unknown,2);
+});

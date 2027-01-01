@@ -50,6 +50,8 @@ async function readPhoto({eventId,channelId,eventChannel,updateTime}:Match,signa
     return null;
   }
   for(const candidate of candidates) {
+    // 운영 행은 권한을 원본에 묶되 사진은 선택한 저장 채널에서만 읽는다.
+    if(eventChannel!==undefined && candidate!==eventChannel) continue;
     const result=await opsGet('/ops/api/events/status?'+new URLSearchParams({channelId:candidate,eventId,includeArchives:'1',limit:'30'}),signal);
     if ([401,403].includes(result.status)) requests.revoke(channelId);
     if (!result.ok) return null;
