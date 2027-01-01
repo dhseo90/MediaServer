@@ -39,7 +39,7 @@ check(
   clientShellPageHtml.includes('client-preview-redaction-strip') &&
     clientShellPageHtml.includes('data-client-review="admin-preview"') &&
     clientShellPageHtml.includes('data-admin-preview-state=")') &&
-    clientShellPageHtml.includes('viewer-safe 경계 확인')
+    clientShellPageHtml.includes('시청자 권한 화면 미리보기')
 );
 if (!clientShellPageHtml.includes('client-preview-redaction-strip') ||
     !clientShellPageHtml.includes('data-admin-preview-state=")')) {

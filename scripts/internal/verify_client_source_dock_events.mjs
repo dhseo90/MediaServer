@@ -9,6 +9,12 @@ import { findChrome, openBrowserPage } from "./ui_visual_smoke_lib.mjs";
 const script = fs.readFileSync("src/ingress/product_ui_client_scripts.cpp", "utf8");
 const css = fs.readFileSync("src/ingress/product_ui_client_css.cpp", "utf8");
 const cameras = fs.readFileSync("frontend/src/live-cameras.tsx", "utf8");
+const reactLive = [
+  "frontend/src/client-live/LiveWorkspace.tsx",
+  "frontend/src/client-live/live-types.ts",
+  "frontend/src/client-live/webrtc-session.ts",
+].map(filePath => fs.readFileSync(filePath, "utf8")).join("\n");
+const reactCss = fs.readFileSync("frontend/src/client-live/live-console.css", "utf8");
 const uiSmoke = fs.readFileSync("scripts/internal/verify_ops_client_ui_smoke.mjs", "utf8");
 const args = parseArgs(process.argv.slice(2));
 const failures = [];
@@ -68,6 +74,19 @@ check(
     uiSmoke.includes('data-redaction="viewer-safe-events"') &&
     uiSmoke.includes("client live source site group missing") &&
     uiSmoke.includes("client live dock event feed missing"),
+);
+check(
+  "active React source dock and event feed isolate channel events and redact restricted fields",
+  reactLive.includes("groupViewsBySite") &&
+    reactLive.includes('data-tree-model="group/site/floor/source"') &&
+    reactLive.includes('data-testid="client-live-dock-event-feed"') &&
+    reactLive.includes('data-redaction="viewer-safe-events"') &&
+    reactLive.includes("/client/api/views/${encodeURIComponent(viewId)}/events?limit=6") &&
+    reactLive.includes("resolveClientEventTimestamp") &&
+    reactLive.includes("createChannelDataPoller") &&
+    reactCss.includes('.live-workspace-layout[data-dock-side="right"]') &&
+    !reactLive.includes("/ops/api/events/status") &&
+    !reactLive.includes("/lab/analysis/events"),
 );
 
 if (args.browserSmoke) {

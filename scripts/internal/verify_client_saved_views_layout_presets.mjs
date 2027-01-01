@@ -22,6 +22,12 @@ const args = parseArgs(rawArgs);
 const server = readWebRtcHttpServerBundle(readText);
 const script = readText("src/ingress/product_ui_client_scripts.cpp");
 const css = readText("src/ingress/product_ui_client_css.cpp");
+const reactLive = [
+  "frontend/src/client-live/LiveWorkspace.tsx",
+  "frontend/src/client-live/live-types.ts",
+  "frontend/src/client-live/webrtc-session.ts",
+].map(readText).join("\n");
+const reactCss = readText("frontend/src/client-live/live-console.css");
 const uiSmoke = readText("scripts/internal/verify_ops_client_ui_smoke.mjs");
 const auth = readText("src/ingress/http_auth.cpp");
 const serverSh = readText("server.sh");
@@ -139,6 +145,27 @@ check("client live layout preference does not change auth scope", () => {
 
 check("client live layout preference does not change media path", () => {
   assertIncludes(server, "mediaPathChanged", "client live layout preference API");
+});
+
+check("active React live workspace builds valid layout save payload and stops sessions before preset restore", () => {
+  for (const needle of [
+    "LIVE_LAYOUT_ENDPOINT",
+    "media-server.client-live-layout.v1",
+    "buildLiveLayoutPreferencePayload",
+    "restoreLayoutOnController",
+    "await options.controller.stopAll()",
+    "eventFeed: 'selected-tile'",
+    "workspaceLayout",
+    "overlayDefaults",
+    "selectedSources",
+    'id="liveSaveLayoutPreference"',
+    'id="liveApplyUserLayoutPreference"',
+    'id="liveApplyRoleLayoutPreset"',
+    'data-testid="client-live-layout-presets"',
+  ]) {
+    assertIncludes(reactLive, needle, "React live layout preference UI");
+  }
+  assertIncludes(reactCss, ".live-layout-presets", "React live layout preset CSS");
 });
 
 if (args.roundtripSmoke) {

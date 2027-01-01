@@ -11,8 +11,7 @@ std::string ProductThemeBootScript() {
     return R"THEME(  <script>
     (() => {
       const saved = localStorage.getItem('mediaServerTheme');
-      const preferred = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-      document.documentElement.dataset.theme = saved === 'dark' || saved === 'light' ? saved : preferred;
+      document.documentElement.dataset.theme = saved === 'light' || saved === 'dark' ? saved : 'dark';
       const queryLang = new URLSearchParams(window.location.search).get('lang');
       const savedLang = localStorage.getItem('mediaServerLanguage');
       const normalizedLang = value => String(value || '').toLowerCase().startsWith('en') ? 'en' : 'ko';

@@ -208,6 +208,7 @@ async function capture(page,dir,visual) {
     const save=async (name,settle,required)=>{
       const file='search-'+endpoint(visual)+'-'+width+'-'+name+'.png';
       const view=await geometry(panel,settle);
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
       const bytes=await page.screenshot({path:path.join(dir,file)});
       const contrast=await pixels(page,bytes,[view.row,view.heading]);
       const record={file,language,theme,view,contrast,sha256:createHash('sha256').update(bytes).digest('hex')};

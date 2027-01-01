@@ -3977,7 +3977,7 @@ std::string ClientShellPageHtml(const auth::Principal& principal, const std::str
   <title>클라이언트 포털</title>
 )" << ProductThemeBootScript() << ProductUiCss() << ProductSharedUiScript() << ClientShellCss() << VmsBundleHead(VmsSurface::Client) << R"(
 </head>
-<body class="product-shell client-shell sketch-shell" data-client-preview=")" << (preview_mode ? "true" : "false") << R"(" data-client-preview-boundary="admin-preview-viewer-safe" data-client-active=")" << HtmlEscape(active) << R"(">
+<body class="product-shell client-shell sketch-shell" data-client-preview=")" << (preview_mode ? "true" : "false") << R"(" data-client-preview-boundary="admin-preview-viewer-safe" data-client-active=")" << HtmlEscape(active) << R"(")" << (active == "live" ? R"( data-vms-react-live="true")" : "") << R"(>
   <div data-vms-entry="client"></div>
   <main class="product-page">
     <header class="app-chrome sketch-topbar">
@@ -4007,9 +4007,9 @@ std::string ClientShellPageHtml(const auth::Principal& principal, const std::str
 
     out << R"(
     <section id="vms-main-content" tabindex="-1" class="workspace client-workspace-shell client-viewer-workspace" data-testid="client-shell-page" data-client-workspace="viewer-first" data-client-redaction-review="viewer-safe-no-locator-debug">
-      <div class="client-preview-redaction-strip" data-client-review="admin-preview" data-admin-preview-state=")" << (preview_mode ? "true" : "false") << R"(">
-        <span class="chip client-redaction-review-chip">)" << (preview_mode ? "관리자 preview" : "viewer-safe") << R"(</span>
-        <span class="client-redaction-review-copy">viewer-safe 경계 확인</span>
+      <div class="client-preview-redaction-strip" data-client-review="admin-preview" data-admin-preview-state=")" << (preview_mode ? "true" : "false") << R"(")" << (preview_mode ? "" : " hidden") << R"(>
+        <span class="chip client-redaction-review-chip">)" << (preview_mode ? "관리자 preview" : "") << R"(</span>
+        <span class="client-redaction-review-copy">)" << (preview_mode ? "시청자 권한 화면 미리보기" : "") << R"(</span>
       </div>
       <div class="panel client-channel-dock client-viewer-dock" data-client-redaction="viewer-safe-dock">
         <div class="toolbar panel-title-toolbar">

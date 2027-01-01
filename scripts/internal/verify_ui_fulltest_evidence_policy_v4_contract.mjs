@@ -1244,7 +1244,7 @@ function observationForExpectation(expected, before, after) {
     return { before, after: { ...after, tag: expected.tag, nonEmptyOptionCount: expected.minimumNonEmptyOptions } };
   }
   if (Array.isArray(expected?.textIncludesAll) && expected.textIncludesAll.length > 0) {
-    return { before, after: { ...after, text: expected.textIncludesAll.join(" ") } };
+    return { before, after: { ...after, ...(expected.englishTextIncludesAll ? { lang: "ko" } : {}), text: expected.textIncludesAll.join(" ") } };
   }
   if (Array.isArray(expected?.postconditions)) {
     const beforeSnapshots = {};

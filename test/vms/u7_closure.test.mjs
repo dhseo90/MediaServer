@@ -74,6 +74,47 @@ test('늦은 세션 생성 중 중복 이탈은 실제 생성 반환을 기다�
   assert(!env.tile.sessionId);
 });
 
+test('React LiveSessionController도 늦은 세션 생성 중 이탈 시 실제 DELETE 완료까지 대기한다',async()=>{
+  const {LiveSessionController}=await import('../../frontend/src/client-live/webrtc-session.ts');
+  const offerStarted=Promise.withResolvers(),offerGate=Promise.withResolvers(),deleteGate=Promise.withResolvers(),deletes=[];
+  const origFetch=globalThis.fetch,origPc=globalThis.RTCPeerConnection;
+  globalThis.RTCPeerConnection=class{close(){}};
+  globalThis.fetch=async(url,init)=>{
+    const pathStr=String(url);
+    if(pathStr==='/webrtc/config') return new Response(JSON.stringify({peerConnectionConfig:{}}),{status:200});
+    if(pathStr.endsWith('/webrtc/session')&&init?.method==='POST'){
+      offerStarted.resolve();
+      await offerGate.promise;
+      return new Response(JSON.stringify({sessionId:'late-react',offer:'v=0\r\n'}),{status:200});
+    }
+    if(init?.method==='DELETE'){
+      deletes.push(pathStr);
+      await deleteGate.promise;
+      return new Response(JSON.stringify({ok:true}),{status:200});
+    }
+    return new Response('{}',{status:200});
+  };
+  try{
+    const controller=new LiveSessionController(4,['v-react'],{
+      onChange(){},onMetadata(){},getVideo:()=>null,isEnglish:()=>false,
+    });
+    const starting=controller.startTile(0,{viewId:'v-react',allowedOverlayModes:['raw']},4);
+    await offerStarted.promise;
+    const leaving=controller.leaveLivePage();
+    assert.equal(controller.leaveLivePage(),leaving);
+    offerGate.resolve();
+    await new Promise(r=>setTimeout(r,10));
+    assert.deepEqual(deletes,['/client/api/views/v-react/webrtc/session/late-react']);
+    assert.equal(await Promise.race([leaving,Promise.resolve('pending')]),'pending');
+    deleteGate.resolve();
+    await Promise.all([starting,leaving]);
+    assert.equal(controller.tiles[0].sessionId,'');
+  }finally{
+    globalThis.fetch=origFetch;
+    globalThis.RTCPeerConnection=origPc;
+  }
+});
+
 test('상류 DELETE와 같은 소유자의 부재 확인이 모두 필요하다',()=>{
   const post={route:'whep',method:'POST',status:201,owner:'A'};
   const end={route:'whep',method:'DELETE',status:200,owner:'A',completed:true,absent:404};

@@ -677,6 +677,7 @@ async function layout(page, batch, width, language, theme, index, dir) {
       video:rect(n.querySelector('video')), selected:rect(document.querySelector('[data-hit-id][aria-pressed="true"]'))};
   });
   const file = 'search-' + width + '-' + language + '-' + theme + '.png';
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const bytes = await page.screenshot({animations:'disabled'});
   fs.writeFileSync(path.join(dir,file), bytes, {flag:'wx',mode:0o600});
   fs.writeFileSync(path.join(dir,file + '.json'), JSON.stringify(bounds), {flag:'wx',mode:0o600});

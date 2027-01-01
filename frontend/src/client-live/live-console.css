@@ -1,0 +1,980 @@
+/* 파일 용도: 관제실형 클라이언트 라이브 워크스페이스의 풀블리드 비디오 그리드, 분리된 툴바·도크, 오버레이 HUD를 정의한다. */
+
+body.client-shell[data-client-active="live"] {
+  background: var(--vms-bg);
+  color: var(--vms-text);
+}
+
+body.client-shell[data-client-active="live"] main.product-page {
+  max-width: 1920px;
+  width: min(1920px, calc(100% - 16px));
+  padding: 8px 0 24px;
+  gap: var(--vms-space-2);
+}
+
+body.client-shell[data-client-active="live"] .client-preview-redaction-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--vms-space-2);
+  padding: 6px 12px;
+  border-radius: var(--vms-radius-md);
+  border: 1px solid var(--vms-border);
+  background: var(--vms-accent-soft);
+  color: var(--vms-text);
+  font-size: 0.82rem;
+}
+
+body.client-shell[data-client-active="live"] .client-preview-redaction-strip[hidden] {
+  display: none;
+}
+
+body.client-shell[data-client-active="live"] .client-workspace-shell.live-workspace {
+  display: block;
+  min-width: 0;
+}
+
+body.client-shell[data-client-active="live"] .client-workspace-shell.live-workspace > .client-channel-dock {
+  display: none;
+}
+
+body.client-shell[data-client-active="live"] #detail.client-detail-panel {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  display: block;
+  min-width: 0;
+}
+
+.live-console-shell {
+  display: grid;
+  gap: var(--vms-space-2);
+  min-width: 0;
+  color: var(--vms-text);
+}
+
+/* 툴바를 독립 상단 행으로 배치해 도크 제목과 겹치지 않게 한다. */
+body.client-shell[data-vms-react-live="true"] .live-console-shell .live-toolbar.client-live-toolbar {
+  position: static;
+  inset: auto;
+  width: 100%;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vms-space-2);
+  padding: 8px 12px;
+  border: 1px solid var(--vms-border);
+  border-radius: var(--vms-radius-md);
+  background: var(--vms-panel);
+  min-width: 0;
+  box-shadow: none;
+}
+
+body.client-shell[data-vms-react-live="true"] .live-console-shell .live-toolbar-brand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--vms-space-2);
+  min-width: 0;
+}
+
+body.client-shell[data-vms-react-live="true"] .live-console-shell .live-toolbar-brand h2 {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--vms-text);
+}
+
+body.client-shell[data-vms-react-live="true"] .live-console-shell .live-summary-rail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.live-summary-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--vms-border);
+  background: var(--vms-panel-subtle);
+  font-size: 0.76rem;
+  color: var(--vms-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.live-summary-pill strong {
+  color: var(--vms-text);
+  font-weight: 700;
+}
+
+.live-summary-pill[data-tone="live"] strong {
+  color: var(--vms-status-live);
+}
+
+.live-summary-pill[data-tone="connecting"] strong {
+  color: var(--vms-status-connecting);
+}
+
+.live-summary-pill[data-tone="warn"] strong {
+  color: var(--vms-status-warn);
+}
+
+body.client-shell[data-vms-react-live="true"] .live-console-shell .live-toolbar-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+body.client-shell[data-vms-react-live="true"] .live-console-shell .live-toolbar-controls label {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  flex: 0 0 auto;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--vms-text-muted);
+  margin: 0;
+  padding: 0;
+}
+
+body.client-shell[data-vms-react-live="true"] .live-console-shell .live-toolbar-controls select {
+  min-height: 32px;
+  height: 32px;
+  padding: 2px 8px;
+  border-radius: var(--vms-radius-sm);
+  border: 1px solid var(--vms-input-border);
+  background: var(--vms-input-bg);
+  color: var(--vms-text);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+body.client-shell[data-vms-react-live="true"] .live-console-shell .live-toolbar .live-info-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: var(--vms-radius-sm);
+  border: 1px solid var(--vms-border);
+  background: var(--vms-panel-raised);
+  color: var(--vms-text);
+  cursor: pointer;
+  user-select: none;
+}
+
+body.client-shell[data-vms-react-live="true"] .live-console-shell .live-toolbar .live-info-toggle:has(input:checked) {
+  border-color: var(--vms-accent);
+  background: var(--vms-accent-soft);
+  color: var(--vms-accent);
+}
+
+body.client-shell[data-vms-react-live="true"] .live-console-shell .live-toolbar .live-info-toggle span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+body.client-shell[data-vms-react-live="true"] .live-console-shell .live-toolbar .live-info-toggle input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+.live-console-shell .live-copy-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.live-console-shell .live-copy-actions button,
+.live-console-shell .workspace-actions summary,
+.live-console-shell .workspace-actions button {
+  min-height: 34px;
+  padding: 4px 10px;
+  border-radius: var(--vms-radius-sm);
+  border: 1px solid var(--vms-border);
+  background: var(--vms-panel-raised);
+  color: var(--vms-text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.live-console-shell .live-copy-actions button:hover,
+.live-console-shell .workspace-actions summary:hover,
+.live-console-shell .workspace-actions button:hover {
+  border-color: var(--vms-accent);
+  background: var(--vms-panel-hover);
+}
+
+.live-console-shell .workspace-actions {
+  position: relative;
+}
+
+.live-console-shell .workspace-actions summary {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.live-console-shell .workspace-actions-menu {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-start: calc(100% + 6px);
+  z-index: 40;
+  min-width: min(220px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  padding: 10px;
+  border: 1px solid var(--vms-border-strong);
+  border-radius: var(--vms-radius-md);
+  background: var(--vms-panel);
+  box-shadow: var(--vms-shadow-md);
+  display: grid;
+  gap: 8px;
+}
+
+@media (max-width: 480px) {
+  .live-console-shell .workspace-actions {
+    position: static;
+  }
+  .live-console-shell .live-toolbar.client-live-toolbar {
+    position: relative;
+  }
+  .live-console-shell .workspace-actions-menu {
+    inset-inline-start: 0;
+    inset-inline-end: 0;
+    width: auto;
+    min-width: 0;
+    max-width: calc(100vw - 24px);
+  }
+}
+
+.live-console-shell .live-layout-presets {
+  display: grid;
+  gap: 6px;
+}
+
+.live-console-shell .live-danger-btn {
+  border-color: var(--vms-status-danger);
+  color: var(--vms-status-danger);
+}
+
+/* 메인 분할: 도크와 비디오 월이 독립 열을 소유한다. */
+.live-console-shell .live-workspace-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--vms-space-2);
+  align-items: start;
+  min-width: 0;
+}
+
+@media (min-width: 960px) {
+  .live-console-shell .live-workspace-layout[data-dock-side="left"] {
+    grid-template-columns: minmax(260px, 300px) minmax(0, 1fr);
+  }
+  .live-console-shell .live-workspace-layout[data-dock-side="right"] {
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 300px);
+  }
+  .live-console-shell .live-workspace-layout[data-dock-side="right"] .client-live-dock {
+    order: 2;
+  }
+  .live-console-shell .live-workspace-layout[data-dock-side="right"] .client-live-primary {
+    order: 1;
+  }
+}
+
+.live-console-shell .client-live-dock {
+  position: static;
+  height: auto;
+  display: grid;
+  gap: var(--vms-space-2);
+  padding: var(--vms-space-2);
+  border: 1px solid var(--vms-border);
+  border-radius: var(--vms-radius-md);
+  background: var(--vms-panel);
+  min-width: 0;
+}
+
+.live-dock-section {
+  display: grid;
+  gap: var(--vms-space-2);
+  min-width: 0;
+}
+
+.live-source-dock-head,
+.live-dock-event-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vms-space-2);
+}
+
+.live-source-dock-head h3,
+.live-dock-event-head h3 {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--vms-text);
+}
+
+.live-count-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--vms-panel-raised);
+  border: 1px solid var(--vms-border);
+  font-size: 0.74rem;
+  font-weight: 650;
+  color: var(--vms-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.live-source-search input {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: var(--vms-radius-sm);
+  border: 1px solid var(--vms-input-border);
+  background: var(--vms-input-bg);
+  color: var(--vms-text);
+  font-size: 0.82rem;
+}
+
+.live-source-tree {
+  display: grid;
+  gap: 6px;
+  max-height: 44vh;
+  overflow: auto;
+}
+
+.live-source-group summary {
+  cursor: pointer;
+  font-size: 0.8rem;
+  font-weight: 650;
+  color: var(--vms-text-muted);
+  padding: 4px 6px;
+  border-radius: var(--vms-radius-sm);
+}
+
+.live-source-group summary:hover {
+  background: var(--vms-panel-hover);
+  color: var(--vms-text);
+}
+
+.live-source-floor {
+  padding-inline-start: 10px;
+}
+
+.live-source-leaves {
+  display: grid;
+  gap: 4px;
+  padding: 4px 0 4px 8px;
+}
+
+.live-source-node {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-height: 42px;
+  padding: 7px 10px;
+  text-align: start;
+  border-radius: var(--vms-radius-sm);
+  border: 1px solid var(--vms-border);
+  background: var(--vms-panel-subtle);
+  color: var(--vms-text);
+  cursor: pointer;
+}
+
+.live-source-node:hover {
+  border-color: var(--vms-border-strong);
+  background: var(--vms-panel-hover);
+}
+
+.live-source-node[aria-selected="true"] {
+  border-color: var(--vms-accent);
+  background: var(--vms-accent-soft);
+  box-shadow: inset 3px 0 0 var(--vms-accent);
+}
+
+.live-source-node[hidden] {
+  display: none;
+}
+
+.live-source-title {
+  font-size: 0.83rem;
+  font-weight: 650;
+  color: var(--vms-text);
+}
+
+.live-source-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.74rem;
+  color: var(--vms-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.live-console-shell .client-live-event-dock {
+  border-top: 1px solid var(--vms-border);
+  padding-top: var(--vms-space-2);
+  display: grid;
+  gap: 6px;
+}
+
+.live-dock-events-list {
+  display: grid;
+  gap: 6px;
+  max-height: 30vh;
+  overflow: auto;
+}
+
+.live-dock-event {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: var(--vms-radius-sm);
+  border: 1px solid var(--vms-border);
+  background: var(--vms-panel-subtle);
+  font-size: 0.78rem;
+}
+
+.live-dock-event-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.live-dock-event-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.live-dock-event a.live-event-open {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  color: var(--vms-accent);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.live-dock-event a.live-event-open:hover {
+  text-decoration: underline;
+}
+
+.live-dock-event-time {
+  font-size: 0.73rem;
+  color: var(--vms-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 비디오 월 영역 */
+body.client-shell[data-vms-react-live="true"] .live-console-shell .client-live-primary {
+  display: grid;
+  gap: var(--vms-space-2);
+  align-content: start;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+}
+
+.live-console-shell .client-live-video-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+}
+
+.live-console-shell .client-live-video-grid[data-density="compact"] {
+  gap: 4px;
+}
+
+@media (min-width: 680px) {
+  .live-console-shell .client-live-video-grid[data-grid-size="2"],
+  .live-console-shell .client-live-video-grid[data-grid-size="4"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .live-console-shell .client-live-video-grid[data-grid-size="6"],
+  .live-console-shell .client-live-video-grid[data-grid-size="9"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.live-console-shell .tile.live-sketch-tile {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  border-radius: var(--vms-radius-md);
+  border: 1px solid var(--vms-stage-border);
+  background: var(--vms-panel);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.live-console-shell .tile.live-sketch-tile.selected,
+.live-console-shell .tile.live-sketch-tile[aria-current="true"] {
+  border-color: var(--vms-accent);
+  box-shadow: 0 0 0 1px var(--vms-accent);
+}
+
+.live-console-shell .tile.live-sketch-tile[data-drop-state="over"] {
+  border-color: var(--vms-status-connecting);
+  box-shadow: 0 0 0 2px var(--vms-status-connecting);
+}
+
+.live-console-shell .tile-stage {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: var(--vms-stage-bg);
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+}
+
+.live-console-shell .tile-stage video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: var(--vms-stage-bg);
+}
+
+body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-head {
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 36px;
+  padding: 4px 8px;
+  background: var(--vms-hud-bg);
+  border-bottom: 1px solid var(--vms-hud-border);
+  color: var(--vms-hud-text);
+  pointer-events: auto;
+}
+
+body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-title {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 0;
+  overflow: hidden;
+  text-shadow: none;
+}
+
+body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-title h3 {
+  margin: 0;
+  min-height: 0;
+  font-size: 0.78rem;
+  font-weight: 650;
+  color: var(--vms-hud-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.live-console-shell .tile-presence-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--vms-status-idle);
+  flex: none;
+}
+
+.live-console-shell .tile[data-tile-status="live"] .tile-presence-dot {
+  background: var(--vms-status-live);
+}
+
+.live-console-shell .tile[data-tile-status="connecting"] .tile-presence-dot {
+  background: var(--vms-status-connecting);
+}
+
+.live-console-shell .tile[data-tile-status="error"] .tile-presence-dot {
+  background: var(--vms-status-danger);
+}
+
+body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+}
+
+body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-status-pill {
+  min-width: 0;
+  max-width: none;
+  min-height: 22px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--vms-hud-border);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.1;
+  background: var(--vms-status-idle-bg);
+  color: var(--vms-hud-text);
+}
+
+body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-status-pill.live {
+  background: var(--vms-status-live-bg);
+  border-color: color-mix(in srgb, var(--vms-status-live) 40%, transparent);
+  color: var(--vms-status-live);
+}
+
+body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-status-pill.warn {
+  background: var(--vms-status-warn-bg);
+  border-color: color-mix(in srgb, var(--vms-status-warn) 40%, transparent);
+  color: var(--vms-status-warn);
+}
+
+body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-status-pill.bad {
+  background: var(--vms-status-danger-bg);
+  border-color: color-mix(in srgb, var(--vms-status-danger) 40%, transparent);
+  color: var(--vms-status-danger);
+}
+
+body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-mode-controls {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  gap: 1px;
+  padding: 1px;
+  border: 1px solid var(--vms-hud-border);
+  border-radius: var(--vms-radius-sm);
+  background: color-mix(in srgb, var(--vms-stage-bg) 55%, transparent);
+  overflow: hidden;
+}
+
+body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-mode-button {
+  min-width: 0;
+  min-height: 22px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: calc(var(--vms-radius-sm) - 2px);
+  background: transparent;
+  color: var(--vms-hud-text);
+  font-size: 0.7rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-mode-button[aria-pressed="true"] {
+  background: var(--vms-accent);
+  color: var(--vms-accent-text);
+}
+
+body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-actions .tile-icon-btn {
+  width: 26px;
+  min-width: 26px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0;
+  border-radius: var(--vms-radius-sm);
+  border: 1px solid var(--vms-hud-border);
+  background: var(--vms-hud-bg);
+  color: var(--vms-hud-text);
+  font-size: 0.74rem;
+  cursor: pointer;
+}
+
+body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-actions .tile-icon-btn.tile-action-primary {
+  background: var(--vms-accent);
+  border-color: var(--vms-accent);
+  color: var(--vms-accent-text);
+}
+
+body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-actions .tile-icon-btn:hover:not(:disabled) {
+  border-color: var(--vms-accent);
+}
+
+body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-actions .tile-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.live-console-shell [data-role="placeholder"] {
+  position: absolute;
+  z-index: 2;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--vms-hud-border);
+  background: var(--vms-hud-bg);
+  color: var(--vms-hud-text);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.live-console-shell .tile-info-overlay {
+  position: absolute;
+  inset-inline: 8px;
+  inset-block-end: 8px;
+  z-index: 5;
+  padding: 7px 10px;
+  border-radius: var(--vms-radius-sm);
+  border: 1px solid var(--vms-hud-border);
+  background: var(--vms-hud-bg);
+  color: var(--vms-hud-text);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  display: grid;
+  gap: 4px;
+}
+
+.live-console-shell .tile-info-overlay[hidden] {
+  display: none;
+}
+
+.live-console-shell .tile-info-overlay-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-weight: 700;
+}
+
+.live-console-shell .tile-info-overlay-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+  padding: 5px 10px;
+  background: var(--vms-panel-subtle);
+  border-top: 1px solid var(--vms-border);
+  font-size: 0.74rem;
+  color: var(--vms-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-status .metric {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+body.client-shell[data-vms-react-live="true"] .live-console-shell .tile-status .metric strong {
+  color: var(--vms-text);
+  font-size: 0.76rem;
+}
+
+/* 선택 채널 상세 및 사용자 친화적 요약 (레거시 display: none 규칙보다 높은 특이도로 표시) */
+body.client-shell[data-vms-react-live="true"] .live-console-shell .live-selected-detail {
+  padding: var(--vms-space-3);
+  border: 1px solid var(--vms-border);
+  border-radius: var(--vms-radius-md);
+  background: var(--vms-panel);
+  display: grid;
+  gap: var(--vms-space-3);
+  min-width: 0;
+}
+
+body.client-shell.vms-embedded-monitor[data-vms-react-live="true"] .live-console-shell .live-selected-detail {
+  display: none;
+}
+
+.live-summary-body {
+  font-size: 0.76rem;
+  color: var(--vms-text-muted);
+}
+
+.live-console-shell .clipboard-fallback {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--vms-border);
+  border-radius: var(--vms-radius-md);
+  background: var(--vms-panel);
+}
+
+.live-console-shell .clipboard-fallback textarea {
+  width: 100%;
+  min-height: 64px;
+  padding: 6px 8px;
+  border: 1px solid var(--vms-input-border);
+  border-radius: var(--vms-radius-sm);
+  background: var(--vms-input-bg);
+  color: var(--vms-text);
+  font-family: var(--vms-font-mono);
+  font-size: 0.76rem;
+}
+
+.live-selected-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vms-space-2);
+  padding-bottom: var(--vms-space-2);
+  border-bottom: 1px solid var(--vms-border);
+}
+
+.live-selected-header h3 {
+  margin: 0;
+  font-size: 0.94rem;
+  color: var(--vms-text);
+}
+
+.live-selected-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.78rem;
+  color: var(--vms-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.live-summary-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--vms-space-2);
+}
+
+.live-summary-card {
+  padding: var(--vms-space-2) var(--vms-space-3);
+  border: 1px solid var(--vms-border);
+  border-radius: var(--vms-radius-sm);
+  background: var(--vms-panel-subtle);
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+
+.live-summary-card-head h4 {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--vms-text);
+}
+
+.live-summary-card-head p {
+  margin: 2px 0 0;
+  font-size: 0.76rem;
+  color: var(--vms-text-muted);
+}
+
+.live-summary-empty {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--vms-text-subtle);
+}
+
+.live-summary-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.live-summary-item {
+  display: grid;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: var(--vms-radius-sm);
+  border: 1px solid var(--vms-border);
+  background: var(--vms-panel-raised);
+  font-size: 0.78rem;
+}
+
+.live-summary-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.live-meta-pill {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--vms-panel-subtle);
+  border: 1px solid var(--vms-border);
+  font-size: 0.71rem;
+  color: var(--vms-text-muted);
+}
+
+.live-copy-feedback {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--vms-accent);
+}
+
+.live-empty-panel {
+  padding: var(--vms-space-5);
+  border: 1px dashed var(--vms-border-strong);
+  border-radius: var(--vms-radius-md);
+  background: var(--vms-panel);
+  text-align: center;
+  display: grid;
+  gap: var(--vms-space-2);
+  justify-items: center;
+}
+
+.live-console-shell :is(button, select, input, summary, a, article):focus-visible {
+  outline: 2px solid var(--vms-accent);
+  outline-offset: 2px;
+}
+
+/* 임베디드 Ops 홈 모니터 모드 */
+body.client-shell.vms-embedded-monitor .app-chrome,
+body.client-shell.vms-embedded-monitor .client-preview-redaction-strip,
+body.client-shell.vms-embedded-monitor .live-source-tree-wrap,
+body.client-shell.vms-embedded-monitor .live-selected-detail {
+  display: none;
+}
+
+body.client-shell.vms-embedded-monitor main.product-page {
+  width: 100%;
+  max-width: none;
+  padding: 0;
+}
+
+body.client-shell.vms-embedded-monitor .live-workspace-layout[data-dock-side] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+body.client-shell.vms-embedded-monitor .client-live-primary {
+  order: 0;
+}
+
+body.client-shell.vms-embedded-monitor .client-live-dock {
+  order: 1;
+}

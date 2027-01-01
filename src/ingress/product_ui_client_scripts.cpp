@@ -2677,6 +2677,7 @@ void AppendClientShellScript(std::ostringstream& out) {
       }
     }
     if (activePage === 'live') {
+      if (document.body.dataset.vmsReactLive !== 'true') {
       refresh.addEventListener('click', () => refreshSelectedTileDetail());
       document.querySelectorAll('form[action="/logout"]').forEach(form => {
         if (form.dataset.liveLogoutCleanupBound === '1') return;
@@ -2756,6 +2757,7 @@ void AppendClientShellScript(std::ostringstream& out) {
           renderLiveMonitor();
         }
       });
+      }
     } else {
       window.clientSummary = {
         renderDashboard, renderEventPage,

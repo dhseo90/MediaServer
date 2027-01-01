@@ -9,6 +9,12 @@ const read = (path) => fs.readFileSync(path, 'utf8');
 const source = readWebRtcHttpServerBundle(read);
 const script = read('src/ingress/product_ui_client_scripts.cpp');
 const css = read('src/ingress/product_ui_client_css.cpp');
+const reactLive = [
+  'frontend/src/client-live/LiveWorkspace.tsx',
+  'frontend/src/client-live/LiveSummaries.tsx',
+  'frontend/src/client-live/live-types.ts',
+].map(read).join('\n');
+const reactCss = read('frontend/src/client-live/live-console.css');
 const inventory = read('docs/project-feature-test-inventory.md');
 const stream = read('docs/stream-verification.md');
 const docs = read('docs/product-shell-component-examples.md');
@@ -93,6 +99,35 @@ check(
     script.includes('data-redaction="viewer-safe-events"') &&
     script.includes('data-viewer-redaction="source-url-hidden"') &&
     !source.includes('client-views-json')
+);
+check(
+  'active React live renderer preserves video-first hooks, 9 viewer-safe summaries, and visible detail panel',
+  [
+    'client-live-workspace',
+    'client-live-layout',
+    'client-live-primary',
+    'client-live-video-grid',
+    'client-live-dock',
+    'client-live-event-dock',
+    'data-viewer-flow="video-first"',
+    'data-viewer-redaction="source-url-hidden"',
+    'client-live-source-tree',
+    'client-live-dock-event-feed',
+    'client-live-drop-grid',
+    'client-live-layout-presets',
+    'client-live-tile-info-overlay',
+    'client-live-va-overlay-toggle',
+    'client-safe-source-status-digest',
+    'client-safe-resolution-digest',
+    'client-safe-maintenance-digest',
+    'client-impact-forecast',
+    'client-operations-notice',
+    'client-action-notice-preview',
+    'client-safe-event-digest',
+    'client-safe-incident-digest',
+    'client-safe-followup-digest',
+  ].every((needle) => reactLive.includes(needle)) &&
+    reactCss.includes('body.client-shell[data-vms-react-live="true"] .live-console-shell .live-selected-detail')
 );
 
 let pass = 0;

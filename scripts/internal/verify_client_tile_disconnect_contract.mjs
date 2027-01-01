@@ -10,6 +10,11 @@ import { findChrome, openBrowserPage } from "./ui_visual_smoke_lib.mjs";
 
 const script = fs.readFileSync("src/ingress/product_ui_client_scripts.cpp", "utf8");
 const css = fs.readFileSync("src/ingress/product_ui_client_css.cpp", "utf8");
+const reactLive = [
+  "frontend/src/client-live/LiveWorkspace.tsx",
+  "frontend/src/client-live/webrtc-session.ts",
+].map(filePath => fs.readFileSync(filePath, "utf8")).join("\n");
+const reactCss = fs.readFileSync("frontend/src/client-live/live-console.css", "utf8");
 const i18n = fs.readFileSync("src/ingress/product_ui_js.cpp", "utf8");
 const uiSmoke = fs.readFileSync("scripts/internal/verify_ops_client_ui_smoke.mjs", "utf8");
 const args = parseArgs(process.argv.slice(2));
@@ -67,6 +72,16 @@ check(
     uiSmoke.includes("disconnectLiveTile") &&
     uiSmoke.includes("타일 ${tile.index + 1} 연결 해제") &&
     i18n.includes("'연결 해제': 'Disconnect'"),
+);
+check(
+  "active React live workspace separates single-tile slot clear from workspace stopAll and constrains narrow menu width",
+  reactLive.includes('data-disconnect-contract="tile-disconnect-clears-slot,workspace-disconnect-keeps-layout"') &&
+    reactLive.includes('data-disconnect-scope="tile"') &&
+    reactLive.includes("stopTile(index, { clearSlot: true })") &&
+    reactLive.includes("소스 없음") &&
+    reactLive.includes('id="liveAllStop"') &&
+    reactLive.includes("controller.stopAll()") &&
+    reactCss.includes("max-width: calc(100vw - 24px);"),
 );
 
 // 실제 그리드 변경 핸들러와 상세 조회를 실행하고 응답 순서와 DOM 교체만 제어한다.

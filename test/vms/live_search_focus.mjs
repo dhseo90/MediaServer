@@ -1,0 +1,80 @@
+// 파일 용도: 개발 중인 번들과 네이티브 바이너리를 소유한 로컬 환경에서 라이브·검색 브라우저 회귀에 연결한다.
+import assert from 'node:assert/strict';
+import {randomUUID,createHash} from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {ownedUiChromeArgs,secretStrippedProcessEnv,startSelfContainedUiEnvironment,
+  stopSelfContainedUiEnvironment} from '../../scripts/internal/v390_acceptance_ui_environment.mjs';
+import {resolvePlaywrightModule} from '../../scripts/internal/v390_ui_native_adapter.mjs';
+import {checkLive,checkLiveLayouts,openLocalIce,liveChromeArgs} from './live_browser.mjs';
+import {checkWorkspace,prepareRecordingInput} from './search_browser.mjs';
+import {checkSearch} from './search_detail_browser.mjs';
+
+const root=fileURLToPath(new URL('../../',import.meta.url));
+const [suite,binaryArg]=process.argv.slice(2);
+assert(['live','search'].includes(suite),'live 또는 search와 네이티브 바이너리 경로가 필요합니다.');
+const buildPath=fs.realpathSync(binaryArg);
+const [prefix]=fs.readFileSync(buildPath+'.native-sdk','utf8').split('\n');
+assert(fs.statSync(prefix).isDirectory());
+process.env.MEDIA_SERVER_NATIVE_MEMORY_PREFIX=prefix;
+process.env.MEDIA_SERVER_ONNXRUNTIME_ROOT=prefix;
+const registry=JSON.parse(fs.readFileSync(new URL('../fixtures/current_feature_registry.json',import.meta.url)));
+function feature(id){
+  const definition=registry.features.find(f=>f.id===id);
+  const files=Object.fromEntries(definition.oracles.map(file=>[file,
+    createHash('sha256').update(fs.readFileSync(path.join(root,file))).digest('hex')]));
+  return {id,definition,files};
+}
+async function isolate(context,base){
+  const blocked=[];
+  await context.route(url=>['http:','https:'].includes(url.protocol) && url.origin!==base, route=>{
+    blocked.push('http');return route.abort();
+  });
+  await context.routeWebSocket(url=>url.origin!==base.replace('http:','ws:'),socket=>{
+    blocked.push('websocket');socket.close();
+  });
+  return blocked;
+}
+
+const live=suite==='live';
+const directory=fs.mkdtempSync(path.join(os.tmpdir(),'vms-live-search-'));
+process.env.MEDIA_SERVER_GST_CACHE_DIR=fs.mkdtempSync(path.join(directory,'gst-'));
+process.env.MEDIA_SERVER_RECORDING_ENABLED=live?'0':'1';
+let localIce,handle,browser,input;
+try{
+  if(live)localIce=await openLocalIce();
+  handle=await startSelfContainedUiEnvironment({
+    rootDir:root,runId:'focus'+randomUUID().replaceAll('-',''),buildPath,maxPortAttempts:1,
+    observeShutdown:true,preserveShutdown:()=>{},observeEventDrain:live,localIcePort:localIce?.port,
+    localSceneIndex:!live,prepareRecordingInput:live?undefined:(dir,sources)=>{
+      input=prepareRecordingInput(dir,sources,buildPath);
+    },
+  });
+  const {runtime,attestation:{dependency}}=handle;
+  const {playwright}=resolvePlaywrightModule({modulePath:dependency.modulePath,requireExplicit:true});
+  const args=ownedUiChromeArgs(runtime.httpPort);
+  browser=await playwright.chromium.launch({headless:true,chromiumSandbox:true,
+    args:live?liveChromeArgs(args):args,executablePath:dependency.browserExecutable,env:secretStrippedProcessEnv()});
+  if(live){
+    const rows=await checkLive(browser,handle,feature('VMS-LIVE'),isolate,localIce.port,true);
+    assert.equal(rows.length,2);
+    await checkLiveLayouts(browser,handle,isolate,localIce.port);
+  }else{
+    const workspace=await checkWorkspace(browser,handle,feature('VMS-SEARCH'),isolate,input,directory);
+    assert.equal(workspace.length,2);
+    const detail=await checkSearch(browser,handle,feature('VMS-SEARCH-DETAIL'),isolate,input,directory);
+    assert.equal(detail.length,feature('VMS-SEARCH-DETAIL').definition.uiCases.length);
+  }
+}finally{
+  try{await browser?.close();}
+  finally{
+    try{if(handle)assert.equal((await stopSelfContainedUiEnvironment(handle)).status,'PASS');}
+    finally{
+      try{await localIce?.close();}
+      finally{fs.rmSync(directory,{recursive:true,force:true});}
+    }
+  }
+}
+console.log(suite+' 집중 브라우저 검사 및 자원 반환 완료');

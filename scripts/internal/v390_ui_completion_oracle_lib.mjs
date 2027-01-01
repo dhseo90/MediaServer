@@ -1055,7 +1055,13 @@ export function evaluateSemanticExpectation(expected, observation) {
         Number(expected.minimumNonEmptyOptions);
   }
   if (Array.isArray(expected.textIncludesAll) && expected.textIncludesAll.length > 0) {
-    return expected.textIncludesAll.every(value => String(after?.text || "").includes(String(value)));
+    let required = expected.textIncludesAll;
+    if (expected.englishTextIncludesAll) {
+      if (!["ko", "en"].includes(after?.lang) || !Array.isArray(expected.englishTextIncludesAll) ||
+          expected.englishTextIncludesAll.length !== required.length) return false;
+      if (after.lang === "en") required = expected.englishTextIncludesAll;
+    }
+    return required.every(value => String(after?.text || "").includes(String(value)));
   }
   if (Array.isArray(expected.postconditions) && expected.postconditions.length > 0) {
     const beforeSnapshots = observation.beforeSnapshots || {};

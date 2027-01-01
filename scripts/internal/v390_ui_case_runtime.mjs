@@ -1,3 +1,4 @@
+import { expectedLiveDigestRow, liveDigestLabel, readLiveDigestDisplay } from "./v460_client_live_digest_oracle.mjs";
 // 파일 용도: exact 424 각 case의 fresh role session, runtime secret, persisted fixture snapshot/복구를 소유한다.
 
 import { gateCells,operationDetails,decisionCases,decisionCells,decisionEvidence,operationRows,operationPanel,panelCell,providerRoute, scopeScreens, sourceDisplay, pendingEventCases, stageUnpublishedMedia, resolutionScreens, ruleViewBinding, assertRegisteredRuleFields, registeredExactCase, fixtureViewerScopes, expectedChannelInput, mutationFields, mutationSourceWitness, mutationTextDigest, ruleControls, ruleControlFixture, ruleReferenceWarning, numericRuleFields, checkControlObservation, ruleSavedDisplayPlan, verifyRuleSavedDisplay, deliveryFixtureAttempt, integrationMutationSurface, verifyIntegrationMutationSurface, uiWindows, publicFields } from "./feature_observations.mjs";
@@ -1665,25 +1666,35 @@ async function readSourceDisplay(id,screen){
   return result;
 }
 
-async function clientStatus(screen,page,target){
+export async function clientStatus(screen,page,target,privateValues,assignedViews=[target]){
   const path="/client/api/views/"+target+(page==="dashboard"?"/dashboard":"/events");
   const data=await screen.reply(path),d=data.events.sourceStatusDigest;
   const selector='[data-testid="client-safe-source-status-digest"]';
-  await screen.page.locator(selector+" .client-safe-digest-item").first().waitFor({state:"attached"});
-  const displayed=await screen.page.locator(selector+" .client-safe-digest-item").evaluateAll(nodes=>nodes.map(n=>{
-    const [status,connection,video,metadata,...hint]=n.querySelector("div span").textContent.split(" · ");
-    return [status,connection,video.slice(6),metadata.slice(9),n.querySelector("strong").textContent,
-      n.querySelector(".chip").textContent,hint.join(" · ")];
-  }));
+  let displayed, items;
+  if(page==="live"){
+    const read=await readLiveDigestDisplay(screen,selector,"sourceStatusDigest",target,data,privateValues,assignedViews);
+    displayed=read.rows.map(row=>[row.states.sourceStatus,row.states.connectionStatus,row.states.videoFrameStatus,
+      row.states.metadataStatus,row.headline,row.states.severity,row.meta[4]]);
+    items=d.digestItems.map(x=>[x.sourceStatus,x.connectionStatus,x.videoFrameStatus,x.metadataStatus,
+      liveDigestLabel(x.summaryText,read.lang),x.severity,liveDigestLabel(x.timelineHint,read.lang)]);
+  }else{
+    const rows=screen.page.locator(selector+" .client-safe-digest-item");
+    await rows.first().waitFor({state:"attached"});
+    displayed=await rows.evaluateAll(nodes=>nodes.map(n=>{
+      const [status,connection,video,metadata,...hint]=n.querySelector("div span").textContent.split(" · ");
+      return [status,connection,video,metadata,n.querySelector("strong").textContent,n.querySelector(".chip").textContent,hint.join(" · ")];
+    }));
+    items=d.digestItems.map(x=>[x.sourceStatus,x.connectionStatus,"video "+x.videoFrameStatus,"metadata "+x.metadataStatus,
+      x.summaryText,x.severity,x.timelineHint]);
+  }
   const project=row=>row.map(mutationTextDigest);
   return {page,path,target:data.view.viewId,status:200,forbidden:await restrictedScreen(screen.page,
-    ["opsVlmRaw","vlmReview","/lab/analysis/","debugCounters","rawResponse"]),
+    ["opsVlmRaw","vlmReview","/lab/analysis/","debugCounters","rawResponse",...privateValues]),
     controls:await screen.page.locator(selector+" :is(input,textarea,button,a,select)").count(),
     safe:d.schema==="media-server.client.source-status-digest.v1" && d.viewerSafe && d.publishedViewScoped &&
       ["sourceUrl","rawLocator","rawJson","debugMaterial","credentialMaterial","operatorMaterial","ruleEditor","actionControls"]
         .every(k=>d[k+"Included"]===false),
-    displayed:displayed.map(project),items:d.digestItems.map(x=>project([x.sourceStatus,x.connectionStatus,
-      x.videoFrameStatus,x.metadataStatus,x.summaryText,x.severity,x.timelineHint]))};
+    displayed:displayed.map(project),items:items.map(project)};
 }
 
 function reviewCardValues(e){
@@ -2705,11 +2716,28 @@ export async function observeScope(item,context,browser,observed,{descriptor,req
           confirmed:mutationTextDigest(stableJson(await sample()))};
       }
     }
-    if(group==="client"){
-      r.target=base;
-      r.pages=[await clientStatus(main,id==="UI-072"?"live":"events",base)];
-      for(const name of id==="UI-072"?["dashboard","events"]:["dashboard"]){
-        r.pages.push(await visit(context.primaryRoleStatePath,"/client/"+name+"#view="+base,p=>clientStatus(p,name,base)));
+    if(group==="client" || group==="resolution-digest"){
+      const assignedViews=role.scopes.filter(scope=>scope.startsWith("view:read:")).map(scope=>scope.slice("view:read:".length));
+      const sources=readJson(registry.sources).sources;
+      const notes=reviewBytes("event_reviews").toString("utf8").split("\n").filter(Boolean).map(JSON.parse);
+      const privateValues=[...sources.flatMap(s=>[s.file,s.httpUrl,s.rtspUrl,s.whepUrl]),
+        ...notes.flatMap(n=>[n.note,n.operatorNote,n.reviewNote])].filter(v=>typeof v==="string" && v.length);
+      if(group==="resolution-digest"){
+        const path="/client/api/views/"+base+"/events", data=await main.reply(path);
+        const selector='[data-testid="client-safe-resolution-digest"]';
+        const read=await readLiveDigestDisplay(main,selector,"resolutionDigest",base,data,privateValues,assignedViews);
+        const closed=data.events.resolutionDigest.digestItems.some(x=>x.resolutionStatus==="closed" && x.timelineHint==="closed event");
+        const fingerprint=row=>mutationTextDigest(stableJson({states:row.states,headline:row.headline,meta:row.meta}));
+        r.resolution={path,target:data.view.viewId,assigned:read.selected,count:read.rows.length,closed,language:read.lang,
+          allowed:[...read.allowed].sort(),scopes:[...assignedViews].sort(),
+          displayed:read.rows.map(fingerprint),items:data.events.resolutionDigest.digestItems.map(item=>
+            fingerprint(expectedLiveDigestRow("resolutionDigest",item,read.lang,read.zone)))};
+      }else{
+        r.target=base;
+        r.pages=[await clientStatus(main,id==="UI-072"?"live":"events",base,privateValues,assignedViews)];
+        for(const name of id==="UI-072"?["dashboard","events"]:["dashboard"]){
+          r.pages.push(await visit(context.primaryRoleStatePath,"/client/"+name+"#view="+base,p=>clientStatus(p,name,base,privateValues,assignedViews)));
+        }
       }
     }
     if(group==="event")Object.assign(r,await readEventScreen(id,main,context));

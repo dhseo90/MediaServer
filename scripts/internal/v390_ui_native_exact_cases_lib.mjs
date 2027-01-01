@@ -2409,14 +2409,12 @@ const readModelCompletionContracts = new Map([
   }],
   ["UI-068", {
     textIncludesAll: [
-      "판정 digest",
-      "허용된 판정 상태 요약만 표시됩니다.",
-      "viewer-safe",
-      "view scope",
-      "operator note 숨김",
-      "closed",
-      "closed event",
+      "처리 상태 요약",
+      "허용된 이벤트의 처리 결과 요약입니다.",
+      "처리 완료",
+      "종료된 이벤트",
     ],
+    englishTextIncludesAll: ["Resolution summary", "Summary of resolved events for this channel.", "Closed", "Closed event"],
   }],
   ["UI-069", {
     textIncludesAll: [
@@ -2466,14 +2464,12 @@ const readModelCompletionContracts = new Map([
   }],
   ["UI-072", {
     textIncludesAll: [
-      "소스 상태 digest",
-      "허용된 소스 상태와 연결 요약만 표시됩니다.",
-      "viewer-safe",
-      "view scope",
-      "locator 숨김",
-      "video",
-      "metadata",
+      "채널 연결 상태",
+      "허용된 채널의 영상 및 메타데이터 연결 상태입니다.",
+      "영상",
+      "메타데이터",
     ],
+    englishTextIncludesAll: ["Channel connection status", "Connection health for this permitted channel.", "Video", "Metadata"],
   }],
   ["UI-073", {
     textIncludesAll: [
@@ -4521,6 +4517,10 @@ function distinctExpectedStateLocator(caseId, proof, readbackLocator) {
   let anchor;
   if (["UI-009", "UI-010", "UI-011", "UI-012", "UI-013", "SRC-030", "SAFE-015"].includes(caseId)) {
     anchor = stateLocator.anchor.replace("<section class=", '<section id="vms-main-content" tabindex="-1" class=');
+  } else if (caseId === "SRC-028") {
+    anchor = '<body class="product-shell client-shell sketch-shell" data-client-preview=")" << (preview_mode ? "true" : "false") << R"(" data-client-preview-boundary="admin-preview-viewer-safe" data-client-active=")" << HtmlEscape(active) << R"(")" << (active == "live" ? R"( data-vms-react-live="true")" : "") << R"(>';
+  } else if (caseId === "CLIENT-018") {
+    anchor = '<div class="client-preview-redaction-strip" data-client-review="admin-preview" data-admin-preview-state=")" << (preview_mode ? "true" : "false") << R"(")" << (preview_mode ? "" : " hidden") << R"(>';
   } else if (caseId === "UI-109") {
     anchor = '? `/ops/api/onvif/channels/${encodeURIComponent(channelId)}` : undefined';
   } else if (caseId === "SAFE-021") {

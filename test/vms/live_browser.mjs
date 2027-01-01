@@ -9,7 +9,8 @@ import path from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {fileURLToPath} from 'node:url';
-import {seedEventRecordFixture} from '../../scripts/internal/v390_ui_case_runtime.mjs';
+import {readLiveDigestDisplay} from '../../scripts/internal/v460_client_live_digest_oracle.mjs';
+import {clientStatus,seedEventRecordFixture} from '../../scripts/internal/v390_ui_case_runtime.mjs';
 import {assertLocalIceConfig} from '../../scripts/internal/verify_local_ice_guard.mjs';
 
 const read = filename => JSON.parse(fs.readFileSync(filename));
@@ -832,7 +833,7 @@ export async function checkChannelPreview(page, runtime, localIcePort, blocked, 
   return {frames, source, retired, before, after, subscriptions, ice:flow.ice};
 }
 
-async function durationTiles(browser,runtime,admin,isolate,localIcePort,cameras){
+async function durationTiles(browser,runtime,admin,isolate,localIcePort,cameras,checkDigests){
   const base=runtime.httpBase,name='duration-two-view',owner=runtime.durationTileViewer;
   const users=base+'/ops/api/users',data={username:name,role:'viewer',displayName:'Duration two-view fixture',
     viewId:cameras[0].view,scopes:[...new Set(cameras.flatMap(c=>fixtureViewerScopes(c.view)))],enabled:true,mustChangePassword:false};
@@ -869,6 +870,14 @@ async function durationTiles(browser,runtime,admin,isolate,localIcePort,cameras)
     }
     const active=await resources(admin,base);assert.deepEqual(active,{aliases:2,peers:2});
     const frames=await Promise.all(cameras.map((c,i)=>playing(page,c,'[data-tile="'+i+'"]')));
+    if(checkDigests){
+      const assigned=cameras.map(c=>c.view);
+      const privateValues=cameras.map(c=>c.file);
+      for(const i of [0,1,0]){
+        await page.locator('[data-tile="'+i+'"]').click();
+        await checkSelectedDigests(page,base,cameras[i].view,assigned,privateValues);
+      }
+    }
     const layout=await page.locator('[data-tile]').evaluateAll(els=>els.map(e=>{
       const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom};
     }));
@@ -891,7 +900,7 @@ async function durationTiles(browser,runtime,admin,isolate,localIcePort,cameras)
   return {...proof,accountReturned:true};
 }
 
-export async function checkLive(browser, handle, feature, isolateContext, localIcePort) {
+export async function checkLive(browser, handle, feature, isolateContext, localIcePort, checkDigests=false) {
   const {runtime} = handle;
   const base = runtime.httpBase;
   assert.match(base, /^http:\/\/127\.0\.0\.1:\d+$/);
@@ -951,7 +960,7 @@ export async function checkLive(browser, handle, feature, isolateContext, localI
         observation.boundary.subscription = {priorPolls:sampled, afterExit:polls.length - sampled, before, after};
         if (role === 'viewer') {
           const scoped=runtime.durationTileViewer?runtime:{...runtime,durationTileViewer:{created:false,password}};
-          observation.boundary.twoViews=await durationTiles(browser,scoped,admin.request,isolateContext,localIcePort,cameras);
+          observation.boundary.twoViews=await durationTiles(browser,scoped,admin.request,isolateContext,localIcePort,cameras,checkDigests);
           observation.boundary.logout = await logoutPlaying(page,context,admin.request,base,cameras[0],test.control);
           const retained = await roleContext(browser,runtime,'viewer',isolateContext);
           try {
@@ -977,4 +986,135 @@ export async function checkLive(browser, handle, feature, isolateContext, localI
     assert.deepEqual(adminBlocked,[]);
     return results;
   } finally { await admin.close(); }
+}
+
+// 역할별 선택지와 실제 렌더링, 저장·복원·룰 재생의 요청 및 응답을 같은 화면 조작과 대조한다.
+export function verifyLiveLayout(observed, expected) {
+  assert.deepEqual(observed.viewerOptions,['1','2','4']);
+  assert.equal(observed.detailVisible,true);
+  assert.equal(observed.visibleCards,9);
+  assert.doesNotMatch(observed.viewerText,/viewer-safe|판정 digest|소스 상태 digest|locator 숨김|operator note 숨김|view scope|source offline \/ disconnected|service unavailable summary/i);
+  assert.equal(observed.savedStatus,200);
+  assert.equal(observed.saved,true);
+  assert.equal(observed.deletedStatus,200);
+  assert.equal(observed.deletedPath,expected.session);
+  assert.deepEqual([observed.mode,observed.ruleId,observed.ruleStatus],['va-rule',expected.rule,200]);
+  assert.equal(observed.headers.length,4);
+  for (const height of observed.headers) assert(height > 0 && height <= 46,'타일 헤더 높이 '+height);
+}
+
+async function checkSelectedDigests(page,base,view,assigned,privateValues) {
+  const path='/client/api/views/'+view+'/events';
+  const [response]=await Promise.all([
+    page.waitForResponse(r=>r.request().method()==='GET' && r.url()===base+path+'?limit=6'),
+    page.locator('#liveRefresh').click(),
+  ]);
+  assert.equal(response.status(),200);
+  const data=await response.json();
+  const screen={page,reply:async route=>{assert.equal(route,path);return data;}};
+  const status=await clientStatus(screen,'live',view,privateValues,assigned);
+  assert(status.safe && !status.controls && !status.forbidden);
+  assert.deepEqual(status.displayed,status.items);
+  const resolution=await readLiveDigestDisplay(screen,'[data-testid="client-safe-resolution-digest"]',
+    'resolutionDigest',view,data,privateValues,assigned);
+  return {resolution,data};
+}
+
+export async function checkLiveLayouts(browser,handle,isolate,ice) {
+  const {runtime}=handle, base=runtime.httpBase;
+  const observed={}, expected={};
+  const fixtureView=read(runtime.registrySeedPayloadPaths.views).views.find(v=>v.viewId===runtime.auth.defaultViewId);
+  const source=read(runtime.registrySeedPayloadPaths.sources).sources.find(s=>s.sourceId===fixtureView.sourceId);
+  seedEventRecordFixture(runtime.eventStoragePath,{sourceId:source.sourceId,streamId:source.canonicalSourceKey,
+    eventId:'layout-closed-'+runtime.runId,status:'closed',scenarioName:'Camera gate'});
+  for (const role of ['viewer','admin']) {
+    const {context,blocked}=await roleContext(browser,runtime,role,isolate);
+    try {
+      await observeLocalMedia(context,runtime,ice,blocked);
+      const page=await context.newPage();
+      await page.setViewportSize({width:1440,height:900});
+      await page.goto(base+'/client/live');
+      const workspace=page.locator('[data-testid="client-live-workspace"]');
+      await workspace.waitFor();
+      if(role==='viewer'){
+        const view=runtime.auth.defaultViewId;
+        const scope=await context.request.get(base+'/auth/whoami');
+        assert.equal(scope.status(),200);
+        const allowed=(await scope.json()).scopes.filter(s=>s.startsWith('view:read:')).map(s=>s.slice(10));
+        const privateValues=read(runtime.registrySeedPayloadPaths.sources).sources.flatMap(s=>
+          [s.file,s.httpUrl,s.rtspUrl,s.whepUrl]).filter(Boolean);
+        for(const language of ['ko','en']){
+          await page.locator('header.app-chrome .language-select').selectOption(language);
+          await page.waitForFunction(lang=>document.documentElement.lang===lang,language);
+          const {resolution,data}=await checkSelectedDigests(page,base,view,allowed,privateValues);
+          assert.equal(resolution.lang,language);
+          assert(data.events.resolutionDigest.digestItems.some(i=>i.resolutionStatus==='closed' && i.timelineHint==='closed event'));
+        }
+        observed.viewerOptions=await page.locator('#liveGridSize option').evaluateAll(nodes=>nodes.map(n=>n.value));
+        await page.locator('#liveGridSize').selectOption('4');
+        assert.equal(await page.locator('[data-tile]').count(),4);
+        observed.detailVisible=await page.locator('#liveSelectedDetail').isVisible();
+        observed.visibleCards=await page.locator('#liveSelectedDetail [data-testid="client-live-status-summaries"] > section:visible').count();
+        observed.viewerText=await page.locator('body').innerText();
+        await page.locator('details.workspace-actions > summary').click();
+        const [saved]=await Promise.all([
+          page.waitForResponse(r=>r.url()===base+'/client/api/preferences/live-layout' && r.request().method()==='PUT'),
+          page.locator('#liveSaveLayoutPreference').click(),
+        ]);
+        observed.savedStatus=saved.status();
+        observed.saved=(await saved.json()).saved;
+        const body=saved.request().postDataJSON();
+        assert.equal(body.workspaceLayout.gridSize,4);
+        assert(body.filters && body.overlayDefaults);
+      }else{
+        const response=await context.request.get(base+'/client/api/views');
+        assert.equal(response.status(),200);
+        const {views}=await response.json();
+        const original=await page.locator(tile).getAttribute('data-view-id');
+        const target=views.find(v=>v.viewId!==original && v.allowedRuleIds?.length>1 && v.allowedOverlayModes.includes('va-rule'));
+        assert(target,'두 개 이상의 룰이 허용된 테스트 채널');
+        expected.rule=target.allowedRuleIds.find(id=>id!==target.defaultRuleId);
+        await page.locator('#liveGridSize').selectOption('1');
+        const actions=page.locator('details.workspace-actions');
+        await actions.locator('summary').click();
+        const [saved]=await Promise.all([
+          page.waitForResponse(r=>r.url()===base+'/client/api/preferences/live-layout' && r.request().method()==='PUT'),
+          page.locator('#liveSaveLayoutPreference').click(),
+        ]);
+        assert.equal(saved.status(),200);
+        const data=saved.request().postDataJSON();
+        assert.equal(data.tiles[0].viewId,original);
+        await actions.locator('summary').click();
+        await page.goto(base+'/client/live#'+new URLSearchParams({view:target.viewId,mode:'va-rule',rule:expected.rule}));
+        const selected=page.locator('[data-tile][aria-current="true"]');
+        await selected.locator('[data-mode-action="va-rule"][aria-pressed="true"]').waitFor();
+        assert.equal(await selected.getAttribute('data-view-id'),target.viewId);
+        const path='/client/api/views/'+encodeURIComponent(target.viewId)+'/webrtc/session';
+        const [created]=await Promise.all([
+          page.waitForResponse(r=>r.url()===base+path && r.request().method()==='POST'),
+          selected.locator('[data-action="toggle-playback"]').click(),
+        ]);
+        observed.ruleStatus=created.status();
+        ({ruleId:observed.ruleId,overlayMode:observed.mode}=created.request().postDataJSON());
+        const {sessionId}=await created.json();
+        assert(sessionId);
+        expected.session=path+'/'+encodeURIComponent(sessionId);
+        await page.waitForFunction(()=>{const v=document.querySelector('[aria-current="true"] video');return v?.readyState>=2 && v.videoWidth>0 && v.currentTime>0;});
+        await page.locator('#liveGridSize').selectOption('4');
+        observed.headers=await page.locator('.tile-head').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().height));
+        if (!await actions.evaluate(el=>el.open)) await actions.locator('summary').click();
+        const [removed]=await Promise.all([
+          page.waitForResponse(r=>r.request().method()==='DELETE' && new URL(r.url()).pathname.includes('/webrtc/session/')),
+          page.locator('#liveApplyUserLayoutPreference').click(),
+        ]);
+        observed.deletedStatus=removed.status();
+        observed.deletedPath=new URL(removed.url()).pathname;
+        await page.locator('[data-tile="0"][data-view-id="'+original+'"]').waitFor();
+        await released(context,base,expected.session);
+        assert.deepEqual(await resources(context.request,base),{aliases:0,peers:0});
+      }
+      assert.deepEqual(blocked,[]);
+    }finally{await context.close();}
+  }
+  verifyLiveLayout(observed,expected);
 }

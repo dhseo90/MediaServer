@@ -3945,6 +3945,8 @@ async function createNativePage(playwright, {
             const style = getComputedStyle(element);
             return {
               selector: ownedSelector,
+              ...(["client-safe-resolution-digest","client-safe-source-status-digest"].includes(element.dataset.testid)
+                ? {lang: document.documentElement.lang.split("-")[0]} : {}),
               candidateCount: 1,
               navigationEpoch: documentEpoch,
               exists: true,

@@ -1,34 +1,153 @@
-/* 파일 용도: 운영 모니터와 채널 목록의 읽기 순서, 영상 비율과 좁은 화면의 조작 영역을 유지한다. */
+/* 파일 용도: 운영 홈 라이브 모니터 패널과 임베디드 프레임의 관제실형 스타일을 정의한다. */
+
 .vms-monitor {
-  padding: clamp(14px, 1.8vw, 26px);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  padding: var(--vms-space-3);
+  border: 1px solid var(--vms-border);
+  border-radius: var(--vms-radius-lg);
+  background: var(--vms-panel);
+  color: var(--vms-text);
+  display: grid;
+  gap: var(--vms-space-3);
 }
-.vms-monitor-head, .vms-monitor-channels { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.vms-monitor-head h2 { margin: 0 auto 0 0; font-size: clamp(1.15rem, 1.65vw, 1.55rem); }
-.vms-monitor-head a, .vms-monitor button { min-height: 44px; display: inline-flex; align-items: center; }
-.vms-monitor-head a { color: var(--color-primary); font-weight: 650; padding-inline: 8px; }
-.vms-monitor-channels { margin-top: 12px; }
-.vms-monitor-channels [aria-pressed="true"] { color: var(--color-primary); border-color: currentColor; }
-.vms-monitor iframe { display: block; width: 100%; height: clamp(400px, 56vw, 700px); margin-top: 14px; border: 0; }
-vms-live-cameras { display: block; min-width: 0; }
-vms-live-cameras .live-source-node { min-height: 44px; }
-vms-live-cameras .live-source-node[hidden] { display: none; }
-body.client-shell .client-live-primary { display: grid; align-content: start; min-width: 0; }
-body.client-shell .live-event-open { display: inline-flex; align-items: center; min-height: 40px; color: var(--accent); }
-body.client-shell .event[aria-current="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
-body.client-shell.vms-embedded-monitor .app-chrome,
-body.client-shell.vms-embedded-monitor .client-preview-redaction-strip,
-body.client-shell.vms-embedded-monitor vms-live-cameras { display: none; }
-body.client-shell.vms-embedded-monitor .product-page { max-width: none; padding: 0; }
-body.client-shell.vms-embedded-monitor .live-workspace-layout[data-dock-side] {
-  grid-template-columns: minmax(0,1fr);
-  min-height: auto;
+
+.vms-monitor-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vms-space-2);
+  padding-bottom: var(--vms-space-2);
+  border-bottom: 1px solid var(--vms-border);
 }
-body.client-shell.vms-embedded-monitor .client-live-layout .client-live-primary { min-height: 0; padding: 8px; order: 0; }
-body.client-shell.vms-embedded-monitor .client-live-layout .client-live-dock {
-  position: static; height: auto; order: 1; border: 0;
+
+.vms-monitor-heading,
+.vms-monitor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--vms-space-2);
 }
-body.client-shell.vms-embedded-monitor .client-live-toolbar { position: static; inset: auto; }
-body.client-shell.vms-embedded-monitor .client-live-event-dock { max-height: 12rem; }
+
+.vms-monitor-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  color: var(--vms-text);
+}
+
+.vms-monitor-badge {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 650;
+  background: var(--vms-status-idle-bg);
+  color: var(--vms-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.vms-monitor-badge[data-active="true"] {
+  background: var(--vms-status-live-bg);
+  color: var(--vms-status-live);
+}
+
+.vms-monitor-head a,
+.vms-monitor button {
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--vms-radius-sm);
+}
+
+.vms-monitor-head a {
+  padding: 0 12px;
+  border: 1px solid var(--vms-border);
+  background: var(--vms-panel-raised);
+  color: var(--vms-accent);
+  font-size: 0.84rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.vms-monitor-head a:hover {
+  border-color: var(--vms-accent);
+  background: var(--vms-panel-hover);
+  text-decoration: none;
+}
+
+.vms-monitor-close-btn {
+  padding: 0 12px;
+  border: 1px solid var(--vms-border);
+  background: var(--vms-panel-raised);
+  color: var(--vms-text);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.vms-monitor-channels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.vms-monitor-channels button {
+  padding: 6px 12px;
+  border: 1px solid var(--vms-border);
+  background: var(--vms-panel-subtle);
+  color: var(--vms-text);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.vms-monitor-channels button:hover {
+  border-color: var(--vms-border-strong);
+  background: var(--vms-panel-hover);
+}
+
+.vms-monitor-channels [aria-pressed="true"] {
+  border-color: var(--vms-accent);
+  background: var(--vms-accent-soft);
+  color: var(--vms-accent);
+}
+
+.vms-monitor-status {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--vms-text-muted);
+  display: flex;
+  align-items: center;
+  gap: var(--vms-space-2);
+}
+
+.vms-monitor-stage {
+  border: 1px solid var(--vms-stage-border);
+  border-radius: var(--vms-radius-md);
+  background: var(--vms-stage-bg);
+  overflow: hidden;
+}
+
+.vms-monitor iframe {
+  display: block;
+  width: 100%;
+  height: clamp(420px, 54vw, 720px);
+  border: 0;
+  background: var(--vms-stage-bg);
+}
+
+vms-live-cameras {
+  display: block;
+  min-width: 0;
+}
+
+vms-live-cameras .live-source-node {
+  min-height: 44px;
+}
+
+vms-live-cameras .live-source-node[hidden] {
+  display: none;
+}
+
+body.client-shell .event[aria-current="true"] {
+  outline: 2px solid var(--vms-accent);
+  outline-offset: 2px;
+}

@@ -1,4 +1,4 @@
-/* Display the first keyboard shortcut above the product navigation. */
+/* 파일 용도: 키보드 탐색 시에만 제품 탐색 막대 위에 본문 바로가기 링크를 표시한다. */
 .vms-skip-link {
   position: fixed;
   inset-block-start: 0.5rem;
@@ -8,13 +8,13 @@
   pointer-events: none;
 }
 
-.vms-skip-link:focus {
+.vms-skip-link:focus-visible {
   clip-path: none;
   pointer-events: auto;
   padding: 0.65rem 1rem;
-  color: CanvasText;
-  background: Canvas;
-  outline: 2px solid currentColor;
+  color: var(--vms-text, CanvasText);
+  background: var(--vms-panel-raised, Canvas);
+  outline: 2px solid var(--vms-accent, currentColor);
   outline-offset: 2px;
   border-radius: 0.25rem;
   text-decoration: underline;

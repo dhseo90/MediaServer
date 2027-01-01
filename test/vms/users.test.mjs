@@ -207,7 +207,7 @@ test('shutdown probe and direct child log follow the same opt-in with or without
     const stream = {on() {},write() {}};
     const context = {assert,state,observeShutdown,localIcePort,fixtureMode:false,assertLocalIceEnvironment() {},
       localEventPost,prepareRecordingInput:localEventPost ? async()=>{} : undefined,
-      localSceneIndex:false,localEvidence:false,localRecordReview:false,preserveShutdown:undefined,
+      localSceneIndex:false,localEvidence:false,localRecordReview:false,preserveShutdown:undefined,observeEventDrain:false,
       path:{join:(...parts) => parts.join('/')},secretStrippedProcessEnv:() => ({}),
       fs:{openSync:() => 7,writeSync() {},closeSync() {},createWriteStream:() => stream},
       spawn:(_cmd,_args,value) => {options=value;return {once() {},stdout:stream,stderr:stream};}};

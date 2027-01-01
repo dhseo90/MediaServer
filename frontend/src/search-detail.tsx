@@ -57,10 +57,14 @@ function Playback({ selection, visual, request }: { selection: Selection; visual
     if (active && video.current) return attachVideo(video.current, active, setPhase);
   }, [active]);
   const label = active?.original ? (en ? 'Original recording' : '원본 녹화') : (en ? 'Event video' : '이벤트 영상');
-  return <>
-    <p role="status" data-playback-state={phase}>{active && <strong>{label} · </strong>}{messages[phase][en ? 1 : 0]}</p>
-    {active && <video ref={video} playsInline preload="auto" controls={phase === 'exact' || phase === 'start'} aria-label={label} />}
-  </>;
+  return <div className="search-stage-shell" data-search-stage={phase}>
+    <p className="search-stage-status" role="status" data-playback-state={phase}>
+      {active && <strong>{label} · </strong>}{messages[phase][en ? 1 : 0]}
+    </p>
+    {active && <div className="search-video-frame">
+      <video ref={video} playsInline preload="auto" controls={phase === 'exact' || phase === 'start'} aria-label={label} />
+    </div>}
+  </div>;
 }
 
 function Detail({ selection, visual, close }: { selection: Selection; visual: boolean; close: () => void }) {
@@ -100,20 +104,23 @@ function Detail({ selection, visual, close }: { selection: Selection; visual: bo
     [t('원본 구간', 'Original segment'), hit.segmentId],
     [t('유사도', 'Similarity'), hit.score?.toFixed(3)],
   ];
-  return <section data-search-detail="" onKeyDown={event => {
+  return <section className="search-detail-card" data-search-detail="" onKeyDown={event => {
     if (event.key === 'Escape' && !document.fullscreenElement) close();
   }}>
-    <div className="search-tools">
+    <div className="search-tools search-detail-head">
       <h3 ref={heading} tabIndex={-1}>{t('결과 상세', 'Result details')} · {hit.channelId}</h3>
       <button type="button" className="button-secondary" data-close-detail="" onClick={close}>{t('닫기', 'Close')}</button>
     </div>
-    <div className="search-tools">
-      {hit.selectionReason === 'event-priority' && <button type="button" onClick={() => play(false)}>{t('이벤트 우선 재생', 'Prefer event video')}</button>}
-      <button type="button" data-play-original="" onClick={() => play(true)}>{t('원본 재생', 'Play original')}</button>
+    <div className="search-tools search-play-bar">
+      {hit.selectionReason === 'event-priority' && <button type="button" className="button-primary" onClick={() => play(false)}>{t('이벤트 우선 재생', 'Prefer event video')}</button>}
+      <button type="button" className="button-primary" data-play-original="" onClick={() => play(true)}>{t('원본 재생', 'Play original')}</button>
     </div>
-    {request && <Playback key={request.serial} selection={selection} visual={visual} request={request} />}
-    <dl>{fields.map(([name, value]) => value && <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
-    <div className="search-tools" ref={actions} />
+    {request ? <Playback key={request.serial} selection={selection} visual={visual} request={request} />
+      : <div className="search-stage-shell search-stage-idle" data-search-stage="idle">
+          <p className="search-stage-placeholder">{t('원본 재생을 눌러 해당 시점의 실제 영상을 확인하세요.', 'Select Play original to inspect the verified recording at this timestamp.')}</p>
+        </div>}
+    <dl className="search-meta-grid">{fields.map(([name, value]) => value && <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
+    <div className="search-tools search-evidence-actions" ref={actions} />
   </section>;
 }
 
@@ -130,8 +137,8 @@ export function Results({ batch, visual }: { batch: Batch; visual: boolean }) {
   const current = selected?.batch === batch ? selected : null;
   return <div className="search-review">
     <div className="search-hits" role="group" aria-label={t('검색 결과', 'Search results')}>
-      {batch.items.map(hit => <button type="button" className="button-secondary" key={hit.id} data-hit-id={hit.id}
-        aria-pressed={current?.hit === hit} onClick={event => {
+      {batch.items.map(hit => <button type="button" className="button-secondary search-hit-row" key={hit.id} data-hit-id={hit.id}
+        data-playable={hit.playable ? 'true' : 'false'} aria-pressed={current?.hit === hit} onClick={event => {
           if (current?.hit === hit) {
             event.currentTarget.closest('.search-review')?.querySelector<HTMLElement>('[data-search-detail] h3')?.focus();
             return;
@@ -139,10 +146,10 @@ export function Results({ batch, visual }: { batch: Batch; visual: boolean }) {
           window.dispatchEvent(new Event('search-selection'));
           select({ batch, hit, trigger: event.currentTarget });
         }}>
-        <strong>{hit.channelId} · {visual ? (hit.kind === 'event-snapshot' ? t('이벤트 장면', 'Event snapshot') : t('대표 장면', 'Sample frame'))
+        <strong className="search-hit-title">{hit.channelId} · {visual ? (hit.kind === 'event-snapshot' ? t('이벤트 장면', 'Event snapshot') : t('대표 장면', 'Sample frame'))
           : hit.kind === 'observation' ? t('분석 관측', 'Observation') : t('녹화 구간', 'Recording')}</strong>
-        <span>{utc(hit.timeNs ?? hit.startTimeNs) ?? t('시각 미확인', 'Unknown time')}</span>
-        <span>{[hit.object, hit.track && 'Track ' + hit.track, hit.score?.toFixed(3),
+        <span className="search-hit-time">{utc(hit.timeNs ?? hit.startTimeNs) ?? t('시각 미확인', 'Unknown time')}</span>
+        <span className="search-hit-meta">{[hit.object, hit.track && 'Track ' + hit.track, hit.score?.toFixed(3),
           hit.playable ? t('재생 가능', 'Playable') : t('재생 불가', 'Unavailable')].filter(Boolean).join(' · ')}</span>
       </button>)}
     </div>
@@ -150,6 +157,8 @@ export function Results({ batch, visual }: { batch: Batch; visual: boolean }) {
       select(null);
       current.trigger.focus({ preventScroll: true });
       current.trigger.scrollIntoView({ block: 'nearest' });
-    }} /> : <p>{t('결과를 선택해 상세 정보와 원본 영상을 확인하세요.', 'Select a result to review its details and original recording.')}</p>}
+    }} /> : <div className="search-detail-empty">
+      <p>{t('결과를 선택해 상세 정보와 원본 영상을 확인하세요.', 'Select a result to review its details and original recording.')}</p>
+    </div>}
   </div>;
 }

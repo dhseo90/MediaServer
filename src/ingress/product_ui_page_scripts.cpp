@@ -10578,6 +10578,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           };
           let closed = false;
           let items = [], unplacedItems = [], selected = '', offset = 0, total = 0, unplacedTotal = 0, generation = 0;
+          let timelineController = null;
           const localTime = date => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
           const decimal = value => typeof value === 'string' && /^-?(0|[1-9][0-9]*)$/.test(value);
           const displayTime = value => {
@@ -10673,6 +10674,8 @@ void AppendOpsShellScript(std::ostringstream& out,
           };
           const load = async () => {
             if (closed) return;
+            timelineController?.abort();
+            timelineController = null;
             const token = ++generation;
             showRange(undefined);
             field('opsRecordingLoad').disabled = false;
@@ -10684,12 +10687,14 @@ void AppendOpsShellScript(std::ostringstream& out,
             if (!channelId || !Number.isSafeInteger(startTimeMs) || !Number.isSafeInteger(endTimeMs) || startTimeMs < 0 || endTimeMs <= startTimeMs) {
               setText('opsRecordingListStatus', '채널과 올바른 시작·종료 시간을 선택하세요.'); return;
             }
+            const controller = new AbortController();
+            timelineController = controller;
             field('opsRecordingLoad').disabled = true;
             setText('opsRecordingListStatus', '녹화 구간 조회 중…');
             try {
               const params = new URLSearchParams({ channelId, startTimeMs: String(startTimeMs), endTimeMs: String(endTimeMs), offset: String(offset), limit: '100' });
-              const data = await requestJson(`/ops/api/recordings/timeline?${params}`);
-              if (token !== generation) return;
+              const data = await requestJson(`/ops/api/recordings/timeline?${params}`, { signal: controller.signal });
+              if (token !== generation || controller.signal.aborted) return;
               if (!Array.isArray(data.items) || !Array.isArray(data.unplacedItems) ||
                   !Number.isSafeInteger(data.total) || data.total < 0 || !Number.isSafeInteger(data.unplacedTotal) || data.unplacedTotal < 0 ||
                   [...data.items, ...data.unplacedItems].some(item => !item || typeof item.itemId !== 'string' || !item.itemId)) throw new Error('invalid recording response');
@@ -10722,6 +10727,8 @@ void AppendOpsShellScript(std::ostringstream& out,
           field('opsRecordingFilterForm').addEventListener('submit', event => { event.preventDefault(); offset = 0; load(); });
           field('opsRecordingChannelFilter').addEventListener('change', () => { offset = 0; load(); });
           for (const id of ['opsRecordingStartTime','opsRecordingEndTime']) field(id).addEventListener('input', () => {
+            timelineController?.abort();
+            timelineController = null;
             ++generation;
             showRange(undefined);
             items = []; unplacedItems = []; total = unplacedTotal = offset = 0;
@@ -10735,7 +10742,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           field('opsEventsRefresh')?.addEventListener('click', () => status().then(load));
           player.addEventListener('error', () => { if (selected) setText('opsRecordingPlaybackStatus', '재생 실패: 브라우저 형식 지원 또는 녹화 파일 상태를 확인하세요.'); });
           player.addEventListener('loadedmetadata', () => { if (selected && player.getAttribute('src')) setText('opsRecordingPlaybackSupport', '영상 메타데이터 로드 완료. 재생 버튼으로 확인하세요.'); });
-          window.addEventListener('events-access-ended', () => { closed = true; ++generation; showRange(undefined); items = []; unplacedItems = []; total = unplacedTotal = 0; clearPlayer(); render(); });
+          window.addEventListener('events-access-ended', () => { closed = true; timelineController?.abort(); timelineController = null; ++generation; showRange(undefined); items = []; unplacedItems = []; total = unplacedTotal = 0; clearPlayer(); render(); });
           status().then(load);
         }
         const evidenceUi = (() => {

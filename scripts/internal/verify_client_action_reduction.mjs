@@ -4,8 +4,17 @@
 import fs from "node:fs";
 import process from "node:process";
 
-const script = fs.readFileSync("src/ingress/product_ui_page_scripts.cpp", "utf8");
-const css = fs.readFileSync("src/ingress/product_ui_css.cpp", "utf8");
+const script = [
+  "src/ingress/product_ui_page_scripts.cpp",
+  "src/ingress/product_ui_client_scripts.cpp",
+  "frontend/src/client-live/LiveWorkspace.tsx",
+].map(filePath => fs.readFileSync(filePath, "utf8")).join("\n");
+const css = [
+  "src/ingress/product_ui_css.cpp",
+  "src/ingress/product_ui_client_css.cpp",
+  "frontend/src/client-live/live-console.css",
+].map(filePath => fs.readFileSync(filePath, "utf8")).join("\n");
+const reactWorkspace = fs.readFileSync("frontend/src/client-live/LiveWorkspace.tsx", "utf8");
 const uiSmoke = fs.readFileSync("scripts/internal/verify_ops_client_ui_smoke.mjs", "utf8");
 
 const failures = [];
@@ -44,10 +53,16 @@ check(
 );
 check(
   "bulk start/reconnect are not always-visible toolbar buttons",
-  !script.includes('id="liveAllStart"') &&
-    !script.includes('id="liveAllRestart"') &&
-    script.includes('class="workspace-actions"') &&
-    script.includes('id="liveAllStop"'),
+  !reactWorkspace.includes('id="liveAllStart"') &&
+    !reactWorkspace.includes('id="liveAllRestart"') &&
+    reactWorkspace.includes('className="workspace-actions"') &&
+    reactWorkspace.includes('id="liveAllStop"') &&
+    reactWorkspace.includes("event.key === 's'") &&
+    reactWorkspace.includes("event.key === 'R'") &&
+    reactWorkspace.includes("event.key === 'Delete'") &&
+    reactWorkspace.includes("togglePlayback(tile.index)") &&
+    reactWorkspace.includes("restartTile(tile.index)") &&
+    reactWorkspace.includes("disconnectTile(tile.index)"),
 );
 check(
   "ops/client UI smoke tracks the action contract",

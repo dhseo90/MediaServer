@@ -5,7 +5,7 @@
     "canonicalSha256": "1e4fa57709157e6f59cfc30525bb2a892236a503cf925b9ee0fc55ae51fa01f5",
     "implementationSchema": "media-server.feature-implementation-evidence.v2",
     "implementationBindingSchema": "media-server.v390-ui-native-generated-case-projection.v1",
-    "implementationProjectionSha256": "de3b9b31857020af9c91dac31b6a0dc7a1f63cdc7b988659c796750cdaeadb4c",
+    "implementationProjectionSha256": "fbab489275ed3e29912ca27c4c15aeb44478bf24d95b392507a42149d0938e13",
     "runtimeOracleCatalogSchema": "media-server.v390-ui-exact-runtime-oracle-catalog-validation.v1",
     "runtimeOracleCatalogSha256": "efc431c45da0fae23419bf9b0136a884108bc5337752cde4afbe92867dcf2b12",
     "selection": "canonical-exact-ordered-test-id"
@@ -43886,13 +43886,16 @@
             "readbackIdentity": "independent-readback:scripts/internal/verify_v320_client_safe_resolution_digest.mjs#canonical-assertion:media-server.client.resolution-digest.v1#48da896fe341bf3403ef7166b5a9979f6eeff769890c4568bfe954f07b30dec9",
             "readbackExpectation": {
               "textIncludesAll": [
-                "판정 digest",
-                "허용된 판정 상태 요약만 표시됩니다.",
-                "viewer-safe",
-                "view scope",
-                "operator note 숨김",
-                "closed",
-                "closed event"
+                "처리 상태 요약",
+                "허용된 이벤트의 처리 결과 요약입니다.",
+                "처리 완료",
+                "종료된 이벤트"
+              ],
+              "englishTextIncludesAll": [
+                "Resolution summary",
+                "Summary of resolved events for this channel.",
+                "Closed",
+                "Closed event"
               ]
             },
             "attestedAlternatives": [
@@ -44188,13 +44191,16 @@
               "readbackIdentity": "independent-readback:scripts/internal/verify_v320_client_safe_resolution_digest.mjs#canonical-assertion:media-server.client.resolution-digest.v1#48da896fe341bf3403ef7166b5a9979f6eeff769890c4568bfe954f07b30dec9",
               "readbackExpectation": {
                 "textIncludesAll": [
-                  "판정 digest",
-                  "허용된 판정 상태 요약만 표시됩니다.",
-                  "viewer-safe",
-                  "view scope",
-                  "operator note 숨김",
-                  "closed",
-                  "closed event"
+                  "처리 상태 요약",
+                  "허용된 이벤트의 처리 결과 요약입니다.",
+                  "처리 완료",
+                  "종료된 이벤트"
+                ],
+                "englishTextIncludesAll": [
+                  "Resolution summary",
+                  "Summary of resolved events for this channel.",
+                  "Closed",
+                  "Closed event"
                 ]
               },
               "attestedAlternatives": [
@@ -44319,13 +44325,16 @@
               "readbackIdentity": "independent-readback:scripts/internal/verify_v320_client_safe_resolution_digest.mjs#canonical-assertion:media-server.client.resolution-digest.v1#48da896fe341bf3403ef7166b5a9979f6eeff769890c4568bfe954f07b30dec9",
               "readbackExpectation": {
                 "textIncludesAll": [
-                  "판정 digest",
-                  "허용된 판정 상태 요약만 표시됩니다.",
-                  "viewer-safe",
-                  "view scope",
-                  "operator note 숨김",
-                  "closed",
-                  "closed event"
+                  "처리 상태 요약",
+                  "허용된 이벤트의 처리 결과 요약입니다.",
+                  "처리 완료",
+                  "종료된 이벤트"
+                ],
+                "englishTextIncludesAll": [
+                  "Resolution summary",
+                  "Summary of resolved events for this channel.",
+                  "Closed",
+                  "Closed event"
                 ]
               },
               "attestedAlternatives": [
@@ -46573,13 +46582,16 @@
             "readbackIdentity": "independent-readback:scripts/internal/verify_v330_client_safe_source_status_digest.mjs#canonical-assertion:client-safe-source-status-digest#a9ae4a844582e2aa4a30c921212bdf817f1150fa40d305c0b051ff518a617b54",
             "readbackExpectation": {
               "textIncludesAll": [
-                "소스 상태 digest",
-                "허용된 소스 상태와 연결 요약만 표시됩니다.",
-                "viewer-safe",
-                "view scope",
-                "locator 숨김",
-                "video",
-                "metadata"
+                "채널 연결 상태",
+                "허용된 채널의 영상 및 메타데이터 연결 상태입니다.",
+                "영상",
+                "메타데이터"
+              ],
+              "englishTextIncludesAll": [
+                "Channel connection status",
+                "Connection health for this permitted channel.",
+                "Video",
+                "Metadata"
               ]
             },
             "attestedAlternatives": [
@@ -46875,13 +46887,16 @@
               "readbackIdentity": "independent-readback:scripts/internal/verify_v330_client_safe_source_status_digest.mjs#canonical-assertion:client-safe-source-status-digest#a9ae4a844582e2aa4a30c921212bdf817f1150fa40d305c0b051ff518a617b54",
               "readbackExpectation": {
                 "textIncludesAll": [
-                  "소스 상태 digest",
-                  "허용된 소스 상태와 연결 요약만 표시됩니다.",
-                  "viewer-safe",
-                  "view scope",
-                  "locator 숨김",
-                  "video",
-                  "metadata"
+                  "채널 연결 상태",
+                  "허용된 채널의 영상 및 메타데이터 연결 상태입니다.",
+                  "영상",
+                  "메타데이터"
+                ],
+                "englishTextIncludesAll": [
+                  "Channel connection status",
+                  "Connection health for this permitted channel.",
+                  "Video",
+                  "Metadata"
                 ]
               },
               "attestedAlternatives": [
@@ -47006,13 +47021,16 @@
               "readbackIdentity": "independent-readback:scripts/internal/verify_v330_client_safe_source_status_digest.mjs#canonical-assertion:client-safe-source-status-digest#a9ae4a844582e2aa4a30c921212bdf817f1150fa40d305c0b051ff518a617b54",
               "readbackExpectation": {
                 "textIncludesAll": [
-                  "소스 상태 digest",
-                  "허용된 소스 상태와 연결 요약만 표시됩니다.",
-                  "viewer-safe",
-                  "view scope",
-                  "locator 숨김",
-                  "video",
-                  "metadata"
+                  "채널 연결 상태",
+                  "허용된 채널의 영상 및 메타데이터 연결 상태입니다.",
+                  "영상",
+                  "메타데이터"
+                ],
+                "englishTextIncludesAll": [
+                  "Channel connection status",
+                  "Connection health for this permitted channel.",
+                  "Video",
+                  "Metadata"
                 ]
               },
               "attestedAlternatives": [
@@ -113869,7 +113887,7 @@
             "expectedBehaviorSha256": "226152d584707dae0dd8b30f429e379b01dbee9082ebf867ceab061f6a499ecc",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_ops_source_registry_api.mjs#assertRemainingSourceReadModels#a79a12da0b0769bded62bedb0fc02f7151813e3d6966beb0aad9c260ad956db2",
-              "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#e3988885f884d03d4a35fcb6a0ebdfdda9a52c0a2e48b2883a42dcad27c08a03",
+              "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#163fe65e72f35bdd30b0c81a57d61f683a0d6b9bb75aa8c9f1b8ae27959922ef",
               "expectedBehaviorSha256": "226152d584707dae0dd8b30f429e379b01dbee9082ebf867ceab061f6a499ecc",
               "allowedObservationSources": [
                 "browser-dom",
@@ -113895,7 +113913,7 @@
           "kind": "verify-independent-readback",
           "dispatch": "playwright-native",
           "actionId": "SRC-028:verify-independent-readback",
-          "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#e3988885f884d03d4a35fcb6a0ebdfdda9a52c0a2e48b2883a42dcad27c08a03",
+          "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#163fe65e72f35bdd30b0c81a57d61f683a0d6b9bb75aa8c9f1b8ae27959922ef",
           "expectedBehaviorSha256": "226152d584707dae0dd8b30f429e379b01dbee9082ebf867ceab061f6a499ecc",
           "readbackIdentity": "independent-readback:scripts/internal/verify_ops_source_registry_api.mjs#assertRemainingSourceReadModels#a79a12da0b0769bded62bedb0fc02f7151813e3d6966beb0aad9c260ad956db2",
           "readbackLocator": {
@@ -113922,7 +113940,7 @@
             "expectedBehaviorSha256": "226152d584707dae0dd8b30f429e379b01dbee9082ebf867ceab061f6a499ecc",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_ops_source_registry_api.mjs#assertRemainingSourceReadModels#a79a12da0b0769bded62bedb0fc02f7151813e3d6966beb0aad9c260ad956db2",
-              "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#e3988885f884d03d4a35fcb6a0ebdfdda9a52c0a2e48b2883a42dcad27c08a03",
+              "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#163fe65e72f35bdd30b0c81a57d61f683a0d6b9bb75aa8c9f1b8ae27959922ef",
               "expectedBehaviorSha256": "226152d584707dae0dd8b30f429e379b01dbee9082ebf867ceab061f6a499ecc",
               "allowedObservationSources": [
                 "browser-dom",
@@ -113935,7 +113953,7 @@
             "readbackIdentity": "independent-readback:scripts/internal/verify_ops_source_registry_api.mjs#assertRemainingSourceReadModels#a79a12da0b0769bded62bedb0fc02f7151813e3d6966beb0aad9c260ad956db2",
             "readbackExpectation": {
               "readbackIdentity": "independent-readback:scripts/internal/verify_ops_source_registry_api.mjs#assertRemainingSourceReadModels#a79a12da0b0769bded62bedb0fc02f7151813e3d6966beb0aad9c260ad956db2",
-              "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#e3988885f884d03d4a35fcb6a0ebdfdda9a52c0a2e48b2883a42dcad27c08a03",
+              "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#163fe65e72f35bdd30b0c81a57d61f683a0d6b9bb75aa8c9f1b8ae27959922ef",
               "expectedBehaviorSha256": "226152d584707dae0dd8b30f429e379b01dbee9082ebf867ceab061f6a499ecc",
               "runtimeEvidenceRequired": true
             },
@@ -114029,15 +114047,15 @@
           "localAction": null
         },
         "expectedProductState": {
-          "identity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#e3988885f884d03d4a35fcb6a0ebdfdda9a52c0a2e48b2883a42dcad27c08a03",
+          "identity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#163fe65e72f35bdd30b0c81a57d61f683a0d6b9bb75aa8c9f1b8ae27959922ef",
           "expectedBehavior": "admin client 화면에 preview 상태가 명확히 표시",
           "expectedBehaviorSha256": "226152d584707dae0dd8b30f429e379b01dbee9082ebf867ceab061f6a499ecc",
           "locator": {
             "file": "src/ingress/webrtc_http_server.cpp",
             "symbol": "ClientShellPageHtml",
-            "anchor": "<body class=\"product-shell client-shell sketch-shell\" data-client-preview=\")\" << (preview_mode ? \"true\" : \"false\") << R\"(\" data-client-preview-boundary=\"admin-preview-viewer-safe\" data-client-active=\")\" << HtmlEscape(active) << R\"(\">",
-            "anchorSha256": "f0fdd2b565b68666a05ef72469adca8a41309825afec3284a74acf580506e270",
-            "contextSha256": "e3988885f884d03d4a35fcb6a0ebdfdda9a52c0a2e48b2883a42dcad27c08a03"
+            "anchor": "<body class=\"product-shell client-shell sketch-shell\" data-client-preview=\")\" << (preview_mode ? \"true\" : \"false\") << R\"(\" data-client-preview-boundary=\"admin-preview-viewer-safe\" data-client-active=\")\" << HtmlEscape(active) << R\"(\")\" << (active == \"live\" ? R\"( data-vms-react-live=\"true\")\" : \"\") << R\"(>",
+            "anchorSha256": "163fe65e72f35bdd30b0c81a57d61f683a0d6b9bb75aa8c9f1b8ae27959922ef",
+            "contextSha256": "163fe65e72f35bdd30b0c81a57d61f683a0d6b9bb75aa8c9f1b8ae27959922ef"
           }
         },
         "independentReadback": {
@@ -114165,7 +114183,7 @@
               "expectedBehaviorSha256": "226152d584707dae0dd8b30f429e379b01dbee9082ebf867ceab061f6a499ecc",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_source_registry_api.mjs#assertRemainingSourceReadModels#a79a12da0b0769bded62bedb0fc02f7151813e3d6966beb0aad9c260ad956db2",
-                "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#e3988885f884d03d4a35fcb6a0ebdfdda9a52c0a2e48b2883a42dcad27c08a03",
+                "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#163fe65e72f35bdd30b0c81a57d61f683a0d6b9bb75aa8c9f1b8ae27959922ef",
                 "expectedBehaviorSha256": "226152d584707dae0dd8b30f429e379b01dbee9082ebf867ceab061f6a499ecc",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -114191,7 +114209,7 @@
             "kind": "verify-independent-readback",
             "dispatch": "playwright-native",
             "actionId": "SRC-028:verify-independent-readback",
-            "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#e3988885f884d03d4a35fcb6a0ebdfdda9a52c0a2e48b2883a42dcad27c08a03",
+            "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#163fe65e72f35bdd30b0c81a57d61f683a0d6b9bb75aa8c9f1b8ae27959922ef",
             "expectedBehaviorSha256": "226152d584707dae0dd8b30f429e379b01dbee9082ebf867ceab061f6a499ecc",
             "readbackIdentity": "independent-readback:scripts/internal/verify_ops_source_registry_api.mjs#assertRemainingSourceReadModels#a79a12da0b0769bded62bedb0fc02f7151813e3d6966beb0aad9c260ad956db2",
             "readbackLocator": {
@@ -114218,7 +114236,7 @@
               "expectedBehaviorSha256": "226152d584707dae0dd8b30f429e379b01dbee9082ebf867ceab061f6a499ecc",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_source_registry_api.mjs#assertRemainingSourceReadModels#a79a12da0b0769bded62bedb0fc02f7151813e3d6966beb0aad9c260ad956db2",
-                "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#e3988885f884d03d4a35fcb6a0ebdfdda9a52c0a2e48b2883a42dcad27c08a03",
+                "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#163fe65e72f35bdd30b0c81a57d61f683a0d6b9bb75aa8c9f1b8ae27959922ef",
                 "expectedBehaviorSha256": "226152d584707dae0dd8b30f429e379b01dbee9082ebf867ceab061f6a499ecc",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -114231,7 +114249,7 @@
               "readbackIdentity": "independent-readback:scripts/internal/verify_ops_source_registry_api.mjs#assertRemainingSourceReadModels#a79a12da0b0769bded62bedb0fc02f7151813e3d6966beb0aad9c260ad956db2",
               "readbackExpectation": {
                 "readbackIdentity": "independent-readback:scripts/internal/verify_ops_source_registry_api.mjs#assertRemainingSourceReadModels#a79a12da0b0769bded62bedb0fc02f7151813e3d6966beb0aad9c260ad956db2",
-                "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#e3988885f884d03d4a35fcb6a0ebdfdda9a52c0a2e48b2883a42dcad27c08a03",
+                "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#163fe65e72f35bdd30b0c81a57d61f683a0d6b9bb75aa8c9f1b8ae27959922ef",
                 "expectedBehaviorSha256": "226152d584707dae0dd8b30f429e379b01dbee9082ebf867ceab061f6a499ecc",
                 "runtimeEvidenceRequired": true
               },
@@ -114253,7 +114271,7 @@
             "stateLocator": {
               "file": "src/ingress/webrtc_http_server.cpp",
               "symbol": "ClientShellPageHtml",
-              "contextSha256": "e3988885f884d03d4a35fcb6a0ebdfdda9a52c0a2e48b2883a42dcad27c08a03"
+              "contextSha256": "163fe65e72f35bdd30b0c81a57d61f683a0d6b9bb75aa8c9f1b8ae27959922ef"
             },
             "readbackLocator": {
               "file": "scripts/internal/verify_ops_source_registry_api.mjs",
@@ -114289,7 +114307,7 @@
               "expectedBehaviorSha256": "226152d584707dae0dd8b30f429e379b01dbee9082ebf867ceab061f6a499ecc",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_source_registry_api.mjs#assertRemainingSourceReadModels#a79a12da0b0769bded62bedb0fc02f7151813e3d6966beb0aad9c260ad956db2",
-                "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#e3988885f884d03d4a35fcb6a0ebdfdda9a52c0a2e48b2883a42dcad27c08a03",
+                "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#163fe65e72f35bdd30b0c81a57d61f683a0d6b9bb75aa8c9f1b8ae27959922ef",
                 "expectedBehaviorSha256": "226152d584707dae0dd8b30f429e379b01dbee9082ebf867ceab061f6a499ecc",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -242281,7 +242299,7 @@
             "expectedBehaviorSha256": "843f7e410ca60b527df3fecdbcc3e2371de5ef14d9e66f0bf21e0c1fbc1330a9",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_v220_client_preview_redaction_review.mjs#CLIENT-018:canonical-functional-readback#6f90fc1eab44fbfaf96448f48e4f72ebf7a2dcde75bce31f224213df6a3f85f2",
-              "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#6baa686ddbb53f189ef5f4ff3c2f5e2288009d1129836982565e83c4b5eecb9f",
+              "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#83e2cfab4fe5f9204845d1f8e43240dc596459ccc0c56157199efbc2cca082c4",
               "expectedBehaviorSha256": "843f7e410ca60b527df3fecdbcc3e2371de5ef14d9e66f0bf21e0c1fbc1330a9",
               "allowedObservationSources": [
                 "browser-dom",
@@ -242307,7 +242325,7 @@
           "kind": "verify-independent-readback",
           "dispatch": "playwright-native",
           "actionId": "CLIENT-018:verify-independent-readback",
-          "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#6baa686ddbb53f189ef5f4ff3c2f5e2288009d1129836982565e83c4b5eecb9f",
+          "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#83e2cfab4fe5f9204845d1f8e43240dc596459ccc0c56157199efbc2cca082c4",
           "expectedBehaviorSha256": "843f7e410ca60b527df3fecdbcc3e2371de5ef14d9e66f0bf21e0c1fbc1330a9",
           "readbackIdentity": "independent-readback:scripts/internal/verify_v220_client_preview_redaction_review.mjs#CLIENT-018:canonical-functional-readback#6f90fc1eab44fbfaf96448f48e4f72ebf7a2dcde75bce31f224213df6a3f85f2",
           "readbackLocator": {
@@ -242334,7 +242352,7 @@
             "expectedBehaviorSha256": "843f7e410ca60b527df3fecdbcc3e2371de5ef14d9e66f0bf21e0c1fbc1330a9",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_v220_client_preview_redaction_review.mjs#CLIENT-018:canonical-functional-readback#6f90fc1eab44fbfaf96448f48e4f72ebf7a2dcde75bce31f224213df6a3f85f2",
-              "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#6baa686ddbb53f189ef5f4ff3c2f5e2288009d1129836982565e83c4b5eecb9f",
+              "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#83e2cfab4fe5f9204845d1f8e43240dc596459ccc0c56157199efbc2cca082c4",
               "expectedBehaviorSha256": "843f7e410ca60b527df3fecdbcc3e2371de5ef14d9e66f0bf21e0c1fbc1330a9",
               "allowedObservationSources": [
                 "browser-dom",
@@ -242347,7 +242365,7 @@
             "readbackIdentity": "independent-readback:scripts/internal/verify_v220_client_preview_redaction_review.mjs#CLIENT-018:canonical-functional-readback#6f90fc1eab44fbfaf96448f48e4f72ebf7a2dcde75bce31f224213df6a3f85f2",
             "readbackExpectation": {
               "readbackIdentity": "independent-readback:scripts/internal/verify_v220_client_preview_redaction_review.mjs#CLIENT-018:canonical-functional-readback#6f90fc1eab44fbfaf96448f48e4f72ebf7a2dcde75bce31f224213df6a3f85f2",
-              "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#6baa686ddbb53f189ef5f4ff3c2f5e2288009d1129836982565e83c4b5eecb9f",
+              "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#83e2cfab4fe5f9204845d1f8e43240dc596459ccc0c56157199efbc2cca082c4",
               "expectedBehaviorSha256": "843f7e410ca60b527df3fecdbcc3e2371de5ef14d9e66f0bf21e0c1fbc1330a9",
               "runtimeEvidenceRequired": true
             },
@@ -242433,15 +242451,15 @@
           "localAction": null
         },
         "expectedProductState": {
-          "identity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#6baa686ddbb53f189ef5f4ff3c2f5e2288009d1129836982565e83c4b5eecb9f",
+          "identity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#83e2cfab4fe5f9204845d1f8e43240dc596459ccc0c56157199efbc2cca082c4",
           "expectedBehavior": "admin preview banner/state 표시",
           "expectedBehaviorSha256": "843f7e410ca60b527df3fecdbcc3e2371de5ef14d9e66f0bf21e0c1fbc1330a9",
           "locator": {
             "file": "src/ingress/webrtc_http_server.cpp",
             "symbol": "ClientShellPageHtml",
-            "anchor": "<div class=\"client-preview-redaction-strip\" data-client-review=\"admin-preview\" data-admin-preview-state=\")\" << (preview_mode ? \"true\" : \"false\") << R\"(\">",
-            "anchorSha256": "853b71b8f2b45a7143b30a9f6f2763d57072826b0320d0d4883983fec493692b",
-            "contextSha256": "6baa686ddbb53f189ef5f4ff3c2f5e2288009d1129836982565e83c4b5eecb9f"
+            "anchor": "<div class=\"client-preview-redaction-strip\" data-client-review=\"admin-preview\" data-admin-preview-state=\")\" << (preview_mode ? \"true\" : \"false\") << R\"(\")\" << (preview_mode ? \"\" : \" hidden\") << R\"(>",
+            "anchorSha256": "83e2cfab4fe5f9204845d1f8e43240dc596459ccc0c56157199efbc2cca082c4",
+            "contextSha256": "83e2cfab4fe5f9204845d1f8e43240dc596459ccc0c56157199efbc2cca082c4"
           }
         },
         "independentReadback": {
@@ -242573,7 +242591,7 @@
               "expectedBehaviorSha256": "843f7e410ca60b527df3fecdbcc3e2371de5ef14d9e66f0bf21e0c1fbc1330a9",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_v220_client_preview_redaction_review.mjs#CLIENT-018:canonical-functional-readback#6f90fc1eab44fbfaf96448f48e4f72ebf7a2dcde75bce31f224213df6a3f85f2",
-                "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#6baa686ddbb53f189ef5f4ff3c2f5e2288009d1129836982565e83c4b5eecb9f",
+                "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#83e2cfab4fe5f9204845d1f8e43240dc596459ccc0c56157199efbc2cca082c4",
                 "expectedBehaviorSha256": "843f7e410ca60b527df3fecdbcc3e2371de5ef14d9e66f0bf21e0c1fbc1330a9",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -242599,7 +242617,7 @@
             "kind": "verify-independent-readback",
             "dispatch": "playwright-native",
             "actionId": "CLIENT-018:verify-independent-readback",
-            "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#6baa686ddbb53f189ef5f4ff3c2f5e2288009d1129836982565e83c4b5eecb9f",
+            "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#83e2cfab4fe5f9204845d1f8e43240dc596459ccc0c56157199efbc2cca082c4",
             "expectedBehaviorSha256": "843f7e410ca60b527df3fecdbcc3e2371de5ef14d9e66f0bf21e0c1fbc1330a9",
             "readbackIdentity": "independent-readback:scripts/internal/verify_v220_client_preview_redaction_review.mjs#CLIENT-018:canonical-functional-readback#6f90fc1eab44fbfaf96448f48e4f72ebf7a2dcde75bce31f224213df6a3f85f2",
             "readbackLocator": {
@@ -242626,7 +242644,7 @@
               "expectedBehaviorSha256": "843f7e410ca60b527df3fecdbcc3e2371de5ef14d9e66f0bf21e0c1fbc1330a9",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_v220_client_preview_redaction_review.mjs#CLIENT-018:canonical-functional-readback#6f90fc1eab44fbfaf96448f48e4f72ebf7a2dcde75bce31f224213df6a3f85f2",
-                "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#6baa686ddbb53f189ef5f4ff3c2f5e2288009d1129836982565e83c4b5eecb9f",
+                "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#83e2cfab4fe5f9204845d1f8e43240dc596459ccc0c56157199efbc2cca082c4",
                 "expectedBehaviorSha256": "843f7e410ca60b527df3fecdbcc3e2371de5ef14d9e66f0bf21e0c1fbc1330a9",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -242639,7 +242657,7 @@
               "readbackIdentity": "independent-readback:scripts/internal/verify_v220_client_preview_redaction_review.mjs#CLIENT-018:canonical-functional-readback#6f90fc1eab44fbfaf96448f48e4f72ebf7a2dcde75bce31f224213df6a3f85f2",
               "readbackExpectation": {
                 "readbackIdentity": "independent-readback:scripts/internal/verify_v220_client_preview_redaction_review.mjs#CLIENT-018:canonical-functional-readback#6f90fc1eab44fbfaf96448f48e4f72ebf7a2dcde75bce31f224213df6a3f85f2",
-                "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#6baa686ddbb53f189ef5f4ff3c2f5e2288009d1129836982565e83c4b5eecb9f",
+                "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#83e2cfab4fe5f9204845d1f8e43240dc596459ccc0c56157199efbc2cca082c4",
                 "expectedBehaviorSha256": "843f7e410ca60b527df3fecdbcc3e2371de5ef14d9e66f0bf21e0c1fbc1330a9",
                 "runtimeEvidenceRequired": true
               },
@@ -242661,7 +242679,7 @@
             "stateLocator": {
               "file": "src/ingress/webrtc_http_server.cpp",
               "symbol": "ClientShellPageHtml",
-              "contextSha256": "6baa686ddbb53f189ef5f4ff3c2f5e2288009d1129836982565e83c4b5eecb9f"
+              "contextSha256": "83e2cfab4fe5f9204845d1f8e43240dc596459ccc0c56157199efbc2cca082c4"
             },
             "readbackLocator": {
               "file": "scripts/internal/verify_v220_client_preview_redaction_review.mjs",
@@ -242697,7 +242715,7 @@
               "expectedBehaviorSha256": "843f7e410ca60b527df3fecdbcc3e2371de5ef14d9e66f0bf21e0c1fbc1330a9",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_v220_client_preview_redaction_review.mjs#CLIENT-018:canonical-functional-readback#6f90fc1eab44fbfaf96448f48e4f72ebf7a2dcde75bce31f224213df6a3f85f2",
-                "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#6baa686ddbb53f189ef5f4ff3c2f5e2288009d1129836982565e83c4b5eecb9f",
+                "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#ClientShellPageHtml#83e2cfab4fe5f9204845d1f8e43240dc596459ccc0c56157199efbc2cca082c4",
                 "expectedBehaviorSha256": "843f7e410ca60b527df3fecdbcc3e2371de5ef14d9e66f0bf21e0c1fbc1330a9",
                 "allowedObservationSources": [
                   "browser-dom",

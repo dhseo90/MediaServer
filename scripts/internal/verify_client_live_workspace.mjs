@@ -13,6 +13,13 @@ const script = [
   "src/ingress/product_ui_page_scripts.cpp",
   "src/ingress/product_ui_client_scripts.cpp",
 ].map(filePath => fs.readFileSync(filePath, "utf8")).join("\n");
+const reactLive = [
+  "frontend/src/client-live/LiveWorkspace.tsx",
+  "frontend/src/client-live/live-types.ts",
+  "frontend/src/client-live/webrtc-session.ts",
+  "frontend/src/client-live/LiveSummaries.tsx",
+].map(filePath => fs.readFileSync(filePath, "utf8")).join("\n");
+const reactCss = fs.readFileSync("frontend/src/client-live/live-console.css", "utf8");
 const cameras = fs.readFileSync("frontend/src/live-cameras.tsx", "utf8");
 const css = [
   "src/ingress/product_ui_css.cpp",
@@ -134,6 +141,22 @@ check(
   script.includes("if (view.showDashboard === false)") &&
     script.includes('data-dashboard-access="denied"') &&
     detailStart >= 0 && denied > detailStart && request > denied,
+);
+check(
+  "active React live workspace preserves source tree, drag-drop, 16:9 contain, rule deep-link, and dashboard permission gate",
+  reactLive.includes('data-testid="client-live-workspace"') &&
+    reactLive.includes('data-workspace-model="source-tree,drag-drop-grid,multi-source"') &&
+    reactLive.includes('data-testid="client-live-drop-grid"') &&
+    reactLive.includes('data-testid="client-live-source-tree"') &&
+    reactLive.includes('role="tree"') &&
+    reactLive.includes('role="treeitem"') &&
+    reactLive.includes("assignViewToTile") &&
+    reactLive.includes("parseLiveDeepLink") &&
+    reactLive.includes("const dashboardDenied = view.showDashboard === false;") &&
+    reactLive.includes("data-dashboard-access={dashboardDenied ? 'denied' : 'granted'}") &&
+    reactCss.includes("aspect-ratio: 16 / 9;") &&
+    reactCss.includes("object-fit: contain;") &&
+    !reactLive.includes("rtspUrl"),
 );
 
 if (failures.length > 0) {

@@ -11,6 +11,11 @@ const failures = [];
 
 const script = fs.readFileSync("src/ingress/product_ui_client_scripts.cpp", "utf8");
 const css = fs.readFileSync("src/ingress/product_ui_client_css.cpp", "utf8");
+const reactLive = [
+  "frontend/src/client-live/LiveWorkspace.tsx",
+  "frontend/src/client-live/webrtc-session.ts",
+].map(filePath => fs.readFileSync(filePath, "utf8")).join("\n");
+const reactCss = fs.readFileSync("frontend/src/client-live/live-console.css", "utf8");
 const uiSmoke = fs.readFileSync("scripts/internal/verify_ops_client_ui_smoke.mjs", "utf8");
 const serverSh = fs.readFileSync("server.sh", "utf8");
 const liveStart = script.indexOf("function defaultLiveViewIds()");
@@ -82,6 +87,27 @@ check("ops client UI smoke tracks tile info overlay contract", () => {
     "verify_client_tile_info_overlay_health.mjs",
   ]) {
     assertIncludes(uiSmoke + serverSh, snippet, "tile info overlay smoke wiring");
+  }
+});
+
+check("active React tile info overlay is controlled only by toggle and renders inbound-rtp playback stats cleanly", () => {
+  for (const snippet of [
+    'id="liveInfoOverlayToggle"',
+    "mediaServerClientLiveInfoOverlay",
+    'data-testid="client-live-tile-info-overlay"',
+    'data-overlay-trigger="info-toggle"',
+    "hidden={!infoOverlay}",
+    "async refreshStats(",
+    "stat.type === 'inbound-rtp'",
+    "framesPerSecond",
+    "bytesReceived",
+    "framesDropped",
+    "bitrateKbps",
+    "freezeCount",
+    "restartCount",
+    "pointer-events: none",
+  ]) {
+    assertIncludes(reactLive + reactCss, snippet, "React tile info overlay");
   }
 });
 

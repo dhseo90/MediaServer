@@ -1,67 +1,150 @@
-/* 파일 용도: 증거 목록과 원본 출처, 보존 파일을 좁은 화면에서도 읽고 선택할 수 있게 한다. */
+/* 파일 용도: 관제실형 증거 목록과 원본 출처, 보존 파일을 좁은 화면에서도 읽고 선택할 수 있게 한다. */
 #opsEvidenceWorkspace {
   container-type: inline-size;
   min-width: 0;
   overflow-wrap: anywhere;
   scroll-margin-top: 8rem;
+  background: var(--vms-panel);
+  border: 1px solid var(--vms-border);
+  border-radius: var(--vms-radius-lg);
+  color: var(--vms-text);
 }
-#opsEvidenceWorkspace .evidence-tools { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
-#opsEvidenceWorkspace .evidence-tools label { display: grid; gap: .35rem; max-width: 100%; }
-#opsEvidenceWorkspace :is(select, button) { min-height: 44px; min-width: 0; max-width: 100%; white-space: normal; }
-#opsEvidenceWorkspace :focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+#opsEvidenceWorkspace .evidence-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--vms-space-2);
+}
+#opsEvidenceWorkspace .evidence-tools label {
+  display: grid;
+  gap: 4px;
+  max-width: 100%;
+  font-size: 0.8rem;
+  color: var(--vms-text-muted);
+}
+#opsEvidenceWorkspace :is(select, button) {
+  min-height: 40px;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+}
+#opsEvidenceWorkspace :focus-visible {
+  outline: 2px solid var(--vms-accent);
+  outline-offset: 2px;
+}
 #opsEvidenceWorkspace [role=status] { scroll-margin-top: 8rem; }
-#opsEvidenceWorkspace .evidence-browser, #opsEvidenceSources {
+#opsEvidenceWorkspace .evidence-browser,
+#opsEvidenceSources {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
+  gap: var(--vms-space-3);
   align-items: start;
 }
-#opsEvidenceRows { display: grid; gap: .5rem; max-height: 42vh; overflow: auto; padding: 5px; }
+#opsEvidenceRows {
+  display: grid;
+  gap: 6px;
+  max-height: 42vh;
+  overflow: auto;
+  padding: 2px;
+}
 #opsEvidenceRows:empty { display: none; }
-#opsEvidenceRows button { text-align: start; height: auto; padding: .8rem; line-height: 1.5; }
-#opsEvidenceRows [aria-pressed=true] { border-color: var(--color-primary); box-shadow: inset 4px 0 var(--color-primary); }
-#opsEvidenceProvenance { padding: 1rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); }
-#opsEvidenceProvenance dl > div { display: grid; grid-template-columns: minmax(6rem, 25%) minmax(0, 1fr); gap: .5rem; padding: .35rem 0; }
+#opsEvidenceRows button {
+  text-align: start;
+  height: auto;
+  padding: 9px 11px;
+  line-height: 1.45;
+  background: var(--vms-panel-subtle);
+  border: 1px solid var(--vms-border);
+  color: var(--vms-text);
+}
+#opsEvidenceRows [aria-pressed=true] {
+  border-color: var(--vms-accent);
+  box-shadow: inset 3px 0 0 var(--vms-accent);
+  background: var(--vms-accent-soft);
+}
+#opsEvidenceProvenance {
+  padding: var(--vms-space-3);
+  border: 1px solid var(--vms-border);
+  border-radius: var(--vms-radius-md);
+  background: var(--vms-panel-raised);
+}
+#opsEvidenceProvenance dl > div {
+  display: grid;
+  grid-template-columns: minmax(6rem, 28%) minmax(0, 1fr);
+  gap: var(--vms-space-2);
+  padding: 6px 0;
+  border-bottom: 1px solid var(--vms-border);
+}
 #opsEvidenceProvenance dd { margin: 0; font-variant-numeric: tabular-nums; }
 #opsEvidenceSources ul { padding-inline-start: 1.25rem; }
-#opsEvidenceSources li { margin-block: .45rem; }
-#opsEvidenceMedia :is(img, video) { display: block; max-width: 100%; max-height: 62vh; height: auto; object-fit: contain; }
-#opsEvidenceMedia figure { margin: 1rem 0; }
+#opsEvidenceSources li { margin-block: 6px; }
+#opsEvidenceMedia :is(img, video) {
+  display: block;
+  max-width: 100%;
+  max-height: 60vh;
+  height: auto;
+  object-fit: contain;
+  background: var(--vms-stage-bg);
+}
+#opsEvidenceMedia figure { margin: var(--vms-space-3) 0; }
 @container (min-width: 50rem) {
-  #opsEvidenceWorkspace .evidence-browser:has(#opsEvidenceRows:not(:empty)) { grid-template-columns: minmax(15rem, 30%) minmax(0, 1fr); }
+  #opsEvidenceWorkspace .evidence-browser:has(#opsEvidenceRows:not(:empty)) {
+    grid-template-columns: minmax(15rem, 30%) minmax(0, 1fr);
+  }
   #opsEvidenceRows { max-height: 68vh; }
   #opsEvidenceSources { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-#opsAReviewTarget dt { font-weight: 600; }
-#opsAReviewTarget dd { margin: .25rem 0 .75rem; overflow-wrap: anywhere; white-space: pre-wrap; }
+#opsAReviewTarget dt { font-weight: 600; color: var(--vms-text-muted); }
+#opsAReviewTarget dd { margin: 4px 0 10px; overflow-wrap: anywhere; white-space: pre-wrap; }
 #opsAReviewPanel #opsAReviewRelation { width: 100%; white-space: nowrap; }
 #opsAReviewPanel { min-width: 0; line-height: 1.5; }
-#opsAReviewPanel :is(label, .review-options, #opsAReviewRows) { display: grid; gap: .45rem; min-width: 0; }
+#opsAReviewPanel :is(label, .review-options, #opsAReviewRows) { display: grid; gap: 6px; min-width: 0; }
 #opsAReviewPanel :is(input, select, textarea) { max-width: 100%; box-sizing: border-box; }
 #opsAReviewPanel textarea { width: 100%; resize: vertical; min-height: 5rem; }
-#opsAReviewPanel :is(button, summary) { height: auto; padding: .65rem .9rem; line-height: 1.45; }
+#opsAReviewPanel :is(button, summary) { height: auto; padding: 8px 12px; line-height: 1.45; }
 #opsAReviewPanel summary { cursor: pointer; }
 #opsAReviewPanel :is(details, fieldset, #opsAReviewConfirmation:not(:empty), #opsAReviewResult section) {
-  margin: 1rem 0;
-  padding: .9rem;
+  margin: var(--vms-space-3) 0;
+  padding: var(--vms-space-3);
   min-width: 0;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border: 1px solid var(--vms-border);
+  border-radius: var(--vms-radius-md);
+  background: var(--vms-panel-subtle);
 }
-#opsAReviewPanel fieldset label { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
-#opsAReviewPanel input[type=checkbox] { flex: none; width: 1.15rem; height: 1.15rem; accent-color: var(--color-primary); }
-#opsAReviewPanel .review-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .75rem; }
-#opsAReviewPanel figure { margin: 1rem 0; scroll-margin-top: 8rem; }
-#opsAReviewPanel img { display: block; max-width: 100%; max-height: 60vh; object-fit: contain; }
-#opsAReviewRows { max-height: 42vh; overflow: auto; padding: 4px; }
+#opsAReviewPanel fieldset label { display: flex; align-items: center; min-height: 40px; cursor: pointer; }
+#opsAReviewPanel input[type=checkbox] { flex: none; width: 1.1rem; height: 1.1rem; accent-color: var(--vms-accent); }
+#opsAReviewPanel .review-actions { display: flex; flex-wrap: wrap; gap: var(--vms-space-2); margin-block: var(--vms-space-2); }
+#opsAReviewPanel figure { margin: var(--vms-space-3) 0; scroll-margin-top: 8rem; }
+#opsAReviewPanel img {
+  display: block;
+  max-width: 100%;
+  max-height: 60vh;
+  object-fit: contain;
+  background: var(--vms-stage-bg);
+}
+#opsAReviewRows { max-height: 42vh; overflow: auto; padding: 2px; }
 #opsAReviewRows button { text-align: start; overflow-wrap: anywhere; }
-#opsAReviewRows [aria-pressed=true] { border-color: var(--color-primary); box-shadow: inset 4px 0 var(--color-primary); }
+#opsAReviewRows [aria-pressed=true] {
+  border-color: var(--vms-accent);
+  box-shadow: inset 3px 0 0 var(--vms-accent);
+  background: var(--vms-accent-soft);
+}
 #opsAReviewJobs { padding: 4px; max-height: 36vh; overflow: auto; }
-#opsAReviewJobs li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .5rem 0; border-bottom: 1px solid var(--color-border); }
+#opsAReviewJobs li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--vms-space-2);
+  padding: var(--vms-space-2) 0;
+  border-bottom: 1px solid var(--vms-border);
+}
 #opsAReviewJobs span { flex: 1 1 15rem; min-width: 0; }
-#opsAReviewJobs [aria-pressed=true] { border-color: var(--color-primary); box-shadow: inset 4px 0 var(--color-primary); }
+#opsAReviewJobs [aria-pressed=true] {
+  border-color: var(--vms-accent);
+  box-shadow: inset 3px 0 0 var(--vms-accent);
+}
 #opsAReviewPanel :is(#opsAReviewConfirmation, #opsAReviewResult) p { white-space: pre-wrap; }
 @container (min-width: 50rem) {
-  #opsAReviewPanel .review-options { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #opsAReviewPanel .review-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

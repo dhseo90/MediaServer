@@ -180,9 +180,12 @@ test('an asymmetric four-point edit and untouched precision survive save and reo
     document:{getElementById:id=>nodes[id]},opsRulesVaGeometryTypeFromItem:()=> 'polygon',
     opsRulesClearGeometryUndo(){},opsRulesRenderVaGeometryPreview(){},opsRulesGeometryIsLineMode:()=>false,
     opsRulesClone:structuredClone,opsRulesFindChannelById:()=>null,opsRulesPreferredProfileId:()=> 'p',
-    opsRulesCurrentTrackingPolicy:()=>({}),
+    opsRulesCurrentTrackingPolicy:()=>({}),opsRulesInferTemplateForVaRule:()=>({templateId:''}),
   });
-  vm.runInContext(section('function opsRulesClampGeometryPoint','function opsRulesClearGeometryUndo') +
+  vm.runInContext(section('const OPS_RULES_POLYGON_MAX_POINTS','const OPS_RULES_GEOMETRY_HIT_RADIUS_PX') +
+    section('function opsRulesStoredVaGeometry','function opsRulesVaGeometryTypeFromItem') +
+    section('function opsVaRuleStartMeta','const opsScenarioTypes') +
+    section('function opsRulesClampGeometryPoint','function opsRulesClearGeometryUndo') +
     section('function opsRulesFillVaGeometryForm','function opsRulesPrereqState') +
     section('function opsRulesReadVaRuleForm','function opsRulesReadProfileForm'),context);
   const item = {source:{kind:'file'},event:{region:{type:'polygon',points}}};

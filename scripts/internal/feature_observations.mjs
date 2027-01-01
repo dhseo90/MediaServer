@@ -1053,6 +1053,7 @@ export const scopeScreens=index({
   channel:'SRC-001 SRC-006 SRC-009 SRC-011 SRC-016 SRC-017 SRC-018 SRC-020 SRC-023 SRC-066',
   health:'SRC-012 SRC-034 SRC-035 SRC-039 SRC-040 UI-073 UI-074',
   client:'SRC-038 UI-072',
+  'resolution-digest':'UI-068',
   event:'UI-070 UI-071 UI-032',
   provider:'SAFE-054 UI-047',
   diagnostics:'SAFE-028 UI-031',
@@ -1760,6 +1761,14 @@ export function verifyScopeReadback(item,observed){
   if(group==='channel')verifyChannelScreen(id,item.workflow.inputs.find(v=>v.actualValue?.operation)?.actualValue,m,r);
   if(group==='health')verifySourceDisplay(id,r);
   if(group==='event')verifyScopeEvent(id,r);
+  if(group==='resolution-digest'){
+    const p=r.resolution;
+    assert(p?.target && p.target===p.assigned && p.path==='/client/api/views/'+p.target+'/events' &&
+      p.closed && p.count>=1 && ['ko','en'].includes(p.language) && p.scopes.includes(p.target) &&
+      p.items.length===p.count && p.items.every(x=>/^[a-f0-9]{64}$/.test(x)),'wrong live resolution scope');
+    assert.deepEqual(p.allowed,p.scopes,'wrong resolution channel list');
+    assert.deepEqual(p.displayed,p.items,'wrong resolution state or translation');
+  }
   if(group==='client'){
     const pages=id==='UI-072'?['live','dashboard','events']:['events','dashboard'];
     assert.deepEqual(r.pages.map(p=>p.page),pages,'missing client scope');

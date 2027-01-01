@@ -2736,6 +2736,11 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
             });
           }
           await browser.waitForSelector(waitSelector);
+          if (["UI-068", "UI-072"].includes(item.caseId)) {
+            // 빈 카드에도 제목이 있다. 표시된 서버 행이 도착한 뒤 주 조작 스냅샷을 얻는다.
+            await browser.waitForSelector(waitSelector + (item.caseId === "UI-068"
+              ? ' .live-summary-item[data-resolution-status="closed"]' : ' .live-summary-item[data-source-status]'));
+          }
           if (item.caseId === "RULE-104") {
             const readinessUi = await browser.evaluate(`(() => {
               const link = document.querySelector('[data-approval-gated-rule-draft-route]');

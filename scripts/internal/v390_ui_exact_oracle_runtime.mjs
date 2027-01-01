@@ -30,7 +30,7 @@ const refreshControls = Object.freeze({
   "/ops/users": "#refresh-btn",
   "/ops/events": "#opsEventsRefresh",
   "/ops/vlm": "#opsVlmRefresh",
-  "/client/live": "#refresh",
+  "/client/live": "#liveRefresh",
   "/client/dashboard": "#refresh",
   "/client/events": "#refresh",
 });
