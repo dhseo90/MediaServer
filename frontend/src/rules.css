@@ -60,8 +60,8 @@ body.ops-shell .rules-workspace .ops-category-check input[type="checkbox"] {
 #vms-main-content.rules-workspace .rule-list {grid-column:1;border-right:1px solid var(--vms-border)}
 .rules-workspace .rule-tools {display:flex;align-items:center;gap:4px;flex-wrap:wrap}
 .rules-workspace .rule-tools > details[open] {
-  position:absolute;top:var(--console-header-height,56px);right:0;max-width:min(710px,100%);
-  width:100%;max-height:calc(100dvh - 80px);overflow:auto;z-index:12;padding:12px 18px;
+  position:fixed;top:var(--console-header-height,52px);right:0;box-sizing:border-box;
+  width:min(710px,calc(100vw - 72px));max-height:calc(100dvh - 60px);overflow:auto;z-index:40;padding:12px 18px;
   background:var(--vms-panel);border:1px solid var(--vms-border)
 }
 .rules-workspace .rule-tools > details[open] > summary {color:var(--vms-accent);margin-block-end:8px}
@@ -140,21 +140,72 @@ body.ops-shell .rules-workspace .ops-category-check input[type="checkbox"] {
 #vms-main-content.rules-workspace .rule-alert {color:var(--vms-text-muted)}
 #vms-main-content.rules-workspace .manage-bar {gap:7px}
 @media(max-width:900px){
-  #vms-main-content.rules-workspace .rule-tools {order:6;gap:0;flex-basis:100%;justify-content:space-between}
+  #vms-main-content.rules-workspace .rule-tools {order:6;gap:1px;margin-left:auto;flex-wrap:nowrap}
   #vms-main-content.rules-workspace .rule-tools summary {font-size:.78rem;padding:3px;min-height:26px}
   #vms-main-content.rules-workspace .rule-editor {padding:6px 10px}
   #vms-main-content.rules-workspace .rule-tab {padding:4px}
   #vms-main-content.rules-workspace .ops-va-stage-settings {padding:10px}
-  #vms-main-content.rules-workspace .manage-bar h2 {display:none}
-  #vms-main-content.rules-workspace .manage-bar button:is(.button-primary:not(.rule-tab)) {margin-left:auto}
 }
 
-#vms-main-content.rules-workspace .rule-list .rule-detail {
-  display:inline-block;width:auto;color:var(--vms-text-muted);font-size:.76rem;font-weight:400;margin-right:14px
-}
 #vms-main-content.rules-workspace .rule-more:not([open]) {display:inline-block}
 #vms-main-content.rules-workspace .rule-more[open] {display:block}
 #vms-main-content.rules-workspace #opsRulesStatus {padding:6px 16px}
 #vms-main-content.rules-workspace [data-rule-save-progress][data-state=idle] {
   border:none;background:none;font-size:.78rem;color:var(--vms-text-muted);padding:4px 16px
+}
+
+#vms-main-content.rules-workspace .rule-tools {flex-wrap:nowrap}
+#vms-main-content.rules-workspace .rule-tools > details[open] {max-width:100vw}
+#vms-main-content.rules-workspace .rule-tools > details[open] > summary {width:max-content}
+#vms-main-content.rules-workspace .rule-tools .rules-prereq-card > p,
+#opsRulesDetailPanel :is(.ops-geometry-toolbar > div:first-child,.ops-geometry-badge) {display:none}
+#vms-main-content.rules-workspace .rule-tools :is(.validation-list,.rules-prereq-grid,.rules-workspace-assist-grid,.rules-workspace-readiness-grid) {padding:0;margin:0}
+#vms-main-content.rules-workspace .rule-tools :is(.validation-item,.rules-prereq-card,.ops-scenario-builder,.ops-vlm-rule-draft-workflow,.scenario-builder-review,.scenario-builder-review > div) {
+  padding:10px 0;background:none;box-shadow:none;border:0;border-radius:0
+}
+#vms-main-content.rules-workspace .rule-tools .rules-prereq-card {
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid var(--vms-border)
+}
+#vms-main-content.rules-workspace .rule-tools .rules-prereq-card .actions {margin-left:auto}
+#vms-main-content.rules-workspace .rule-tools .rule-ready {border-top:1px solid var(--vms-border)}
+#vms-main-content.rules-workspace .rule-tools .scenario-builder-review {display:block}
+#vms-main-content.rules-workspace .rule-tools .scenario-builder-draft-details {display:block;max-width:100%;margin-top:12px}
+#vms-main-content.rules-workspace .rule-tools .scenario-builder-draft-details pre {white-space:pre-wrap;overflow-wrap:anywhere}
+#vms-main-content.rules-workspace .rule-tools .scenario-builder-grid {grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr))}
+#vms-main-content.rules-workspace .rule-tools * {min-width:0}
+#vms-main-content.rules-workspace .rule-tools :is(.actions,.toolbar,.rules-metrics-grid,.badge-row) {flex-wrap:wrap}
+#vms-main-content.rules-workspace .rule-tools .rules-metrics-grid {display:flex;gap:15px;padding:8px 0}
+#vms-main-content.rules-workspace .rule-tools .metric-card {display:flex;gap:6px;align-items:center}
+#opsRulesDetailPanel .ops-geometry-toolbar .actions {display:flex;flex-flow:row nowrap;gap:4px}
+#opsRulesDetailPanel .ops-geometry-toolbar .actions button {font-size:.8rem;padding-inline:7px}
+#opsRulesDetailPanel #opsVaRuleOverlay[aria-pressed=true] {background:var(--vms-accent-soft);border-color:currentColor}
+#opsRulesDetailPanel .ops-va-stage-panel .toolbar {flex-flow:row wrap;align-items:center;gap:4px}
+#opsRulesDetailPanel .ops-geometry-status-grid {gap:6px 12px}
+#opsRulesDetailPanel :is(.ops-geometry-status-grid,.ops-geometry-toolbar) {padding:0}
+#opsRulesDetailPanel .ops-geometry-status-card strong {font-weight:500}
+#opsRulesDetailPanel [data-rule-save-progress][data-state=idle] {color:var(--vms-text-muted)}
+#vms-main-content.rules-workspace .manage-heading button:first-of-type {margin-left:auto}
+#vms-main-content.rules-workspace .ops-va-stage-panel #opsVaRuleOverlay {white-space:nowrap}
+#vms-main-content.rules-workspace .rule-tools .scenario-builder-review .scenario-builder-draft-details {width:100%}
+#opsRulesDetailPanel .rule-alert {color:var(--color-danger)}
+@media(max-width:1150px){
+  #vms-main-content.rules-workspace .rule-tools > details:not([open]) > summary {font-size:0;min-height:32px;display:flex;align-items:center;padding:4px 5px}
+  #vms-main-content.rules-workspace [data-short-ko]::after {content:attr(data-short-ko);font-size:.8rem}
+  html[lang=en] #vms-main-content.rules-workspace [data-short-en]::after {content:attr(data-short-en)}
+  #vms-main-content.rules-workspace .rule-tools > details[open] summary::after {display:none}
+}
+@media(max-width:860px){
+  #vms-main-content.rules-workspace .rule-tools > details[open] {
+    top:var(--header-height,58px);width:100%;padding:8px 12px;max-height:calc(100dvh - var(--header-height,58px));z-index:40
+  }
+  #vms-main-content.rules-workspace .manage-bar {gap:2px;padding-inline:6px}
+  #vms-main-content.rules-workspace .manage-bar .rule-tab {padding-inline:4px}
+  #vms-main-content.rules-workspace .manage-bar .rule-tools summary {white-space:normal}
+  #vms-main-content.rules-workspace .rule-tools .toolbar {flex-direction:row;gap:6px}
+  #vms-main-content.rules-workspace .ops-geometry-toolbar .actions {flex-wrap:nowrap;gap:3px}
+  #vms-main-content.rules-workspace .ops-geometry-toolbar .actions button {font-size:.76rem;padding-inline:5px;flex:0 1 auto}
+}
+@media(max-width:400px){
+  html[lang=en] #vms-main-content.rules-workspace .manage-bar :is(.rule-tab,[data-short-en]::after) {font-size:.74rem}
+  html[lang=en] #vms-main-content.rules-workspace .manage-bar :is(.rule-tab,.rule-tools > details:not([open]) > summary) {padding-inline:2px}
 }

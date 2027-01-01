@@ -2596,8 +2596,7 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
             await browser.click("#opsAddVaRuleBtn");
             await browser.waitForSelector(recordSelector);
             await browser.click(recordSelector);
-            await browser.waitForSelector("#opsRulesComposerEdit");
-            await browser.click("#opsRulesComposerEdit");
+            await browser.waitForSelector("#opsVaRuleNameInput:enabled");
             trace.setup.push({
               kind: "open-rule-read-model",
               selector: recordSelector,
@@ -4061,7 +4060,7 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
     if (operation==="create") await browser.click("#add-channel");
     else {
       await browser.click('[data-view-channel='+JSON.stringify(fixtureId)+']');
-      await browser.click("#channel-edit-selected");
+      await browser.waitForSelector("#channel-form [name=displayName]:enabled");
     }
     const form="#channel-form ";
     const inputId=await browser.evaluate("document.querySelector('#channel-form [name=channelId]').value");
@@ -4290,7 +4289,7 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
     const userSelector = `[data-user-view=${JSON.stringify(fixtureId)}]`;
     await browser.waitForSelector(userSelector);
     await browser.click(userSelector);
-    await browser.click("#user-edit-selected");
+    await browser.waitForSelector("#user-form [name=displayName]:enabled");
     await browser.fill('#user-form [name="displayName"]', `${input.actualValue?.displayName || fixtureId} updated`);
     if(captureSelection){
       const roleSelector='#user-form [name="role"]',enabledSelector='#user-form [name="enabled"]';
@@ -4570,7 +4569,9 @@ async function applyTypedFormInputs(
     }
     if (input.actualValue?.[field.name]?.secretRef) browser.registerRuntimeSecret(value);
     const selector = `${lifecycle.formSelector} [name=${JSON.stringify(field.name)}]`;
-    if (field.control === "fill") {
+    if (lifecycle.adapter === "auth-invite-create" && ["ttlSeconds","viewId"].includes(field.name)) {
+      await browser.select(selector, String(value));
+    } else if (field.control === "fill") {
       await browser.fill(selector, value);
     } else if (field.control === "readonly-value") {
       const before = await browser.snapshot(selector);

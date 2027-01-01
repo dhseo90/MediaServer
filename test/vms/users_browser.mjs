@@ -60,7 +60,12 @@ async function jump(page, task, label) {
   await button.press('Enter');
   const section = page.locator('[data-access-task="' + task + '"]');
   await page.waitForFunction(key => document.activeElement?.dataset.accessTask === key, task);
-  if (label) await button.getByText(label, {exact:true}).waitFor();
+  if (label) {
+    const compact=page.viewportSize().width<=530 && await page.locator('html[lang=en]').count();
+    const text=compact?{users:'Accounts',requests:'Requests',invites:'Invites',audit:'History'}[task]:label;
+    await button.locator(compact?'.compact-task':'strong').filter({hasText:new RegExp('^'+text+'$')}).waitFor();
+    assert.equal(await button.getAttribute('aria-label'),label);
+  }
   assert(await section.isVisible());
   const geometry = await page.evaluate(() => ({
     width:innerWidth,overflow:document.documentElement.scrollWidth - innerWidth,
@@ -345,8 +350,8 @@ async function checkRole(page, guest, admin, viewId, dir, signIn) {
   assert.equal((await read(guest,'/auth/whoami',401)).authenticated,false);
   await page.locator('[data-user-view="' + applicant + '"]').click();
   await page.locator('[data-user-action-username="' + applicant + '"][data-user-set-enabled=false]').waitFor();
-  await page.locator('#user-edit-selected:focus').waitFor();
-  await page.locator('#user-edit-selected').click();
+  await page.locator('#user-form [name=displayName]:focus').waitFor();
+  assert(await page.locator('#user-form [name=displayName]').isEditable());
   const roleField=page.locator('#user-form [name=role]');
   assert(await roleField.isEnabled());
   assert.equal(await roleField.inputValue(),'viewer');
@@ -394,7 +399,7 @@ async function checkRole(page, guest, admin, viewId, dir, signIn) {
   await page.locator('#status').filter({hasText:/마지막 활성 admin/}).waitFor();
   assert.deepEqual(await activeAdmins(), [admin]);
   await page.locator('[data-user-view="'+admin+'"]').click();
-  await page.locator('#user-edit-selected').click();
+  assert(await page.locator('#user-form [name=displayName]').isEditable());
   assert.deepEqual(await roleField.selectOption('operator'),['operator']);
   assert.equal(await roleField.inputValue(),'operator');
   const demotion=await submit(page,page.locator(role.control),users+'/'+encodeURIComponent(admin),409,'PUT',async response=>{

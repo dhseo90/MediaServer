@@ -7,12 +7,10 @@
   gap: var(--space-2);
 }
 [data-scenario-summary] dl > div {
-  padding: var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  padding-block: var(--space-2);
+  border-block-start: 1px solid var(--color-border);
 }
-[data-scenario-summary] dd { margin: 4px 0 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+[data-scenario-summary] dd { margin: 4px 0 0; font-weight: 500; font-variant-numeric: tabular-nums; }
 [data-scenario-error] { border-inline-start: 3px solid var(--color-warning, currentColor); padding-inline-start: var(--space-2); }
 @media (max-width: 760px) {
   .ops-scenario-builder :is(.scenario-builder-review, .scenario-builder-grid) { grid-template-columns: minmax(0, 1fr); }

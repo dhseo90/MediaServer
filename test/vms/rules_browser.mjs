@@ -105,7 +105,7 @@ async function visibleControl(control) {
 
 async function saveRecord(page,save) {
   await save.click();
-  await page.locator('#opsRulesComposerEdit').waitFor();
+  await page.locator('#opsRulesComposerSave:enabled').waitFor();
   await status(page,'complete');
 }
 
@@ -143,7 +143,7 @@ async function templates(page,save,dir) {
   await saveRecord(page,save);
   const profile = await page.locator('#opsProfileIdInput').inputValue();
   assert.equal(await fps.inputValue(),'7');
-  await page.locator('#opsRulesComposerEdit').click();
+  await page.locator('#opsRulesComposerSave:enabled').waitFor();
   await fps.fill('8');
   await saveRecord(page,save);
   assert.equal(await fps.inputValue(),'8');
@@ -263,6 +263,18 @@ async function preview(page,runtime,dir,selectedView = viewId) {
     console.log('Rule resources',row);
     return counts;
   };
+  // 자동으로 시작한 원본 영상의 종료를 먼저 확인한 뒤 감지 상자를 켜고 같은 재생 검사를 한다.
+  await page.waitForFunction(()=>document.querySelector('#opsVaRulePreviewVideo')?.videoWidth>0);
+  const detections=page.locator('#opsVaRuleOverlay');
+  assert.equal(await detections.getAttribute('aria-pressed'),'false');
+  const retiredAuto=page.waitForResponse(r=>r.request().method()==='DELETE' &&
+    r.url().startsWith(base+'/client/api/views/'+selectedView+'/webrtc/session/'));
+  await page.locator('#opsVaRulePreviewStopBtn').click();
+  const stopped=await retiredAuto;
+  verifyRuleRelease(stopped.status(),await stopped.json(),await sample('auto-stop'));
+  await released(page.context(),base,new URL(stopped.url()).pathname);
+  await detections.click();
+  assert.equal(await detections.getAttribute('aria-pressed'),'true');
   assert.deepEqual(await sample('before'),empty);
   const session = await observeStart(page,{view:selectedView},() => page.locator('#opsVaRulePreviewStartBtn').click());
   const video = page.locator('#opsVaRulePreviewVideo');
@@ -397,7 +409,7 @@ async function recover(page,base,save,ids,view,dir) {
   retrying = true;
   await retry.click();
   await status(page,'complete');
-  await page.locator('#opsRulesComposerEdit').waitFor();
+  await page.locator('#opsRulesComposerSave:enabled').waitFor();
   assert.deepEqual(writes.map(write => write.pathname),[rulePath,viewPath,viewPath]);
   assert(readsAtLink.has(views) && (readsAtLink.has(catalog) || readsAtLink.has(rulePath)));
   assert.deepEqual(await storedRule(request,base,ids),saved);
@@ -420,7 +432,7 @@ async function reopen(page,base,ids,dir,selectedSource=sourceId) {
   const open = async (mode,action,id) => {
     await page.locator('#opsAdd' + mode + 'Btn').click();
     await page.locator('[data-ops-rule-action="view-' + action + '"][data-ops-rule-id="' + id + '"]').click();
-    await page.locator('#opsRulesComposerEdit').waitFor();
+    await page.locator('#opsRulesComposerSave:enabled').waitFor();
   };
   await open('Profile','profile',ids.profile);
   assert.equal(await page.locator('#opsProfileFpsInput').inputValue(),'8');
@@ -432,7 +444,7 @@ async function reopen(page,base,ids,dir,selectedSource=sourceId) {
   assert.equal(await page.locator('#opsVaRuleChannelSelect').inputValue(),selectedSource);
   assert.equal(await page.locator('#opsVaRuleProfileSelect').inputValue(),ids.profile);
   assert.equal(await page.locator('#opsVaRuleTemplateSeedSelect').inputValue(),ids.template);
-  const desktop = await visibleControl(page.locator('#opsRulesComposerEdit'));
+  const desktop = await visibleControl(page.locator('#opsRulesComposerSave:enabled'));
   await page.locator(overlay).scrollIntoViewIfNeeded();
   const points = await line(page,expectedLine);
   await page.screenshot({path:path.join(dir,'rules-reopen-1600.png')});
@@ -667,13 +679,17 @@ export async function checkRuleReview(browser,runtime,feature,isolateContext,dir
         }
         await page.locator('#opsAddVaRuleBtn').click();
         await page.locator('[data-ops-rule-action="view-va"][data-ops-rule-id="'+ids.rule+'"]').click();
-        await page.locator('#opsRulesComposerEdit').click();
+        await page.locator('#opsRulesComposerSave:enabled').waitFor();
         assert.equal(await page.locator('#opsVaRuleProfileSelect').inputValue(),ids.profile);
         const template = page.locator('#opsVaRuleTemplateSeedSelect');
         assert.equal(await template.inputValue(),ids.template);
         await template.selectOption('');
         await page.locator('#opsRulesComposerSave').click();
-        const saveError = await status(page,'error');
+        await status(page,'error');
+        const inline=page.locator('#opsVaRuleTemplateSeedSelect + .rule-alert');
+        await inline.waitFor();
+        const saveError=await inline.innerText();
+        assert.equal(await page.getByText(saveError,{exact:true}).filter({visible:true}).count(),1);
         error.invalid = {...await readReview(page),saveError};
         await screen(page,'invalid',reviewPanel);
         await template.selectOption(ids.template);
@@ -1045,7 +1061,7 @@ export async function checkOperatorRules(browser,{runtime},feature,isolateContex
       }
       if (deleting) await selector.waitFor({state:'detached'});
       else {
-        await picker('opsRulesComposerEdit').waitFor();
+        await picker('opsRulesComposerSave:enabled').waitFor();
         await status(page,'complete');
       }
       assert.equal(traffic.count()-start,1);
@@ -1058,7 +1074,7 @@ export async function checkOperatorRules(browser,{runtime},feature,isolateContex
       actions.push({kind,action,input,write,readback,audit});
     };
     const edit = async kind => {
-      await picker('opsRulesComposerEdit').click();
+      await picker('opsRulesComposerSave:enabled').waitFor();
       const {selector,values} = operatorRuleDefinitions[kind];
       const field = page.locator(selector);
       assert.equal(await field.inputValue(),values[0]);

@@ -947,8 +947,8 @@ void AppendOpsRulesPage(std::ostringstream& out) {
               <option value="zone-occupancy">구역 점유</option>
             </select>
           </label>
-          <label>현장 preset
-            <select id="opsScenarioBuilderPreset" aria-label="시나리오 빌더 현장 preset">
+          <label>현장 유형
+            <select id="opsScenarioBuilderPreset" aria-label="시나리오 빌더 현장 유형">
               <option value="default">기본</option>
               <option value="road">도로</option>
               <option value="retail">매장 통로</option>
@@ -983,7 +983,7 @@ void AppendOpsRulesPage(std::ostringstream& out) {
         <div class="toolbar">
           <div>
             <h3>VLM Rule draft</h3>
-            <p id="opsVlmRuleDraftSummary">저장된 VLM observation 후보를 이벤트 템플릿 폼 초안으로만 가져옵니다.</p>
+            <p id="opsVlmRuleDraftSummary">영상 분석 제안을 불러오는 중입니다.</p>
             <p id="opsVlmRuleDraftBridgeStatus" class="form-note">review-to-draft bridge: ops-review-to-rule-draft-bridge / provenance=incident-review-provenance / manual-save-only / autoApply=false / ruleRegistryWrite=false</p>
           </div>
           <div class="actions">
@@ -1271,6 +1271,7 @@ void AppendOpsRulesPage(std::ostringstream& out) {
                     <p id="opsVaRulePreviewSummary" class="form-note">채널을 고른 뒤 재생하고 같은 화면 위에 영역/라인을 그립니다.</p>
                   </div>
                   <div class="actions">
+                    <button id="opsVaRuleOverlay" type="button" aria-pressed="false">감지 상자</button>
                     <button id="opsVaRulePreviewStartBtn" class="button-secondary" type="button">재생</button>
                     <button id="opsVaRulePreviewRestartBtn" class="button-secondary" type="button">재연결</button>
                     <button id="opsVaRulePreviewStopBtn" class="button-secondary" type="button">정지</button>
@@ -1345,8 +1346,8 @@ void AppendOpsRulesPage(std::ostringstream& out) {
             <label>종류
               <select id="opsEventRuleTypeSelect" aria-label="종류"></select>
             </label>
-            <label id="opsEventRulePresetField">현장 preset
-              <select id="opsEventRulePresetSelect" aria-label="이벤트 템플릿 현장 preset">
+            <label id="opsEventRulePresetField">현장 유형
+              <select id="opsEventRulePresetSelect" aria-label="이벤트 템플릿 현장 유형">
                 <option value="default">기본</option>
                 <option value="road">도로</option>
                 <option value="retail">매장 통로</option>
@@ -1368,7 +1369,7 @@ void AppendOpsRulesPage(std::ostringstream& out) {
               <input id="opsEventRuleMinDurationInput" type="number" min="0" step="100" placeholder="0" />
             </label>
           </div>
-          <p id="opsEventRulePresetSummary" class="form-note">현장 preset은 시작값입니다. 저장 전 replay/현장 영상 기준으로 geometry와 숫자 조건을 확인하세요.</p>
+          <p id="opsEventRulePresetSummary" class="form-note">현장 유형은 시작값입니다. 저장 전 replay/현장 영상 기준으로 geometry와 숫자 조건을 확인하세요.</p>
           <p id="opsEventRuleDetailSummary" class="form-note">조건, geometry, cooldown을 불러오는 중입니다.</p>
           <section class="ops-category-section" aria-labelledby="opsEventRuleClassesHeading">
             <div class="ops-category-header">
@@ -1510,10 +1511,6 @@ void AppendOpsRulesPage(std::ostringstream& out) {
       </section>
       <section class="section-card ops-audit-panel rules-workspace-audit-panel">
         <div class="toolbar">
-          <div>
-            <h3>변경 이력</h3>
-            <p>서버 감사 로그에서 룰 변경의 작업자, 전/후 값, 시각을 확인하고 룰 감사 JSON/CSV/Diff JSON export를 내려받습니다.</p>
-          </div>
           <button id="opsRulesAuditRefresh" class="button-secondary" type="button">새로고침</button>
         </div>
         <div id="ops-rules-audit-list" class="audit-list" data-audit-area="rules"></div>

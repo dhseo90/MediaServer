@@ -9,7 +9,7 @@ type Message = [string, string];
 const conditions = ['presence', 'enter', 'exit', 'line-crossing', 'intrusion-dwell',
   're-entry', 'wrong-direction', 'intrusion-after-line-crossing', 'loitering', 'zone-occupancy'];
 const durationFields:Record<string,string> = {
-  presence:'minDurationMs', enter:'minDurationMs', exit:'minDurationMs',
+  presence:'minDurationMs',
   'intrusion-dwell':'dwellTimeMs', 'intrusion-after-line-crossing':'dwellTimeMs',
   loitering:'minDwellTimeMs', 'zone-occupancy':'minDwellTimeMs', 're-entry':'reEntryWindowMs',
 };

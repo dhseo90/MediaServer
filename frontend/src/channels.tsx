@@ -49,11 +49,70 @@ function Steps({ progress: p }: { progress: Progress }) {
   </section>;
 }
 
+// 주소의 사용자 정보만 대체한다. 화면의 대체 문자는 FormData나 저장 요청에 넣지 않는다.
+function cameraAddresses(form:HTMLFormElement){
+  const controls=Array.from(form.querySelectorAll<HTMLInputElement>('input[type=password][name$=Url]'));
+  const mask='••••';
+  const bindings=controls.map(input=>{
+    const button=document.createElement('button');
+    button.type='button';
+    button.dataset.i18nSkip='';
+    button.dataset.revealAddress=input.name;
+    input.after(button);
+    input.type='text';
+    input.spellcheck=false;
+    const auth=/^(\s*[a-z][a-z\d+.-]*:\/\/)([^/?#]*)(@)/i;
+    let raw='', shown=false, timer=0;
+    const paint=()=>{
+      input.value=shown?raw:raw.replace(auth,'$1'+mask+'$3');
+      button.hidden=input.disabled||!auth.test(raw);
+      button.textContent=shown?label('가리기','Hide'):label('잠시 보기','Show briefly');
+      button.setAttribute('aria-pressed',String(shown));
+    };
+    const hide=()=>{window.clearTimeout(timer);shown=false;paint();};
+    const reset=(value:string)=>{raw=value;hide();};
+    button.onclick=()=>{
+      if(input.disabled||shown)return hide();
+      shown=true;
+      paint();
+      timer=window.setTimeout(hide,10000);
+    };
+    input.addEventListener('input',()=>{
+      const value=input.value;
+      const prior=auth.exec(raw);
+      const part=auth.exec(value);
+      // 가림 기호가 남은 편집은 사용자 정보가 온전히 보존된 경우에만 합친다.
+      // 경로의 일반 문장 부호는 허용하되 구분자를 포함해 지운 대체 문자열은 복원한다.
+      if(!shown && prior && part?.[2]===mask && !value.slice(part[0].length).includes(mask)){
+        raw=value.replace(auth,(_,scheme)=>scheme+prior[2]+'@');
+      }else if(value.includes(mask) ||
+          (!shown && prior && value.includes('•') && !/^\s*[a-z][a-z\d+.-]*:\/\/[^/?#•]+[/?#]/i.test(value))){
+        paint();
+        return;
+      }else raw=value;
+      const caret=input.selectionStart;
+      paint();
+      if(caret!==null && value!==input.value)input.setSelectionRange(Math.max(0,caret+input.value.length-value.length),Math.max(0,caret+input.value.length-value.length));
+    });
+    form.addEventListener('formdata',e=>{if(e.formData.has(input.name))e.formData.set(input.name,raw);});
+    form.addEventListener('reset',()=>reset(''));
+    return {input,hide,paint,reset};
+  });
+  const hide=()=>bindings.forEach(item=>item.hide());
+  window.addEventListener('blur',hide);
+  document.addEventListener('visibilitychange',hide);
+  window.addEventListener('pagehide',hide);
+  form.querySelector('[name=kind]')?.addEventListener('change',hide);
+  return {hide,refresh:()=>bindings.forEach(item=>item.paint()),
+    set:(name:string,value:string)=>bindings.find(item=>item.input.name===name)!.reset(value)};
+}
+
 export function mountChannels() {
   const host = document.querySelector<HTMLElement>('#channel-steps');
   if (!host) return;
   const root = createRoot(host);
   Object.assign(host, {
+    addresses:cameraAddresses(document.querySelector<HTMLFormElement>("#channel-form")!),
     reconcile, statusOf, channelPreview, editGuard, label, translateManagement,
     show: (progress?: Progress) => root.render(progress ? <Steps progress={progress} /> : null),
   });

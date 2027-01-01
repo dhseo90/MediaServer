@@ -1759,7 +1759,7 @@ run_users() {
     'id="user-lifecycle-summary"' 'data-user-set-enabled' '다음 로그인 시 비밀번호 변경 필요' \
     'data-testid="user-lifecycle-policy"' '초대 링크는 기본 24시간 동안만 유효' \
     'data-testid="ops-invites-panel"' 'id="invite-create-form"' 'id="invite-list-body"' \
-    '/ops/api/invites' '토큰/토큰 해시를 노출하지 않습니다' \
+    '/ops/api/invites' '초대 링크는 발급 직후 한 번만 표시됩니다.' \
     'id="user-reset-password-panel"' 'id="user-reset-password-button"' 'data-user-reset-password' \
     '사용자 감사 JSON/CSV/Diff JSON export' '승인 전: 로그인/세션/채널 권한 없음' \
     '초대 설정 완료 전까지는 로그인/세션/채널 권한이 열리지 않습니다'

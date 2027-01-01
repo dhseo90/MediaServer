@@ -1,7 +1,7 @@
 // 파일 용도: 실제 카메라와 연결한 룰 두 개로 공유 영향, 좌표, 초안 이동과 저장 보호를 확인한다.
 import assert from 'node:assert/strict';
-import {observeLocalMedia,roleContext,eventually,resources} from './live_browser.mjs';
-import {photograph} from './management_browser.mjs';
+import {observeLocalMedia,roleContext,eventually,released,resources} from './live_browser.mjs';
+import {photograph,photographAudit,photographDisclosure,verifyRevertedEdit} from './management_browser.mjs';
 
 async function seedRules(request,base){
   const store=async (route,data)=>{
@@ -31,7 +31,7 @@ export async function checkRuleWorkspace(browser,{runtime},isolate,port){
   const base=runtime.httpBase,url=base+'/ops/rules';
   try{
     await seedRules(context.request,base);
-    await observeLocalMedia(context,runtime,port,blocked);
+    const flow=await observeLocalMedia(context,runtime,port,blocked);
     const page=await context.newPage(),failures=[],writes=[];
     page.setDefaultTimeout(3500);
     page.on('pageerror',error=>{console.error(error.message.slice(0,100));failures.push(error.name);});
@@ -41,10 +41,145 @@ export async function checkRuleWorkspace(browser,{runtime},isolate,port){
       try{await fn();console.log(label,'PASS');}
       catch(e){failures.push(label);console.error(label,e.message.split('\n')[0]);}
     };
+    await check('logout during pending connection',async()=>{
+      const leaving=await context.newPage();
+      const waiting=Promise.withResolvers();
+      let requested=false;
+      try{
+        await leaving.route('**/webrtc/session',async route=>{
+          requested=true;
+          await waiting.promise;
+          await route.abort().catch(()=>{});
+        });
+        await leaving.route(base+'/logout',route=>route.fulfill({status:204}));
+        await leaving.goto(url);
+        await leaving.locator('[data-ops-rule-action="view-va"][data-ops-rule-id="7101"]').click();
+        await eventually(()=>requested,'no connection pending');
+        await Promise.all([leaving.waitForRequest(r=>r.method()==='POST'&&r.url()===base+'/logout',{timeout:3500}),
+          leaving.locator('form[action="/logout"] button').click()]);
+      }finally{waiting.resolve();await leaving.close();}
+    });
+    // 별도 운영자 세션으로 서버가 연결을 만든 직후 실제 로그아웃 경로를 지난다.
+    const operator=await roleContext(browser,runtime,'operator',isolate);
+    const releaseOffer=Promise.withResolvers();
+    try{
+      const media=await observeLocalMedia(operator.context,runtime,port,operator.blocked);
+      const leaving=await operator.context.newPage();
+      media.afterCreate=async()=>{media.afterCreate=undefined;await releaseOffer.promise;};
+      await leaving.goto(url);
+      await leaving.locator('[data-ops-rule-action="view-va"][data-ops-rule-id="7101"]').click();
+      await eventually(()=>!media.afterCreate,'pending operator offer missing');
+      const session=[...media.sessions.keys()].at(-1);
+      assert.equal((await resources(context.request,base)).peers,1);
+      const order=[];
+      leaving.on('request',r=>{
+        if(r.url()===base+session && r.method()==='DELETE')order.push('release');
+        if(r.url()===base+'/logout' && r.method()==='POST')order.push('logout');
+      });
+      await leaving.exposeFunction('resumeOffer',()=>{setTimeout(()=>releaseOffer.resolve(),220);});
+      await leaving.evaluate(()=>document.addEventListener('submit',()=>window.resumeOffer(),{once:true}));
+      await leaving.locator('form[action="/logout"] button').click();
+      await leaving.waitForURL(base+'/login');
+      assert.deepEqual(order,['release','logout']);
+      await eventually(async()=>(await resources(context.request,base)).peers===0,'logout left a peer');
+      assert.deepEqual(operator.blocked,[]);
+      console.log('late offer released before operator logout');
+    }finally{releaseOffer.resolve();await operator.context.close();}
     const row=(id,kind='va')=>page.locator('[data-ops-rule-action="view-'+kind+'"][data-ops-rule-id="'+id+'"]');
     const go=async suffix=>{await page.goto(url+suffix);await row(7101).waitFor({state:'attached'});};
-    const edit=async()=>{const button=page.locator('#opsRulesComposerEdit');if(await button.isVisible())await button.click();};
+    const edit=async()=>{
+      await page.locator('#opsRulesComposerSave:enabled').waitFor();
+      assert(await page.locator('#opsRulesComposerEdit').isHidden());
+    };
     const name=page.locator('#opsVaRuleNameInput');
+    await go('');
+    await row(7101).click();
+    await check('reverted rule',()=>verifyRevertedEdit(page,name));
+    await go('');
+    const view=(await (await context.request.get(base+'/ops/api/views')).json()).views.find(v=>v.viewId==='9001');
+    const setView=async data=>assert.equal((await context.request.put(base+'/ops/api/views/9001',
+      {data,headers:{Origin:base},maxRedirects:0})).status(),200);
+    await setView({...view,allowedOverlayModes:['va-overlay']});
+    await go('');
+    await check('overlay-only view',async()=>{
+      await row(7101).click();
+      await page.waitForFunction(()=>document.querySelector('#opsVaRulePreviewVideo').videoWidth>0);
+      assert(await page.locator('#opsVaRuleOverlay').isHidden());
+    });
+    await page.locator('#opsRulesComposerClose').click();
+    await setView(view);
+    await go('');
+    const resume=Promise.withResolvers();
+    flow.afterCreate=async()=>{flow.afterCreate=undefined;await resume.promise;};
+    await row(7101).click();
+    await eventually(()=>!flow.afterCreate,'no pending rule offer');
+    const previousOffer=[...flow.sessions.keys()].at(-1);
+    await row(7102).click();
+    resume.resolve();
+    await page.waitForFunction(()=>document.querySelector('#opsVaRulePreviewVideo').videoWidth>0);
+    await released(context,base,previousOffer);
+    assert.equal((await resources(context.request,base)).peers,1);
+    await page.locator('header a[href="/ops/home"]').first().click();
+    await page.waitForURL(base+'/ops/home');
+    await eventually(async()=>(await resources(context.request,base)).peers===0,'rule navigation left a peer');
+    console.log('late offer deleted, one replacement and none after navigation');
+    await go('');
+    for(const key of ['checks','drafts','audit']){
+      const box=page.locator('#rule-'+key),trigger=box.locator(':scope > summary');
+      const open=async()=>{if(!await box.evaluate(b=>b.open))await trigger.click();};
+      await check('panel coverage '+key,async()=>{
+        await open();
+        for(const width of [1440,1180,760,390,320]){
+          await page.setViewportSize({width,height:width<500?844:900});
+          await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+          const covered=await box.evaluate(b=>{
+            const r=b.getBoundingClientRect();
+            if(r.left<0||r.right>innerWidth+1||r.top<0||r.bottom>innerHeight+1||b.scrollWidth>b.clientWidth+1)return 'overflow';
+            for(const x of [r.left+8,r.x+r.width/2,r.right-18])for(const y of [r.top+12,r.y+r.height/2,r.bottom-12])
+              if(!b.contains(document.elementFromPoint(x,y)))return 'obscured';
+            return '';
+          });
+          assert(!covered,key+' '+width+' '+covered);
+        }
+        await photograph(page,key);
+        if(key==='checks')await photographDisclosure(page,'.rule-ready','checks-ready');
+        if(key==='audit')await photographAudit(page);
+        if(key==='drafts'){
+          await photographDisclosure(page,'.scenario-builder-draft-details','drafts-technical');
+          for(const kind of ['vlm','event','approval']){
+            await box.locator(':scope > select').selectOption(kind);
+            await photograph(page,'drafts-'+kind);
+          }
+          await box.locator(':scope > select').selectOption('scenario');
+        }
+      });
+      await check('dismiss '+key,async()=>{
+        await open();
+        await page.keyboard.press('Escape');
+        assert(!await box.evaluate(b=>b.open),'Escape ignored');
+        await open();
+        await page.mouse.click(90,10);
+        assert(!await box.evaluate(b=>b.open),'outside click ignored');
+      });
+      if(await box.evaluate(b=>b.open))await trigger.click();
+      await page.setViewportSize({width:1440,height:900});
+    }
+    await row(7101).click();
+    await check('automatic rule preview',()=>page.waitForFunction(()=>document.querySelector('#opsVaRulePreviewVideo').videoWidth>0));
+    await edit();
+    await check('engine fields',async()=>{
+      const bad=[];
+      for(const type of ['enter','exit','presence','line-crossing','intrusion-dwell','re-entry','wrong-direction',
+          'intrusion-after-line-crossing','loitering','zone-occupancy']){
+        await page.locator('#rule-condition').selectOption(type);
+        const expected=[!['enter','exit','line-crossing','wrong-direction'].includes(type),
+          !['enter','exit','presence','line-crossing'].includes(type),['line-crossing','wrong-direction'].includes(type)];
+        const visible=await Promise.all(['duration','cooldown','direction'].map(k=>page.locator('#rule-'+k).isVisible()));
+        if(String(expected)!==String(visible))bad.push(type);
+      }
+      assert.equal(bad.join(','),'','unexpected fields '+bad.join(','));
+    });
+    await go('');
     for(const [query,kind] of [['?draftEventId=case-1','event'],['?draftEventId=case-1&whatIfPreview=1','event'],
       ['?draftEventId=case-1&whatIfPreview=1&approvalDraft=1','approval']]){
       await go(query);
@@ -106,7 +241,7 @@ export async function checkRuleWorkspace(browser,{runtime},isolate,port){
       assert(await name.isEditable());
       await check('rule condition controls',async()=>{
         assert(await page.locator('#rule-condition').isVisible(),'no local condition');
-        assert.equal(await page.locator('#rule-duration').inputValue(),'1');
+        assert(!await page.locator('#rule-duration').isVisible());
         assert(!await page.locator('#rule-cooldown').isVisible());
       });
       await name.fill('입력 유지');
@@ -122,22 +257,31 @@ export async function checkRuleWorkspace(browser,{runtime},isolate,port){
     await photograph(page,'list');
     await row(7101).click();
     const video=page.locator('#opsVaRulePreviewVideo');
-    await page.locator('#opsVaRulePreviewStartBtn').click();
     await page.waitForFunction(()=>document.getElementById('opsVaRulePreviewVideo').videoWidth>0);
+    assert.equal(await page.locator('[id^=opsVaRulePreview][id$=Btn]:visible').count(),1);
     await photograph(page,'detail');
     await edit();
-    await page.locator('#opsVaRulePreviewStartBtn').click();
     await page.waitForFunction(()=>document.getElementById('opsVaRulePreviewVideo').videoWidth>0);
     assert(await video.evaluate(v=>v.videoWidth>0));
+    await name.fill('정문 진입 확인');
+    await page.locator('#opsRulesComposerSave').click();
+    await page.locator('[data-rule-save-progress][data-state="complete"]').waitFor();
+    const persisted=await (await context.request.get(base+'/ops/api/rules/catalog')).json();
+    assert.equal(persisted.vaRules.find(r=>r.id==='7101').event.minDurationMs,1000);
+    await page.locator('#rule-condition').selectOption('presence');
     await page.locator('#rule-duration').fill('3.5');
-    await name.fill('정문 보행로 진입 수정');
+    await name.fill('정문 횡단보도 진입');
     await photograph(page,'edit');
     await page.locator('#opsRulesRefresh').click();
-    assert.equal(await name.inputValue(),'정문 보행로 진입 수정');
+    assert.equal(await name.inputValue(),'정문 횡단보도 진입');
     const catalog=async()=>await (await context.request.get(base+'/ops/api/rules/catalog')).json();
     const original=(await catalog()).vaRules.find(r=>r.id==='7101');
     const save=page.locator('#opsRulesComposerSave');
+    assert.equal(await page.locator('#rule-duration').inputValue(),'3.5');
+    const updating=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().endsWith('/va-rules/7101'));
     await save.click();
+    const updated=await updating;
+    assert.equal(updated.request().postDataJSON().event.minDurationMs,3500);
     await page.locator('[data-rule-save-progress][data-state="complete"]').waitFor();
     const stored=(await catalog()).vaRules.find(r=>r.id==='7101');
     assert.equal(stored.event.minDurationMs,3500);
@@ -146,18 +290,18 @@ export async function checkRuleWorkspace(browser,{runtime},isolate,port){
     assert.equal((await catalog()).rules.find(r=>r.id==='7002').event.minDurationMs,1000);
     await edit();
     assert.equal(await page.locator('#rule-duration').inputValue(),'3.5');
-    await page.locator('#opsVaRulePreviewStartBtn').click();
     await page.waitForFunction(()=>document.getElementById('opsVaRulePreviewVideo').videoWidth>0);
-    await name.fill('미저장 변경');
+    await name.fill('정문 승하차 구역 진입');
     const put=await context.request.put(base+'/lab/analysis/va-rules/7101',
-      {data:{...stored,name:'다른 담당자 변경'},headers:{Origin:base},maxRedirects:0});
+      {data:{...stored,name:'정문 보행자 접근'},headers:{Origin:base},maxRedirects:0});
     assert.equal(put.status(),200);
     const previous=writes.slice();
     await save.click();
     await page.locator('[data-rule-save-progress][data-state="error"]').waitFor();
-    assert.equal(await name.inputValue(),'미저장 변경');
+    assert.equal(await name.inputValue(),'정문 승하차 구역 진입');
     assert.deepEqual(writes,previous);
-    assert.equal((await catalog()).vaRules.find(r=>r.id==='7101').name,'다른 담당자 변경');
+    assert.equal((await catalog()).vaRules.find(r=>r.id==='7101').name,'정문 보행자 접근');
+    assert.equal(await page.getByText('목록이 변경됐습니다. 다시 열어 확인하세요.',{exact:true}).filter({visible:true}).count(),1);
     await photograph(page,'failure');
     page.once('dialog',d=>d.accept());
     await page.locator('#opsRulesComposerClose').click();
@@ -179,7 +323,7 @@ export async function checkRuleWorkspace(browser,{runtime},isolate,port){
     assert.equal(await name.inputValue(),'연결 중인 룰');
     assert.equal(await page.locator('#rule-duration').inputValue(),'4.5');
     assert.equal(await page.locator('#opsVaRuleProfileSelect').inputValue(),profileId);
-    assert.equal((await catalog()).vaRules.find(r=>r.id==='7101').name,'다른 담당자 변경');
+    assert.equal((await catalog()).vaRules.find(r=>r.id==='7101').name,'정문 보행자 접근');
     console.log('child save returned without writing parent');
     await page.locator('#rule-condition').selectOption('line-crossing');
     assert(!await page.locator('#rule-duration').isVisible());
@@ -237,7 +381,6 @@ export async function checkRuleWorkspace(browser,{runtime},isolate,port){
     await name.waitFor();
     assert(await name.isDisabled() && await page.locator('#opsRulesComposerEdit').isHidden());
     assert(await page.locator('#opsCreateVaRuleBtn').isHidden());
-    await page.locator('#opsVaRulePreviewStartBtn').click();
     await page.waitForFunction(()=>document.getElementById('opsVaRulePreviewVideo').videoWidth>0);
     await page.route(base+'/auth/whoami',route=>route.fulfill({status:403}));
     await page.evaluate(()=>window.dispatchEvent(new Event('focus')));

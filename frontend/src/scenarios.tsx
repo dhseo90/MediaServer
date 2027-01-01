@@ -2,11 +2,11 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useEnglish } from './skip-link';
+import {eventLabel} from './event-names';
 import './scenarios.css';
 
 const fields = {
   minConfidence: ['최소 신뢰도', 'Minimum confidence'],
-  minDurationMs: ['최소 지속 시간', 'Minimum duration'],
   candidateTimeMs: ['후보 시간', 'Candidate time'],
   dwellTimeMs: ['체류 시간', 'Dwell time'],
   minDwellTimeMs: ['최소 체류', 'Minimum dwell'],
@@ -42,18 +42,25 @@ function Summary({ host }: {host: HTMLElement}) {
     ? (en ? 'Finish or close the open editor before applying a draft.' : '열려 있는 편집을 마치거나 닫은 뒤 초안을 적용하세요.')
     : (en ? 'Enter supported object classes separated by commas. Choose from ' : '지원하는 대상을 쉼표로 구분해 입력하세요. 선택 가능 항목은 ') + host.dataset.choices}</p>;
   if (!draft) return null;
+  const type=draft.scenario.type;
+  const presets:Record<string,[string,string]>={
+    default:['기본','Default'],road:['도로','Road'],retail:['매장 통로','Store aisle'],park:['공원','Park'],
+    indoor:['실내','Indoor'],lobby:['로비','Lobby'],platform:['승강장','Platform'],entrance:['출입구','Entrance'],
+    doorway:['문 앞 정체','Doorway congestion'],parking:['주차장 가장자리','Parking edge'],
+    elevator:['승강기 홀','Elevator hall'],custom:['직접 설정','Custom']
+  };
+  const preset=presets[draft.scenario.presetId]?.[en?1:0];
   const values: Record<string, unknown> = {...draft.event,...draft.scenario};
   return <section data-scenario-summary="" aria-label={en ? 'Draft settings' : '초안 설정'}>
-    <strong>{draft.scenario.type} · {draft.scenario.presetId}</strong>
-    <p>{draft.analysis.classes.join(', ')} · {draft.event.region.type === 'line'
+    <strong>{eventLabel(type==='intrusion-after-line-crossing'?'linecrossingthenintrusion':type,en)} · {preset}</strong>
+    <p>{draft.analysis.classes.map(v=>!en && v==='person'?'사람':!en && v==='vehicle'?'차량':v).join(', ')} · {draft.event.region.type === 'line'
       ? (en ? 'Line' : '선') : (en ? 'Zone' : '영역')}</p>
     <dl>{Object.entries(fields).map(([key, labels]) => {
       const value = values[key];
       if (typeof value !== 'number' && typeof value !== 'string') return null;
-      return <div key={key}><dt>{labels[en ? 1 : 0]}</dt><dd>{String(value)}{key.endsWith('Ms') ? ' ms' : ''}</dd></div>;
+      return <div key={key}><dt>{labels[en ? 1 : 0]}</dt><dd>{key.endsWith('Ms') ? String(Number(value)/1000)+(en?' s':'초') :
+        value==='forward'?(en?'Forward':'정방향'):value==='reverse'?(en?'Reverse':'역방향'):String(value)}</dd></div>;
     })}</dl>
-    <p>{en ? 'Apply the draft, review the event template and save it. Then select the template in a channel rule and check the video coordinates.' :
-      '초안을 적용하고 이벤트 템플릿을 검토해 저장하세요. 채널 분석 설정에서 이 템플릿을 선택하고 영상 좌표를 확인하세요.'}</p>
   </section>;
 }
 

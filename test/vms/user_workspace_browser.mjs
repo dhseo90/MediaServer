@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {roleContext} from './live_browser.mjs';
 import {readAccountRow} from '../../scripts/internal/v390_ui_case_runtime.mjs';
-import {photograph} from './management_browser.mjs';
+import {photograph,photographAudit,photographDisclosure,verifyRevertedEdit} from './management_browser.mjs';
 
 export async function checkUserWorkspace(browser,{runtime},isolate){
   const {context,blocked}=await roleContext(browser,runtime,'admin',isolate);
@@ -23,15 +23,18 @@ export async function checkUserWorkspace(browser,{runtime},isolate){
     const go=async()=>{await page.goto(url);await pick(account).waitFor();};
     const edit=async()=>{
       await pick(account).click();
-      const button=page.locator('#user-edit-selected');
-      if(await button.isVisible())await button.click();
+      assert(await display.isEditable());
     };
     const form=page.locator('#user-form'),display=form.locator('[name=displayName]');
     const save=page.locator('#user-save-selected'),scopes=form.locator('[name=scopes]');
     const allow=async()=>{if(!await scopes.isVisible())await page.locator('#user-advanced > summary').click();};
+    const camerasByRole=new Map();
     for(const role of ['viewer','operator']){
       const denied=await roleContext(browser,runtime,role,isolate);
       try{
+        const visible=await denied.context.request.get(base+'/client/api/views');
+        assert.equal(visible.status(),200);
+        camerasByRole.set(role,(await visible.json()).views.map(view=>view.displayName));
         const restricted=await denied.context.newPage();
         assert.equal((await restricted.goto(url)).status(),403);
         assert.equal((await denied.context.request.get(users,{maxRedirects:0})).status(),403);
@@ -40,10 +43,55 @@ export async function checkUserWorkspace(browser,{runtime},isolate){
       }finally{await denied.context.close();}
     }
     console.log('viewer/operator denied');
-    const post=await context.request.post(base+'/client/api/access-requests',{data:{username:'pending8',reason:'관제 근무',viewId:'9001'},headers:{Origin:base}});
+    const names={operator:'권민서',viewer:'이서준',integrator:'시설 통합 연동'};
+    for(const row of await accounts()){
+      if(!names[row.role])continue;
+      const changed=await context.request.put(users+'/'+encodeURIComponent(row.username),{headers:{Origin:base},
+        data:{displayName:names[row.role],role:row.role,enabled:row.enabled,
+          mustChangePassword:row.mustChangePassword,scopes:row.scopes}});
+      assert.equal(changed.status(),200);
+    }
+    const post=await context.request.post(base+'/client/api/access-requests',{data:{
+      username:'night.desk',displayName:'야간 안내 데스크',reason:'정문 야간 출입 확인',viewId:'9001'},headers:{Origin:base}});
     assert.equal(post.status(),201);
+    const requestRecord=(await (await context.request.get(base+'/ops/api/access-requests')).json()).accessRequests
+      .find(item=>item.username==='night.desk');
+    assert(requestRecord.createdAt);
+    const localTime=value=>page.evaluate(input=>new Date(input).toLocaleString(
+      document.documentElement.lang==='en'?'en-US':'ko-KR',{dateStyle:'short',timeStyle:'short'}),value);
     await go();
     await task('requests').locator('strong').waitFor();
+    await page.locator('#view-assignment-options [data-assignment-view]').first().waitFor({state:'attached'});
+    const allViews=(await (await context.request.get(base+'/client/api/views')).json()).views;
+    assert(allViews.length>1);
+    for(const [role,names] of camerasByRole){
+      const cameraCell=page.locator('[data-cameras="'+runtime.auth.usernames[role]+'"]');
+      const shown=(await cameraCell.textContent()).trim();
+      const actual=shown==='전체'||shown==='All cameras'?allViews.map(view=>view.displayName):
+        ['없음','None'].includes(shown)?[]:shown.split(', ');
+      await check(role+' camera access matches signed-in server response',
+        JSON.stringify(actual.sort())===JSON.stringify(names.sort()));
+    }
+    const grid=page.locator('#users-body');
+    async function unbrokenRows(){
+      return grid.locator('tr[data-account]').evaluateAll(rows=>rows.every(row=>
+        [row.cells[1].querySelector('strong'),row.cells[3].querySelector('span')].every(label=>{
+          const range=document.createRange();
+          range.selectNodeContents(label);
+          const box=label.closest('td').getBoundingClientRect();
+          const lines=[...range.getClientRects()];
+          return lines.length===1 && lines[0].width>0 && lines[0].left>=box.left-1 &&
+            lines[0].right<=box.right+1;
+        })));
+    }
+    for(const width of [320,390]){
+      await page.setViewportSize({width,height:844});
+      await check('role and state one line '+width,await unbrokenRows());
+    }
+    await pick(account).click();
+    await check('selected account immediately editable',await display.isEditable());
+    await page.locator('#user-close').click();
+    await page.setViewportSize({width:1440,height:900});
     await check('exclusive account view',await panel('users').isVisible() && !(await panel('invites').isVisible()) &&
       !(await panel('requests').isVisible()) && !(await panel('audit').isVisible()));
     await task('requests').click();
@@ -51,6 +99,14 @@ export async function checkUserWorkspace(browser,{runtime},isolate){
     const choice=page.locator('select[data-request-approve-view]').first();
     await check('request camera name',await choice.isVisible() && (await choice.innerText()).includes('정문'));
     assert.equal(await task('requests').getAttribute('data-count'),'1');
+    const row=choice.locator('xpath=ancestor::tr');
+    assert.equal((await row.locator('td').nth(3).innerText()).trim(),'정문');
+    assert.equal((await row.locator('td').nth(6).innerText()).trim(),await localTime(requestRecord.createdAt));
+    const beforeApproval=(await page.locator('html').getAttribute('lang'))==='en'?
+      'No sign-in, session or channel access before approval':'승인 전: 로그인/세션/채널 권한 없음';
+    assert.equal((await row.innerText()).split(beforeApproval).length-1,1);
+    assert(await row.locator('[data-request-approve]').evaluate(button=>
+      getComputedStyle(button).backgroundColor!==getComputedStyle(button.parentElement.querySelector('[data-request-reject]')).backgroundColor));
     await task('users').click();
     await edit();
     await check('advanced custom scopes',!(await scopes.isVisible()));
@@ -92,18 +148,20 @@ export async function checkUserWorkspace(browser,{runtime},isolate){
     await page.locator('#user-advanced > summary').click();
     await page.locator('#user-saved-scopes strong').waitFor();
     await page.locator('#user-advanced > summary').click();
-    await page.locator('#user-edit-selected').click();
-    await display.fill('관제실 근무자');
+    assert(await display.isEditable());
+    await verifyRevertedEdit(page,display);
+    await display.fill('이서준 · 관제실');
     await photograph(page,'edit');
+    await photographDisclosure(page,'#user-advanced','advanced');
     const before=await record();
     const changed=await context.request.put(users+'/'+account,{headers:{Origin:base},
-      data:{username:account,displayName:'다른 관리자가 변경',role:before.role,scopes:before.scopes,
+      data:{username:account,displayName:'이서준 · 야간 관제',role:before.role,scopes:before.scopes,
         enabled:before.enabled,mustChangePassword:before.mustChangePassword,viewId:'9001'}});
     assert.equal(changed.status(),200);
     await save.click();
     await page.locator('#status').filter({hasText:/계정이 변경|Account changed/}).waitFor();
-    assert.equal((await record()).displayName,'다른 관리자가 변경');
-    assert.equal(await display.inputValue(),'관제실 근무자');
+    assert.equal((await record()).displayName,'이서준 · 야간 관제');
+    assert.equal(await display.inputValue(),'이서준 · 관제실');
     assert.equal(writes.length,1);
     await photograph(page,'failure');
     page.once('dialog',d=>d.accept());
@@ -124,10 +182,33 @@ export async function checkUserWorkspace(browser,{runtime},isolate){
     await task('invites').click();
     assert.equal(await page.locator('#request-invite-output').textContent(),'');
     assert(!/tokenHash|passwordHash|sessionId|invite\/setup\?token/i.test(await page.locator('#vms-main-content').innerText()));
+    assert(!/토큰|해시|token|hash/i.test(await panel('invites').innerText()));
+    const issuedRow=page.locator('#invite-list-body tr').filter({hasText:'night.desk'});
+    const issuedEntry=(await (await context.request.get(base+'/ops/api/invites')).json()).invites
+      .find(item=>item.username==='night.desk');
+    assert.equal((await issuedRow.locator('td').nth(3).innerText()).trim(),'중앙 공원');
+    assert.equal((await issuedRow.locator('td').nth(5).innerText()).trim(),await localTime(issuedEntry.expiresAt));
+    const issueForm=page.locator('#invite-create-form');
+    assert.equal(await issueForm.locator('[name=viewId] option[value="9002"]').textContent(),'중앙 공원');
+    assert.equal(await issueForm.locator('[name=ttlSeconds]').inputValue(),'86400');
     await photograph(page,'invites');
+    await issueForm.locator('[name=username]').fill('east.desk');
+    await issueForm.locator('[name=viewId]').selectOption('9002');
+    await issueForm.locator('[name=ttlSeconds]').selectOption('custom');
+    await issueForm.locator('[name=duration]').fill(String(1/60));
+    const created=page.waitForResponse(r=>r.request().method()==='POST' && r.url()===base+'/ops/api/invites');
+    await issueForm.locator('[type=submit]').click();
+    const inviteResponse=await created;
+    assert.equal(inviteResponse.status(),201);
+    assert.deepEqual(inviteResponse.request().postDataJSON(),{
+      username:'east.desk',displayName:'',role:'viewer',viewId:'9002',ttlSeconds:60});
+    await page.locator('#invite-create-output').waitFor();
+    await page.locator('#vms-main-content[aria-busy]').waitFor({state:'detached'});
     await task('audit').click();
     assert(await panel('audit').isVisible());
+    assert.equal(await page.locator('#invite-create-output').textContent(),'');
     await photograph(page,'audit');
+    await photographAudit(page);
     const data=await accounts();
     assert(!/tokenHash|passwordHash|sessionId|passwordHistory/i.test(JSON.stringify(data)));
     assert.deepEqual(data.filter(row=>row.role==='admin'&&row.enabled).map(row=>row.username),[admin]);
@@ -214,11 +295,16 @@ export async function checkUserWorkspace(browser,{runtime},isolate){
     await pending('first8').locator('[data-request-approve]').click();
     await page.locator('[data-users-jump=requests][data-count="1"]').waitFor();
     await check('other pending selection retained',await pending('second8').locator('select').inputValue()==='9003');
-    const records=Array.from({length:200},(_,i)=>({...before,username:'operator-'+i,displayName:'사용자 '+i}));
+    const records=Array.from({length:200},(_,i)=>({...before,username:'operator-'+i,role:'operator',
+      displayName:'수도권 통합관제센터 야간 당직 운영 담당자 '+i}));
     await page.route(users,route=>route.fulfill({json:{users:records}}));
     await page.goto(url);
     await pick('operator-199').waitFor();
     console.log('200 accounts',await page.evaluate(()=>Math.round(performance.now())),'ms');
+    for(const width of [320,390]){
+      await page.setViewportSize({width,height:844});
+      await check('200 long account names keep role and state on one line '+width,await unbrokenRows());
+    }
     await page.locator('[data-user-edit="operator-199"]').click();
     assert(await display.isEditable());
     await page.route(base+'/auth/whoami',route=>route.fulfill({status:403}));

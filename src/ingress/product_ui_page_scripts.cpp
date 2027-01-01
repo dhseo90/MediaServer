@@ -7265,7 +7265,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         opsRulesSetSelectedCategories('opsEventRuleClassChecks', state.classes, 'opsEventRuleClassesSummary', '객체를 선택하세요.');
         opsRulesUpdateReviewLoop();
         ruleBoard()?.dirty();
-        opsRulesEditorStatus('시나리오 빌더 초안을 이벤트 템플릿 폼에 적용했습니다. 저장 전 채널 영상 기준으로 geometry와 숫자 조건을 확인하세요.', false);
+        opsRulesEditorStatus('시나리오 빌더 초안을 이벤트 템플릿 폼에 적용했습니다. 영상에서 영역과 수치 조건을 확인하세요.', false);
         document.getElementById('opsRulesDetailPanel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
       function opsVlmRuleDraftCandidates(payload = opsVlmRuleDraftPayload) {
@@ -7290,7 +7290,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         if (!list) return;
         if (payload?.error) {
           list.innerHTML = `<div class="empty">${escapeHtml(payload.error)}</div>`;
-          if (summary) summary.textContent = 'VLM rule draft 후보를 불러오지 못했습니다.';
+          if (summary) summary.textContent = '영상 분석 제안을 불러오지 못했습니다.';
           return;
         }
         const report = payload?.sourceCandidateReport || {};
@@ -7298,10 +7298,10 @@ void AppendOpsShellScript(std::ostringstream& out,
         if (summary) {
           const matched = Number(report.matchedCandidates ?? candidates.length);
           const excluded = Number(report.excludedAutoApplySuggestions ?? 0);
-          summary.textContent = `수동 저장 후보 ${candidates.length}/${matched}개 · 자동 적용 제외 ${excluded}개 · 저장 전 registry write 없음`;
+          summary.textContent = `수동 저장 후보 ${candidates.length}/${matched}개 · 자동 적용 제외 ${excluded}개`;
         }
         if (!candidates.length) {
-          list.innerHTML = '<div class="empty">수동 저장 가능한 VLM rule draft 후보가 없습니다.</div>';
+          list.innerHTML = '<div class="empty">저장할 제안이 없습니다.</div>';
           return;
         }
         list.innerHTML = candidates.map((candidate, index) => {
@@ -7323,7 +7323,7 @@ void AppendOpsShellScript(std::ostringstream& out,
                     <span class="chip">${review ? '수동 저장' : '검토 필요'}</span>
                   </div>
                   <p>${escapeHtml(summaryText)}</p>
-                  <p class="form-note">대상 ${escapeHtml(classesText)} · ${escapeHtml(suggestion?.rationale || '운영자가 geometry와 숫자 조건을 확인합니다.')}</p>
+                  <p class="form-note">대상 ${escapeHtml(classesText)} · ${escapeHtml(suggestion?.rationale || '영역과 수치 조건을 확인하세요.')}</p>
                 </div>
                 <div class="actions">
                   <button type="button" class="button-secondary button-compact" data-vlm-rule-draft-index="${index}" ${review ? '' : 'disabled'}>폼에 적용</button>
@@ -8125,7 +8125,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         opsEventRuleToggleField('opsEventRulePresetField', presetVisible);
         opsEventRuleToggleField('opsEventRulePresetSummary', presetVisible);
         opsEventRuleToggleField('opsEventRuleLineDirectionField', lineMode);
-        opsEventRuleToggleField('opsEventRuleMinDurationField', !lineMode);
+        opsEventRuleToggleField('opsEventRuleMinDurationField', type === 'presence');
         opsEventRuleToggleField('opsEventRuleCandidateField', dwellMode);
         opsEventRuleToggleField('opsEventRuleDwellField', dwellMode || lineAfterMode || loiteringMode);
         opsEventRuleToggleField('opsEventRuleReEntryWindowField', reEntryMode);
@@ -8722,7 +8722,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           missing,
           message: missing.length
             ? `채널 분석 설정을 만들 수 없습니다. 먼저 ${missing.join(', ')}을(를) 준비하세요.`
-            : '채널, 프로파일, 템플릿이 준비되었습니다. 이제 채널 분석 설정을 만들 수 있습니다.'
+            : '준비 완료'
         };
       }
       function opsRulesSetPrereqChip(id, ready, readyLabel = '준비됨', pendingLabel = '필요') {
@@ -9281,7 +9281,9 @@ void AppendOpsShellScript(std::ostringstream& out,
         }
         if (!saved && !ruleBoard()?.leave(detailMode)) return;
         if (!saved) opsRuleProgress('idle');
-        stopOpsVaRulePreview({ preserveView: false }).catch(() => {});
+        const sameRule = mode === 'va-rule' && opsRulesCurrentRecord?.mode === mode &&
+          recordId && String(recordId) === String(opsRulesDetailRecordId);
+        if (!sameRule) stopOpsVaRulePreview({ preserveView: false, keepalive: true }).catch(() => {});
         try {
           setOpsRulesCatalogVisibility(mode);
           setOpsRulesEditorModeButtons(mode);
@@ -9289,6 +9291,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           if (!item) {
             throw new Error('선택한 항목을 불러오지 못했습니다.');
           }
+          if (detailMode === 'view' && !item.builtIn && ruleBoard()?.writable()) detailMode = 'edit';
           opsRulesCurrentRecord = { mode, detailMode, item: opsRulesClone(item) };
           opsRulesShowNativeForm(mode);
           opsRulesPopulateFormOptions();
@@ -9297,6 +9300,11 @@ void AppendOpsShellScript(std::ostringstream& out,
           renderOpsScenarioBuilder();
           opsRulesEditorStatus('', false);
           ruleBoard()?.show(opsRulesCurrentRecord);
+          if (mode === 'va-rule' && !(sameRule && opsVaRulePreviewState.viewId &&
+              opsVaRulePreviewState.viewId === opsRulesCurrentVaPreviewViewId())) {
+            document.getElementById('opsVaRuleOverlay').setAttribute('aria-pressed','false');
+            queueRulePreview();
+          }
           return true;
         } catch (error) {
           if (saved) throw error;
@@ -9340,7 +9348,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         opsRuleProgress('idle');
         resetOpsRulesEditorState();
         ruleBoard()?.show(null);
-        await stopOpsVaRulePreview({ preserveView: false }).catch(() => {});
+        await stopOpsVaRulePreview({ preserveView: false, keepalive: true }).catch(() => {});
         return true;
       }
       function wireOpsRulesShellClose() {
@@ -9439,10 +9447,9 @@ void AppendOpsShellScript(std::ostringstream& out,
           ruleBoard()?.done(tx.id);
         } catch (error) {
           ruleSaving = false;
-          opsRuleProgress(pendingRuleSave ? 'retry' : 'error', error.message);
-          ruleBoard()?.error(error.message);
-          opsRulesEditorStatus(error.message, true);
-          document.getElementById('opsRuleSaveProgress')?.scrollIntoView({ block: 'nearest' });
+          const inline = !pendingRuleSave && ruleBoard()?.error(error.message);
+          opsRuleProgress(pendingRuleSave ? 'retry' : 'error', inline ? '' : error.message);
+          if (!inline) document.getElementById('opsRuleSaveProgress')?.scrollIntoView({ block: 'nearest' });
         }
       }
       const opsRulesSearchTerm = () => {
@@ -9634,9 +9641,16 @@ void AppendOpsShellScript(std::ostringstream& out,
           placeholder.hidden = hasSession && !operationInFlight;
           placeholder.textContent = opsVaRulePreviewState.lastError || (viewId ? '재생 버튼으로 채널 영상을 확인하세요.' : '채널을 먼저 고르세요.');
         }
+        const failed = Boolean(opsVaRulePreviewState.lastError) || ['failed','disconnected'].includes(opsVaRulePreviewState.connectionStatus);
+        const overlay = document.getElementById('opsVaRuleOverlay');
+        const modes = allowedOverlayModes(currentChannel?.view || {});
+        if (overlay) overlay.hidden = !viewId || !modes.includes('raw') || !modes.includes('va-overlay');
+        if (startBtn) startBtn.hidden = hasSession || failed || operationInFlight;
+        if (stopBtn) stopBtn.hidden = failed || !(hasSession || operationInFlight);
+        if (restartBtn) restartBtn.hidden = !failed;
         if (startBtn) startBtn.disabled = !viewId || hasSession || operationInFlight;
         if (restartBtn) restartBtn.disabled = !viewId || operationInFlight;
-        if (stopBtn) stopBtn.disabled = !hasSession || operationInFlight;
+        if (stopBtn) stopBtn.disabled = !hasSession && !operationInFlight;
       }
       // 이전 연결의 지연 응답은 해당 연결만 반환하며 현재 영상을 변경하지 않는다.
       let previewGeneration = 0;
@@ -9649,7 +9663,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         }
         const attempts = Array.from(pendingPreviewReleases, ([path, active]) => {
           if (active) return active;
-          const request = fetch(path, { method: 'DELETE', keepalive })
+          const request = fetch(path, { method: 'DELETE', keepalive, redirect: 'manual', signal: globalThis.AbortSignal?.timeout?.(15000) })
             .then(response => {
               if (!response.ok && response.status !== 404) throw new Error('미리보기 종료를 확인할 수 없습니다.');
               pendingPreviewReleases.delete(path);
@@ -9735,6 +9749,32 @@ void AppendOpsShellScript(std::ostringstream& out,
           return new RTCPeerConnection();
         }
       }
+      // 이전 offer가 늦게 와도 그 세션을 반환한 뒤 마지막으로 선택한 영상만 연다.
+      let previewTask = Promise.resolve();
+      function queueRulePreview(options = {}) {
+        const release = stopOpsVaRulePreview({keepalive:true});
+        const generation = previewGeneration;
+        const settled = new Promise(resolve => setTimeout(resolve, 220));
+        previewTask = previewTask.then(async () => {
+          await Promise.all([release, settled]);
+          if (generation !== previewGeneration) return;
+          // 채널과 같은 시작 한도를 둔다. 늦은 생성 응답도 읽어 해당 세션을 반환한다.
+          const starting = startOpsVaRulePreview(options);
+          const attempt = previewGeneration;
+          let timer;
+          const deadline = new Promise(resolve => {
+            timer = setTimeout(() => {
+              if (attempt === previewGeneration) {
+                opsVaRulePreviewState.lastError = '카메라 영상이 제때 도착하지 않았습니다.';
+                void stopOpsVaRulePreview({keepError:true, preserveView:true});
+              }
+              resolve();
+            }, 15000);
+          });
+          try { await Promise.race([starting, deadline]); }
+          finally { clearTimeout(timer); }
+        }).catch(error => opsRulesEditorStatus(error.message, true));
+      }
       async function startOpsVaRulePreview(options = {}) {
         if (opsVaRulePreviewState.operationInFlight) {
           updateOpsVaRulePreviewUi();
@@ -9793,14 +9833,16 @@ void AppendOpsShellScript(std::ostringstream& out,
               })
             }).catch(() => {});
           };
+          // 원본 영상을 허용하지 않는 카메라는 허용 목록에서 재생 방식을 고른다.
+          const modes = allowedOverlayModes(opsRulesCurrentVaOutputContext().channel?.view || {});
+          const boxes = document.getElementById('opsVaRuleOverlay')?.getAttribute('aria-pressed') === 'true';
           const response = await fetch(`/client/api/views/${encodeURIComponent(viewId)}/webrtc/session`, {
             method: 'POST',
             credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              overlayMode: allowedOverlayModes(opsRulesCurrentVaOutputContext().channel?.view || {}).includes('va-overlay')
-                ? 'va-overlay'
-                : 'raw',
+              overlayMode: boxes && modes.includes('va-overlay') ? 'va-overlay' :
+                modes.includes('raw') ? 'raw' : modes.includes('va-overlay') ? 'va-overlay' : modes[0] || 'raw',
               labelLang: window.MediaServerUi?.currentLanguage?.() || 'ko'
             })
           });
@@ -10306,7 +10348,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         list.textContent = '';
         if (!issues.length) {
           summary.textContent = '저장 전 차단 항목이 없습니다.';
-          list.innerHTML = '<div class="empty">소스 불일치, 중복 ID, 누락된 프로파일/템플릿, 비활성 채널/뷰, 뷰 권한 충돌이 없습니다.</div>';
+          list.replaceChildren();
           return;
         }
         summary.textContent = `저장 전 확인이 필요한 항목 ${issues.length}개`;
@@ -10381,7 +10423,6 @@ void AppendOpsShellScript(std::ostringstream& out,
           return;
         }
         if (!await openOpsRulesEditor('va-rule', detailMode, id)) return;
-        opsRulesEditorStatus(`채널 분석 설정 ${opsRulesIdText(id)}을 불러왔습니다.`, false);
       }
       async function openOpsEventTemplateRecord(id, detailMode = 'view') {
         if (!findOpsEventTemplateById(id)) {
@@ -10389,7 +10430,6 @@ void AppendOpsShellScript(std::ostringstream& out,
           return;
         }
         if (!await openOpsRulesEditor('event-rule', detailMode, id)) return;
-        opsRulesEditorStatus(`이벤트 템플릿 ${opsRulesIdText(id)}을 불러왔습니다.`, false);
       }
       async function openOpsProfileRecord(id, detailMode = 'view') {
         if (!findOpsProfileById(id)) {
@@ -10397,7 +10437,6 @@ void AppendOpsShellScript(std::ostringstream& out,
           return;
         }
         if (!await openOpsRulesEditor('profile', detailMode, id)) return;
-        opsRulesEditorStatus(`분석 프로파일 '${id}'를 불러왔습니다.`, false);
       }
       async function deleteOpsVaRuleRecord(id) {
         if (ruleSaving || pendingRuleSave) return;
@@ -10599,7 +10638,7 @@ void AppendOpsShellScript(std::ostringstream& out,
             .catch(error => setFeedback(document.getElementById('opsRulesStatus'), error.message, true, { collapseEmpty: true }));
         });
         document.getElementById('opsRulesDetailPanel')?.addEventListener('input', () => {
-          if (document.getElementById('opsRuleSaveProgress')?.dataset.stage === 'error') {
+          if (['complete','error'].includes(document.getElementById('opsRuleSaveProgress')?.dataset.stage)) {
             opsRuleProgress('idle');
             opsRulesEditorStatus('', false);
           }
@@ -10609,8 +10648,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         document.getElementById('opsVaRuleTemplateSeedSelect')?.addEventListener('change', (event) => opsRulesApplyVaRuleTemplateSeed(event.target.value || ''));
         document.getElementById('opsVaRuleChannelSelect')?.addEventListener('change', () => {
           opsRulesUpdateVaRuleFormSummary();
-          stopOpsVaRulePreview({ preserveView: false }).catch(() => {});
-          updateOpsVaRulePreviewUi();
+          queueRulePreview();
         });
         document.getElementById('opsVaRuleIdInput')?.addEventListener('input', () => {
           opsRulesUpdateVaRuleFormSummary();
@@ -10641,8 +10679,13 @@ void AppendOpsShellScript(std::ostringstream& out,
         geometryPreview?.addEventListener('pointermove', (event) => opsRulesMoveGeometryPointer(event));
         geometryPreview?.addEventListener('pointerup', (event) => opsRulesFinishGeometryPointer(event));
         geometryPreview?.addEventListener('pointercancel', (event) => opsRulesFinishGeometryPointer(event));
-        document.getElementById('opsVaRulePreviewStartBtn')?.addEventListener('click', () => startOpsVaRulePreview().catch(error => setFeedback(document.getElementById('opsRulesStatus'), error.message, true, { collapseEmpty: true })));
-        document.getElementById('opsVaRulePreviewRestartBtn')?.addEventListener('click', () => startOpsVaRulePreview({ restart: true }).catch(error => setFeedback(document.getElementById('opsRulesStatus'), error.message, true, { collapseEmpty: true })));
+        document.getElementById('opsVaRulePreviewStartBtn')?.addEventListener('click', () => queueRulePreview());
+        document.getElementById('opsVaRulePreviewRestartBtn')?.addEventListener('click', () => queueRulePreview({restart:true}));
+        document.getElementById('opsVaRuleOverlay')?.addEventListener('click', event => {
+          const button = event.currentTarget;
+          button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed') !== 'true'));
+          if (opsVaRulePreviewState.sessionId || opsVaRulePreviewState.operationInFlight) queueRulePreview();
+        });
         document.getElementById('opsVaRulePreviewStopBtn')?.addEventListener('click', () => stopOpsVaRulePreview({ preserveView: true }).catch(() => {}));
         document.getElementById('opsEventRuleModeSelect')?.addEventListener('change', () => {
           opsEventRuleRefreshTypeOptions('');
@@ -12004,6 +12047,41 @@ void AppendOpsShellScript(std::ostringstream& out,
         };
         workspace.setAttribute('data-local-labels', '');
         window.MediaServerUi?.translatePage?.(workspace);
+        // 메뉴를 통해 나갈 때 뒤늦게 도착한 연결까지 반환한다. 로그아웃은 막지 않는다.
+        let leavingPreview = false;
+        const beforeExit = async (proceed) => {
+          if (leavingPreview) return;
+          leavingPreview = true;
+          try {
+            await stopOpsVaRulePreview({keepalive:true});
+            await previewTask;
+            if (await releaseRulePreview('', '', true)) proceed();
+          } finally { leavingPreview = false; }
+        };
+        document.addEventListener('click', event => {
+          if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+          const link = event.target.closest('a[href]');
+          if (!link || link.origin !== location.origin || link.hasAttribute('download') ||
+              (link.target && link.target !== '_self') ||
+              (link.pathname === location.pathname && link.search === location.search)) return;
+          event.preventDefault();
+          void beforeExit(() => location.assign(link.href));
+        });
+        document.querySelector('form[action="/logout"]')?.addEventListener('submit', event => {
+          if (event.defaultPrevented) return;
+          event.preventDefault();
+          const form = event.currentTarget;
+          if (form.dataset.signingOut) return;
+          form.dataset.signingOut = 'true';
+          // 생성 응답이 오면 인증 세션이 살아 있는 동안 반환한다. 통신 장애가 로그아웃을 막지 않게 한다.
+          let timer;
+          const deadline = new Promise(resolve => { timer = setTimeout(resolve, 2000); });
+          const released = Promise.all([stopOpsVaRulePreview({keepalive:true}), previewTask]);
+          void Promise.race([released, deadline]).finally(() => {
+            clearTimeout(timer);
+            HTMLFormElement.prototype.submit.call(form);
+          });
+        });
         workspace.editor = {
           open: openOpsRulesEditor, load: refreshRules, stop: stopOpsVaRulePreview,
           audit: () => renderOpsAuditTrail('ops-rules-audit-list', 'rules'),
@@ -12019,6 +12097,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           restore: (payload, detailMode, original) => {
             opsRulesCurrentRecord.item = original;
             opsRulesFillVaRuleForm(payload, detailMode, true);
+            queueRulePreview();
             opsRulesUpdateReviewLoop();
           }
         };

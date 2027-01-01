@@ -653,7 +653,7 @@ async function updateFileChannelViaUi(browser, sourceId, context) {
   await navigatePath(browser, "/ops/sources");
   await assertReady(browser, "/ops/sources", '[data-testid="ops-sources-page"]');
   await clickSelector(browser, attrEqualsSelector("data-view-channel", sourceId), "source CRUD detail open");
-  await clickSelector(browser, "#channel-edit-selected", "source CRUD edit");
+  await clickSelector(browser, "#channel-form [name=displayName]:enabled", "source CRUD edit");
   const updatedName = `Source CRUD Updated ${context.label} ${sourceId}`;
   await setTextValue(browser, '[name="displayName"]', updatedName, "source CRUD displayName update");
   await clickSelector(browser, "#channel-more > summary", "구역 설정 열기");
@@ -1239,7 +1239,7 @@ async function updateAnalysisProfileViaUi(browser, profileId, context) {
   await clickRuleAction(browser, "view-profile", profileId, "analysis profile detail");
   await assertVisible(browser, "#opsProfileForm", "analysis profile detail form");
   await assertText(browser, "#opsProfileClassesSummary", "사람", "analysis profile tracking category detail summary");
-  await clickSelector(browser, "#opsRulesComposerEdit", "analysis profile edit");
+  await clickSelector(browser, "#opsProfileFpsInput:enabled", "analysis profile edit");
   await setSelectValue(browser, "#opsProfileDetectorSelect", "dummy", "analysis profile detector dummy");
   await setTextValue(browser, "#opsProfileFpsInput", "8", "analysis profile FPS update");
   await setTextValue(browser, "#opsProfileQueueInput", "3", "analysis profile Queue update");
@@ -1339,7 +1339,7 @@ async function updateEventTemplateViaUi(browser, eventRuleId, spec) {
   await clickSelector(browser, "#opsAddEventRuleBtn", "event template tab for edit");
   await clickRuleAction(browser, "view-event-template", eventRuleId, "event template detail");
   await assertVisible(browser, "#opsEventRuleForm", "event template detail form");
-  await clickSelector(browser, "#opsRulesComposerEdit", "event template edit");
+  await clickSelector(browser, "#opsEventRuleTypeSelect:enabled", "event template edit");
   if (spec.confidence) await setTextValue(browser, "#opsEventRuleConfidenceInput", spec.confidence, "event template confidence update");
   if (spec.candidateMs) await setTextValue(browser, "#opsEventRuleCandidateInput", spec.candidateMs, "event template candidate update");
   if (spec.dwellMs) await setTextValue(browser, "#opsEventRuleDwellInput", spec.dwellMs, "event template dwell update");
@@ -1656,7 +1656,7 @@ async function updateVaRuleViaUi(browser, vaRuleId, spec) {
   await clickSelector(browser, "#opsAddVaRuleBtn", "VA rule tab for edit");
   await clickRuleAction(browser, "view-va", vaRuleId, "VA rule detail");
   await assertVisible(browser, "#opsVaRuleForm", "VA rule detail form");
-  await clickSelector(browser, "#opsRulesComposerEdit", "VA rule edit");
+  await clickSelector(browser, "#opsVaRuleNameInput:enabled", "VA rule edit");
   if (spec.name) await setTextValue(browser, "#opsVaRuleNameInput", spec.name, "VA rule name update");
   if (typeof spec.enabled === "boolean") await setSelectValue(browser, "#opsVaRuleEnabledInput", spec.enabled ? "true" : "false", "VA rule enabled update");
   if (spec.templateId) await setSelectValue(browser, "#opsVaRuleTemplateSeedSelect", spec.templateId, "VA rule template update");
@@ -2258,7 +2258,7 @@ async function editLifecycleUserScopeViaUi(browser, username, nextViewId, previo
   await navigatePath(browser, "/ops/users");
   await assertReady(browser, "/ops/users", '[data-testid="ops-users-page"]');
   await clickSelector(browser, attrEqualsSelector("data-user-view", username), "session 사용자 상세");
-  await clickSelector(browser, "#user-edit-selected", "session 사용자 수정");
+  await clickSelector(browser, "#user-form [name=displayName]:enabled", "session 사용자 수정");
   await setTextValue(browser, '#user-form [name="displayName"]', "Auth UI Lifecycle Updated", "session 사용자 표시 이름 수정");
   await setTextValue(browser, "#user-scopes-input", viewerScopes(nextViewId).join("\n"), "session 사용자 scope 수정");
   await clickSelector(browser, "#user-save-selected", "session 사용자 수정 저장");
@@ -2320,11 +2320,12 @@ async function submitPublicAccessRequestViaUi(browser, username, viewId) {
 async function approveAccessRequestViaUi(browser, username, viewId) {
   await navigatePath(browser, "/ops/users");
   await assertReady(browser, "/ops/users", '[data-testid="ops-users-page"]');
+  await clickSelector(browser, '[data-users-jump="requests"]', "접근 요청");
   const request = await waitForStore("승인 대상 접근 요청", () => findStoreAccessRequest(username));
   const viewSelector = attrEqualsSelector("data-request-approve-view", request.requestId);
   const approveSelector = attrEqualsSelector("data-request-approve", request.requestId);
   await assertVisible(browser, viewSelector, "session 접근 요청 승인 채널 입력");
-  await setTextValue(browser, viewSelector, viewId, "session 접근 요청 승인 채널");
+  await setSelectValue(browser, viewSelector, viewId, "session 접근 요청 승인 채널");
   await assertAccessRequestRow(browser, username, "대기", "session 접근 요청 pending row");
   await clickSelector(browser, approveSelector, "session 접근 요청 승인");
   await assertText(browser, "#request-status", "접근 요청 승인 완료", "session 접근 요청 승인 상태");
@@ -2337,6 +2338,7 @@ async function approveAccessRequestViaUi(browser, username, viewId) {
 async function rejectAccessRequestViaUi(browser, username) {
   await navigatePath(browser, "/ops/users");
   await assertReady(browser, "/ops/users", '[data-testid="ops-users-page"]');
+  await clickSelector(browser, '[data-users-jump="requests"]', "접근 요청");
   const request = await waitForStore("거절 대상 접근 요청", () => findStoreAccessRequest(username));
   const rejectSelector = attrEqualsSelector("data-request-reject", request.requestId);
   await assertVisible(browser, rejectSelector, "session 접근 요청 거절 버튼");
@@ -3037,12 +3039,13 @@ async function assertAccessRequestApprovalFlow(browser, context) {
     await navigatePath(browser, "/ops/users");
     await installErrorCollector(browser);
     await assertReady(browser, "/ops/users", '[data-testid="ops-users-page"]');
+    await clickSelector(browser, '[data-users-jump="requests"]', "접근 요청");
     await installAccessRequestApprovalSpy(browser, fixture.requestId);
     const viewSelector = attrEqualsSelector("data-request-approve-view", fixture.requestId);
     const approveSelector = attrEqualsSelector("data-request-approve", fixture.requestId);
     await assertVisible(browser, viewSelector, "접근 요청 승인 채널 ID 입력");
     await assertFormValue(browser, viewSelector, fixture.initialViewId, "접근 요청 승인 채널 ID 기본값");
-    await setTextValue(browser, viewSelector, fixture.approvalViewId, "접근 요청 승인 채널 ID 변경");
+    await setSelectValue(browser, viewSelector, fixture.approvalViewId, "접근 요청 승인 채널 ID 변경");
     await assertAccessRequestRow(browser, fixture.username, "대기", "접근 요청 pending row");
     await clickSelector(browser, approveSelector, "접근 요청 승인");
     await assertText(browser, "#request-status", "접근 요청 승인 완료", "접근 요청 승인 상태");
@@ -3066,6 +3069,7 @@ async function assertAccessRequestRejectFlow(browser, context) {
     await navigatePath(browser, "/ops/users");
     await installErrorCollector(browser);
     await assertReady(browser, "/ops/users", '[data-testid="ops-users-page"]');
+    await clickSelector(browser, '[data-users-jump="requests"]', "접근 요청");
     await installAccessRequestRejectSpy(browser, fixture.requestId);
     const rejectSelector = attrEqualsSelector("data-request-reject", fixture.requestId);
     await assertVisible(browser, rejectSelector, "접근 요청 거절 버튼");
@@ -3114,7 +3118,7 @@ async function assertUserLifecycleFlow(browser, context) {
 
     await clickSelector(browser, attrEqualsSelector("data-user-view", username), "사용자 lifecycle 상세");
     await assertVisible(browser, "#user-detail-panel", "사용자 lifecycle 상세 패널");
-    await clickSelector(browser, "#user-edit-selected", "사용자 lifecycle 수정");
+    await clickSelector(browser, "#user-form [name=displayName]:enabled", "사용자 lifecycle 수정");
     await setTextValue(browser, '#user-form [name="displayName"]', "Click User Updated", "사용자 표시 이름 수정");
     await setSelectValue(browser, '#user-form [name="role"]', "operator", "사용자 role 수정");
     await clickSelector(browser, "#user-save-selected", "사용자 저장");
@@ -3159,17 +3163,18 @@ async function assertInviteCreateFlow(browser, context) {
     await navigatePath(browser, "/ops/users");
     await installErrorCollector(browser);
     await assertReady(browser, "/ops/users", '[data-testid="ops-users-page"]');
+    await clickSelector(browser, '[data-users-jump="invites"]', "초대");
     await setTextValue(browser, '#invite-create-form [name="username"]', username, "초대 계정명");
     await setTextValue(browser, '#invite-create-form [name="displayName"]', "Click Invite", "초대 표시 이름");
     await setSelectValue(browser, '#invite-create-form [name="role"]', "viewer", "초대 권한");
-    await setTextValue(browser, '#invite-create-form [name="viewId"]', "1", "초대 채널 ID");
-    await setTextValue(browser, '#invite-create-form [name="ttlSeconds"]', "3600", "초대 만료 시간");
+    await setSelectValue(browser, '#invite-create-form [name="viewId"]', "1", "초대 채널 ID");
+    await setSelectValue(browser, '#invite-create-form [name="ttlSeconds"]', "3600", "초대 만료 시간");
     await submitForm(browser, "#invite-create-form", "초대 발급");
     await assertText(browser, "#invite-status", "초대 발급 완료", "초대 발급 상태");
     await assertText(browser, "#invite-create-output", `계정: ${username}`, "초대 발급 계정 출력");
     await assertText(browser, "#invite-create-output", "초대 링크:", "초대 설정 링크 출력");
     await assertText(browser, "#invite-create-output", "토큰:", "초대 token one-time 출력");
-    await assertText(browser, "#invite-create-output", "토큰/토큰 해시를 저장하거나 다시 표시하지 않습니다.", "초대 redaction 안내");
+    await assertText(browser, "#invite-create-form + .hint", "초대 링크는 발급 직후 한 번만 표시됩니다.", "초대 일회성 안내");
     const oneTimeToken = await inviteOutputToken(browser);
     await assertInviteListRow(browser, username, "대기", "초대 목록 row");
     await assertInviteListRedaction(browser, username, oneTimeToken);

@@ -64,8 +64,9 @@ function AccessTasks({ workspace }: { workspace: AccessWorkspace }) {
         : (en ? `${count} total` : `전체 ${count}건`);
       const recovery = panel.querySelector<HTMLElement>('[data-users-recovery]');
       return <div key={key}>
-        <button type="button" data-users-jump={key} data-state={state} data-count={count} aria-pressed={active===key} onClick={() => show(key,panel)}>
+        <button type="button" data-users-jump={key} aria-label={label} data-state={state} data-count={count} aria-pressed={active===key} onClick={() => show(key,panel)}>
           <strong>{label}</strong>
+          {en && <span className="compact-task">{{users:'Accounts',requests:'Requests',invites:'Invites',audit:'History'}[key]}</span>}
           {(key==='users'||key==='requests'&&Number(count)>0||state!=='ready') &&
             <span aria-label={hint}>{count??hint}</span>}
         </button>
@@ -111,7 +112,7 @@ export function mountUsers() {
   });
   host.editGuard=guard;
   const track=(event:Event)=>{
-    if((event.target as Element).closest('#user-form,#user-reset-password-panel,#invite-create-form'))
+    if((event.target as Element).closest('#invite-create-form'))
       guard.changed();
   };
   for(const type of ['input','change'])workspace.addEventListener(type,track);

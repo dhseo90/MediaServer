@@ -13,7 +13,7 @@ const file = 'sample_h264_video_only.mp4';
 const catalog = '/ops/api/rules/catalog';
 const views = '/ops/api/views';
 const save = '#opsRulesComposerSave';
-const edit = '#opsRulesComposerEdit';
+const edit = '#opsRulesComposerSave:enabled';
 const threshold = '#opsEventRuleZoneThresholdInput';
 const polygon = [{x:0.2,y:0.22},{x:0.8,y:0.22},{x:0.8,y:0.78},{x:0.2,y:0.78}];
 
@@ -104,7 +104,10 @@ async function drafts(page,apply,dir) {
   const summaries = new Set();
   for (const [kind,expected] of Object.entries(defaults)) {
     await type.selectOption(kind);
-    await summary.filter({hasText:kind}).waitFor();
+    const title={'intrusion-dwell':'침입 후 체류','re-entry':'재진입','wrong-direction':'역방향 이동',
+      'intrusion-after-line-crossing':'선 통과 후 침입',loitering:'배회','zone-occupancy':'구역 점유'}[kind];
+    await summary.filter({hasText:title}).waitFor();
+    assert.doesNotMatch(await page.locator('#rule-drafts').innerText(),/payload|preset|geometry|\bms\b/i);
     const draft = JSON.parse(await page.locator('#opsScenarioBuilderDraft').textContent());
     assert.equal(draft.ruleKind,'scenario');
     assert.deepEqual(draft.analysis.classes,['person']);
@@ -121,16 +124,17 @@ async function drafts(page,apply,dir) {
   assert.match(await apply.innerText(),/[가-힣]/);
   const narrow = await layout(page,apply,dir,'scenarios-builder-320');
   await appearance(page,390,'en','dark');
+  await revealRule(apply);
   await page.waitForFunction(() => {
     const text = document.querySelector('[data-scenario-summary]')?.innerText || '';
     const label = document.querySelector('#opsScenarioBuilderApply')?.innerText || '';
-    return /occupancy threshold/i.test(text) && /doorway/.test(text) && !/[가-힣]/.test(text + label);
+    return /occupancy threshold/i.test(text) && /doorway/i.test(text) && !/[가-힣]/.test(text + label);
   });
   assert.match(await apply.innerText(),/apply/i);
   const conditions = await summary.innerText();
   assert.match(conditions,/Occupancy threshold\s+3\b/i);
-  assert.match(conditions,/Minimum dwell\s+3000 ms/i);
-  assert.match(conditions,/Cooldown\s+8000 ms/i);
+  assert.match(conditions,/Minimum dwell\s+3 s/i);
+  assert.match(conditions,/Cooldown\s+8 s/i);
   const mobile = await layout(page,summary,dir,'scenarios-summary-390');
   await apply.click();
   await page.locator(threshold).waitFor();
@@ -173,7 +177,7 @@ async function recover(page,base,id,dir) {
   const stored = async () => record((await read(request,base + catalog)).rules,id);
   const original = await stored();
   occupancy(original,3);
-  await page.locator(edit).click();
+  await page.locator(edit).waitFor();
   await page.locator(threshold).fill('5');
   const attempts = [];
   await page.route(base + '/lab/analysis/rules/' + id,async route => {

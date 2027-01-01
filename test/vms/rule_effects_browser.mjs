@@ -153,7 +153,7 @@ async function edit(page,n,base,get,log,trigger='any') {
   await page.locator(va?'#opsAddVaRuleBtn':'#opsAddEventRuleBtn').click();
   const action=va?'view-va':'view-event-template';
   await page.locator('[data-ops-rule-action="'+action+'"][data-ops-rule-id="'+key(n)+'"]').click();
-  await page.locator('#opsRulesComposerEdit').click();
+  await page.locator('#opsRulesComposerSave:enabled').waitFor();
   assert.equal(await page.locator(va?'#opsVaRuleIdInput':'#opsEventRuleIdInput').inputValue(),key(n));
   if(va) {
     const [tracker,reid]=tracking[n-35];

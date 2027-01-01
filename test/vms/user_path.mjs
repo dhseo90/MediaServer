@@ -809,7 +809,7 @@ async function writing(tab,id,label){
     await tab.click('#opsAddProfileBtn');await tab.click('#opsCreateProfileBtn');
     await tab.fill('#opsProfileFpsInput','7');await tab.click('#opsRulesComposerSave');
     await tab.snap('룰 쓰기 직후','#opsRulesComposerSave');
-    await tab.attempt('룰 응답',()=>tab.see('#opsRulesComposerEdit',2000));
+    await tab.attempt('룰 응답',()=>tab.see('[data-rule-save-progress][data-state=complete]',2000));
     await tab.reload();await tab.click('#opsAddProfileBtn');await tab.snap('룰 쓰기 재조회','#opsProfileRows');
   });
 }
@@ -1060,13 +1060,13 @@ async function source(ctx,env,kind,clip,roleTab){
     });
     await go('/ops/sources#channel='+id);
     if(!recovery){
-      await click('#channel-edit-selected');
+      await click('#channel-form [name=displayName]:enabled');
       await fill(form+'zone]','동쪽 '+id);
       await click(save);
       await see(confirmed,6000);
       await reload();
     }
-    await see('#channel-edit-selected');
+    await see('#channel-form [name=displayName]:enabled');
     await snap('재조회 '+id);
     await click('[data-channel-watch][href="/client/live#view='+id+'"]');
     const selected='[data-source-view="'+id+'"][aria-selected=true]';
@@ -1081,7 +1081,7 @@ async function source(ctx,env,kind,clip,roleTab){
       await info.go('/ops/dashboard');
       await info.snap('동일 원본 상태 '+id);
       await info.go('/ops/sources#channel='+id);
-      await info.see('#channel-edit-selected');
+      await info.see('#channel-form [name=displayName]:enabled');
       await info.snap('재생 후 상세 '+id);
     });
     await attempt('활성 채널 시청자 범위 '+id,async()=>{
@@ -1365,8 +1365,8 @@ async function camera(ctx,a,roleTab){
     if(segmented(ctx.log.observationOnly)){
       await click('[data-view-channel="'+id+'"]');
     }else await go('/ops/sources#channel='+id);
-    await see('#channel-edit-selected');await snap('ONVIF 채널 재조회');
-    await click('#channel-edit-selected');await snap('저장 URI',form+'onvifStreamUrl]');
+    await see('#channel-form [name=displayName]:enabled');await snap('ONVIF 채널 재조회');
+    await click('#channel-form [name=displayName]:enabled');await snap('저장 URI',form+'onvifStreamUrl]');
     if(segmented(ctx.log.observationOnly)){
       assert.equal(await loc(form+'channelId]').inputValue(),id);
       const toggle='[data-toggle-channel="'+id+'"]';
@@ -1375,7 +1375,7 @@ async function camera(ctx,a,roleTab){
       await fill(form+'displayName]',a.id+' 이름 변경 '+id);
       await ctx.response(()=>click(save),new RegExp('/onvif/channels/'+id+'$'),'PUT');
       await see(confirmed);await reload();
-      await click('[data-view-channel="'+id+'"]');await click('#channel-edit-selected');
+      await click('[data-view-channel="'+id+'"]');await click('#channel-form [name=displayName]:enabled');
       await snap('수정 후 동일 채널',form+'displayName]');
       assert.equal(await loc(form+'displayName]').inputValue(),a.id+' 이름 변경 '+id);
       await reload();
@@ -1398,7 +1398,7 @@ async function camera(ctx,a,roleTab){
       const id=await loc(row).getAttribute('data-view-channel');
       assert(/^\d+$/.test(id));
       await click('[data-view-channel="'+id+'"]');
-      await see('#channel-edit-selected');
+      await see('#channel-form [name=displayName]:enabled');
       await ctx.page.waitForURL(url=>url.hash==='#channel='+id,{timeout:4000});
       await snap('상세',a.control);
       if(/^SRC-0(31|6[5678])$/.test(a.id)){
@@ -1423,8 +1423,8 @@ async function camera(ctx,a,roleTab){
   await click(save);await see(confirmed);
   await go('/ops/sources#channel='+id);
   await snap('신규 채널 '+id);
-  const edit='#channel-edit-selected';
-  await click(edit);await fill(form+'displayName]',label+' 수정');
+  const edit='#channel-form [name=displayName]:enabled';
+  await see(edit);await fill(form+'displayName]',label+' 수정');
   await fill(form+'zone]','A동');
   await click(save);await see(confirmed);await reload();
   await see(edit);await snap('수정 및 재조회 '+id);
@@ -1553,7 +1553,7 @@ async function rules(ctx,a,retain=false,secondForm=false){
   const n=relation(ctx.log)&&crossZone(a)?49:a.id.startsWith('RULE-')?Number(a.id.slice(-3)):0;
   const profile=n===3||(n>=22&&n<=33),event=n===2||n>=17&&n<=21||n>=41&&n<=91||[102,103].includes(n)||a.id==='VMS-SCENARIOS';
   const type=profile?'Profile':event?'EventRule':'VaRule';
-  const save='#opsRulesComposerSave',close='#opsRulesComposerClose',edit='#opsRulesComposerEdit';
+  const save='#opsRulesComposerSave',close='#opsRulesComposerClose',edit='#opsRulesComposerSave:enabled';
   await click('#opsAdd'+type+'Btn');
   await see('#ops'+type+'Rows');
   const concept=profile?'profile':event?'event-template':'va';
@@ -1711,19 +1711,20 @@ async function rules(ctx,a,retain=false,secondForm=false){
     const points='#opsVaRuleGeometryPointsInput';
     if(!await loc(points).isVisible())await click('details:not([open]):has('+points+') > summary');
     await fill(points,'0.18,0.25\n0.76,0.80');
-    await capturePanel(ctx,'#opsVaRuleGeometrySummary','입력 선분 방향');
+    await capturePanel(ctx,'.ops-geometry-status-grid','입력 선분 방향');
     await snap('시작과 끝 좌표',points);
   }
   await snap('저장 직전',save);
   await internalRuleForm(ctx,'저장 직전');
   if(await loc(save).isDisabled()){await click(close);return;}
   await click(save);
+  await see('[data-rule-save-progress][data-state=complete]');
   await see(edit);
   const created=await loc(idSel).inputValue();
   assert(/^\d+$/.test(created)&&!previous.includes(created));
   await snap('저장 '+created);
   if([5,8,19,23].includes(n)){
-    await click(edit);
+    await see(edit);
     if(profile)await fill('#opsProfileFpsInput','8');
     else if(event){
       await select('#opsEventRuleTypeSelect','enter');
@@ -1731,7 +1732,7 @@ async function rules(ctx,a,retain=false,secondForm=false){
     }
     else if(n===8)await select('#opsVaRuleEnabledInput','true');
     else await fill('#opsVaRuleNameInput','저장 후 수정 '+created);
-    await click(save);await see(edit);
+    await click(save);await see('[data-rule-save-progress][data-state=complete]');await see(edit);
   }
   await reload();await click('#opsAdd'+type+'Btn');
   const item=view+'[data-ops-rule-id="'+created+'"]';
@@ -1741,7 +1742,7 @@ async function rules(ctx,a,retain=false,secondForm=false){
   await internalRuleForm(ctx,'목록 복귀 후');
   if(editorOnly(ctx.log)){
     if(n===33)await capturePanel(ctx,'#opsProfileClassesSummary','다시 연 추적 범주');
-    if(n===9||n===13)await capturePanel(ctx,n===9?'#opsVaRuleChannelSelect':'#opsVaRuleGeometrySummary','저장 뒤 선택과 도형 확인');
+    if(n===9||n===13)await capturePanel(ctx,n===9?'#opsVaRuleChannelSelect':'.ops-geometry-status-grid','저장 뒤 선택과 도형 확인');
   }
   if(effectsEnabled(ctx.log))internal(ctx.log,ctx.auditRuntime,'저장 직후 '+created);
   await ctx.key(close,'Enter');
@@ -1900,7 +1901,9 @@ async function expiredInvitation(admin,guest,name,password){
   await admin.go('/ops/users');
   await admin.fill(form+'[name=username]',name);
   await admin.select(form+'[name=role]','operator');
-  await admin.fill(form+'[name=ttlSeconds]','60');
+  await admin.select(form+'[name=ttlSeconds]','custom');
+  await admin.select(form+'[name=durationUnit]','hours');
+  await admin.fill(form+'[name=duration]',String(60/3600));
   await admin.click(form+'[type=submit]');
   await admin.see('#invite-create-output');
   const token=/[?&]token=([^\s]+)/.exec(await admin.loc('#invite-create-output').innerText())?.[1];
@@ -2042,7 +2045,7 @@ async function appearance(ctx,label){
 async function drawLine(ctx,points=[[0.19,0.21],[0.82,0.73]]){
   const player='#opsVaRulePreviewVideo';
   const {page,click,snap,loc,mark,attempt}=ctx;
-  await click('#opsVaRulePreviewStartBtn');
+  await ctx.see(player);
   try{
     await attempt('편집 영상 재생',()=>frames(ctx,player));
     // 다각형 초안이 이미 비어 있으면 두 번째 비우기는 비활성이다. 그린 점 수는 매번 표시에서 확인한다.
@@ -2072,12 +2075,12 @@ async function scenarioDraft(ctx){
     await select('#opsScenarioBuilderType',type);await snap(type,'#opsScenarioBuilderDraft');
   }
   await select('#opsScenarioBuilderPreset','doorway');await click('#opsScenarioBuilderApply');
-  const threshold='#opsEventRuleZoneThresholdInput',save='#opsRulesComposerSave',edit='#opsRulesComposerEdit';
+  const threshold='#opsEventRuleZoneThresholdInput',save='#opsRulesComposerSave',edit='#opsRulesComposerSave:enabled';
   await see(threshold);await fill(threshold,'0');await snap('인원 하한 밖',save);
   await fill(threshold,'3');await fill('#opsEventRuleZoneDwellInput','3000');await fill('#opsEventRuleCooldownInput','8000');
-  await click(save);await see(edit);await snap('저장 후 점유 조건',threshold);
+  await click(save);await see('[data-rule-save-progress][data-state=complete]');await see(edit);await snap('저장 후 점유 조건',threshold);
   const id=await ctx.loc('#opsEventRuleIdInput').inputValue();
-  await click(edit);await fill(threshold,'5');await click(save);await see(edit);
+  await see(edit);await fill(threshold,'5');await click(save);await see('[data-rule-save-progress][data-state=complete]');await see(edit);
   await reload();await click('#opsAddEventRuleBtn');
   await click('[data-ops-rule-action="view-event-template"][data-ops-rule-id="'+id+'"]');
   await snap('점유 변경 재조회',threshold);
@@ -2232,7 +2235,7 @@ async function scopes(admin,roleTab,name,pwd,view,assignmentOnly=false){
   const {see,click,select,reload,snap,loc}=admin;
   const row='[data-user-view="'+name+'"]',assignment='[data-assignment-view][value="'+view+'"]';
   for(const state of assignmentOnly?['회수','복구']:['회수','복구','연동']){
-    await reload();await see(row);await click(row);await click('#user-edit-selected');
+    await reload();await see(row);await click(row);await click('#user-form [name=displayName]:enabled');
     if(state==='연동'){
       await select('#user-form [name=role]','integrator');
       await click('#apply-view-scope-template');await snap('연동 권한 템플릿');
@@ -2335,7 +2338,7 @@ async function account(ctx,a,roleTab,creds,bootstrap){
     await admin.go('/ops/users');
     await admin.fill('#invite-create-form [name=username]',name);
     await admin.select('#invite-create-form [name=role]','viewer');
-    await admin.fill('#invite-create-form [name=viewId]',creds.view);
+    await admin.select('#invite-create-form [name=viewId]',creds.view);
     await admin.click('#invite-create-form [type=submit]');
     if(a.id==='AUTH-035')await attempt('만료 확인',async()=>{
       const issuer=await roleTab('admin','별도 만료 초대');
@@ -2364,7 +2367,7 @@ async function account(ctx,a,roleTab,creds,bootstrap){
   if(!['AUTH-018','AUTH-019','AUTH-020','AUTH-021','AUTH-022','AUTH-030','VMS-USERS'].includes(a.id)){
     await click('[data-user-view="admin"]');await snap('관리자 상세');
     if(a.id==='AUTH-023'){
-      await click('#user-edit-selected');
+      await click('#user-form [name=displayName]:enabled');
       await snap('마지막 관리자 보호','#user-form [name=enabled]');
       await select('#user-form [name=role]','operator');
       // 두 요청 각각의 실제 응답과 상태 표시를 분리해 보관한다.
@@ -2395,7 +2398,7 @@ async function account(ctx,a,roleTab,creds,bootstrap){
   await click(save);
   const detail='[data-user-view="'+name+'"]';
   await see(detail);await reload();await click(detail);await snap('생성 재조회');
-  await click('#user-edit-selected');
+  await click('#user-form [name=displayName]:enabled');
   await fill(form+'displayName]',name+' 변경');
   if(a.id==='AUTH-019'){
     await select(form+'role]','integrator');await click('[data-assignment-view][value="'+creds.view+'"]');
@@ -3398,7 +3401,7 @@ async function unavailableSource(ctx,env,kind){
       await ctx.reload();
       const selectRow='[data-view-channel="'+id+'"]';
       await see(selectRow);
-      await click(selectRow);await see('#channel-edit-selected');
+      await click(selectRow);await see('#channel-form [name=displayName]:enabled');
       await snap('저장 후 재조회',selectRow);
       internal(log,env.handle.runtime,'미연결 원본 '+id);
     });
@@ -3936,8 +3939,8 @@ async function relationshipMatrix(ctx,a,env,roleTab){
         await ctx.reload();await click('#opsAddVaRuleBtn');
         await click('[data-ops-rule-action="view-va"][data-ops-rule-id="'+target+'"]');
         if(editorOnly(log)){
-          await ctx.key('#opsRulesComposerEdit','Enter');await see('#opsVaRuleNameInput:enabled');
-        }else await click('#opsRulesComposerEdit');
+          await ctx.key('#opsVaRuleNameInput:enabled','End');await see('#opsVaRuleNameInput:enabled');
+        }else await see('#opsRulesComposerSave:enabled');
         await see('#opsRulesComposerSave');
         await internalRuleForm(ctx,'편집 '+target);
         await snap('원본 참조 '+target,'#opsRulesComposerSave');
@@ -4128,7 +4131,7 @@ async function ruleReferences(ctx,a){
     await ctx.reload();await click('#opsAddVaRuleBtn');
     const item='[data-ops-rule-action="view-va"][data-ops-rule-id="'+id+'"]';
     await see(item);await click(item);
-    await see('#opsRulesComposerEdit');await click('#opsRulesComposerEdit');
+    await see('#opsRulesComposerSave:enabled');
     await see('#opsRulesComposerSave');
     await internalRuleForm(ctx,'저장 전 '+id);
     await snap('편집 참조 '+id,'#opsRulesComposerSave');
@@ -4226,13 +4229,13 @@ async function repairSource(ctx,env){
     await segment(ctx,'입력만 있는 채널에서 연결 복구',async()=>{
       assert(created);
       await menuVisit(ctx,'/ops/sources');await see(row);
-      await click(row);await click('#channel-edit-selected');
+      await click(row);await click('#channel-form [name=displayName]:enabled');
       assert.equal(await loc('#channel-form [name=channelId]').inputValue(),id);
       await snap('연결 없이 재진입','#channel-save-selected');
       assert(!await loc('#channel-form [name=published]').isChecked());
       await click('#channel-form [name=published]');
       await click('#channel-save-selected');await see('[data-channel-progress][data-state="confirmed"]',6000);
-      await reload();await see('#channel-edit-selected');await snap('복구 후 상세','#channel-edit-selected');
+      await reload();await see('#channel-form [name=displayName]:enabled');await snap('복구 후 상세','#channel-form [name=displayName]:enabled');
       internal(log,env.handle.runtime,'연결 확인');
       await click('[data-channel-watch][href="/client/live#view='+id+'"]');
       const chosen='[data-source-view="'+id+'"][aria-selected=true]';
@@ -4283,14 +4286,14 @@ async function rulePlayback(ctx,a,env){
     await click('[data-ops-rule-action="view-va"][data-ops-rule-id="'+rule+'"]');
     await snap('저장된 분석 설정','#opsVaRuleNameInput');
     if(!bind)return;
-    const selector='#opsVaRuleTemplateSeedSelect',edit='#opsRulesComposerEdit';
+    const selector='#opsVaRuleTemplateSeedSelect',edit='#opsRulesComposerSave:enabled';
     if(a.id!=='RULE-045'){
       const effects=effectsEnabled(log);
       if(effects){
         await see(edit);assert(await loc(edit).isEnabled());
-        await key(edit,'Enter');
+        await key('#opsVaRuleNameInput:enabled','End');
         await see('#opsVaRuleNameInput:enabled');
-      }else await click(edit);
+      }else await see(edit);
       await ctx.fill('#opsVaRuleNameInput',a.id+' 독립 관찰 '+rule);
       await ctx.select(selector,opened.template);
       await snap('서식과 도형 선택',selector);
@@ -4313,7 +4316,7 @@ async function rulePlayback(ctx,a,env){
       assert.equal(sent.id,rule);
       assert.equal(sent.match.vaRule,rule);
       assert.equal(sent.templateStart.ruleId,opened.template);
-      await see(edit);
+      await see('[data-rule-save-progress][data-state=complete]');await see(edit);
       await ctx.reload();
       await click('#opsAddVaRuleBtn');
       await click('[data-ops-rule-action="view-va"][data-ops-rule-id="'+rule+'"]');
@@ -4718,7 +4721,7 @@ async function roleVisit(ctx,a,env,roleTab){
         await ctx.response(()=>click('#opsEventsRefresh'),/^\/ops\/api\/events\/reviews$/);
       }else if(target==='/ops/sources'){
         const selector='[data-view-channel="9001"]';
-        await click(selector);await see('#channel-edit-selected');
+        await click(selector);await see('#channel-form [name=displayName]:enabled');
       }else if(target==='/ops/dashboard'){
         await click('#opsDashboardRefresh');
       }else if(target==='/ops/vlm'){
@@ -5413,7 +5416,7 @@ async function tokenSurface(ctx,a,env,roleTab,creds){
     if(a.id==='AUTH-015'){
       const f='#invite-create-form';
       await admin.fill(f+' [name=username]',name);await admin.select(f+' [name=role]','viewer');
-      await admin.fill(f+' [name=viewId]',creds.view);
+      await admin.select(f+' [name=viewId]',creds.view);
       await admin.click(f+' [type=submit]');
       await admin.see('#invite-create-output');
       const token=/[?&]token=([^\s]+)/.exec(await admin.loc('#invite-create-output').innerText())?.[1];
@@ -6087,7 +6090,7 @@ async function editorReplay(ctx,env,n,a){
   log.policyPlay=open;
   await click('#opsAddVaRuleBtn');
   await click('[data-ops-rule-action="view-va"][data-ops-rule-id="9301"]');
-  await key('#opsRulesComposerEdit','Enter');await see('#opsVaRuleNameInput:enabled');
+  await key('#opsVaRuleNameInput:enabled','End');await see('#opsVaRuleNameInput:enabled');
   await editorPolicy(ctx,n);
   // 처음 저장한 대조값과 달라야 하는 실제 입력을 최종 저장 대상으로 선택한다.
   if(n!==40){
@@ -6099,7 +6102,7 @@ async function editorReplay(ctx,env,n,a){
   const put=await ctx.response(()=>click('#opsRulesComposerSave'),/^\/lab\/analysis\/va-rules\/9301$/,'PUT');
   open.write=requestIds.get(put.request());
   assert.equal(put.status(),200);
-  await see('#opsRulesComposerEdit');await ctx.reload();await click('#opsAddVaRuleBtn');
+  await see('[data-rule-save-progress][data-state=complete]');await see('#opsRulesComposerSave:enabled');await ctx.reload();await click('#opsAddVaRuleBtn');
   await click('[data-ops-rule-action="view-va"][data-ops-rule-id="9301"]');
   await internalRuleForm(ctx,'추적 재조회');
   await capturePanel(ctx,'#opsVaRuleTrackingSummary','다시 연 추적 정책');
@@ -6286,8 +6289,8 @@ async function deleteReference(ctx,n){
   if(n===6){
     await menuVisit(ctx,'/ops/sources');await finishReads(ctx);
     await ctx.attempt('삭제 뒤 채널 열기',async()=>{
-      await click('[data-view-channel="'+use+'"]');await see('#channel-edit-selected');
-      await capturePanel(ctx,'#channel-edit-selected','삭제 뒤 같은 채널의 상세');
+      await click('[data-view-channel="'+use+'"]');await see('#channel-form [name=displayName]:enabled');
+      await capturePanel(ctx,'#channel-form [name=displayName]:enabled','삭제 뒤 같은 채널의 상세');
     });
     internal(log,ctx.auditRuntime,'삭제 뒤 재생 직전');
     const view=log.internal.at(-1).result.views.value.views.filter(v=>v.viewId===use);
@@ -6301,7 +6304,7 @@ async function deleteReference(ctx,n){
   }else{
     await click('#opsAddVaRuleBtn');
     await click('[data-ops-rule-action="view-va"][data-ops-rule-id="'+use+'"]');
-    await see('#opsRulesComposerEdit');await key('#opsRulesComposerEdit','Enter');
+    await see('#opsRulesComposerSave:enabled');await key('#opsVaRuleNameInput:enabled','End');
     await see('#opsVaRuleNameInput:enabled');
     await internalRuleForm(ctx,'남은 참조 선택');
     await capturePanel(ctx,n===20?'#opsVaRuleTemplateSeedSelect':'#opsVaRuleProfileSelect','삭제 대상 재선택 가능 여부');
@@ -6315,13 +6318,13 @@ async function persistTrigger(ctx){
   const delay='#opsEventRuleLineDelayInput';
   await click('#opsAddEventRuleBtn');await click(row);
   await internalRuleForm(ctx,'기존 트리거 선과 지연');
-  await key('#opsRulesComposerEdit','Enter');await see(delay+':enabled');
+  await key('#opsEventRuleTypeSelect:enabled','Tab');await see(delay+':enabled');
   await fill(delay,'17000');
   await capturePanel(ctx,delay,'저장 전 트리거 설정');
   const answer=await ctx.response(()=>click('#opsRulesComposerSave'),/^\/lab\/analysis\/rules\/9276$/,'PUT');
   log.triggerWrite={template:'9276',request:requestIds.get(answer.request())};
   assert.equal(answer.status(),200);
-  await see('#opsRulesComposerEdit');await ctx.reload();
+  await see('[data-rule-save-progress][data-state=complete]');await see('#opsRulesComposerSave:enabled');await ctx.reload();
   await ctx.response(()=>click('#opsRulesRefresh'),/^\/ops\/api\/rules\/catalog$/);
   await click('#opsAddEventRuleBtn');await click(row);
   await capturePanel(ctx,delay,'영속 지연과 실제 선 원본');
@@ -6336,7 +6339,7 @@ async function editorLink(ctx,n,template){
   const rule={66:'9307',70:'9308',73:'9309',74:'9309',76:'9310',77:'9310'}[n];
   const item='[data-ops-rule-action="view-va"][data-ops-rule-id="'+rule+'"]';
   await click('#opsAddVaRuleBtn');await click(item);
-  await key('#opsRulesComposerEdit','Enter');await see('#opsVaRuleNameInput:enabled');
+  await key('#opsVaRuleNameInput:enabled','End');await see('#opsVaRuleNameInput:enabled');
   await select('#opsVaRuleTemplateSeedSelect',template);
   const points='#opsVaRuleGeometryPointsInput';
   if(!await loc(points).isVisible())await click('details:not([open]):has('+points+') > summary');
@@ -6344,14 +6347,14 @@ async function editorLink(ctx,n,template){
   const polygon=n===66||n===70||n===76||n===77;
   await fill(points,polygon?'0.12,0.14\n0.64,0.14\n0.64,0.77\n0.12,0.77':'0.26,0.15\n0.74,0.85');
   await snap('도형 원본 입력',points);
-  await capturePanel(ctx,'#opsVaRuleGeometrySummary','연결할 위치와 점 개수');
+  await capturePanel(ctx,'.ops-geometry-status-grid','연결할 위치와 점 개수');
   await internalRuleForm(ctx,'대상 서식과 도형');
   const resp=await ctx.response(()=>click('#opsRulesComposerSave'),new RegExp('^/lab/analysis/va-rules/'+rule+'$'),'PUT');
   log.geometryWrite={rule,template,request:requestIds.get(resp.request()),at:now()};
   assert.equal(resp.status(),200);
-  await see('#opsRulesComposerEdit');await ctx.reload();await click('#opsAddVaRuleBtn');await click(item);
+  await see('[data-rule-save-progress][data-state=complete]');await see('#opsRulesComposerSave:enabled');await ctx.reload();await click('#opsAddVaRuleBtn');await click(item);
   await internalRuleForm(ctx,'도형을 연결한 뒤');
-  await capturePanel(ctx,'#opsVaRuleGeometrySummary','영속 도형과 방향');
+  await capturePanel(ctx,'.ops-geometry-status-grid','영속 도형과 방향');
   await key('#opsRulesComposerClose','Enter');
 }
 
@@ -6376,9 +6379,9 @@ async function directionSeries(ctx,n){
     await ctx.snap('저장 응답 뒤 '+value,'#opsRulesStatus');
     ent.requests=ctx.log.requests.slice(before).filter(z=>z.method==='PUT').map(z=>z.n);
     internal(ctx.log,ctx.auditRuntime,'방향 저장 확인 '+value);
-    const edit='#opsRulesComposerEdit';
+    const edit='#opsRulesComposerSave:enabled';
     if(await ctx.loc(edit).isVisible()&&await ctx.loc(edit).isEnabled()){
-      await ctx.key(edit,'Enter');await ctx.see(selector+':enabled');
+      await ctx.key(selector+':enabled','Tab');await ctx.see(selector+':enabled');
     }
   }
 }
@@ -6414,9 +6417,9 @@ async function editorVisit(ctx,a,env,roleTab){
         await key('#opsRulesComposerClose','Enter');
       }
       const row='[data-ops-rule-action="view-event-template"][data-ops-rule-id="9249"]';
-      await click(row);await see('#opsRulesComposerEdit');
+      await click(row);await see('#opsRulesComposerSave:enabled');
       await internalRuleForm(ctx,'기존 구역 조회');
-      await key('#opsRulesComposerEdit','Enter');await see('#opsEventRuleTypeSelect:enabled');
+      await key('#opsEventRuleTypeSelect:enabled','Tab');await see('#opsEventRuleTypeSelect:enabled');
       if(n===102){
         await select('#opsEventRuleTypeSelect','wrong-direction');
         await internalRuleForm(ctx,'방향 시나리오');
@@ -6447,7 +6450,7 @@ async function editorVisit(ctx,a,env,roleTab){
       for(const [kind,type,id] of [['Profile','profile','9101'],['EventRule','event-template','9201'],['VaRule','va','9301']]){
         await click('#opsAdd'+kind+'Btn');
         await click('[data-ops-rule-action="view-'+type+'"][data-ops-rule-id="'+id+'"]');
-        await see('#opsRulesComposerEdit');
+        await see('#opsRulesComposerSave:enabled');
         await internalRuleForm(ctx,'상세 '+id);
         if(a.id==='UI-012'){
           const initial=ctx.page.viewportSize(),theme=await loc('html').getAttribute('data-theme');
@@ -6478,7 +6481,7 @@ async function editorVisit(ctx,a,env,roleTab){
     if(link&&log.savedTemplate)await segment(ctx,'서식과 도형의 실제 연결',async()=>{
       if([74,77].includes(n)){
         await click('[data-ops-rule-action="view-event-template"][data-ops-rule-id="'+log.savedTemplate+'"]');
-        await key('#opsRulesComposerEdit','Enter');
+        await key('#opsEventRuleTypeSelect:enabled','Tab');
         await see('#opsRulesComposerSave');
         await ctx.attempt('방향 허용과 실제 저장',()=>directionSeries(ctx,n));
         await ctx.reload();await see('#opsRulesRefresh');

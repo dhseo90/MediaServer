@@ -12,6 +12,7 @@ import { mountUsers } from './users';
 import { mountOpsSummary } from './ops-summary';
 import { mountOpsLive } from './ops-live';
 import { mountSearchWorkspace } from './search-workspace';
+import { managementHeader } from './management';
 import { mountNavigation } from './navigation';
 import { mountSkipLink, useEnglish } from './skip-link';
 
@@ -30,6 +31,7 @@ mountEvents();
 mountIntegrations();
 mountUsers();
 mountRules();
+managementHeader();
 mountScenarios();
 mountEvidence();
 mountSearchWorkspace();

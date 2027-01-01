@@ -94,7 +94,6 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
     const channelTitle = document.querySelector('#channel-editor-title');
     const channelHelp = document.querySelector('#channel-editor-help');
     const saveButton = document.querySelector('#channel-save-selected');
-    const editSelectedButton = document.querySelector('#channel-edit-selected');
     const closeChannelButton = document.querySelector('#channel-close');
     const onvifProbeDraftInput = document.querySelector('#onvifProbeDraftInput');
     const onvifProbeProfileSelect = document.querySelector('#onvifProbeProfileSelect');
@@ -133,6 +132,8 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
     }
     steps.addEventListener('ready', () => showProgress(progress));
     function selectPair(source = null, view = null) {
+      steps.addresses?.hide();
+      initialChannel = '';
       guard?.changed(false);
       pendingChannelDangerAction = '';
       delete channelForm.elements.file.dataset.touched;
@@ -347,7 +348,7 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       source?.floor,
       source?.zone
     ].map(item => String(item || '').trim()).filter(Boolean);
-    const sourceLocationLabel = source => sourceLocationParts(source).join(' / ');
+    const sourceLocationLabel = source => [...new Set(sourceLocationParts(source))].join(' / ');
     const streamTransportLabel = type => ({
       rtsp: 'RTSP',
       whep: 'WHEP'
@@ -947,7 +948,7 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
         element.disabled = disabled || !writable;
       }
       saveButton.hidden = disabled || !writable;
-      editSelectedButton.hidden = !writable || !currentChannelId;
+      steps.addresses?.refresh();
       if (!disabled && currentChannelId) channelMode.textContent = '';
     }
     function setGeneratedChannelId(value) {
@@ -983,7 +984,6 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       channelHelp.textContent = isView
         ? '저장된 내용입니다.'
         : (isClone ? '복제본은 기본 비활성 상태로 저장됩니다.' : '값을 바꾼 뒤 저장합니다.');
-      editSelectedButton.textContent = '수정';
       closeChannelButton.textContent = '닫기';
       saveButton.textContent = '저장';
       setFormDisabled(isView);
@@ -1001,6 +1001,17 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
     const diagnosticSections = [...channelWorkspace.querySelectorAll('section.ops-workspace-wide')];
     const more = document.querySelector('#channel-more');
     let preview, guard, health = [], states;
+    let initialChannel = '';
+    // 주소는 표시용 문자열이 아닌 실제 저장할 값으로 비교한다.
+    function channelValues() {
+      const values = new FormData(channelForm);
+      // 파일 탐색이 뒤늦게 끝나도 다른 방식의 채널에는 변경을 만들지 않는다.
+      if (values.get('kind') !== 'file') values.delete('file');
+      return JSON.stringify([currentChannelEnabled,...values]);
+    }
+    function syncChannelDirty() {
+      guard.changed(channelValues() !== initialChannel);
+    }
     const text = (ko, en) => steps.label(ko, en);
 
     function viewMode(mode) {
@@ -1022,6 +1033,7 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       }
     }
     function translateCamera() {
+      steps.addresses?.refresh();
       states = {live:text('정상','Live'),waiting:text('대기','Standby'),disabled:text('비활성','Disabled'),
         lost:text('끊김','Disconnected'),late:text('지연','Delayed'),unknown:text('확인 불가','Unknown')};
       const previous = filter.value;
@@ -1082,7 +1094,7 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
     }
     channelBody.addEventListener('click',event=>{
       const id = event.target.closest('tr')?.querySelector('[data-view-channel]')?.dataset.viewChannel;
-      if (id) openChannel(id,canWriteSources() ? 'edit' : 'view');
+      if (id) openChannel(id);
     });
     function bindChannelRowActions() {
       document.querySelectorAll('[data-clone-channel]').forEach(button => {
@@ -1220,6 +1232,7 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       loadFileOptions();
       setOpsDetailPanelOpen(channelPanel, true);
       syncEditorChrome(mode, '');
+      initialChannel = channelValues();
       const id = channelForm.elements.channelId.value;
       showProgress({ state: 'draft', id, viewId: id });
       mainGrid.dataset.detail = '';
@@ -1238,20 +1251,20 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       const visibleId = channelForm.elements.channelId.value;
       const linked = !isClone && !!view.viewId && !!source.sourceId;
       showProgress({
-        state: recoveryRequired.has(visibleId) ? 'recovery' : (linked && mode === 'view' ? 'confirmed' : 'draft'),
+        state: recoveryRequired.has(visibleId) ? 'recovery' : (linked ? 'confirmed' : 'draft'),
         id: visibleId, viewId: isClone ? visibleId : (view.viewId || id),
-        source: mode === 'view' && !!source.sourceId, view: mode === 'view' && linked,
+        source: !isClone && !!source.sourceId, view: linked,
         active: source.enabled !== false && view.enabled !== false
       });
       channelForm.elements.displayName.value = view.displayName || source.displayName || '';
       channelForm.elements.kind.value = isOnvifSource(source) ? 'onvif' : (['hls', 'youtube'].includes(source.kind) ? 'http' : source.kind || 'file');
       setSelectOptions(channelForm.elements.file, source.file ? [source.file] : []);
       loadFileOptions(source.file || '', { exceptSourceId: isClone ? '' : id });
-      channelForm.elements.onvifStreamUrl.value = onvifStreamUriForSource(source);
-      channelForm.elements.rtspUrl.value = source.rtspUrl || '';
+      steps.addresses.set('onvifStreamUrl', onvifStreamUriForSource(source));
+      steps.addresses.set('rtspUrl', source.rtspUrl || '');
       channelForm.elements.webrtcSourceId.value = source.webrtcSourceId || '';
-      channelForm.elements.whepUrl.value = source.whepUrl || '';
-      channelForm.elements.httpUrl.value = source.httpUrl || '';
+      steps.addresses.set('whepUrl', source.whepUrl || '');
+      steps.addresses.set('httpUrl', source.httpUrl || '');
       channelForm.elements.site.value = source.site || '';
       channelForm.elements.group.value = source.group || source.ownerGroup || '';
       channelForm.elements.floor.value = source.floor || '';
@@ -1279,6 +1292,7 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       setChannelValidation('');
       setOpsDetailPanelOpen(channelPanel, true);
       syncEditorChrome(mode, isClone ? '' : id);
+      initialChannel = channelValues();
       mainGrid.dataset.detail = '';
       more.open = false;
       channelPanel.scrollTop = 0;
@@ -1366,13 +1380,13 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       setGeneratedChannelId(channelId);
       channelForm.elements.displayName.value = displayName;
       channelForm.elements.kind.value = 'onvif';
-      channelForm.elements.onvifStreamUrl.value = streamUri;
-      guard.changed();
+      steps.addresses.set('onvifStreamUrl', streamUri);
       channelForm.elements.published.checked = viewDraft.enabled !== false;
       currentChannelEnabled = sourceDraft.enabled !== false && viewDraft.enabled !== false;
       updateKindFields();
       setChannelValidation('');
       syncEditorChrome(editorMode === 'view' ? 'edit' : editorMode, currentChannelId);
+      syncChannelDirty();
       const profileText = selectedProfileLabel(payload?.selectedProfile);
       setOnvifProbeDraftStatus(
         `Probe draft 적용: 채널 #${channelId}${profileText ? ` (${profileText})` : ''}`
@@ -1426,7 +1440,7 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       if (target !== location.pathname + location.search + location.hash) history.pushState(null, '', target);
       pendingChannelRoute = false;
     }
-    function openChannel(id, mode = 'view') {
+    function openChannel(id, mode = canWriteSources() ? 'edit' : 'view') {
       if (!id || !guard.discard()) return;
       setChannelRoute(mode === 'clone' ? '' : id);
       fillChannel(id, mode);
@@ -1618,7 +1632,6 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       refreshGeneration++;
       channelForm.inert = true;
       saveButton.disabled = true;
-      editSelectedButton.hidden = true;
       setStatus('');
       try {
         const { state, snapshot } = await steps.reconcile(plan, signal, showProgress);
@@ -1642,7 +1655,7 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
         }
         const before = plan.before.source || plan.before.view ? plan.before : null;
         setChannelRoute(plan.deleting ? '' : id);
-        fillChannel(id, 'view');
+        fillChannel(id, canWriteSources() ? 'edit' : 'view');
         const current = selection.signal;
         showProgress({state:'confirmed',id,viewId:plan.target.view?.viewId || id,source:true,view:!!plan.target.view,active:plan.target.source.enabled && plan.target.view?.enabled});
         const toggled = plan.action === 'enable' || plan.action === 'disable';
@@ -1776,7 +1789,7 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
         pendingChannelRoute = false;
         const ids = hashParams().getAll('channel');
         if (ids.length === 1 && principal && findSource(ids[0])) {
-          openChannel(ids[0], 'view');
+          openChannel(ids[0]);
         } else if (ids.length) {
           setStatus('채널을 열 수 없습니다.', true);
         }
@@ -1851,11 +1864,6 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       (trigger || document.querySelector('#add-channel')).focus();
       if (refresh) loadAll().catch(error => setStatus(error.message, true));
     });
-    editSelectedButton.addEventListener('click', () => {
-      if (!currentChannelId) return;
-      if (editorMode === 'view') fillChannel(currentChannelId,'edit');
-      channelForm.elements.displayName.focus();
-    });
     channelForm.elements.kind.addEventListener('change', updateKindFields);
     channelForm.addEventListener('input', cancelProbe);
     onvifProbeProfileSelect?.addEventListener('change', cancelProbe);
@@ -1892,8 +1900,8 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       document.getElementById('channel-audit').onclick = () => viewMode(historyPanel.hidden ? 'audit' : 'list');
       document.getElementById('channel-diagnostics').onclick = () => viewMode(diagnosticView.hidden ? 'diagnostic' : 'list');
       picker.onchange = displayDiagnostic;
-      channelForm.addEventListener('input', () => guard.changed());
-      channelForm.addEventListener('change', () => guard.changed());
+      channelForm.addEventListener('input', syncChannelDirty);
+      channelForm.addEventListener('change', syncChannelDirty);
       channelForm.elements.file.onchange = () => { channelForm.elements.file.dataset.touched = 'true'; };
       channelForm.elements.kind.addEventListener('change', () => {
         if (channelForm.elements.kind.value === 'onvif') more.open = true;

@@ -17,11 +17,13 @@
 #accounts-split .manage-tools {justify-content:space-between}
 #accounts-split #user-find {max-width:400px}
 #accounts-split .user-name small {display:block;font-weight:400;line-height:1.6}
-#accounts-split .manage-table [data-user-view] {font-size:.8rem;font-weight:400;color:var(--vms-text-muted)}
 #accounts-split .manage-table :is(th,td):nth-child(1) {width:27%}
 #accounts-split .manage-table :is(th,td):nth-child(2) {width:18%}
 #accounts-split .manage-table :is(th,td):last-child {width:19%}
 #user-detail-panel {padding:0;min-width:0}
+#vms-main-content.management #user-save-selected[data-modified=false] {
+  color:var(--vms-text-muted);background:transparent;border:1px solid var(--vms-border)
+}
 #user-detail-panel h3 {margin:0;font-size:1rem;overflow-wrap:anywhere}
 #user-detail-panel .badge-row {display:flex;align-items:center;gap:8px}
 #vms-main-content.ops-users-access-workspace :is(.chip,.table-identity-pill,.ops-status-actions,.section-card,.user-reset-password-panel) {
@@ -76,7 +78,21 @@
   #accounts-split .row {grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:500px) {
-  #accounts-split .manage-table tr {grid-template-columns:minmax(0,1fr) minmax(70px,auto)}
-  #accounts-split .manage-table tr td {width:auto;max-width:100%;grid-column:auto}
-  #accounts-split .manage-table tr td:last-child {display:flex;gap:10px;align-items:center}
+  #accounts-split .manage-table tr {
+    display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:start;gap:5px 12px
+  }
+  #accounts-split .manage-table tr td:nth-child(n) {width:auto;min-width:0;max-width:100%;grid-column:auto}
+  #accounts-split .manage-table td:nth-child(2) strong,
+  #accounts-split .manage-table td:last-child :is(span,small) {white-space:nowrap;word-break:keep-all}
+  #accounts-split .manage-table td:nth-child(even) {text-align:right}
+  #accounts-split .manage-table td:last-child {display:flex;flex-direction:column;align-items:flex-end}
+}
+
+.users-jumps .compact-task {display:none}
+@media(max-width:530px){
+  html[lang=en] #users-tasks .users-jumps strong {display:none}
+  html[lang=en] #users-tasks .users-jumps .compact-task {display:inline}
+  #vms-main-content.management #users-tasks .users-jumps button {padding-inline:2px;gap:2px}
+  #vms-main-content.management #users-tasks .users-jumps button[data-state=loading] span:not(.compact-task) {display:none}
+  #vms-main-content.management #users-tasks .users-jumps button[data-state=error] span:not(.compact-task) {max-width:16px;overflow:hidden}
 }

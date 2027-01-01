@@ -354,7 +354,7 @@ async function checkOnvif(page,runtime,get,owned,dir) {
   assert.deepEqual(pairWrites.map(x=>x.method+' '+x.route),['PUT '+paired,'PUT '+paired]);
 
   await page.locator('[data-view-channel="'+id+'"]').click();
-  await page.locator('#channel-edit-selected').click();
+  await page.locator('#channel-form [name=displayName]:enabled').waitFor();
   await form.locator('[name=displayName]').fill('Owned rollback fixture');
   await page.route(base+paired, route=>route.fulfill({status:500,json:{ok:false,transactionStatus:'rollback-failed',
     consistencyStatus:'manual-recovery-required'}}),{times:1});
@@ -364,7 +364,7 @@ async function checkOnvif(page,runtime,get,owned,dir) {
   assert(await save.isHidden());
   page.once('dialog',d=>d.accept());
   await page.locator('[data-view-channel="'+id+'"]').click();
-  await page.locator('#channel-edit-selected').click();
+  await page.locator('#channel-form [name=displayName]:enabled').waitFor();
   await waitProgress(page,'recovery');
   assert.equal(mutations(writes).filter(x=>x.route===paired).length,observedWrites);
   assert.deepEqual(await readPair(get,id),toggled);
@@ -374,7 +374,7 @@ async function checkOnvif(page,runtime,get,owned,dir) {
   try {
     const deniedWrites = trackRequests(deniedPage,base);
     await deniedPage.goto(base+ops+'#channel='+id);
-    await deniedPage.locator('#channel-edit-selected').click();
+    await deniedPage.locator('#channel-form [name=displayName]:enabled').waitFor();
     await deniedPage.locator('#channel-form [name=displayName]').fill('Owned denied draft');
     const logout = await page.context().request.post(base+'/logout',{maxRedirects:0});
     assert.equal(logout.headers().location,'/login');
@@ -462,7 +462,7 @@ async function checkDiagnostics(page,runtime,get,owned,dir) {
   await page.locator('#camera-auto').uncheck();
   page.once('dialog',d=>d.accept());
   await input.click();
-  await page.locator('#channel-edit-selected').click();
+  await page.locator('#channel-form [name=displayName]:enabled').waitFor();
   assert.equal(await page.locator('#channel-form [name=channelId]').inputValue(),testedChannel);
   assert(await page.locator('#channel-save-selected').isEnabled());
   assert.deepEqual(mutations(requests.slice(requestMark)),[]);
@@ -848,7 +848,7 @@ async function createInput(page,base,get,owned,kind,locator,onSave) {
   objectFields(saved.source,{sourceId:id,kind,[field]:locator});
   objectFields(saved.view,{viewId:id,sourceId:id});
   await page.goto(base+ops+'#channel='+id);
-  await page.locator('#channel-edit-selected').click();
+  await page.locator('#channel-form [name=displayName]:enabled').waitFor();
   await form.locator('[name=zone]').fill('Owned '+kind+' checked');
   const writesBefore=mutations(requests).length;
   await save.click();
@@ -1709,7 +1709,7 @@ async function sourceDetailBoundary(page,base,get,a,b) {
   assert.equal(digest(await form.locator('[name=rtspUrl]').inputValue()),a.locatorSha256);
   assert.equal(await form.locator('[name=recordingEnabled]').isChecked(),false);
   await page.reload();
-  await page.locator('#channel-edit-selected').waitFor();
+  await page.locator('#channel-form [name=displayName]:enabled').waitFor();
   assert.equal(await form.locator('[name=channelId]').inputValue(),a.id);
 
   let start, release, done, delayed, failure;
@@ -1729,7 +1729,7 @@ async function sourceDetailBoundary(page,base,get,a,b) {
     finally {done();}
   },{times:1});
   // A를 편집하며 시작된 오래된 요청이 B의 상태에 적용되는지 본다.
-  await page.locator('#channel-edit-selected').click();
+  await page.locator('#channel-form [name=displayName]:enabled').waitFor();
   try {
     await Promise.race([started,new Promise((_,reject)=>setTimeout(()=>reject(Error('A file observation missing')),3500))]);
     await page.locator('[data-view-channel="'+b.id+'"]').click();
@@ -2019,7 +2019,7 @@ export async function observeRuleAvailability({admin,operator,id,saved,generatio
 async function verifyAllowedRules(page,base,operator,admin,ownedRules,id,file,dir,fullSession) {
   await registerSourceRules(admin,ownedRules,file);
   await page.goto(base+ops+'#channel='+id);
-  await page.locator('#channel-edit-selected').click();
+  await page.locator('#channel-form [name=displayName]:enabled').waitFor();
   const form=page.locator('#channel-form');
   const save=page.locator('#channel-save-selected');
   const original=await readPair(admin,id);
@@ -2134,7 +2134,7 @@ async function verifyAllowedRules(page,base,operator,admin,ownedRules,id,file,di
   }
   if(faults.length)throw new AggregateError(faults,faults.map(e=>e.message).join(' / '));
   await page.goto(base+ops+'#channel='+id);
-  await page.locator('#channel-edit-selected').click();
+  await page.locator('#channel-form [name=displayName]:enabled').waitFor();
   await form.locator('[name=zone]').fill('Owned unrelated zone');
   await save.click();await waitProgress(page,'confirmed');
   const edited=await readPair(admin,id);
@@ -2142,7 +2142,7 @@ async function verifyAllowedRules(page,base,operator,admin,ownedRules,id,file,di
   assert.deepEqual(edited.view,saved.view);
   assert.equal(edited.view.defaultRuleId,original.view.defaultRuleId);
   await page.goto(base+ops+'#channel='+id);
-  await page.locator('#channel-edit-selected').click();
+  await page.locator('#channel-form [name=displayName]:enabled').waitFor();
   await form.locator('[name=allowedRuleIds]').fill(refused);
   const competing={...edited.view,maxTiles:3};
   await admin('PUT',viewRoute+'/'+edited.view.viewId,200,competing);
@@ -2421,10 +2421,10 @@ async function checkMedia(page,runtime,browser,contexts,admin,operator,isolateCo
       await admin('POST',viewRoute,201,colliding);
       owned.push({viewId:unlinked});
       await page.goto(base+ops+'#channel='+unlinked);
-      await page.locator('#channel-edit-selected').waitFor();
+      await page.locator('#channel-form [name=displayName]:enabled').waitFor();
       assert.equal(await page.locator('[data-channel-watch]').count(),0);
       const before=await readPair(admin,unlinked,unlinked);
-      await page.locator('#channel-edit-selected').click();
+      await page.locator('#channel-form [name=displayName]:enabled').waitFor();
       await page.locator('#channel-form [name=displayName]').fill('Collision attempt');
       await page.locator('#channel-save-selected').click();
       await waitProgress(page,'conflict');
@@ -2435,7 +2435,7 @@ async function checkMedia(page,runtime,browser,contexts,admin,operator,isolateCo
       await page.goto(base+ops);
       await page.locator('[data-view-channel="'+linked+'"]').waitFor();
       await page.goto(base+ops+'#channel='+linked);
-      await page.locator('#channel-edit-selected').click();
+      await page.locator('#channel-form [name=displayName]:enabled').waitFor();
       await page.locator('#channel-form [name=zone]').fill('Separate view source');
       await page.locator('#channel-save-selected').click();
       await waitProgress(page,'confirmed');

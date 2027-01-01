@@ -1584,7 +1584,8 @@ export async function readAccountRow(button) {
   return button.evaluate(b=>{
     const tr=b.closest("tr");
     const login=tr.querySelector(".user-name small").textContent.trim();
-    if(!login.startsWith("@")||login.slice(1)!==b.dataset.userView)throw Error("account row identity mismatch");
+    if(!b.matches(".user-name") || !login.startsWith("@") || login.slice(1)!==b.dataset.userView ||
+        b.dataset.userView!==b.dataset.userEdit)throw Error("account row identity mismatch");
     return {username:login.slice(1), name:tr.querySelector(".user-name span").textContent.trim(),
       role:tr.cells[1].textContent.trim(),enabled:tr.cells[3].querySelector('span').textContent.trim()};
   });

@@ -164,7 +164,7 @@ for (const operation of ['disable','reset-password']) {
     const writes=[];
     let confirmed=0;
     const state = {
-      editorMode:'view',userDetailPanel:panel,form:{elements:{username:{value:'sample'}}},
+      editorMode:'edit',accountChanged:()=>false,userDetailPanel:panel,form:{elements:{username:{value:'sample'}}},
       resetPasswordInput:{value:'fixture'},resetPasswordConfirmInput:{value:'fixture'},
       originalUser,document:{documentElement:{lang:'ko'}},window:{confirm:()=>{confirmed++;return true;}},
       findLoadedUser:() => null,requestJson:async (path,options) => {

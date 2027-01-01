@@ -51,9 +51,10 @@ function draftTools(root:HTMLElement){
     if(i===1){
       const heading=section.querySelector('h3');
       if(heading)word(heading,'VLM 제안','VLM suggestions');
+      section.append(group('기술 정보','Technical details',section.querySelector('#opsVlmRuleDraftBridgeStatus')!));
     }
     if(i<2)return;
-    const prior=group('참조 정보','References',...Array.from(section.children));
+    const prior=group('기술 정보','Technical details',...Array.from(section.children));
     const source=element('strong');
     source.textContent=params.get('draftEventId')||label('연결된 사건 없음','No linked event');
     section.append(source,prior);
@@ -88,7 +89,40 @@ export function ruleWorkspace(){
   const audit=group('변경 이력','History',find('.rules-workspace-audit-panel'));
   audit.ontoggle=()=>{if(audit.open)native.audit();};
   const drafts=draftTools(root);
+  // 원본 수치와 기술 용어는 펼쳤을 때만 읽을 수 있게 둔다.
+  const raw=drafts.querySelector('.scenario-builder-draft-details')!;
+  raw.append(drafts.querySelector('#opsScenarioBuilderBaselineTitle')!,drafts.querySelector('#opsScenarioBuilderBaseline')!);
+  word(raw.querySelector('summary')!,'기술 정보','Technical details');
+  const prereq=checks.querySelector('.rules-prereq-grid')!;
+  const ready=group('준비된 항목','Ready items',checks.querySelector('.rules-metrics-grid')!);
+  ready.className='rule-ready';
+  prereq.after(ready);
+  const cards=Array.from(prereq.children);
+  const sortChecks=()=>{
+    for(const card of cards){
+      const target=card.querySelector('[id$=State].info')?ready:prereq;
+      if(card.parentElement!==target)target.append(card);
+    }
+  };
   tools.append(checks,drafts,audit);
+  const opened=()=>tools.querySelector<HTMLDetailsElement>(':scope > details[open]');
+  document.addEventListener('click',e=>{
+    const node=opened();
+    if(node&&!tools.contains(e.target as Node))node.open=false;
+  },true);
+  document.addEventListener('keydown',e=>{
+    const node=opened();
+    if(node&&e.key==='Escape'){
+      e.preventDefault();
+      node.open=false;
+      node.querySelector('summary')?.focus();
+    }
+  });
+  for(const [box,ko,en] of [[checks,'점검','Checks'],[drafts,'초안','Drafts'],[audit,'이력','History']] as const){
+    const summary=box.querySelector('summary')!;
+    summary.dataset.shortKo=ko;
+    summary.dataset.shortEn=en;
+  }
   for(const box of [checks,drafts,audit]){
     box.addEventListener('toggle',()=>{
       if(box.open)for(const other of [checks,drafts,audit])if(other!==box)other.open=false;
@@ -176,8 +210,19 @@ export function ruleWorkspace(){
   const condition=ruleCondition(local,native.shape,native.build);
   get('rule-direction').addEventListener('change',native.redraw);
   get('rule-condition').addEventListener('change',native.redraw);
-  const dirty=()=>{if(current && current.detailMode!=='view'){if(parent)childDirty=true;guard.changed();error.remove();}};
-  for(const event of ['input','change','rule-point'])panel.addEventListener(event,dirty,true);
+  let initialFields='';
+  // 재생 상태와 좌표 보조 슬라이더는 저장하지 않는다. 좌표는 원본 입력값으로 비교한다.
+  const editorValues=()=>JSON.stringify(Array.from(panel.querySelectorAll<HTMLInputElement>(
+    'form:not([hidden]) :is(input:not([type=range]),select,textarea)'
+  ),control=>control.type==='checkbox'||control.type==='radio'?control.checked:control.value));
+  const dirty=()=>{
+    if(!current||current.detailMode==='view')return;
+    const changed=editorValues()!==initialFields;
+    if(parent)childDirty=changed;
+    guard.changed(changed||!!parent?.dirty);
+    error.remove();
+  };
+  for(const event of ['input','change','rule-point'])panel.addEventListener(event,()=>queueMicrotask(dirty));
   stage.addEventListener('click',e=>{
     if((e.target as Element).closest('button[id^=opsVaRuleGeometry]'))dirty();
   });
@@ -259,11 +304,11 @@ export function ruleWorkspace(){
           more.append(part);
         }
         const cell=document.createElement('td');
-        const pick=document.createElement('button');
+        const pick=action;
         pick.type='button';
         pick.className='rule-pick';
         pick.dataset.i18nSkip='';
-        pick.onclick=()=>void native.open(modes[i],writable && !item.builtIn?'edit':'view',key);
+        // 보던 주소와 목록 조작이 같은 항목을 열도록 기존 동작 식별자를 이름에 둔다.
         const status=element('small');
         const paint=()=>{
           pick.textContent=title(item,i);
@@ -272,12 +317,11 @@ export function ruleWorkspace(){
         };
         paint();
         pick.append(status);
-        action.className='rule-detail';
-        word(action,'상세','Details');
+        action.remove();
         row.dataset.record=key;
         row.dataset.search=[pick.textContent,native.search(item),camera,key].join(' ').toLowerCase();
         if(warning)status.className='rule-alert';
-        cell.append(pick,more.querySelector('.table-identity-pill')!,action,more);
+        cell.append(pick,more.querySelector('.table-identity-pill')!,more);
         row.replaceChildren(cell);
         row.onclick=e=>{if(!(e.target as Element).closest('button,details,a'))pick.click();};
         for(const button of more.querySelectorAll<HTMLButtonElement>('[data-ops-rule-action^=delete-]')){
@@ -304,7 +348,7 @@ export function ruleWorkspace(){
     select();shared();
     if(!next)return;
     baseline=native.snapshot(catalog);
-    if(!writable)get('opsRulesComposerEdit').hidden=true;
+    get('opsRulesComposerEdit').hidden=true;
     if(mode==='va-rule')get('opsRulesComposerTitle').textContent=next.detailMode==='new'?
       label('새 룰','New rule'):title(next.item,0);
     if(mode==='va-rule'){
@@ -312,6 +356,7 @@ export function ruleWorkspace(){
       optionNames();
       refs.querySelectorAll<HTMLElement>('[data-new-reference]').forEach(button=>button.hidden=!writable||next.detailMode==='view');
     }
+    initialFields=editorValues();
     panel.scrollTop=0;
     if(matchMedia('(max-width:900px)').matches)window.scrollTo(0,0);
   }
@@ -360,7 +405,7 @@ export function ruleWorkspace(){
     optionNames();
   }
   root.board={
-    mode:visible, show, back, dirty,
+    mode:visible, show, back, dirty, writable:()=>writable&&!revoked,
     done:(key:string)=>{
       if(parent)void back(key);
       else if(creating){
@@ -386,6 +431,7 @@ export function ruleWorkspace(){
     apply:condition.apply,
     list:(next:Catalog,all:Item[],warnings:Item[],owner:unknown)=>{
       catalog=next;profiles=all;issues=warnings;
+      sortChecks();
       rows();
       if(current && !owner && !guard.dirty())void native.open(mode,current.detailMode,id(current.item));
     },
@@ -405,15 +451,21 @@ export function ruleWorkspace(){
       }
     },
     error:(message:string)=>{
-      if(local.querySelector('[aria-invalid="true"]'))return;
+      if(local.querySelector('[aria-invalid="true"]'))return true;
+      if(/목록이 변경|저장된 설정|저장이 반영|채널 연결|응답/.test(message))return false;
       const ids=mode==='profile'?[/FPS/i.test(message)?'opsProfileFpsInput':'opsProfileForm']:
         mode==='event-rule'?['opsEventRuleForm']:[/템플릿/.test(message)?'opsVaRuleTemplateSeedSelect':
           /프로파일/.test(message)?'opsVaRuleProfileSelect':/좌표/.test(message)?'opsRuleCoordinates':'opsVaRuleChannelSelect'];
       error.textContent=message;
       get(ids[0]).after(error);
+      error.scrollIntoView({block:'nearest'});
+      return true;
     }
   };
-  translateManagement(root,()=>{condition.translate();optionNames();shared();});
+  translateManagement(root,()=>{
+    condition.translate();optionNames();shared();
+    word(get('opsVaRuleOverlay'), '감지 상자','Detections');
+  });
   async function start(){
     const response=await fetch('/auth/whoami',{cache:'no-store'});
     if(!response.ok)return guard.revoke();

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {roleContext,observeLocalMedia,eventually,resources,released} from './live_browser.mjs';
 import {readableRow} from './channels_browser.mjs';
-import {photograph} from './management_browser.mjs';
+import {photograph,photographAudit,photographDisclosure,verifyRevertedEdit} from './management_browser.mjs';
 
 export async function checkChannelWorkspace(browser,{runtime},isolate,port){
   const {context,blocked}=await roleContext(browser,runtime,'admin',isolate);
@@ -19,6 +19,67 @@ export async function checkChannelWorkspace(browser,{runtime},isolate,port){
       catch(e){failures.push(label);console.error(label,e.message.split('\n')[0]);}
     };
     const base=runtime.httpBase;
+    await check('reverted camera after file discovery',async()=>{
+      const remote=await context.newPage();
+      try{
+        await remote.route(base+'/ops/api/sources',async route=>{
+          const response=await route.fetch(),json=await response.json();
+          const item=json.sources.find(s=>s.sourceId==='9001');
+          item.kind='rtsp';item.rtspUrl='rtsp://video.invalid/east';delete item.file;
+          await route.fulfill({response,json});
+        });
+        await remote.route(base+'/lab/files',route=>route.fulfill({json:{files:['west.mp4']}}));
+        await remote.goto(base+'/ops/sources');
+        await remote.locator('[data-view-channel="9001"]').click();
+        await remote.waitForFunction(()=>document.querySelector('#channel-file-select')?.value==='west.mp4');
+        await verifyRevertedEdit(remote,remote.locator('#channel-form [name=displayName]'));
+      }finally{await remote.close();}
+    });
+    await check('masked camera address',async()=>{
+      const probe=await context.newPage();
+      probe.setDefaultTimeout(3500);
+      try{
+        await probe.goto(base+'/ops/sources');
+        await probe.locator('[data-view-channel="9001"]').click();
+        const address=probe.locator('#channel-form [name=rtspUrl]');
+        await probe.locator('#channel-form [name=kind]').selectOption('rtsp');
+        const path='rtsp://video.invalid/동관•출입구';
+        await address.fill(path);
+        await check('address punctuation',async()=>assert.equal(await address.inputValue(),path));
+        const secret=crypto.randomUUID(),url='rtsp://camera:'+secret+'@video.invalid:554/entry';
+        await address.fill(url);
+        await address.blur();
+        assert(await address.evaluate(e=>e.type!=='password' && e.value.endsWith('@video.invalid:554/entry') &&
+          !e.value.includes('camera') && !e.value.includes('-')),'address cannot be verified safely');
+        const reveal=probe.locator('[data-reveal-address="rtspUrl"]');
+        await reveal.click();
+        assert(await address.inputValue()===url,'incorrect unmasked value');
+        await reveal.click();
+        assert(!(await address.inputValue()).includes(secret));
+        const masked=await address.inputValue();
+        await address.fill(masked.replace('@',''));
+        await check('mask delimiter edit',async()=>{
+          assert((await address.inputValue())===masked,'removed delimiter leaked a mask into the address');
+          assert(await address.evaluate(el=>!new FormData(el.form).get(el.name).includes('••••')),'mask reached FormData');
+        });
+        await check('partial mask with removed delimiter',async()=>{
+          for(const count of [1,2,3]){
+            await address.fill(masked.replace('•'.repeat(count)+'@',''));
+            assert(await address.inputValue()===masked,'partial mask reached the address');
+            assert(await address.evaluate(el=>!new FormData(el.form).get(el.name).includes('•')),'partial mask reached FormData');
+          }
+        });
+        await address.fill(url);
+        let matched=false;
+        await probe.route(base+'/ops/api/sources/9001',async r=>{
+          if(r.request().method()!=='PUT')return r.continue();
+          matched=r.request().postDataJSON().rtspUrl===url;
+          await r.fulfill({status:409,json:{error:'conflict'}});
+        });
+        await probe.locator('#channel-save-selected').click();
+        await eventually(()=>matched,'address in save payload differs');
+      }finally{await probe.close();}
+    });
     const retry=await context.newPage();
     await retry.goto(base+'/ops/sources');
     await retry.locator('[data-view-channel="9001"]').click();
@@ -137,14 +198,16 @@ export async function checkChannelWorkspace(browser,{runtime},isolate,port){
     await photograph(page,'detail');
     await check('lazy diagnostics',async()=>assert.equal(calls.filter(c=>c.includes('/source-registry/')).length,0));
     await row(9001).click();
-    if(await page.locator('#channel-edit-selected').isVisible())await page.locator('#channel-edit-selected').click();
+    assert(await name.isEditable() && await page.locator('#channel-edit-selected').isHidden());
+    await check('reverted channel',()=>verifyRevertedEdit(page,name));
     await check('discard guard',async()=>{
-      await name.fill('임시 이름');
+      await name.fill('본관 정문');
       await photograph(page,'edit');
+      await photographDisclosure(page,'#channel-more','advanced');
       let asked=false;
       page.once('dialog',async d=>{asked=true;await d.dismiss();});
       await row(9002).click();
-      assert(asked && await name.inputValue()==='임시 이름','selection discarded an edit');
+      assert(asked && await name.inputValue()==='본관 정문','selection discarded an edit');
     });
     page.once('dialog',d=>d.accept());
     await page.reload();
@@ -169,7 +232,7 @@ export async function checkChannelWorkspace(browser,{runtime},isolate,port){
       assert.deepEqual(await resources(context.request,base),{aliases:1,peers:1});
     });
     await check('partial retry',async()=>{
-      if(await page.locator('#channel-edit-selected').isVisible())await page.locator('#channel-edit-selected').click();
+      assert(await name.isEditable() && await page.locator('#channel-edit-selected').isHidden());
       const id=await page.locator('#channel-form [name=channelId]').inputValue();
       await name.fill('서문');
       const url=base+'/ops/api/views/'+id;
@@ -188,11 +251,18 @@ export async function checkChannelWorkspace(browser,{runtime},isolate,port){
     await photograph(page,'empty');
     await page.locator('#camera-search').fill('');
     await page.locator('#channel-diagnostics').click();
+    await photograph(page,'diagnostic');
     await page.locator('#camera-diagnostic-picker').selectOption('7');
     await page.locator('#camera-technical summary').click();
     await page.locator('#source-field-bridge-gate-list article').first().waitFor();
+    await photograph(page,'diagnostic-technical');
     assert.equal(await page.locator('#camera-technical > section:visible').count(),1);
     await page.locator('#channel-diagnostics').click();
+    await page.locator('#channel-audit').click();
+    await page.locator('#channel-audit-list [data-audit-apply]').waitFor();
+    await photograph(page,'audit');
+    await photographAudit(page);
+    await page.locator('#channel-audit').click();
     await row(9001).click();
     await playing();
     await page.locator('header.app-chrome a[href="/ops/home"]').first().click();

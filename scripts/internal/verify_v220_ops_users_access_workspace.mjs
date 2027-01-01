@@ -52,7 +52,7 @@ check(
     source.includes('data-testid="ops-invites-panel"') &&
     source.includes('id="invite-create-form"') &&
     source.includes('id="invite-list-body"') &&
-    source.includes('토큰/토큰 해시를 노출하지 않습니다') &&
+    source.includes('초대 링크는 발급 직후 한 번만 표시됩니다.') &&
     pageScript.includes('/ops/api/invites')
 );
 check(

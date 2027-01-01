@@ -4113,7 +4113,6 @@ std::string BuildOpsSourcesPageHtml(const auth::Principal& principal) {
             <div class="manage-actions">
               <button id="channel-close" type="button">닫기</button>
               <strong id="channel-editor-mode"></strong><span id="channel-editor-id"></span>
-              <button id="channel-edit-selected" class="push" type="button">수정</button>
               <button id="channel-save-selected" class="push button-primary" type="submit" form="channel-form">저장</button>
             </div>
             <div id="channel-steps" data-i18n-skip tabindex="-1"></div>
@@ -4499,7 +4498,6 @@ std::string BuildOpsUsersPageHtml(const auth::Principal& principal) {
 
           </div>
           <div class="actions">
-            <button id="user-edit-selected" class="button-secondary" type="button">수정</button>
             <button id="user-save-selected" class="button-primary" type="submit" form="user-form">저장</button>
             <button id="user-close" class="button-secondary" type="button">닫기</button>
           </div>
@@ -4516,10 +4514,18 @@ std::string BuildOpsUsersPageHtml(const auth::Principal& principal) {
             <div class="row">
               <label>권한
                 <select name="role">
-                  <option value="viewer">시청자</option>
-                  <option value="operator">운영자</option>
-                  <option value="integrator">연동</option>
-                  <option value="admin">관리자</option>
+)USERS";
+    // 영상 세션과 같은 판정기를 호출해 역할 자체로 모든 카메라를 볼 수 있는지 표시한다.
+    for (const auto& [role, title] : std::array<std::pair<const char*, const char*>, 4>{{
+             {"viewer", "시청자"}, {"operator", "운영자"}, {"integrator", "연동"}, {"admin", "관리자"}}}) {
+        auth::Principal role_only;
+        role_only.role = role;
+        role_only.is_authenticated = true;
+        const bool all_views = MakeClientViewAccessAuthorizer(role_only)("", "view:read");
+        out << "<option value=\"" << role << "\" data-all-views=\"" << (all_views ? "true" : "false")
+            << "\">" << title << "</option>";
+    }
+    out << R"USERS(
                 </select>
               </label>
             </div>
@@ -4607,11 +4613,21 @@ std::string BuildOpsUsersPageHtml(const auth::Principal& principal) {
               <option value="admin">관리자</option>
             </select>
           </label>
-          <label>시청 채널<input name="viewId" list="invite-cameras" /><datalist id="invite-cameras"></datalist></label>
-          <label>유효 시간(초)<input name="ttlSeconds" type="number" min="60" step="60" value="86400" /></label>
+          <label>시청 채널<select id="invite-cameras" name="viewId"><option value="">미지정</option></select></label>
+          <label>유효 기간<select name="ttlSeconds">
+            <option value="3600">1시간</option>
+            <option value="21600">6시간</option>
+            <option value="86400" selected>1일</option>
+            <option value="604800">7일</option>
+            <option value="custom">직접 설정</option>
+          </select></label>
+          <label data-custom-duration hidden>기간<input name="duration" type="number" min="0" step="any" disabled required /></label>
+          <label data-custom-duration hidden>단위<select name="durationUnit" disabled>
+            <option value="hours">시간</option><option value="days">일</option>
+          </select></label>
           <button class="button-primary" type="submit">초대 발급</button>
         </form>
-        <p class="hint">발급 직후에만 토큰과 설정 링크를 표시합니다. 목록에는 토큰/토큰 해시를 노출하지 않습니다.</p>
+        <p class="hint">초대 링크는 발급 직후 한 번만 표시됩니다.</p>
         <pre data-i18n-skip id="invite-create-output" hidden></pre>
         <div class="table-wrap">
           <table class="manage-table">

@@ -269,7 +269,7 @@ async function distinctView(page, observer, base, previous) {
     await route.abort('failed');
   });
   await page.goto(base + '/ops/sources#channel=' + id);
-  await page.locator('#channel-edit-selected').click();
+  await page.locator('#channel-form [name=displayName]:enabled').waitFor();
   const displayName = '새 채널';
   await page.locator('#channel-form [name=displayName]').fill(displayName);
   await page.locator('#channel-save-selected').click();
@@ -298,7 +298,7 @@ async function distinctView(page, observer, base, previous) {
 
 async function conflictingEdit(page, observer, base, id, writes, file) {
   await page.goto(base + '/ops/sources#channel=' + id);
-  await page.locator('#channel-edit-selected').click();
+  await page.locator('#channel-form [name=displayName]:enabled').waitFor();
   await page.waitForFunction(file => document.querySelector('#channel-file-select')?.value === file, file);
   await page.locator('#channel-form [name=displayName]').fill('Concurrent change');
   const before = await records(observer, base, id);
@@ -322,7 +322,7 @@ async function conflictingEdit(page, observer, base, id, writes, file) {
 async function revoked(page, observer, base, id, writes, file) {
   // 충돌한 초안을 폐기하고 저장된 정책을 새 편집의 기준으로 삼는다.
   await page.reload();
-  await page.locator('#channel-edit-selected').click();
+  await page.locator('#channel-form [name=displayName]:enabled').waitFor();
   await page.waitForFunction(file => document.querySelector('#channel-file-select')?.value === file, file);
   await page.locator('#channel-form [name=displayName]').fill('Expired change');
   const before = await records(observer, base, id);
@@ -680,7 +680,7 @@ async function operatorDistinct(page,request,base,traffic,identity,record) {
     const from = traffic.count();
     await page.goto(base + '/ops/sources');
     await page.locator('[data-view-channel="' + sourceId + '"]').click();
-    await page.locator('#channel-edit-selected').click();
+    await page.locator('#channel-form [name=displayName]:enabled').waitFor();
     const editor = page.locator('#channel-form');
     const nameInput = editor.locator('[name=displayName]');
     assert.equal(await nameInput.inputValue(),viewName);
@@ -881,7 +881,7 @@ export async function checkOperatorChannels(browser, {runtime}, feature, isolate
     };
     await savedAction('create');
     await page.goto(base + route + '#channel=' + id);
-    await page.locator('#channel-edit-selected').click();
+    await page.locator('#channel-form [name=displayName]:enabled').waitFor();
     assert.equal(await nameInput.inputValue(),operatorChannelNames[0]);
     await savedAction('update');
     await page.goto(base + route);

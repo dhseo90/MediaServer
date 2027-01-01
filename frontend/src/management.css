@@ -51,7 +51,7 @@ body.ops-shell .management .manage-table td button:not(.danger,.button-primary) 
 .management .manage-empty {padding:32px 16px;text-align:center;color:var(--vms-text-muted)}
 .management .mobile-back {display:none}
 @media(min-width:901px){
-  .management .manage-split {height:calc(100dvh - var(--console-header-height,56px) - 56px);min-height:400px}
+  .management .manage-split {height:calc(100dvh - var(--header-height,53px));min-height:400px}
   .management .manage-split > * {overflow:auto;overscroll-behavior:contain}
   .management .manage-split > :only-child,.management .manage-split > :has(+.manage-detail[hidden]) {grid-column:1/-1}
 }
@@ -69,4 +69,62 @@ body.ops-shell .management .manage-table td button:not(.danger,.button-primary) 
   .management .manage-table tr {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 9px;border-bottom:1px solid var(--vms-border);padding:12px}
   .management .manage-table td {padding:0;border:0;font-size:.82rem;min-width:0}
   .management .manage-table td:first-child {grid-column:1/-1}
+}
+
+/* 제목과 선택 상태만 강조하고 편집 전에는 저장을 보조 단추로 둔다. */
+#vms-main-content.management :is(.manage-table td,.manage-table td *,input,textarea,select,button,summary,.manage-fields label,.users-jumps button strong) {font-weight:400}
+#vms-main-content.management :is(.manage-table tr[aria-selected=true] td:first-child button,.manage-table tr[aria-selected=true] td:first-child button strong,button[aria-pressed=true],button[aria-pressed=true] strong,h2,h3) {font-weight:650}
+#vms-main-content.management:not([data-dirty=true]) :is(#opsRulesComposerSave,#user-save-selected,#channel-save-selected) {
+  color:var(--vms-text-muted);background:transparent;border:1px solid var(--vms-border)
+}
+#vms-main-content.management .manage-heading {display:contents}
+#vms-main-content.management .manage-heading button {order:10}
+#vms-main-content.management .manage-bar {flex-wrap:nowrap;min-width:0}
+#vms-main-content.management .manage-bar :is(button,summary) {white-space:nowrap}
+@media(min-width:861px){
+  #vms-main-content.management > .manage-bar {
+    position:fixed;z-index:32;inset:0 auto auto 88px;width:calc(var(--account-start,100vw) - 100px);
+    height:var(--console-header-height);padding:0;border:none;gap:8px
+  }
+}
+@media(max-width:1120px){
+  #vms-main-content.management .manage-bar :is(button,summary) {font-size:.8rem;padding-inline:6px}
+  #vms-main-content.management .manage-bar {gap:4px}
+}
+@media(max-width:860px){
+  body.product-shell header.management-header .app-brand {visibility:hidden}
+  body.product-shell header.management-header .vms-nav-toggle {min-width:40px;padding:8px;justify-content:center}
+  body.product-shell header.management-header .vms-nav-toggle span:last-child {display:none}
+  #vms-main-content.management .manage-heading {
+    position:fixed;z-index:32;left:12px;right:65px;top:0;height:58px;display:flex;gap:7px;align-items:center
+  }
+  #vms-main-content.management .manage-heading h2 {display:block}
+  #vms-main-content.management .manage-heading button:first-of-type {margin-left:auto}
+  #vms-main-content.management .manage-bar {min-height:41px;padding:3px 10px;background:var(--vms-panel)}
+  #vms-main-content.management .manage-count {order:0}
+  #vms-main-content.management .manage-bar > .push:first-of-type,
+  #vms-main-content.management #channel-audit {margin-left:0}
+  #vms-main-content.management .manage-bar .users-jumps {flex-wrap:nowrap;gap:3px}
+}
+#vms-main-content.management .audit-controls {
+  display:flex;align-items:end;gap:8px;flex-wrap:wrap;padding:6px 0 12px;border:0;background:none
+}
+#vms-main-content.management .audit-controls > label {flex:1;min-width:125px;margin:0}
+#vms-main-content.management .audit-controls > details {min-width:0}
+#vms-main-content.management .audit-controls details[open] {flex:1 0 100%;order:3}
+#vms-main-content.management .audit-controls .audit-toolbar {display:flex;gap:8px;flex-wrap:nowrap}
+#vms-main-content.management .audit-controls :is(button,summary) {width:auto;margin:0;padding:6px 8px}
+#vms-main-content.management .audit-filter-grid {grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))}
+#vms-main-content.management .audit-controls .audit-presets {display:flex;flex-wrap:wrap;gap:6px}
+@media(max-width:600px){
+  #vms-main-content.management .audit-controls > label {flex-basis:70%}
+  #vms-main-content.management .audit-controls .audit-toolbar {margin-left:auto}
+  #vms-main-content.management .audit-controls {gap:4px}
+}
+
+#vms-main-content.management .audit-entry {
+  padding:12px 0;border:0;border-top:1px solid var(--vms-border);border-radius:0;background:none;box-shadow:none
+}
+#vms-main-content.management .audit-review-flags .chip {
+  background:none;border:0;color:var(--vms-text-muted);padding:0;border-radius:0;font-weight:400
 }
