@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
-import {recordConflict,mediaPath,checkChannelPreview, eventually, roleContext} from './live_browser.mjs';
+import {resources,recordConflict,mediaPath,checkChannelPreview, eventually, roleContext} from './live_browser.mjs';
 
 const cases = JSON.parse(fs.readFileSync(new URL('./channels_cases.json', import.meta.url)));
 const channelFile = 'sample_h264_video_only.mp4';
@@ -72,10 +72,14 @@ async function progress(page, state) {
 async function appearance(page, width, language, theme) {
   await page.setViewportSize({width, height:900});
   const header = page.locator('header.app-chrome[data-vms-shell="' + (width <= 860 ? 'compact' : 'wide') + '"]');
+  await header.waitFor();
+  const menu=header.locator('.vms-nav-toggle');
+  if(width<=860 && await menu.getAttribute('aria-expanded')!=='true')await menu.click();
   await header.locator('.language-select').selectOption(language);
-  await page.waitForFunction(value => document.documentElement.lang === value, language);
-  if (await page.locator('html').getAttribute('data-theme') !== theme) await header.locator('#themeToggleBtn').click();
-  await page.waitForFunction(value => document.documentElement.dataset.theme === value, theme);
+  await page.waitForFunction(value => document.documentElement.lang === value,language);
+  if(await page.locator('html').getAttribute('data-theme')!==theme)await header.locator('#themeToggleBtn').click();
+  await page.waitForFunction(value=>document.documentElement.dataset.theme===value,theme);
+  if(width<=860)await menu.click();
 }
 
 async function layout(page, control) {
@@ -93,15 +97,20 @@ async function layout(page, control) {
 }
 
 // 문서 폭만 맞아도 고정 열이 이름을 한 글자 폭으로 밀거나 작업 버튼을 가릴 수 있다.
-async function readableRow(page,id) {
+export async function readableRow(page,id) {
+  const inputBox=await page.locator('.channel-input-stack').evaluate(input=>{
+    const box=input.getBoundingClientRect(),cell=input.closest('.camera-input').getBoundingClientRect();
+    if(box.width<80 || box.right>cell.right+1 || input.scrollWidth>input.clientWidth+1)
+      throw Error('Channel input unreadable');
+    return {width:box.width};
+  });
+  const mobile=page.viewportSize().width<=900;
+  if(mobile)await page.locator('#channel-close').click();
   const detail = page.locator('[data-view-channel="' + id + '"]');
   await detail.evaluate(el => el.scrollIntoView({block:'center'}));
-  return detail.evaluate(button => {
+  const result=await detail.evaluate((button,inputBox) => {
     const row = button.closest('tr');
     const name = row.querySelector('.channel-name-stack strong');
-    const input = row.querySelector('.channel-input-stack');
-    const inputBox = input.getBoundingClientRect();
-    const cell = input.closest('td').getBoundingClientRect();
     const box = name.getBoundingClientRect();
     const range = document.createRange();
     range.selectNodeContents(name);
@@ -109,18 +118,25 @@ async function readableRow(page,id) {
     const action = button.getBoundingClientRect();
     const hit = document.elementFromPoint(action.x + action.width/2, action.y + action.height/2);
     const table = row.closest('.table-wrap');
-    if (inputBox.width < 80 || inputBox.right > cell.right + 1 || input.scrollWidth > input.clientWidth + 1 ||
-        box.width < 100 || lines < 1 || lines > 2 || !button.contains(hit) ||
+    if (box.width < 100 || lines < 1 || lines > 2 || !button.contains(hit) ||
         table.scrollWidth > table.clientWidth + 1 || action.left < 0 || action.right > innerWidth) {
-      throw Error('Channel row unreadable ' + JSON.stringify({width:innerWidth,input:inputBox.width,cell,name:box.width,lines,action,overflow:table.scrollWidth-table.clientWidth}));
+      throw Error('Channel row unreadable ' + JSON.stringify({width:innerWidth,input:inputBox.width,name:box.width,lines,action,overflow:table.scrollWidth-table.clientWidth}));
     }
     return {inputWidth:inputBox.width,nameWidth:box.width,lines,actionWidth:action.width};
-  });
+  },inputBox);
+  if(mobile){
+    await page.goto(new URL('/ops/sources#channel='+id,page.url()).href);
+    await page.locator('[data-channel-watch]').waitFor();
+  }
+  return result;
 }
 
 async function editorLanguage(page,english) {
+  const settings=page.locator('#channel-more');
+  if(!await settings.evaluate(el=>el.open))await settings.locator('summary').click();
   const help = english ? 'Edit the settings, then save.' : '값을 바꾼 뒤 저장합니다.';
   await page.waitForFunction(expected => document.querySelector('#channel-editor-help')?.textContent === expected,help);
+  await page.locator('#channel-editor-help').waitFor();
   const intro = await page.locator('.channel-editor-intro').innerText();
   assert(english ? intro.includes('External WHEP takes a URL') && !/[가-힣]/.test(intro) : intro.includes('외부 WHEP'));
   assert.equal(await page.locator('#channel-editor-mode').innerText(),english ? 'New channel' : '새 채널');
@@ -265,6 +281,8 @@ async function distinctView(page, observer, base, previous) {
   // 실제 저장한 이름이 번역 사전의 편집기 문구와 같아도 원문을 보존한다.
   for (const language of ['en','ko','en']) {
     await appearance(page,1180,language,'light');
+    const settings=page.locator('#channel-more');
+    if(!await settings.evaluate(el=>el.open))await settings.locator('summary').click();
     const title = page.locator('#channel-editor-title');
     await page.waitForFunction(expected => document.querySelector('#channel-editor-title')?.textContent === expected,
       (language === 'en' ? 'Channel ' : '채널 ') + id);
@@ -375,6 +393,8 @@ export async function checkChannels(browser, {runtime}, feature, isolateContext,
       const {id, writes, partial, confirmed, revision, mobile, retry} = registration;
       const attempts = [...writes];
       await appearance(page, 1600, 'ko', 'light');
+      await page.locator('#camera-auto').uncheck();
+      await eventually(async()=>(await resources(admin.context.request,base)).peers===0,'registration preview not released');
       await page.goto(base + test.route + '#channel=' + id);
       await page.reload();
       const bytes = fs.readFileSync(mediaPath(file));
@@ -395,6 +415,9 @@ export async function checkChannels(browser, {runtime}, feature, isolateContext,
         widths.push({...await layout(page,watch),row});
         await page.screenshot({path:path.join(dir,'channel-' + width + '.png')});
       }
+      // 상세에 추가된 영상은 먼저 반환하고 기존 시청 링크의 0 → 1 → 0 관측을 독립시킨다.
+      await page.locator('#camera-auto').uncheck();
+      await eventually(async()=>(await resources(admin.context.request,base)).peers===0,'channel video not released');
       const preview = await checkChannelPreview(page, runtime, localIcePort, admin.blocked, camera, page.locator('[data-channel-watch]'));
       const rules = await analysis(page, base, id);
       const conflict = await conflictingEdit(page, observer, base, id, writes, file);
@@ -862,6 +885,7 @@ export async function checkOperatorChannels(browser, {runtime}, feature, isolate
     assert.equal(await nameInput.inputValue(),operatorChannelNames[0]);
     await savedAction('update');
     await page.goto(base + route);
+    await page.locator('[data-view-channel="'+id+'"]').click();
     const button = page.locator('[data-delete-channel="' + id + '"]');
     const beforeCancel = traffic.count();
     await clickRowAction(page,button);

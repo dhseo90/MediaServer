@@ -4083,91 +4083,81 @@ std::string BuildOpsSourcesPageHtml(const auth::Principal& principal) {
                         ProductUiPrincipalViewFromAuthPrincipal(principal),
                         "sources",
                         "운영 채널을 관리합니다.");
-    out << R"OPS(    <section id="vms-main-content" tabindex="-1" class="panel ops-channels-workspace" data-ops-panel="sources" data-testid="ops-sources-page" data-channel-workspace="task-units">
-      <div class="toolbar panel-title-toolbar ops-workspace-hero">
-        <div>
-          <h2>채널</h2>
-          <p>채널 목록, source detail, 입력 준비, PublishedView, audit을 작업 단위로 관리합니다.</p>
-        </div>
+    out << R"OPS(    <section id="vms-main-content" tabindex="-1" class="panel ops-channels-workspace management" data-ops-panel="sources" data-testid="ops-sources-page" data-channel-workspace="task-units">
+      <div class="manage-bar">
+        <h2>채널</h2><span id="camera-count" data-i18n-skip class="manage-count"></span>
+        <button type="button" id="channel-audit" class="push"><span data-i18n-skip data-management-ko="변경 이력" data-management-en="History">변경 이력</span></button>
+        <button type="button" id="channel-diagnostics"><span data-i18n-skip data-management-ko="진단" data-management-en="Diagnostics">진단</span></button>
+        )OPS" << RefreshIconButtonHtml("refresh", "button-secondary", "새로고침") << R"OPS(
+        <button id="add-channel" class="button-primary" type="button" aria-disabled=")OPS" << (can_write_sources ? "false" : "true") << "\"" << (can_write_sources ? "" : " disabled data-scope-blocked=\"source:write\"") << R"OPS(><span data-i18n-skip data-management-ko="카메라 추가" data-management-en="Add camera">카메라 추가</span></button>
       </div>
-      <div class="ops-channels-main-grid">
-      <section class="section-card ops-channels-list-panel" data-channel-task="list">
-        <div class="toolbar">
-          <div>
-            <h3>채널 목록</h3>
-            <p>목록을 보고 상세/삭제를 진행합니다.</p>
-            <p id="channelScopePolicy" class="form-note" data-scope-contract="source-write-required" data-scope-state=")OPS" << (can_write_sources ? "source-write-allowed" : "source-write-blocked") << R"OPS(">)OPS"
-        << (can_write_sources
-                ? "source:write scope 확인됨. 채널 생성/수정/삭제를 수행할 수 있습니다."
-                : "읽기 전용 범위입니다. ops:read로 채널 조회만 가능하며 source:write가 필요한 생성/수정/삭제 UI는 잠깁니다.")
-        << R"OPS(</p>
+      <span id="status" class="status" aria-live="polite" hidden></span>
+      <p id="channelScopePolicy" class="form-note" data-scope-contract="source-write-required" data-scope-state=")OPS" << (can_write_sources ? "source-write-allowed" : "source-write-blocked") << R"OPS(" hidden></p>
+      <div class="ops-channels-main-grid manage-split">
+        <section class="ops-channels-list-panel" data-channel-task="list">
+          <div class="manage-tools" data-i18n-skip>
+            <input id="camera-search" type="search" data-management-ko="이름 또는 위치 찾기" data-management-en="Find name or location" aria-label="카메라 찾기"/>
+            <select id="camera-filter" aria-label="상태"></select>
+            <label class="camera-auto"><input type="checkbox" id="camera-auto" checked /><span data-management-ko="영상" data-management-en="Video">영상</span></label>
           </div>
-          <div class="actions">
-            <button id="add-channel" class="button-primary" type="button" aria-disabled=")OPS" << (can_write_sources ? "false" : "true") << "\"" << (can_write_sources ? "" : " disabled data-scope-blocked=\"source:write\"") << R"OPS(>채널 추가</button>
-	            )OPS" << RefreshIconButtonHtml("refresh", "button-secondary", "새로고침") << R"OPS(
-            <span id="status" class="status" aria-live="polite" hidden></span>
+          <div class="table-wrap">
+            <table class="manage-table">
+              <thead><tr><th data-i18n-skip data-management-ko="이름" data-management-en="Name">이름</th><th data-i18n-skip data-management-ko="위치" data-management-en="Location">위치</th><th data-i18n-skip data-management-ko="방식" data-management-en="Input">방식</th><th data-i18n-skip data-management-ko="상태" data-management-en="Status">상태</th><th data-i18n-skip data-management-ko="시청 공개" data-management-en="Visibility">시청 공개</th></tr></thead>
+              <tbody id="channels-body" data-i18n-skip></tbody>
+            </table>
           </div>
-        </div>
-        <div class="table-wrap">
-          <table class="ops-data-table ops-responsive-table channel-table">
-            <colgroup>
-              <col class="channel-col-id" />
-              <col class="channel-col-name" />
-              <col class="channel-col-kind" />
-              <col class="channel-col-status" />
-              <col class="channel-col-input" />
-              <col class="channel-col-live-url" />
-              <col class="channel-col-va-url" />
-              <col class="channel-col-actions" />
-            </colgroup>
-)OPS";
-    AppendTableHead(out, {"ID", "이름", "종류", "상태", "입력", "라이브 URL", "VA URL", "작업"});
-    out << R"OPS(            <tbody id="channels-body"><tr><td colspan="8">로딩 중</td></tr></tbody>
-          </table>
-        </div>
-        <p class="hint" style="margin-top:12px;">RTSP/WHEP는 운영 확인용입니다. 브라우저 재생은 <code>/client/live</code>에서 확인합니다.</p>
-      </section>
+        </section>
+        <section id="channel-detail-panel" class="manage-detail ops-channels-detail-panel" data-channel-task="detail" hidden>
+          <div id="channel-preview" data-i18n-skip></div>
+          <div class="manage-fields">
+            <div class="manage-actions">
+              <button id="channel-close" type="button">닫기</button>
+              <strong id="channel-editor-mode"></strong><span id="channel-editor-id"></span>
+              <button id="channel-edit-selected" class="push" type="button">수정</button>
+              <button id="channel-save-selected" class="push button-primary" type="submit" form="channel-form">저장</button>
+            </div>
+            <div id="channel-steps" data-i18n-skip tabindex="-1"></div>
+            <form id="channel-form">
+              <div class="ops-channels-detail-grid" data-channel-task="published-view" data-scope-contract="view-read-scopes-unchanged">
+                <label>이름<input name="displayName" /></label>
+                <label><span data-i18n-skip data-management-ko="위치" data-management-en="Location">위치</span><input name="site" placeholder="예: 본사" /></label>
+                <div class="camera-input">
+                  <label><span data-i18n-skip data-management-ko="방식" data-management-en="Input">방식</span>
+              <select name="kind">
+                <option value="file">파일</option>
+                <option value="onvif">ONVIF 카메라</option>
+                <option value="rtsp">RTSP</option>
+                <option value="whep">외부 WHEP</option>
+                <option value="webrtc">WebRTC</option>
+                <option value="http">HTTP/HLS</option>
+              </select>
+            </label>
+                  <div class="ops-channels-input-grid channel-input-stack" data-channel-task="inputs">
+                    <label data-source-kind="file" data-channel-input-group="file">파일
+            <select name="file" id="channel-file-select" aria-label="파일">
+              <option value="sample_h264.mp4">sample_h264.mp4</option>
+            </select>
+          </label>
+          <label data-source-kind="onvif" data-channel-input-group="onvif">ONVIF 스트림 URI<input name="onvifStreamUrl" type="password" autocomplete="off" placeholder="rtsp://camera/live 또는 https://camera/live.m3u8" /></label>
 
-      <section id="channel-detail-panel" class="section-card ops-detail-panel ops-channels-detail-panel" data-channel-task="detail" hidden>
-        <div class="toolbar">
-          <div>
-            <div class="badge-row"><span id="channel-editor-mode" class="chip info">보기</span><span id="channel-editor-id" class="chip">-</span></div>
-            <h3 id="channel-editor-title">채널 상세</h3>
-            <p id="channel-editor-help">저장된 내용입니다.</p>
-          </div>
-          <div class="actions">
-            <button id="channel-edit-selected" class="button-secondary" type="button">수정</button>
-            <button id="channel-save-selected" class="button-primary" type="submit" form="channel-form">저장</button>
-            <button id="channel-close" class="button-secondary" type="button">닫기</button>
-          </div>
-        </div>
-        <div id="channel-steps" data-i18n-skip tabindex="-1"></div>
-          <form id="channel-form">
-          <div class="channel-editor-intro">
-            <p>ONVIF 카메라는 ONVIF 프로파일에서 선택한 라이브 스트림 URI를 연결합니다. 외부 WHEP는 URL 입력, Published WebRTC 소스는 저장된 sourceId 연결입니다.</p>
-          </div>
-          <div class="ops-channels-detail-grid" data-channel-task="published-view" data-scope-contract="view-read-scopes-unchanged">
-          <div class="row">
-            <div class="generated-id-control">
+                    <label data-source-kind="rtsp" data-channel-input-group="rtsp">RTSP URL<input name="rtspUrl" type="password" autocomplete="off" placeholder="rtsp://camera/live" /></label><label data-source-kind="whep" data-channel-input-group="whep">외부 WHEP URL<input name="whepUrl" type="password" autocomplete="off" placeholder="https://example.com/whep/stream" /></label><label data-source-kind="webrtc" data-channel-input-group="whip">WebRTC ID<input name="webrtcSourceId" placeholder="published-source-id" /></label><label data-source-kind="http" data-channel-input-group="http">HTTP/HLS URL<input name="httpUrl" type="password" autocomplete="off" /></label>
+                  </div>
+                </div>
+                <label class="camera-public"><input type="checkbox" name="published" checked /><span data-i18n-skip data-management-ko="시청자에게 공개" data-management-en="Show to authorized viewers">시청자에게 공개</span></label>
+                <p id="channel-validation" class="hint"></p>
+              </div>
+              <details id="channel-more" data-action-density="primary-context" data-testid="ops-context-actions">
+                <summary><span data-i18n-skip data-management-ko="더보기" data-management-en="More">더보기</span></summary>
+                <div id="camera-actions" class="manage-actions ops-context-actions-menu"></div>
+                <h3 id="channel-editor-title"></h3><p id="channel-editor-help"></p>
+                <div class="generated-id-control">
               <span class="form-label">채널 ID</span>
               <input name="channelId" type="hidden" required />
               <span id="channel-id-display" class="generated-id-field" data-generated-id="channel">자동 배정</span>
             </div>
-            <label>이름<input name="displayName" /></label>
-            <label>종류
-              <select name="kind">
-                <option value="file">파일</option>
-                <option value="onvif">ONVIF 카메라</option>
-                <option value="rtsp">RTSP pull</option>
-                <option value="whep">외부 WHEP pull</option>
-                <option value="webrtc">Published WebRTC 소스</option>
-                <option value="http">HTTP/HLS pull</option>
-              </select>
-            </label>
-          </div>
-          <div class="row" data-testid="source-group-site-management">
-            <label>사이트<input name="site" placeholder="예: 본사" /></label>
-            <label>그룹<input name="group" placeholder="예: 주차장" /></label>
+
+                <div class="row" data-testid="source-group-site-management">
+                  <label>그룹<input name="group" placeholder="예: 주차장" /></label>
             <label>층<input name="floor" placeholder="예: B1" /></label>
             <label>구역<input name="zone" placeholder="예: 출입구" /></label>
           </div>
@@ -4180,16 +4170,13 @@ std::string BuildOpsSourcesPageHtml(const auth::Principal& principal) {
             <label>녹화 용량(byte)<input name="recordingQuotaBytes" type="number" min="0" value="10737418240" /></label>
             <label>보존 일수<input name="recordingRetentionDays" type="number" min="0" step="any" value="7" /></label>
             <label>저장 하위경로<input name="recordingStoragePath" placeholder="예: parking/b1" /></label>
+
+                </div>
+                <div class="channel-editor-intro">
+            <p>ONVIF 카메라는 ONVIF 프로파일에서 선택한 라이브 스트림 URI를 연결합니다. 외부 WHEP는 URL 입력, Published WebRTC 소스는 저장된 sourceId 연결입니다.</p>
           </div>
-          </div>
-          <div class="ops-channels-input-grid" data-channel-task="inputs">
-          <label data-source-kind="file" data-channel-input-group="file">파일
-            <select name="file" id="channel-file-select" aria-label="파일">
-              <option value="sample_h264.mp4">sample_h264.mp4</option>
-            </select>
-          </label>
-          <label data-source-kind="onvif" data-channel-input-group="onvif">ONVIF 스트림 URI<input name="onvifStreamUrl" placeholder="rtsp://camera/live 또는 https://camera/live.m3u8" /></label>
-          <p data-source-kind="onvif" data-channel-input-group="onvif" class="hint">지원 제외: WS-Discovery 자동 검색, PTZ 제어, ONVIF Events/PullPoint, Profile G/Recording/Replay는 제공하지 않습니다. 운영자가 확인한 live URI 또는 probe fixture를 사용합니다.</p>
+
+                <p data-source-kind="onvif" data-channel-input-group="onvif" class="hint">지원 제외: WS-Discovery 자동 검색, PTZ 제어, ONVIF Events/PullPoint, Profile G/Recording/Replay는 제공하지 않습니다. 운영자가 확인한 live URI 또는 probe fixture를 사용합니다.</p>
           <div data-source-kind="onvif" data-channel-input-group="onvif" class="form-grid" data-testid="onvif-probe-draft-tool">
             <div class="onvif-credential-gate" data-testid="onvif-credential-gate" data-credential-store="deferred-product-store" data-redaction="credential-reference-only" data-source-write-required="true">
               <div class="badge-row">
@@ -4214,17 +4201,21 @@ std::string BuildOpsSourcesPageHtml(const auth::Principal& principal) {
             </div>
             <p id="onvifProbeDraftStatus" class="hint" aria-live="polite"></p>
           </div>
-          <label data-source-kind="rtsp" data-channel-input-group="rtsp">RTSP URL<input name="rtspUrl" placeholder="rtsp://camera/live" /></label>
-          <label data-source-kind="whep" data-channel-input-group="whep">외부 WHEP URL<input name="whepUrl" placeholder="https://example.com/whep/stream" /></label>
-          <p data-source-kind="whep" data-channel-input-group="whep" class="hint">외부 WebRTC playback endpoint를 서버가 WHEP pull source로 연결합니다. URL 자체가 입력값입니다.</p>
-          <label data-source-kind="webrtc" data-channel-input-group="whip">발행 sourceId<input name="webrtcSourceId" placeholder="published-source-id" /></label>
-          <p data-source-kind="webrtc" data-channel-input-group="whip" class="hint">외부 URL을 넣는 항목이 아닙니다. 이 서버의 WHIP publish endpoint로 이미 등록된 sourceId를 연결합니다.</p>
-          <label data-source-kind="http" data-channel-input-group="http">HTTP/HLS URL<input name="httpUrl" /></label>
-          <p id="channel-validation" class="hint"></p>
+
+                <p data-source-kind="whep" data-channel-input-group="whep" class="hint">외부 WebRTC playback endpoint를 서버가 WHEP pull source로 연결합니다. URL 자체가 입력값입니다.</p><p data-source-kind="webrtc" data-channel-input-group="whip" class="hint">외부 URL을 넣는 항목이 아닙니다. 이 서버의 WHIP publish endpoint로 이미 등록된 sourceId를 연결합니다.</p>
+              </details>
+            </form>
           </div>
-        </form>
+        </section>
+      </div>
+      <section id="camera-diagnostic-view" hidden>
+        <div class="manage-tools"><select id="camera-diagnostic-picker" aria-label="진단 항목" data-i18n-skip></select></div>
+        <div class="manage-fields">
+          <strong id="camera-diagnostic-count" data-i18n-skip></strong>
+          <details id="camera-technical"><summary><span data-i18n-skip data-management-ko="기술 정보" data-management-en="Technical information">기술 정보</span></summary></details>
+        </div>
       </section>
-      <section class="section-card ops-workspace-wide" data-channel-task="onboarding-quality" data-testid="source-onboarding-quality-summary">
+      <section hidden class="section-card ops-workspace-wide" data-channel-task="onboarding-quality" data-testid="source-onboarding-quality-summary">
         <div class="toolbar">
           <div>
             <h3>Onboarding 품질</h3>
@@ -4240,7 +4231,7 @@ std::string BuildOpsSourcesPageHtml(const auth::Principal& principal) {
         </div>
         <div id="source-onboarding-quality-list" class="validation-list"></div>
       </section>
-      <section class="section-card ops-workspace-wide" data-channel-task="reliability-timeline" data-testid="source-reliability-timeline-health-history">
+      <section hidden class="section-card ops-workspace-wide" data-channel-task="reliability-timeline" data-testid="source-reliability-timeline-health-history">
         <div class="toolbar">
           <div>
             <h3>Reliability Timeline</h3>
@@ -4256,7 +4247,7 @@ std::string BuildOpsSourcesPageHtml(const auth::Principal& principal) {
         </div>
         <div id="source-reliability-timeline-list" class="source-reliability-timeline-list"></div>
       </section>
-      <section class="section-card ops-workspace-wide" data-channel-task="source-reliability-search-metrics" data-testid="source-reliability-search-metrics">
+      <section hidden class="section-card ops-workspace-wide" data-channel-task="source-reliability-search-metrics" data-testid="source-reliability-search-metrics">
         <div class="toolbar">
           <div>
             <h3>Reliability Search</h3>
@@ -4285,7 +4276,7 @@ std::string BuildOpsSourcesPageHtml(const auth::Principal& principal) {
           </div>
         </div>
       </section>
-      <section class="section-card ops-workspace-wide" data-channel-task="source-backup-recovery-handoff" data-testid="source-backup-recovery-handoff">
+      <section hidden class="section-card ops-workspace-wide" data-channel-task="source-backup-recovery-handoff" data-testid="source-backup-recovery-handoff">
         <div class="toolbar">
           <div>
             <h3>Backup Handoff</h3>
@@ -4321,7 +4312,7 @@ std::string BuildOpsSourcesPageHtml(const auth::Principal& principal) {
           </div>
         </div>
       </section>
-      <section class="section-card ops-workspace-wide" data-channel-task="ops-continuity-drill-workspace" data-testid="ops-continuity-drill-workspace">
+      <section hidden class="section-card ops-workspace-wide" data-channel-task="ops-continuity-drill-workspace" data-testid="ops-continuity-drill-workspace">
         <div class="toolbar">
           <div>
             <h3>Ops Continuity Drill Workspace</h3>
@@ -4349,7 +4340,7 @@ std::string BuildOpsSourcesPageHtml(const auth::Principal& principal) {
           </div>
         </div>
       </section>
-      <section class="section-card ops-workspace-wide" data-channel-task="ops-approval-gated-recovery-checklist" data-testid="ops-approval-gated-recovery-checklist">
+      <section hidden class="section-card ops-workspace-wide" data-channel-task="ops-approval-gated-recovery-checklist" data-testid="ops-approval-gated-recovery-checklist">
         <div class="toolbar">
           <div>
             <h3>Approval-Gated Recovery Checklist</h3>
@@ -4369,7 +4360,7 @@ std::string BuildOpsSourcesPageHtml(const auth::Principal& principal) {
           </div>
         </div>
       </section>
-      <section class="section-card ops-workspace-wide" data-channel-task="ops-drill-evidence-export-cleanup-manifest" data-testid="ops-drill-evidence-export-cleanup-manifest">
+      <section hidden class="section-card ops-workspace-wide" data-channel-task="ops-drill-evidence-export-cleanup-manifest" data-testid="ops-drill-evidence-export-cleanup-manifest">
         <div class="toolbar">
           <div>
             <h3>Drill Evidence Export and Cleanup Manifest</h3>
@@ -4397,7 +4388,7 @@ std::string BuildOpsSourcesPageHtml(const auth::Principal& principal) {
           </div>
         </div>
       </section>
-      <section class="section-card ops-workspace-wide" data-channel-task="ops-field-bridge-condition-gates" data-testid="ops-field-bridge-condition-gates">
+      <section hidden class="section-card ops-workspace-wide" data-channel-task="ops-field-bridge-condition-gates" data-testid="ops-field-bridge-condition-gates">
         <div class="toolbar">
           <div>
             <h3>Field Bridge Condition Gates</h3>
@@ -4422,11 +4413,11 @@ std::string BuildOpsSourcesPageHtml(const auth::Principal& principal) {
         </div>
       </section>
       </div>
-      <section class="section-card ops-audit-panel ops-channels-audit-panel" data-channel-task="audit">
+      <section hidden class="ops-channels-audit-panel" data-channel-task="audit">
         <div class="toolbar">
           <div>
             <h3>변경 이력</h3>
-            <p>서버 감사 로그에서 채널 변경의 작업자, 전/후 값, 시각을 확인하고 채널 감사 JSON/CSV/Diff JSON export를 내려받습니다.</p>
+            <p></p>
           </div>
           <button id="channel-audit-refresh" class="button-secondary" type="button">새로고침</button>
         </div>

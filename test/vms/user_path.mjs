@@ -699,7 +699,15 @@ function notebook(log,page,base){
     }
   };
   const use=async(sel,value,op='click',nth=0)=>{
+    const channelAction=/^\[data-(?:delete|toggle|clone)-channel="(\d+)"\]$/.exec(sel);
+    if(channelAction && !await page.locator(sel).count()){
+      const target='[data-view-channel="'+channelAction[1]+'"]';
+      mark('채널 상세 선택',target);
+      await page.locator(target).click();
+    }
     const control=page.locator(sel).nth(nth);
+    if(new URL(page.url()).pathname==='/ops/sources' && await control.locator('xpath=ancestor::details[@id="channel-more" and not(@open)]').count())
+      await reveal(control,sel);
     if(op==='click'&&/liveAllStop|liveSaveLayoutPreference|delete-channel|toggle-channel|user-set-enabled|data-user-action|data-user-reset-password|data-ops-rule-action|data-delete-rule|data-clone-channel|data-request-|data-invite-/.test(sel))
       await reveal(control,sel);
     const masked=op==='fill'&&(sensitive.test(sel)||await control.evaluate(e=>e.type==='password'||
@@ -3322,6 +3330,7 @@ async function returnOwned(ctx,env,id){
     const row='[data-delete-channel="'+id+'"]';
     if(source||view){
       // 접힌 채널 작업 메뉴 안의 버튼은 존재를 확인한 뒤 실제 메뉴를 열어 누른다.
+      await ctx.click('[data-view-channel="'+id+'"]');
       await ctx.page.locator(row).waitFor({state:'attached',timeout:4000});
       await ctx.click(row);await confirmDisable(ctx,id,row,{sources:source,views:view});
       await ctx.reload();await ctx.snap('시험 원본 반환 '+id);
@@ -4195,8 +4204,10 @@ async function repairSource(ctx,env){
       await click(row);await click('#channel-edit-selected');
       assert.equal(await loc('#channel-form [name=channelId]').inputValue(),id);
       await snap('연결 없이 재진입','#channel-save-selected');
+      assert(!await loc('#channel-form [name=published]').isChecked());
+      await click('#channel-form [name=published]');
       await click('#channel-save-selected');await see('[data-channel-progress][data-state="confirmed"]',6000);
-      await reload();await click(row);await snap('복구 후 상세','#channel-edit-selected');
+      await reload();await see('#channel-edit-selected');await snap('복구 후 상세','#channel-edit-selected');
       internal(log,env.handle.runtime,'연결 확인');
       await click('[data-channel-watch][href="/client/live#view='+id+'"]');
       const chosen='[data-source-view="'+id+'"][aria-selected=true]';
@@ -4927,6 +4938,7 @@ async function probeScope(ctx,a){
       const target='[data-testid="source-backup-recovery-handoff"]';
       await ctx.attempt('백업 인계 카드',async()=>{
         ctx.mark('카드로 이동',target);
+        await channelDiagnosticTarget(ctx,target);
         await loc('#source-backup-handoff-status').scrollIntoViewIfNeeded();
         await snap('조회 후 인계 표시',target);
         await snap('조회 후 인계 상태','#source-backup-handoff-status');
@@ -5759,7 +5771,21 @@ async function framePanel(ctx,control,selector){
   await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)))));
 }
 
+async function channelDiagnosticTarget(ctx,selector){
+  const {page,click}=ctx;
+  if(new URL(page.url()).pathname!=='/ops/sources')return;
+  const panel=page.locator(selector).first();
+  if(!await panel.count())return;
+  const index=await panel.evaluate(el=>[...document.querySelectorAll('#camera-technical > section')].findIndex(p=>p.contains(el)));
+  if(index<0)return;
+  if(!await page.locator('#camera-diagnostic-view').isVisible())await click('#channel-diagnostics');
+  await ctx.select('#camera-diagnostic-picker',String(index));
+  const summary=page.locator('#camera-technical:not([open]) > summary');
+  if(await summary.isVisible())await click('#camera-technical > summary');
+}
+
 async function capturePanel(ctx,selector,label){
+  await channelDiagnosticTarget(ctx,selector);
   const {log,page,loc,mark,snap,click}=ctx;
   await dashboardTarget(page,selector);
   const control=loc(selector);

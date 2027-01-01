@@ -344,6 +344,7 @@ async function checkOnvif(page,runtime,get,owned,dir) {
   assert(saved.source.tags.includes('onvif'));
   assert.equal(saved.source.rtspUrl,draft.mediaProfiles[0].streamUri);
   assert.equal(saved.view.sourceId,id);
+  await page.locator('#channel-more > summary').click();
   await page.locator('[data-toggle-channel="'+id+'"]').click();
   await waitProgress(page,'confirmed');
   const toggled = await readPair(get,id);
@@ -361,6 +362,7 @@ async function checkOnvif(page,runtime,get,owned,dir) {
   await waitProgress(page,'recovery');
   const observedWrites = mutations(writes).filter(x=>x.route===paired).length;
   assert(await save.isHidden());
+  page.once('dialog',d=>d.accept());
   await page.locator('[data-view-channel="'+id+'"]').click();
   await page.locator('#channel-edit-selected').click();
   await waitProgress(page,'recovery');
@@ -389,10 +391,30 @@ async function checkOnvif(page,runtime,get,owned,dir) {
   return observed;
 }
 
+// 조회 자체에는 세션 생성도 허용하지 않는다. 입력 편집을 확인할 때도 영상을 끈다.
+async function openDiagnostic(page,id) {
+  if(id==='UI-108'){
+    await openNew(page,'onvif');
+    return;
+  }
+  if(!await page.locator('#camera-diagnostic-view').isVisible())await page.locator('#channel-diagnostics').click();
+  const picker=page.locator('#camera-diagnostic-picker');
+  await picker.selectOption({'UI-076':'5','UI-078':'6','UI-079':'7','UI-112':'3','SAFE-129':'4'}[id]);
+  const technical=page.locator('#camera-technical');
+  if(!await technical.evaluate(el=>el.open))await technical.locator('summary').click();
+  await page.locator(readContracts[id].status).waitFor();
+}
+
 async function checkDiagnostics(page,runtime,get,owned,dir) {
   const base=runtime.httpBase, requests = trackRequests(page,base);
   const contracts = Object.entries(readContracts);
   const matching = item => response=>safeRoute(response.url())===item.endpoint && response.request().method()==='GET';
+  // 각 응답의 원래 만료 시각과 예외를 보존하고, 다른 항목의 판독 중에도 즉시 처리기를 연결한다.
+  const pending = ([,contract])=>{
+    const response=page.waitForResponse(matching(contract));
+    response.catch(()=>{});
+    return response;
+  };
   await page.goto(base+ops);
   const input = page.locator('#channels-body [data-view-channel]').first();
   await input.waitFor();
@@ -403,14 +425,14 @@ async function checkDiagnostics(page,runtime,get,owned,dir) {
   const files = diagnosticFiles(runtime);
   const before = diskState(files), names = treeNames(runtime.temporaryRoot);
   let requestMark = requests.length;
-  const responses = contracts.map(([,contract])=>page.waitForResponse(matching(contract)));
+  const responses = contracts.map(pending);
   await page.reload();
   const observations = new Map();
   for (const [index,[id,contract]] of contracts.entries()) {
+    await openDiagnostic(page,id);
     const res = await responses[index];
     assert.equal(res.status(),200,id);
     const payload = await res.json();
-    if (id === 'UI-108') await openNew(page,'onvif');
     const normal = await observeNormalDiagnostic(page,id,payload);
     observations.set(id,{normal:{...normal,status:res.status(),sha256:digest(await res.body())}});
     assertDiagnosticRedaction(await page.locator(contract.list??contract.status).innerText());
@@ -425,17 +447,20 @@ async function checkDiagnostics(page,runtime,get,owned,dir) {
   const routes = unavailable.map(([,contract])=>base+contract.endpoint);
   for (const route of routes) await page.route(route, req=>req.fulfill({status:503,json:{error:'owned diagnostic unavailable'}}),{times:1});
   requestMark = requests.length;
-  const failed = unavailable.map(([,contract])=>page.waitForResponse(matching(contract)));
+  const failed = unavailable.map(pending);
   await page.reload();
   const testedChannel = await input.getAttribute('data-view-channel');
   for (const [index,[id,contract]] of unavailable.entries()) {
+    await openDiagnostic(page,id);
     assert.equal((await failed[index]).status(),503,id);
-    if (id === 'UI-108') await openNew(page,'onvif');
     const text = await waitText(page,contract.status,id==='UI-108'?'providerReadiness 불러오기 실패':'진단 자료를 불러오지 못했습니다.');
     if (contract.list) assert.equal(await page.locator(contract.list+' > *').count(),0);
     assert(!/ready\s+[1-9]|복구 완료|정리 완료|인증 성공|restore complete|cutover complete|primarySelection=none/.test(text));
     observations.get(id).error={failedStatus:503,text,testedChannel};
   }
+  await page.locator('#channel-diagnostics').click();
+  await page.locator('#camera-auto').uncheck();
+  page.once('dialog',d=>d.accept());
   await input.click();
   await page.locator('#channel-edit-selected').click();
   assert.equal(await page.locator('#channel-form [name=channelId]').inputValue(),testedChannel);

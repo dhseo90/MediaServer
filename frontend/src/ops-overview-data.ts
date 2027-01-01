@@ -6,7 +6,7 @@ type Row=Record<string,unknown>;
 function list(input:unknown):Row[]|undefined {
   if(Array.isArray(input) && input.every(row=>row && typeof row==='object' && !Array.isArray(row))) return input;
 }
-function statusOf(health:Row|undefined) {
+export function statusOf(health:Row|undefined) {
   switch(health?.status+'/'+health?.reason){
     case 'live/receiving':return 'live';
     case 'offline/no-subscriber':

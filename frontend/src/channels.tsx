@@ -2,10 +2,13 @@
 import { createRoot } from 'react-dom/client';
 import { useEnglish } from './skip-link';
 import { reconcile, type Progress, type State } from './channel-save';
+import {statusOf} from './ops-overview-data';
+import {channelPreview} from './channel-preview';
+import {editGuard,label,translateManagement} from './management';
 import './channels.css';
 
 const messages: Record<State, [string, string]> = {
-  draft: ['저장하면 입력과 공개 연결을 차례로 확인합니다.', 'Save to check the input and its published view.'],
+  draft: ['저장하면 입력과 공개 연결을 차례로 확인합니다.', 'Save to check the input and who can watch.'],
   pending: ['저장 상태를 확인하고 있습니다.', 'Checking saved settings…'],
   partial: ['일부만 확인했습니다. 다시 저장하면 재조회 후 남은 단계만 처리합니다.', 'Partly saved. Save again to check both steps and finish the remaining change.'],
   confirmed: ['저장된 설정을 확인했습니다.', 'Saved settings verified.'],
@@ -23,7 +26,7 @@ function Steps({ progress: p }: { progress: Progress }) {
     <div role="status" aria-live="polite" aria-atomic="true">
       <ol>
         <li>{en ? 'Input' : '입력'} #{p.id} <strong>{mark(p.source)}</strong></li>
-        <li>PublishedView #{p.viewId} <strong>{mark(p.view)}</strong></li>
+        <li>{en ? 'Viewing' : '시청 공개'} #{p.viewId} <strong>{mark(p.view)}</strong></li>
       </ol>
       <p>{messages[p.state][en ? 1 : 0]}</p>
     </div>
@@ -51,7 +54,7 @@ export function mountChannels() {
   if (!host) return;
   const root = createRoot(host);
   Object.assign(host, {
-    reconcile,
+    reconcile, statusOf, channelPreview, editGuard, label, translateManagement,
     show: (progress?: Progress) => root.render(progress ? <Steps progress={progress} /> : null),
   });
   host.dispatchEvent(new Event('ready'));

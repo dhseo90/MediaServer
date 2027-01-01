@@ -133,6 +133,9 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
     }
     steps.addEventListener('ready', () => showProgress(progress));
     function selectPair(source = null, view = null) {
+      guard?.changed(false);
+      pendingChannelDangerAction = '';
+      delete channelForm.elements.file.dataset.touched;
       cancelProbe();
       if (pendingSave?.pairedUrl && pendingSave.attempted.size && saving && progress?.state !== 'confirmed') {
         recoveryRequired.add(pendingSave.target.source.sourceId);
@@ -163,7 +166,16 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       renderChannels(loadedSources, loadedViews);
       loadAll().catch(reportRefreshError);
     }
-    window.addEventListener('hashchange', restoreChannelRoute);
+    window.addEventListener('hashchange', () => {
+      if (!guard.discard()) {
+        history.replaceState(null,'',location.pathname + location.search + (currentChannelId ? '#channel=' + encodeURIComponent(currentChannelId) : ''));
+        return;
+      }
+      preview.close();
+      delete mainGrid.dataset.detail;
+      restoreChannelRoute();
+      viewMode('list');
+    });
     // 이전 권한을 복원할 수 있는 문서 캐시 복귀에서만 인증부터 다시 시작한다.
     // 같은 문서에서 채널을 바꾸는 경우에는 페이지를 다시 읽지 않는다.
     window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
@@ -198,6 +210,7 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
     }
     const setChannelValidation = message => {
       setFeedback(channelValidation, message, Boolean(message));
+      channelValidation.hidden = !message;
     };
     const setOnvifProbeDraftStatus = (message, failed = false) => {
       setFeedback(onvifProbeDraftStatus, message, failed, { collapseEmpty: true });
@@ -288,13 +301,13 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       applySourceWriteAccessUi();
     }
     function applySourceWriteAccessUi() {
+      if (!guard.accept(opsPrincipal)) return false;
       const writable = canWriteSources();
       if (!writable) cancelProbe();
       const policy = document.getElementById('channelScopePolicy');
       if (policy) {
-        policy.textContent = writable
-          ? 'source:write scope 확인됨. 채널 생성/수정/삭제를 수행할 수 있습니다.'
-          : '읽기 전용 범위입니다. ops:read로 채널 조회만 가능하며 source:write가 필요한 생성/수정/삭제 UI는 잠깁니다.';
+        policy.hidden = writable;
+        policy.textContent = text('읽기 전용','Read only');
         policy.dataset.scopeState = writable ? 'source-write-allowed' : 'source-write-blocked';
       }
       const addButton = document.getElementById('add-channel');
@@ -499,10 +512,11 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       const view = findChannelView(channelId);
       const viewId = String(view?.viewId || '').trim();
       if (!viewId) {
-        setStatus(`채널 #${channelId}에 연결된 PublishedView가 없습니다.`, true);
+        setStatus(`채널 #${channelId}에 시청 공개 연결이 없습니다.`, true);
         return;
       }
-      window.location.href = `/client/live#view=${encodeURIComponent(viewId)}`;
+      if (!guard.discard()) return;
+      preview.leave(() => location.assign('/client/live#view=' + encodeURIComponent(viewId)));
     }
     const chip = (text, tone = '') => `<span class="chip${tone ? ' ' + tone : ''}">${escapeHtml(text)}</span>`;
     const findSource = id => loadedSources.find(source => source.sourceId === id) || null;
@@ -929,10 +943,12 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
     function setFormDisabled(disabled) {
       const writable = canWriteSources();
       for (const element of Array.from(channelForm.elements)) {
+        if (element.closest('#camera-actions')) continue;
         element.disabled = disabled || !writable;
       }
       saveButton.hidden = disabled || !writable;
-      editSelectedButton.hidden = !writable || !disabled || !currentChannelId;
+      editSelectedButton.hidden = !writable || !currentChannelId;
+      if (!disabled && currentChannelId) channelMode.textContent = '';
     }
     function setGeneratedChannelId(value) {
       const normalized = String(value || '').trim();
@@ -972,70 +988,112 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       saveButton.textContent = '저장';
       setFormDisabled(isView);
     }
-    function renderChannels(sources, views) {
-      const rows = channelRows(sources, views);
-      if (rows.length === 0) {
-        setTableEmpty(channelBody, 8, '등록된 채널이 없습니다. 채널 추가로 첫 카메라/소스를 등록하세요.');
-        return;
+    const mainGrid = document.querySelector('.ops-channels-main-grid');
+    const cameraActions = document.querySelector('#camera-actions');
+    const search = document.querySelector('#camera-search');
+    const filter = document.querySelector('#camera-filter');
+    const autoplay = document.getElementById('camera-auto');
+    autoplay.onchange = () => { if (!channelPanel.hidden) showCamera(); };
+    const diagnosticView = document.querySelector('#camera-diagnostic-view');
+    const technical = document.querySelector('#camera-technical');
+    const picker = document.querySelector('#camera-diagnostic-picker');
+    const historyPanel = document.querySelector('.ops-channels-audit-panel');
+    const diagnosticSections = [...channelWorkspace.querySelectorAll('section.ops-workspace-wide')];
+    const more = document.querySelector('#channel-more');
+    let preview, guard, health = [], states;
+    const text = (ko, en) => steps.label(ko, en);
+
+    function viewMode(mode) {
+      mainGrid.hidden = mode !== 'list';
+      historyPanel.hidden = mode !== 'audit';
+      diagnosticView.hidden = mode !== 'diagnostic';
+      for (const [id,active] of [['channel-diagnostics',!diagnosticView.hidden],['channel-audit',!historyPanel.hidden]]) {
+        const button = document.getElementById(id);
+        button.setAttribute('aria-pressed',String(active));
+        button.querySelector('span').textContent = active ? text('목록','List') :
+          id === 'channel-diagnostics' ? text('진단','Diagnostics') : text('변경 이력','History');
       }
-      channelBody.innerHTML = rows.map(row => {
-        const source = row.source || {};
-        const view = row.view || {};
-        const enabled = source.enabled !== false && view.enabled !== false;
-        const liveButtons = source.sourceId ? streamButtonsForChannel(source, 'raw') : '<span class="hint">소스 미등록</span>';
-        const vaButtons = source.sourceId ? streamButtonsForChannel(source, 'va') : '<span class="hint">소스 미등록</span>';
-        const channelName = view.displayName || source.displayName || '';
-        const locationText = sourceLocationLabel(source);
-        const inputText = source.sourceId ? locatorForSource(source) : '소스 미등록';
-        const idCellHtml = `<div class="channel-id-cell">
-          <span class="table-identity-pill table-identity-id">${escapeHtml(row.id || '-')}</span>
-        </div>`;
-        const kindCellHtml = `<div class="channel-kind-cell">
-          <strong>${escapeHtml(kindLabel(source.kind, source))}</strong>
-        </div>`;
-        const writeDisabled = sourceWriteDisabledAttr();
-        const statusCellHtml = opsRowActionsHtml(`
-          ${enabled ? chip('활성') : chip('비활성', 'warn')}
-          <button type="button" class="secondary" data-toggle-channel="${escapeHtml(row.id || '')}"${writeDisabled}>${enabled ? '비활성화' : '적용'}</button>
-        `, 'ops-status-actions channel-status-actions');
-        const inputCellHtml = `<div class="channel-input-stack">
-          <span class="token"${source.sourceId ? ' data-i18n-skip' : ''}>${escapeHtml(inputText)}</span>
-          ${source.sourceId ? '' : '<span class="channel-source-note">PublishedView 연결 전</span>'}
-        </div>`;
-        const actionsCellHtml = opsContextActionsHtml(
-          `<button type="button" class="secondary" data-view-channel="${escapeHtml(row.id || '')}">상세</button>`,
-          `<button type="button" class="secondary" data-clone-channel="${escapeHtml(row.id || '')}"${writeDisabled}>복제</button>
-          <button type="button" class="secondary" data-open-client-live="${escapeHtml(row.id || '')}" ${!view.viewId || !enabled ? 'disabled' : ''}>라이브 보기</button>
-          <button type="button" class="danger" data-delete-channel="${escapeHtml(row.id || '')}"${writeDisabled}>삭제</button>`,
-          'channel-row-actions',
-          '추가 작업'
-        );
-        return opsTableRowHtml([
-          tableCellHtml('ID', idCellHtml),
-          tableCellHtml('이름', `<div class="channel-name-stack" data-i18n-skip><strong>${escapeHtml(channelName)}</strong>${locationText ? `<span>${escapeHtml(locationText)}</span>` : ''}</div>`),
-          tableCellHtml('종류', kindCellHtml),
-          tableCellHtml('상태', statusCellHtml, 'table-cell-status'),
-          tableCellHtml('입력', inputCellHtml),
-          tableCellHtml('라이브 URL', liveButtons),
-          tableCellHtml('VA URL', vaButtons),
-          tableCellHtml('작업', actionsCellHtml, 'table-cell-actions')
-        ]);
-      }).join('');
-      bindChannelRowActions();
+      if (mainGrid.hidden) preview.close();
+      else if (!channelPanel.hidden) showCamera();
+      if (!historyPanel.hidden) renderOpsAuditTrail('channel-audit-list','channels');
+      if (!diagnosticView.hidden) {
+        if (diagnosticsReady) displayDiagnostic();
+        else refreshDiagnostics();
+      }
     }
+    function translateCamera() {
+      states = {live:text('정상','Live'),waiting:text('대기','Standby'),disabled:text('비활성','Disabled'),
+        lost:text('끊김','Disconnected'),late:text('지연','Delayed'),unknown:text('확인 불가','Unknown')};
+      const previous = filter.value;
+      filter.replaceChildren(...Object.entries({'':text('모든 상태','All statuses'), ...states}).map(([v,k])=>new Option(k,v)));
+      filter.value = previous;
+      const labels = [['입력 점검','Inputs'],['상태 이력','Health history'],['이력 검색','History search'],
+        ['백업과 복원','Backup and restore'],['복구 훈련','Recovery drill'],['복구 승인','Recovery approval'],
+        ['훈련 자료 정리','Evidence cleanup'],['현장 연결','Field connection']];
+      const index = picker.selectedIndex;
+      picker.replaceChildren(...labels.map(([ko,en],i)=>new Option(text(ko,en),String(i))));
+      picker.selectedIndex = Math.max(0,index);
+      renderChannels(loadedSources,loadedViews);
+      if (!diagnosticView.hidden) displayDiagnostic();
+      if (!diagnosticView.hidden || !historyPanel.hidden) {
+        document.querySelector('[aria-pressed=true][id^=channel-] span').textContent = text('목록','List');
+      }
+      const policy = document.getElementById('channelScopePolicy');
+      policy.textContent = text('읽기 전용','Read only');
+    }
+    function renderChannels(sources, views) {
+      const term = search.value.trim().toLowerCase();
+      const rows = channelRows(sources, views).map(row=>{
+        const matches = health.filter(item=>item.sourceId===row.id);
+        const state = steps.statusOf(matches.length === 1 ? matches[0] : undefined);
+        return {...row, state, name:row.view?.displayName || row.source.displayName || row.id,
+          location:[...new Set(sourceLocationParts(row.source))].join(' / ')};
+      }).filter(row=>(!filter.value || row.state===filter.value) &&
+        [row.name,row.location,row.id].some(s=>s.toLowerCase().includes(term)));
+      document.getElementById('camera-count').textContent = rows.length + text('대',' cameras');
+      channelBody.innerHTML = rows.map(({source,view,id,name,location,state})=>{
+        const kind = isOnvifSource(source) ? 'ONVIF' : source.kind === 'file' ? text('파일','File') : source.kind.toUpperCase();
+        const visibility = view && view.enabled !== false ? text('공개','Visible') : text('비공개','Private');
+        return `<tr aria-selected="${currentChannelId===id && !channelPanel.hidden}">
+          <td><button type="button" class="channel-name-stack" data-view-channel="${escapeHtml(id)}"><strong>${escapeHtml(name)}</strong></button></td>
+          <td>${escapeHtml(location || '—')}</td><td>${escapeHtml(kind)}</td>
+          <td><span class="camera-health" data-state="${state}">${states[state]}</span></td><td>${visibility}<span class="camera-enabled">${source.enabled === false ? text('중지','Disabled') : text('활성','Enabled')}</span></td></tr>`;
+      }).join('') || `<tr><td colspan="5" class="manage-empty">${sources.length ? text('검색 결과가 없습니다.','No matches.') : text('등록된 카메라가 없습니다.','No cameras yet.')}</td></tr>`;
+    }
+    function showCamera() {
+      const source = findSource(currentChannelId);
+      const view = findChannelView(currentChannelId);
+      const active = source?.enabled !== false && view?.enabled !== false;
+      const id = escapeHtml(currentChannelId);
+      const disabled = sourceWriteDisabledAttr();
+      cameraActions.innerHTML = source ? `
+        <button type="button" data-clone-channel="${id}"${disabled}>복제</button>
+        <button type="button" data-toggle-channel="${id}"${disabled}>${active ? '비활성화' : '적용'}</button>
+        <button type="button" data-open-client-live="${id}" ${!view?.viewId || !active ? 'disabled' : ''}>라이브 보기</button>
+        <button type="button" class="danger" data-delete-channel="${id}"${disabled}>삭제</button>
+        <a href="/ops/rules#channel=${id}" data-camera-rules>${text('분석 설정','Set up analysis')}</a>
+        <span>${text('라이브 주소 복사','Copy live URL')}</span>${streamButtonsForChannel(source,'raw')}
+        <span>${text('분석 주소 복사','Copy analysis URL')}</span>${streamButtonsForChannel(source,'va')}` : '';
+      bindChannelRowActions();
+      document.getElementById('channel-preview').hidden = !source || !autoplay.checked;
+      if (!autoplay.checked) preview.close();
+      else preview.select(source ? currentChannelId : '',view?.viewId || '',active);
+      channelBody.querySelectorAll('[data-view-channel]').forEach(b=>b.closest('tr').setAttribute('aria-selected',String(b.dataset.viewChannel===currentChannelId)));
+    }
+    channelBody.addEventListener('click',event=>{
+      const id = event.target.closest('tr')?.querySelector('[data-view-channel]')?.dataset.viewChannel;
+      if (id) openChannel(id,canWriteSources() ? 'edit' : 'view');
+    });
     function bindChannelRowActions() {
-      document.querySelectorAll('[data-view-channel]').forEach(button => {
-        button.addEventListener('click', () => openChannel(button.dataset.viewChannel || '', 'view'));
-      });
       document.querySelectorAll('[data-clone-channel]').forEach(button => {
         button.addEventListener('click', () => {
-          if (!canWriteSources()) return setStatus('source:write scope가 필요합니다.', true);
+          if (!canWriteSources()) return setStatus('카메라 편집 권한이 필요합니다.', true);
           openChannel(button.dataset.cloneChannel || '', 'clone');
         });
       });
       document.querySelectorAll('[data-toggle-channel]').forEach(button => {
         button.addEventListener('click', () => {
-          if (!canWriteSources()) return setStatus('source:write scope가 필요합니다.', true);
+          if (!canWriteSources()) return setStatus('카메라 편집 권한이 필요합니다.', true);
           toggleChannelEnabled(button.dataset.toggleChannel || '');
         });
       });
@@ -1052,7 +1110,7 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       });
       document.querySelectorAll('[data-delete-channel]').forEach(button => {
         button.addEventListener('click', () => {
-          if (!canWriteSources()) return setStatus('source:write scope가 필요합니다.', true);
+          if (!canWriteSources()) return setStatus('카메라 편집 권한이 필요합니다.', true);
           deleteChannel(button.dataset.deleteChannel || '');
         });
       });
@@ -1084,6 +1142,7 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
         if (files.length === 0) return;
         if (selected && options.exceptSourceId && !files.includes(selected)) files.unshift(selected);
         const previous = selected || select.value || payload.defaultFile || files[0];
+        if (select.dataset.touched === 'true') return;
         setSelectOptions(select, files);
         select.value = selected && options.exceptSourceId ? selected : preferredUnusedFile(files, previous, options.exceptSourceId || '');
       } catch (error) {
@@ -1145,7 +1204,7 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       await ensureOpsPrincipalLoaded();
       if (signal.aborted) return;
       if (!canWriteSources()) {
-        setStatus('source:write scope가 필요합니다.', true);
+        setStatus('카메라 편집 권한이 필요합니다.', true);
         return;
       }
       setChannelRoute('');
@@ -1163,7 +1222,10 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       syncEditorChrome(mode, '');
       const id = channelForm.elements.channelId.value;
       showProgress({ state: 'draft', id, viewId: id });
-      setOpsDetailPanelOpen(channelPanel, true, { scroll: true });
+      mainGrid.dataset.detail = '';
+      more.open = false;
+      channelPanel.scrollTop = 0;
+      showCamera();
       channelForm.elements.displayName.focus();
     }
     function fillChannel(id, mode = 'view') {
@@ -1208,6 +1270,7 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       channelForm.elements.recordingStoragePath.value = source.recording?.storagePath || '';
       channelForm.elements.allowedRuleIds.value = channelListText(view.allowedRuleIds);
       channelForm.elements.clientGroups.value = channelListText(view.clientGroups);
+      channelForm.elements.published.checked = !isClone && !!view.viewId && view.enabled !== false;
       currentChannelEnabled = isClone ? false : (source.enabled !== false && view.enabled !== false);
       if (isClone && channelForm.elements.displayName.value) {
         channelForm.elements.displayName.value = `${channelForm.elements.displayName.value} 복제`;
@@ -1216,7 +1279,10 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       setChannelValidation('');
       setOpsDetailPanelOpen(channelPanel, true);
       syncEditorChrome(mode, isClone ? '' : id);
-      setOpsDetailPanelOpen(channelPanel, true, { scroll: true });
+      mainGrid.dataset.detail = '';
+      more.open = false;
+      channelPanel.scrollTop = 0;
+      showCamera();
     }
     function selectedProfileLabel(profile) {
       if (!profile || typeof profile !== 'object') return '';
@@ -1301,6 +1367,8 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       channelForm.elements.displayName.value = displayName;
       channelForm.elements.kind.value = 'onvif';
       channelForm.elements.onvifStreamUrl.value = streamUri;
+      guard.changed();
+      channelForm.elements.published.checked = viewDraft.enabled !== false;
       currentChannelEnabled = sourceDraft.enabled !== false && viewDraft.enabled !== false;
       updateKindFields();
       setChannelValidation('');
@@ -1359,11 +1427,11 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       pendingChannelRoute = false;
     }
     function openChannel(id, mode = 'view') {
-      if (!id) return;
-      setChannelRoute(mode === 'view' ? id : '');
+      if (!id || !guard.discard()) return;
+      setChannelRoute(mode === 'clone' ? '' : id);
       fillChannel(id, mode);
-      if (mode === 'view') steps.focus({ preventScroll: true });
-      else channelForm.elements.displayName.focus();
+      if (mode === 'clone') channelForm.elements.displayName.focus();
+      if (matchMedia('(max-width:900px)').matches) window.scrollTo(0,0);
     }
     function validateChannelForm(form) {
       const data = formDataObject(form);
@@ -1522,6 +1590,7 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
           displayName: name, allowedRuleIds, defaultRuleId, clientGroups: viewPayload.clientGroups
         });
       }
+      if (typeof data.published === 'boolean') viewPayload.enabled = data.published;
       return { channelId, sourcePayload, viewPayload };
     }
     async function saveChannelSourceViewPair(channelId, sourcePayload, viewPayload) {
@@ -1544,6 +1613,8 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       if (recoveryRequired.has(id)) plan.blocked = 'recovery';
       cancelProbe();
       saving = true;
+      diagnosticsReady = false;
+      ++diagnosticGeneration;
       refreshGeneration++;
       channelForm.inert = true;
       saveButton.disabled = true;
@@ -1559,19 +1630,8 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
         }
         if (state === 'recovery') recoveryRequired.add(id);
         if (state === 'denied') {
-          selection.abort();
-          saving = false;
-          opsPrincipal = null;
-          applySourceWriteAccessUi();
-          loadedSources = [];
-          loadedViews = [];
-          channelForm.reset();
-          setSelectOptions(channelForm.elements.file, []);
-          currentChannelId = '';
-          baseline = { source: null, view: null };
-          pendingSave = null;
-          currentRecordingPolicy = null;
-          renderChannels(loadedSources, loadedViews);
+          guard.revoke();
+          return;
         }
         if (state !== 'confirmed') {
           const retry = state === 'partial' || state === 'unknown';
@@ -1584,18 +1644,22 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
         setChannelRoute(plan.deleting ? '' : id);
         fillChannel(id, 'view');
         const current = selection.signal;
-        refreshDiagnostics(refreshGeneration);
+        showProgress({state:'confirmed',id,viewId:plan.target.view?.viewId || id,source:true,view:!!plan.target.view,active:plan.target.source.enabled && plan.target.view?.enabled});
         const toggled = plan.action === 'enable' || plan.action === 'disable';
         setStatus(plan.deleting ? '채널 삭제 완료' : toggled
           ? `채널 #${id} 상태 변경 완료: ${plan.target.source.enabled ? '활성' : '비활성'}` : '채널 저장 완료');
         steps.focus();
-        if (plan.deleting) setOpsDetailPanelOpen(channelPanel, false);
+        if (plan.deleting) {
+          preview.close();
+          delete mainGrid.dataset.detail;
+          setOpsDetailPanelOpen(channelPanel, false);
+        }
         try {
           const audit = await recordOpsAudit({ area: 'channels', action: plan.action, target: `channel:${id}`,
             before, after: plan.deleting ? null : plan.target });
           if (!current.aborted) {
             if (audit?.persistenceError) setStatus('채널 저장 완료. 감사 기록을 확인하세요.', true);
-            renderOpsAuditTrail('channel-audit-list', 'channels');
+            if (!historyPanel.hidden) renderOpsAuditTrail('channel-audit-list', 'channels');
           }
         } catch {
           if (!current.aborted) setStatus('채널 저장 완료. 감사 기록을 확인하세요.', true);
@@ -1610,7 +1674,7 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       }
     }
     // 편집 준비와 진단 조회는 독립적이다. 늦은 진단 결과는 저장 상태를 덮지 않는다.
-    async function loadDiagnostics(generation) {
+    async function loadDiagnostics(generation, ticket = diagnosticGeneration) {
       const [onboardingQuality, reliabilityTimeline, reliabilitySearchMetrics, backupRecoveryHandoff, stagingRestoreValidationHandoff, continuityDrillContract, recoveryCandidatePackage, sourceHealthReplayDriftDiff, approvalGatedRecoveryChecklist, drillEvidenceExportCleanupManifest, fieldBridgeConditionGates] = await Promise.all([
         requestJson('/ops/api/source-registry/onboarding-quality').catch(() => null),
         requestJson('/ops/api/source-registry/reliability-timeline').catch(() => null),
@@ -1624,7 +1688,7 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
         requestJson('/ops/api/source-registry/drill-evidence-export-cleanup-manifest').catch(() => null),
         requestJson('/ops/api/source-registry/field-bridge-condition-gates').catch(() => null),
       ]);
-      if (generation !== refreshGeneration) return;
+      if (generation !== refreshGeneration || ticket !== diagnosticGeneration) return;
       // 실패한 진단 영역에는 이전 조회의 준비 판정을 남기지 않는다.
       const unavailable = (status, ...lists) => {
         if (status) status.textContent = '진단 자료를 불러오지 못했습니다.';
@@ -1649,13 +1713,46 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       if (fieldBridgeConditionGates) renderFieldBridgeConditionGates(fieldBridgeConditionGates);
       else unavailable(sourceFieldBridgeGateStatus, sourceFieldBridgeGateList, sourceFieldBridgeBoundaryList);
     }
-    function refreshDiagnostics(generation) {
-      loadDiagnostics(generation).catch(() => {
-        if (generation === refreshGeneration) onboardingQualityStatus.textContent = '진단 자료를 불러오지 못했습니다.';
+    let diagnosticsReady = false, diagnosticGeneration = 0;
+    function displayDiagnostic() {
+      const current = picker.selectedIndex;
+      diagnosticSections.forEach((el,i) => el.hidden = current !== i);
+      const panel = diagnosticSections[current];
+      const total = panel.querySelectorAll('article').length;
+      const unavailable = panel.textContent.includes('진단 자료를 불러오지 못했습니다.');
+      const output = unavailable ? text('확인 불가','Unavailable') : total + text('건 표시',' items shown');
+      document.getElementById('camera-diagnostic-count').textContent = diagnosticsReady ?
+        picker.selectedOptions[0].text + ' · ' + output : text('확인 중','Checking…');
+    }
+    function refreshDiagnostics() {
+      const generation = ++diagnosticGeneration;
+      diagnosticsReady = false;
+      displayDiagnostic();
+      const workspace = refreshGeneration;
+      loadDiagnostics(workspace,generation).then(() => {
+        if (generation !== diagnosticGeneration || workspace !== refreshGeneration) return;
+        diagnosticsReady = true;
+        displayDiagnostic();
+      }).catch(() => {
+        if (generation === diagnosticGeneration) document.getElementById('camera-diagnostic-count').textContent = text('확인 불가','Unavailable');
       });
     }
     function reportRefreshError(error) {
       setStatus(error.message, true);
+    }
+    let healthGeneration = 0;
+    async function refreshWorkspace() {
+      diagnosticsReady = false;
+      const begun = diagnosticGeneration;
+      const request = ++healthGeneration;
+      const sample = requestJson('/ops/api/source-health').catch(() => null);
+      await loadAll();
+      const status = await sample;
+      if (request !== healthGeneration || !opsPrincipal) return;
+      health = status?.sourceHealth || [];
+      renderChannels(loadedSources,loadedViews);
+      if (!diagnosticView.hidden && !diagnosticsReady && diagnosticGeneration === begun) refreshDiagnostics();
+      if (!historyPanel.hidden) renderOpsAuditTrail('channel-audit-list','channels');
     }
     async function loadAll() {
       const generation = ++refreshGeneration;
@@ -1664,16 +1761,16 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
         requestJson('/ops/api/views'),
         requestJson('/auth/whoami').catch(() => null)
       ]).catch(error => {
-        if (generation === refreshGeneration && !saving) throw error;
+        if (generation === refreshGeneration && [401,403].includes(error.status)) guard.revoke();
+        else if (generation === refreshGeneration && !saving) throw error;
         return [null, null, null];
       });
       if (generation !== refreshGeneration || saving) return;
       opsPrincipal = principal;
+      if (applySourceWriteAccessUi() === false) return;
       loadedSources = sources.sources || [];
       loadedViews = views.views || [];
-      applySourceWriteAccessUi();
       renderChannels(loadedSources, loadedViews);
-      renderOpsAuditTrail('channel-audit-list', 'channels');
       setStatus('');
       if (pendingChannelRoute) {
         pendingChannelRoute = false;
@@ -1684,12 +1781,11 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
           setStatus('채널을 열 수 없습니다.', true);
         }
       }
-      refreshDiagnostics(generation);
     }
     channelForm.addEventListener('submit', async event => {
       event.preventDefault();
       if (!canWriteSources()) {
-        setStatus('source:write scope가 필요합니다.', true);
+        setStatus('카메라 편집 권한이 필요합니다.', true);
         return;
       }
       if (saving) return;
@@ -1700,6 +1796,7 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       const validation = validateChannelForm(form);
       setChannelValidation(validation);
       if (validation) return;
+      data.published = form.elements.published.checked;
       const { channelId, sourcePayload, viewPayload } = channelPayloadsFromFormData(data);
       await saveChannelSourceViewPair(channelId, sourcePayload, viewPayload);
     });
@@ -1713,6 +1810,7 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       const source = findSource(id);
       if (!source) return;
       const view = findChannelView(id) || { viewId: id, sourceId: id };
+      if (!guard.discard()) return;
       const enabled = !(source.enabled !== false && view.enabled !== false);
       fillChannel(id, 'view');
       const nextSource = sourcePayloadFromRecord(source, enabled);
@@ -1722,7 +1820,8 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
     async function deleteChannel(id) {
       if (!id) id = channelForm.elements.channelId.value.trim();
       if (!id || saving || !canWriteSources() || !findSource(id)) return;
-      if (!confirmChannelDangerAction(`delete-channel:${id}`, `채널 #${id} 삭제 확인: 현재 API는 source/view를 비활성화합니다.`)) return;
+      if (!confirmChannelDangerAction(`delete-channel:${id}`, `채널 #${id} 삭제 확인: 입력과 시청 공개가 중지됩니다.`)) return;
+      if (!guard.discard()) return;
       fillChannel(id, 'view');
       pendingSave = {
         before: baseline, deleting: true, attempted: new Set(), action: 'delete',
@@ -1731,18 +1830,32 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       };
       await finishChannelSave();
     }
-    document.querySelector('#add-channel').addEventListener('click', () => resetChannelForm('new').catch(error => setStatus(error.message, true)));
+    document.querySelector('#add-channel').addEventListener('click', () => {
+      if (!guard.discard()) return;
+      viewMode('list');
+      resetChannelForm('new').catch(error => setStatus(error.message, true));
+    });
     closeChannelButton.addEventListener('click', () => {
+      if (!guard.discard()) return;
+      preview.close();
+      delete mainGrid.dataset.detail;
+      if (matchMedia('(max-width:900px)').matches) window.scrollTo(0,0);
       const previous = currentChannelId;
       const refresh = !!pendingSave;
       setChannelRoute('');
       selectPair();
       setOpsDetailPanelOpen(channelPanel, false);
+      currentChannelId = '';
+      renderChannels(loadedSources,loadedViews);
       const trigger = Array.from(channelBody.querySelectorAll('[data-view-channel]')).find(button => button.dataset.viewChannel === previous);
       (trigger || document.querySelector('#add-channel')).focus();
       if (refresh) loadAll().catch(error => setStatus(error.message, true));
     });
-    editSelectedButton.addEventListener('click', () => currentChannelId && fillChannel(currentChannelId, 'edit'));
+    editSelectedButton.addEventListener('click', () => {
+      if (!currentChannelId) return;
+      if (editorMode === 'view') fillChannel(currentChannelId,'edit');
+      channelForm.elements.displayName.focus();
+    });
     channelForm.elements.kind.addEventListener('change', updateKindFields);
     channelForm.addEventListener('input', cancelProbe);
     onvifProbeProfileSelect?.addEventListener('change', cancelProbe);
@@ -1756,16 +1869,51 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       setOnvifProbeDraftStatus('');
     });
     document.querySelector('#refresh').addEventListener('click', () => {
-      loadOnvifCredentialProviderStatus();
-      loadOnvifLiveImportPersistDecision();
-      loadAll().catch(error => setStatus(error.message, true));
+      refreshWorkspace().catch(error => setStatus(error.message, true));
     });
     document.querySelector('#channel-audit-refresh')?.addEventListener('click', () => renderOpsAuditTrail('channel-audit-list', 'channels'));
-    renderOpsAuditTrail('channel-audit-list', 'channels');
-    renderOnvifCredentialGate();
-    loadOnvifCredentialProviderStatus();
-    loadOnvifLiveImportPersistDecision();
-    loadAll().catch(error => setStatus(error.message, true));
+    steps.addEventListener('ready', () => {
+      guard = steps.editGuard(() => {
+        ++refreshGeneration;
+        ++diagnosticGeneration;
+        preview.close();
+        selectPair();
+        loadedSources = [];
+        loadedViews = [];
+        opsPrincipal = null;
+        channelForm.reset();
+        channelWorkspace.replaceChildren(steps);
+        showProgress({state:'denied',id:'—',viewId:'—'});
+      });
+      preview = steps.channelPreview(document.getElementById('channel-preview'),guard.check);
+      technical.append(...diagnosticSections);
+      steps.translateManagement(channelWorkspace,translateCamera);
+      filter.onchange = search.oninput = () => renderChannels(loadedSources,loadedViews);
+      document.getElementById('channel-audit').onclick = () => viewMode(historyPanel.hidden ? 'audit' : 'list');
+      document.getElementById('channel-diagnostics').onclick = () => viewMode(diagnosticView.hidden ? 'diagnostic' : 'list');
+      picker.onchange = displayDiagnostic;
+      channelForm.addEventListener('input', () => guard.changed());
+      channelForm.addEventListener('change', () => guard.changed());
+      channelForm.elements.file.onchange = () => { channelForm.elements.file.dataset.touched = 'true'; };
+      channelForm.elements.kind.addEventListener('change', () => {
+        if (channelForm.elements.kind.value === 'onvif') more.open = true;
+      });
+      document.addEventListener('click', event => {
+        const link = event.target.closest('a[href]');
+        if (!link || link.target || link.hasAttribute('download') || event.metaKey || event.ctrlKey) return;
+        if (!guard.discard()) event.preventDefault();
+      },true);
+      document.querySelector('form[action="/logout"]')?.addEventListener('submit',event=>{
+        if (!guard.discard()) event.preventDefault();
+      },true);
+      more.ontoggle = () => {
+        if (!more.open) return;
+        loadOnvifCredentialProviderStatus();
+        loadOnvifLiveImportPersistDecision();
+      };
+      renderOnvifCredentialGate();
+      refreshWorkspace().catch(reportRefreshError);
+    });
   </script>
 )OPSSOURCES";
 }

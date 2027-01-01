@@ -153,6 +153,7 @@ export class LiveSessionController {
   private ended = false;
   private cleanupPromise: Promise<unknown> | null = null;
   private readonly onChange: () => void;
+  private readonly onSessionCreated?: (viewId:string, sessionId:string) => void;
   private readonly onMetadata: (tileIndex: number) => void;
   private readonly getVideo: (tileIndex: number) => HTMLVideoElement | null;
   private readonly isEnglish: () => boolean;
@@ -162,6 +163,7 @@ export class LiveSessionController {
     initialViewIds: string[],
     hooks: {
       onChange: () => void;
+      onSessionCreated?: (viewId:string, sessionId:string) => void;
       onMetadata: (tileIndex: number) => void;
       getVideo: (tileIndex: number) => HTMLVideoElement | null;
       isEnglish: () => boolean;
@@ -169,6 +171,7 @@ export class LiveSessionController {
   ) {
     this.tiles = Array.from({ length: tileCount }, (_, i) => createInitialRuntime(i, initialViewIds[i] ?? ''));
     this.onChange = hooks.onChange;
+    this.onSessionCreated = hooks.onSessionCreated;
     this.onMetadata = hooks.onMetadata;
     this.getVideo = hooks.getVideo;
     this.isEnglish = hooks.isEnglish;
@@ -406,6 +409,8 @@ export class LiveSessionController {
       const payload = (await response.json().catch(() => ({}))) as { sessionId?: string; offer?: string };
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       createdSessionId = payload.sessionId ?? '';
+      // 선택을 취소한 뒤 도착한 세션도 편집 화면이 반환 여부를 확인할 수 있게 한다.
+      if (createdSessionId) this.onSessionCreated?.(view.viewId,createdSessionId);
       if (!createdSessionId || !payload.offer) {
         await deleteLiveSession(view.viewId, createdSessionId);
         throw new Error('invalid-offer');

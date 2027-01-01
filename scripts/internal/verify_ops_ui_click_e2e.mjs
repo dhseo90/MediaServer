@@ -472,6 +472,8 @@ async function runOpsClickFlow(browser, context) {
   await assertVisible(browser, "#channel-detail-panel", "채널 상세 패널");
   await assertText(browser, "#channel-editor-title", "채널", "채널 상세 제목");
   await clickSelector(browser, "#channel-close", "채널 상세 닫기");
+  await clickSelector(browser, "[data-view-channel]", "복제할 채널 선택");
+  await clickSelector(browser, "#channel-more > summary", "채널 추가 작업 열기");
   await clickSelector(browser, "[data-clone-channel]", "채널 복제");
   await assertText(browser, "#channel-editor-title", "채널 복제", "채널 복제 제목");
   await clickSelector(browser, "#channel-close", "채널 복제 닫기");
@@ -634,6 +636,7 @@ async function createFileChannelViaUi(browser, context) {
   await setTextValue(browser, '[name="displayName"]', `Source CRUD ${context.label} ${sourceId}`, "source CRUD displayName");
   await setTextValue(browser, '[name="rtspUrl"]', fixtureUrl, "source CRUD RTSP URL");
   await setTextValue(browser, '[name="site"]', "QA Site", "source CRUD site");
+  await clickSelector(browser, "#channel-more > summary", "그룹 설정 열기");
   await setTextValue(browser, '[name="group"]', "QA Group", "source CRUD group");
   await setTextValue(browser, '[name="floor"]', "1F", "source CRUD floor");
   await setTextValue(browser, '[name="zone"]', "North", "source CRUD zone");
@@ -653,6 +656,7 @@ async function updateFileChannelViaUi(browser, sourceId, context) {
   await clickSelector(browser, "#channel-edit-selected", "source CRUD edit");
   const updatedName = `Source CRUD Updated ${context.label} ${sourceId}`;
   await setTextValue(browser, '[name="displayName"]', updatedName, "source CRUD displayName update");
+  await clickSelector(browser, "#channel-more > summary", "구역 설정 열기");
   await setTextValue(browser, '[name="zone"]', "South", "source CRUD zone update");
   await clickSelector(browser, "#channel-save-selected", "source CRUD update save");
   await assertText(browser, "#status", "채널 저장 완료", "source CRUD update status");
@@ -664,6 +668,8 @@ async function updateFileChannelViaUi(browser, sourceId, context) {
 async function setChannelEnabledViaUi(browser, sourceId, enabled) {
   await navigatePath(browser, "/ops/sources");
   await assertReady(browser, "/ops/sources", '[data-testid="ops-sources-page"]');
+  await clickSelector(browser, attrEqualsSelector("data-view-channel",sourceId), "상태를 변경할 채널 선택");
+  await clickSelector(browser, "#channel-more > summary", "상태 작업 열기");
   const selector = attrEqualsSelector("data-toggle-channel", sourceId);
   await clickSelector(browser, selector, enabled ? "source CRUD enable" : "source CRUD disable");
   await assertText(browser, "#status", `상태 변경 완료: ${enabled ? '활성' : '비활성'}`, enabled ? "source CRUD enable status" : "source CRUD disable status");
@@ -674,6 +680,8 @@ async function setChannelEnabledViaUi(browser, sourceId, enabled) {
 async function deleteChannelViaUi(browser, sourceId) {
   await navigatePath(browser, "/ops/sources");
   await assertReady(browser, "/ops/sources", '[data-testid="ops-sources-page"]');
+  await clickSelector(browser, attrEqualsSelector("data-view-channel",sourceId), "삭제할 채널 선택");
+  await clickSelector(browser, "#channel-more > summary", "삭제 작업 열기");
   const selector = attrEqualsSelector("data-delete-channel", sourceId);
   await clickSelector(browser, selector, "source CRUD delete confirm");
   await assertText(browser, "#status", "삭제 확인", "source CRUD delete first status");
@@ -896,6 +904,7 @@ async function createExternalChannelViaUi(browser, context, spec) {
   await setTextValue(browser, '[name="displayName"]', displayName, `${spec.label} displayName`);
   await setTextValue(browser, spec.fieldSelector, locator, `${spec.label} locator`);
   await setTextValue(browser, '[name="site"]', "QA Site", `${spec.label} site`);
+  if (spec.kind !== "onvif") await clickSelector(browser, "#channel-more > summary", "세부 위치 열기");
   await setTextValue(browser, '[name="group"]', "QA Matrix", `${spec.label} group`);
   await setTextValue(browser, '[name="floor"]', "2F", `${spec.label} floor`);
   await setTextValue(browser, '[name="zone"]', spec.label, `${spec.label} zone`);
@@ -1021,6 +1030,8 @@ async function assertOpsAuditControls(browser, containerId, area, description, o
     await navigatePath(browser, options.ensureRoute);
     await assertReady(browser, options.ensureRoute, options.ensureRoute === "/ops/rules" ? '[data-testid="ops-rules-page"]' : '[data-testid="ops-sources-page"]');
   }
+  if (containerId === "channel-audit-list" && !await browser.evaluate("document.getElementById('channel-audit').getAttribute('aria-pressed') === 'true'"))
+    await clickSelector(browser, "#channel-audit", "채널 변경 이력 열기");
   const root = `#${containerId}`;
   const auditPayload = await requestJson(`/ops/api/audit?area=${encodeURIComponent(area)}&limit=1&offset=0`);
   if (auditPayload?.status !== "ops-audit") {

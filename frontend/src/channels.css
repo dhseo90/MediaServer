@@ -1,73 +1,53 @@
-/* 파일 용도: 채널 설정 진행과 이동 링크를 작은 화면에서도 읽을 수 있게 배치한다. */
-#channel-steps { scroll-margin-block-start: 7rem; }
-[data-channel-progress] {
-  padding: 1rem;
-  margin-block: .75rem 1rem;
-  border: 1px solid var(--color-border);
-  border-radius: .75rem;
-  background: var(--color-surface-raised);
-  overflow-wrap: anywhere;
-}
-[data-channel-progress] ol, .channel-next {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .5rem 1.5rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-[data-channel-progress] li { min-width: 0; }
-[data-channel-progress] strong { margin-inline-start: .4em; }
-[data-channel-progress] p { margin: .5rem 0; }
-.channel-next a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: inherit;
-  text-decoration: underline;
-  text-underline-offset: .2em;
-}
-.channel-next a:focus-visible, #channel-steps:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 3px;
+/* 파일 용도: 채널 목록과 선택한 영상, 편집 도구를 구분한다. */
+body.ops-shell .ops-channels-workspace :is(.manage-tools,#channel-form,.ops-channels-detail-grid) {margin:0;border-radius:0;background:none}
+body.ops-shell .ops-channels-workspace .manage-tools :is(#camera-search,#camera-filter) {width:auto;max-width:100%}
+body.ops-shell .ops-channels-workspace .manage-tools #camera-search {flex:1}
+.ops-channels-list-panel .table-wrap {border:none;border-radius:0;overflow:visible}
+.ops-channels-list-panel .manage-table th:first-child {width:26%}
+.ops-channels-list-panel .manage-table th:nth-child(2) {width:24%}
+.channel-name-stack strong {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.camera-health:before {content:"";display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;background:var(--vms-text-muted)}
+.camera-health[data-state=live]:before {background:var(--vms-status-live)}
+.camera-health[data-state=lost]:before {background:var(--vms-status-danger)}
+.camera-health[data-state=late]:before {background:var(--vms-status-warn)}
+#channel-preview {display:grid;position:relative;aspect-ratio:16/9;background:var(--vms-stage-bg);width:100%}
+#channel-preview video {width:100%;height:100%;object-fit:contain;position:absolute;inset:0}
+#channel-preview p {color:var(--vms-hud-text);z-index:1;text-align:center;align-self:center;margin:0}
+#channel-form,.ops-channels-detail-grid {display:grid;gap:12px;min-width:0}
+.camera-input {display:grid;grid-template-columns:minmax(100px,1fr) minmax(0,2fr);gap:10px;align-items:end}
+#channel-form .camera-public {border-top:1px solid var(--vms-border);padding-top:12px;color:var(--vms-text)}
+#channel-more .row {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-block:10px}
+#camera-actions {margin:4px 0 14px}
+#camera-actions .channel-stream-actions {width:auto;display:flex;gap:4px;flex-wrap:wrap}
+#channel-steps:empty,#channel-steps:has([data-state=draft]),#channel-validation:empty {display:none}
+#channel-steps {scroll-margin-top:70px}
+#channel-steps ol,.channel-next {display:flex;flex-wrap:wrap;gap:4px 12px;list-style:none;margin:0;padding:0;font-size:.8rem}
+#channel-steps p {margin:6px 0}
+#channel-steps [data-state=partial],#channel-steps [data-state=unknown] {border-left:2px solid var(--color-warning);padding-left:10px}
+#camera-technical > section,.ops-channels-audit-panel {padding:16px;border:0;box-shadow:none;background:transparent}
+#camera-technical .metric-grid {display:flex;flex-wrap:wrap;gap:16px}
+#camera-technical .metric-card {display:flex;gap:6px;padding:0;border:none;background:transparent}
+@media(max-width:500px){
+  .ops-channels-list-panel .manage-table td:nth-child(4){grid-area:1/2}
+  .ops-channels-list-panel .manage-table td:first-child{grid-column:1}
+  .ops-channels-list-panel .manage-table td:nth-child(5){grid-area:2/2}
+  .ops-channels-list-panel .manage-table td:nth-child(3){grid-area:3/1}
+  #channel-more .row {grid-template-columns:minmax(0,1fr)}
+  .ops-channels-workspace .manage-bar .manage-count {order:5}
+  .ops-channels-workspace .manage-bar {column-gap:4px}
 }
 
-.ops-channels-workspace,
-.ops-channels-main-grid,
-.ops-channels-main-grid > section {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-/* 여덟 열을 쓰는 목록은 상세를 열어도 전체 폭을 유지한다. */
-body.ops-shell .ops-channels-main-grid {
-  grid-template-columns: minmax(0, 1fr);
-}
-.ops-channels-main-grid .ops-channels-list-panel {
-  grid-column: 1 / -1;
-}
-.ops-channels-detail-panel :is(input, select, textarea) {
-  min-width: 0;
-  max-width: 100%;
-}
-#channel-steps button { margin: .25rem .5rem .25rem 0; }
-
-.channel-table .channel-col-id { width: 82px; }
-.channel-table .channel-id-cell .table-identity-pill { white-space: nowrap; }
-/* 카드에서 표로 바뀌는 폭에서도 입력 경로를 읽을 공간을 남긴다. */
-.channel-table .channel-col-name { width: 15%; }
-.channel-table .channel-col-kind { width: 10%; }
-.channel-table .channel-col-status { width: 10%; }
-.channel-table .channel-col-live-url,
-.channel-table .channel-col-va-url { width: 14%; }
-.channel-table .channel-col-actions { width: 15%; }
-@media (min-width: 1041px) and (max-width: 1280px) {
-  .channel-table .channel-stream-actions,
-  .channel-table .channel-row-actions { grid-template-columns: minmax(0, 1fr); }
-}
-.channel-table .channel-name-stack strong { word-break: normal; }
-body.ops-shell #channel-detail-panel,
-#channel-steps,
-#channel-save-selected,
-.channel-next a {
-  scroll-margin-block-start: 10rem;
-}
+.management .camera-auto {display:flex;gap:6px;align-items:center;white-space:nowrap;font-size:.82rem}
+body.ops-shell .management input[type=checkbox] {width:18px;height:18px;min-height:0;min-width:0;margin:0;flex:none;padding:0;accent-color:var(--vms-accent)}
+#camera-actions.ops-context-actions-menu {display:flex;position:static;min-width:0;background:none;border:0;box-shadow:none;padding:0}
+#channel-more:not([open]) > :not(summary) {display:none!important}
+#channel-validation:not(.error):not([data-state=error]) {min-height:0}
+#channel-validation[hidden] {display:none}
+#channel-form .camera-public {flex-direction:row-reverse;justify-content:space-between}
+#channel-preview[hidden] {display:none}
+#channel-editor-mode:empty {display:none}
+#channel-editor-id {color:var(--vms-text-muted)}
+.management .manage-table .camera-enabled {font-size:.76rem;color:var(--vms-text-muted);margin-inline-start:6px}
+@media(max-width:500px){.ops-channels-workspace .manage-bar .manage-count {order:0}
+  body.ops-shell .ops-channels-workspace .manage-bar button {padding-inline:5px}
+  .ops-channels-workspace #refresh {height:32px;width:30px}}

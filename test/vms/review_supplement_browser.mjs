@@ -915,7 +915,7 @@ export async function observeSupplement(browser,handle,isolate,dir,input,eventPo
     await open(operator,base,'/ops/sources');
     await operator.getByTestId('ops-sources-page').waitFor();
     const channel = operator.locator('tr').filter({has:operator.locator('[data-view-channel="9001"]')});
-    const status = await visible(channel.locator('.channel-status-actions .chip'));
+    const status = await visible(channel.locator('.camera-enabled'));
     assert.match(status.trim(),/^(활성|Enabled|Active)$/);
     const source = one((await (await request(operator,'/ops/api/sources')).json()).sources,s => s.sourceId === '9001');
     assert.equal(source.enabled,true);

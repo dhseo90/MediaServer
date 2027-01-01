@@ -749,37 +749,11 @@ std::string ProductUiCss() {
     body.ops-shell .ops-site-export-handoff-bundle-workspace .ops-site-export-handoff-bundle-list {
       min-width: 0;
     }
-    body.ops-shell .ops-channels-workspace {
-      display: grid;
-      gap: var(--space-4);
-    }
-    body.ops-shell .ops-channels-main-grid {
-      display: grid;
-      grid-template-columns: minmax(0, 1.08fr) minmax(320px, 0.92fr);
-      gap: var(--space-3);
-      align-items: start;
-    }
-    body.ops-shell .ops-channels-list-panel,
-    body.ops-shell .ops-channels-detail-panel,
-    body.ops-shell .ops-channels-audit-panel {
-      min-width: 0;
-    }
-    body.ops-shell .ops-channels-detail-panel {
-      scroll-margin-top: 96px;
-    }
+    body.ops-shell .ops-channels-workspace,
+    body.ops-shell .ops-channels-main-grid,
     body.ops-shell .ops-channels-detail-grid,
-    body.ops-shell .ops-channels-input-grid {
-      display: grid;
-      gap: var(--space-3);
-      min-width: 0;
-    }
-    body.ops-shell .ops-channels-detail-grid {
-      padding: var(--space-3);
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-md);
-      background: var(--color-surface-subtle);
-    }
-    body.ops-shell .ops-channels-input-grid [data-channel-input-group] {
+    body.ops-shell .ops-channels-input-grid,
+    body.ops-shell .ops-channels-audit-panel {
       min-width: 0;
     }
     body.ops-shell .ops-users-access-workspace {
@@ -4672,7 +4646,6 @@ std::string ProductUiCss() {
       min-width: 0;
     }
     .ops-rule-row-actions.ops-context-row-actions,
-    .channel-row-actions.ops-context-row-actions,
     .user-row-actions.ops-context-row-actions {
       display: grid;
       grid-template-columns: none;
@@ -4690,51 +4663,6 @@ std::string ProductUiCss() {
       font-size: 11px;
       white-space: nowrap;
     }
-    .channel-table {
-      table-layout: fixed;
-    }
-    .channel-table th,
-    .channel-table td {
-      white-space: normal;
-      overflow-wrap: anywhere;
-      word-break: break-word;
-    }
-    .channel-col-id { width: 58px; }
-    .channel-col-name { width: 18%; }
-    .channel-col-kind { width: 130px; }
-    .channel-col-status { width: 112px; }
-    .channel-col-input { width: auto; }
-    .channel-col-live-url,
-    .channel-col-va-url { width: 172px; }
-    .channel-col-actions { width: 150px; }
-    .channel-id-cell,
-    .channel-name-stack,
-    .channel-kind-cell,
-    .channel-input-stack {
-      min-width: 0;
-      max-width: 100%;
-      overflow-wrap: anywhere;
-      word-break: break-word;
-    }
-    .channel-name-stack {
-      display: grid;
-      gap: 3px;
-    }
-    .channel-name-stack strong,
-    .channel-name-stack span {
-      min-width: 0;
-      overflow-wrap: anywhere;
-    }
-    .channel-name-stack span {
-      color: var(--muted);
-      font-size: 12px;
-      font-weight: 800;
-    }
-    .channel-status-actions {
-      display: grid;
-      justify-items: start;
-      gap: var(--space-2);
-    }
     .channel-stream-actions {
       display: grid;
       width: 100%;
@@ -4747,16 +4675,6 @@ std::string ProductUiCss() {
       font-size: 11px;
       font-weight: 850;
     }
-    .channel-row-actions {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: var(--space-2);
-    }
-    .channel-row-actions button {
-      width: 100%;
-      min-width: 0;
-    }
-    .channel-row-actions.ops-context-row-actions button,
     .user-row-actions.ops-context-row-actions button {
       width: 100%;
       min-width: 0;
@@ -4764,8 +4682,6 @@ std::string ProductUiCss() {
     .ops-rule-row-actions.ops-context-row-actions button,
     .ops-rule-row-actions.ops-context-row-actions .ops-context-actions,
     .ops-rule-row-actions.ops-context-row-actions .ops-context-actions > summary,
-    .channel-row-actions.ops-context-row-actions .ops-context-actions,
-    .channel-row-actions.ops-context-row-actions .ops-context-actions > summary,
     .user-row-actions.ops-context-row-actions .ops-context-actions,
     .user-row-actions.ops-context-row-actions .ops-context-actions > summary {
       width: 100%;
@@ -4927,7 +4843,6 @@ std::string ProductUiCss() {
       body.ops-shell .ops-command-workspace .ops-command-workspace-detail-grid,
       body.ops-shell .ops-action-control-workspace .ops-action-control-grid,
       body.ops-shell .ops-action-outcome-observer .ops-action-outcome-grid,
-      body.ops-shell .ops-channels-main-grid,
       body.ops-shell .ops-users-access-grid,
       body.ops-shell .ops-vlm-containment-grid,
       body.ops-shell .rules-workspace-readiness-grid,
@@ -4944,7 +4859,6 @@ std::string ProductUiCss() {
       }
       body.ops-shell .ops-workspace-hero .actions,
       body.ops-shell .ops-workspace .actions,
-      body.ops-shell .ops-channels-workspace .actions,
       body.ops-shell .ops-users-access-workspace .actions,
       body.ops-shell .ops-vlm-containment-workspace .actions,
       body.ops-shell .incident-timeline-controls,
@@ -4957,7 +4871,6 @@ std::string ProductUiCss() {
       }
       body.ops-shell .ops-workspace-hero .actions > *,
       body.ops-shell .ops-workspace .actions > *,
-      body.ops-shell .ops-channels-workspace .actions > *,
       body.ops-shell .ops-users-access-workspace .actions > *,
       body.ops-shell .ops-vlm-containment-workspace .actions > *,
       body.ops-shell .incident-timeline-controls > *,
@@ -5270,7 +5183,6 @@ std::string ProductUiCss() {
       }
     }
     @media (max-width: 1180px) {
-      body.ops-shell .ops-channels-main-grid,
       body.ops-shell .ops-users-access-grid {
         grid-template-columns: minmax(0, 1fr);
       }
@@ -5331,36 +5243,6 @@ std::string ProductUiCss() {
       }
       .ops-responsive-table .table-actions {
         justify-content: flex-start;
-      }
-      .channel-table,
-      .channel-table tbody,
-      .channel-table tr,
-      .channel-table td {
-        display: block;
-        width: 100%;
-      }
-      .channel-table {
-        table-layout: auto;
-      }
-      .channel-table colgroup,
-      .channel-table thead {
-        display: none;
-      }
-      .channel-table tr {
-        padding: var(--space-2) 0;
-        border-bottom: 1px solid var(--color-table-border);
-      }
-      .channel-table tr:last-child {
-        border-bottom: 0;
-      }
-      .channel-table td {
-        display: grid;
-        grid-template-columns: minmax(108px, 28%) minmax(0, 1fr);
-      }
-      .channel-status-actions,
-      .channel-stream-actions,
-      .channel-row-actions {
-        min-width: 0;
       }
     }
     @media (max-width: 1040px) {
@@ -5543,7 +5425,6 @@ std::string ProductUiCss() {
       }
       .ops-context-row-actions,
       .ops-rule-row-actions.ops-context-row-actions,
-      .channel-row-actions.ops-context-row-actions,
       .user-row-actions.ops-context-row-actions {
         display: grid;
         grid-template-columns: 1fr;

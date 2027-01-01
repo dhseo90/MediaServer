@@ -1,0 +1,72 @@
+/* 파일 용도: 운영 편집 화면에서 제목과 목록, 상세를 구분선으로 나눈다. */
+.product-page:has(> .management) {width:100%;max-width:none;padding-block:0}
+body.ops-shell .product-page > #vms-main-content.management {
+  display:block;width:100%;max-width:none;min-width:0;border:0;padding:0;margin:0;
+  background:var(--vms-bg);border-radius:0;overflow-wrap:anywhere;font-size:.875rem;
+}
+#vms-main-content.management [hidden] {display:none!important}
+.management .manage-bar,.management .manage-tools,.management .manage-actions {
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+}
+.management .manage-bar,.management .manage-tools {
+  padding:9px 16px;border-bottom:1px solid var(--vms-border);min-height:52px;
+}
+.management .manage-bar h2 {font-size:1rem;line-height:1.4;margin:0;white-space:nowrap}
+.management .manage-count,.management small {font-size:.8rem;color:var(--vms-text-muted)}
+.management .push {margin-inline-start:auto}
+body.ops-shell .management :is(button,.manage-btn,summary){
+  min-width:0;min-height:34px;margin-block:0;padding:6px 10px;font-size:.84rem;
+  border-radius:4px;box-shadow:none;cursor:pointer;line-height:1.35;
+}
+body.ops-shell .management button:not(.button-primary,.danger),.management .manage-btn {
+  background:transparent;color:var(--vms-text);border:1px solid var(--vms-border);
+}
+body.ops-shell .management button:hover:not(:disabled,.button-primary,.danger){
+  background:var(--vms-panel-hover);
+}
+body.ops-shell .management button.button-primary {background:var(--vms-accent);color:var(--vms-accent-text);border:1px solid transparent}
+body.ops-shell .management :is(input,select,textarea):not([type=checkbox],[type=radio],[type=range],[type=color]) {
+  width:100%;min-width:0;max-width:100%;min-height:35px;height:auto;border-radius:4px;
+  padding:7px 9px;color:var(--vms-text);background:var(--vms-input-bg);border:1px solid var(--vms-input-border);
+  font:inherit;font-size:.88rem;line-height:1.35;margin:0;
+}
+.management .manage-split {display:grid;grid-template-columns:minmax(0,1fr) 430px;gap:0;align-items:stretch}
+.management .manage-split > * {min-width:0;padding:0;margin:0;border:0;border-radius:0;background:transparent}
+.management .manage-split > .manage-detail {border-left:1px solid var(--vms-border);background:var(--vms-panel)}
+.management .manage-fields {display:grid;gap:12px;min-width:0;padding:14px 16px}
+.management .manage-fields label {min-width:0;display:grid;gap:5px;color:var(--vms-text-muted);font-size:.82rem;margin:0}
+.management .manage-fields label:has([type=checkbox]) {display:flex;align-items:center;gap:10px}
+.management .manage-fields :is(input,select):disabled {opacity:.84}
+.management .manage-fields details {border-block-start:1px solid var(--vms-border);padding-block:4px}
+.management .manage-fields summary {padding-inline:0;cursor:pointer}
+.management .manage-table {width:100%;border-collapse:collapse;table-layout:fixed;margin:0}
+.management .manage-table :is(td,th) {border:0;border-bottom:1px solid var(--vms-border);padding:12px 15px;text-align:left;font-size:.86rem}
+.management .manage-table th {background:var(--vms-panel);color:var(--vms-text-muted);font-size:.78rem;font-weight:500}
+.management .manage-table tr:has(button) {cursor:pointer}
+.management .manage-table tbody tr:hover {background:var(--vms-panel-hover)}
+.management .manage-table tr[aria-selected=true]{background:var(--vms-accent-soft);border-inline-start:3px solid var(--vms-accent)}
+body.ops-shell .management .manage-table td button:not(.danger,.button-primary) {
+  display:block;text-align:left;padding:0;min-height:24px;border:0;width:100%;font-weight:600
+}
+.management .manage-empty {padding:32px 16px;text-align:center;color:var(--vms-text-muted)}
+.management .mobile-back {display:none}
+@media(min-width:901px){
+  .management .manage-split {height:calc(100dvh - var(--console-header-height,56px) - 56px);min-height:400px}
+  .management .manage-split > * {overflow:auto;overscroll-behavior:contain}
+  .management .manage-split > :only-child,.management .manage-split > :has(+.manage-detail[hidden]) {grid-column:1/-1}
+}
+@media(max-width:900px){
+  .management .manage-split {display:block}
+  .management .manage-split > .manage-detail {border-left:0}
+  .management .manage-split[data-detail] > :first-child,.management .manage-split:not([data-detail]) > .manage-detail {display:none}
+  .management .mobile-back {display:inline-flex}
+  .management .manage-bar,.management .manage-tools {gap:6px;padding:8px 10px}
+  body.ops-shell .management .manage-bar button {font-size:.8rem;padding:5px 7px}
+  .management .manage-table :is(td,th) {padding:10px}
+}
+@media(max-width:500px){
+  .management .manage-table thead {display:none}
+  .management .manage-table tr {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 9px;border-bottom:1px solid var(--vms-border);padding:12px}
+  .management .manage-table td {padding:0;border:0;font-size:.82rem;min-width:0}
+  .management .manage-table td:first-child {grid-column:1/-1}
+}
