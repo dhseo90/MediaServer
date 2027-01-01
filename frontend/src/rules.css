@@ -52,3 +52,109 @@ body.ops-shell .rules-workspace .ops-category-check input[type="checkbox"] {
   /* 점 수와 방향은 영상 위 상태 칸에 남기고 편집점과 화살표를 가리지 않는다. */
   .ops-geometry-badge { display: none; }
 }
+
+/* 왼쪽의 목록은 유지하고 영상과 편집 필드를 같은 폼 안에서 나눈다. */
+#vms-main-content.rules-workspace .manage-split {
+  grid-template-columns:clamp(222px,19vw,300px) minmax(0,1fr);
+}
+#vms-main-content.rules-workspace .rule-list {grid-column:1;border-right:1px solid var(--vms-border)}
+.rules-workspace .rule-tools {display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.rules-workspace .rule-tools > details[open] {
+  position:absolute;top:var(--console-header-height,56px);right:0;max-width:min(710px,100%);
+  width:100%;max-height:calc(100dvh - 80px);overflow:auto;z-index:12;padding:12px 18px;
+  background:var(--vms-panel);border:1px solid var(--vms-border)
+}
+.rules-workspace .rule-tools > details[open] > summary {color:var(--vms-accent);margin-block-end:8px}
+#vms-main-content.rules-workspace :is(.section-card,.metric-card,.rules-prereq-card,.ops-geometry-status-card,.ops-template-settings,
+  .ops-selection-review,.ops-rule-review-item,.chip,.ops-rule-review-loop,.ops-category-section,.ops-detail-panel){
+  background:none;box-shadow:none;border:0;min-width:0;margin:0;padding:0;border-radius:0
+}
+#vms-main-content.rules-workspace :is(.row,.toolbar,.actions,.ops-category-section,form,fieldset,label,details,.manage-fields){
+  min-width:0;max-width:100%;box-sizing:border-box
+}
+#vms-main-content.rules-workspace .rule-tools :is(.section-card,.rules-prereq-card) {
+  border-top:1px solid var(--vms-border);padding-block:12px
+}
+#vms-main-content.rules-workspace .rule-tools .rules-prereq-grid {grid-template-columns:minmax(0,1fr)}
+#vms-main-content.rules-workspace .rule-list td {padding:11px 14px}
+#vms-main-content.rules-workspace .rule-pick {font-size:.92rem;line-height:1.6;white-space:normal;overflow-wrap:anywhere}
+.rules-workspace .rule-pick small {display:block;font-weight:400}
+#vms-main-content.rules-workspace .rule-more summary {
+  font-size:.76rem;min-height:24px;padding:3px 0;color:var(--vms-text-muted)
+}
+.rules-workspace .rule-more > div {border-top:1px solid var(--vms-border);padding-block:6px;display:grid;gap:5px}
+#vms-main-content.rules-workspace .rule-tab {border:none;background:none;color:var(--vms-text-muted)}
+#vms-main-content.rules-workspace .rule-tab[aria-pressed=true] {color:var(--vms-accent);border-radius:0;border-bottom:2px solid currentColor}
+#opsRulesDetailPanel .rule-editor {justify-content:space-between;background:var(--vms-panel)}
+#opsRulesDetailPanel .rule-editor > div:first-child {display:flex;align-items:center;gap:12px}
+#opsRulesDetailPanel .rule-editor h3 {margin:0;font-size:1rem}
+#opsRulesDetailPanel .rule-impact {flex-basis:100%;color:var(--vms-warning,var(--color-warning));max-height:120px;overflow:auto}
+#opsRulesDetailPanel > details {border-top:1px solid var(--vms-border);padding:8px 16px}
+#opsRulesDetailPanel > form {display:grid;margin:0;padding:16px;gap:14px}
+#opsRulesDetailPanel #opsVaRuleForm {grid-template-columns:minmax(0,1fr) clamp(280px,23vw,340px);padding:0;gap:0}
+#opsRulesDetailPanel .ops-va-stage-settings {padding:14px 16px;align-self:start}
+#opsRulesDetailPanel .ops-va-stage-settings > div:first-child,
+#opsRulesDetailPanel #opsVaRulePreviewSummary {display:none}
+#opsRulesDetailPanel .ops-rule-preview-stage {border:0;border-radius:0;background:black}
+#opsRulesDetailPanel .ops-va-stage-panel {gap:10px}
+#opsRulesDetailPanel .ops-geometry-status-grid {display:flex;gap:14px;flex-wrap:wrap;order:0}
+#opsRulesDetailPanel .ops-geometry-status-card {display:flex;gap:6px;align-items:center}
+#opsRulesDetailPanel .ops-geometry-status-card :is(span,strong) {font-size:.78rem}
+#opsRulesDetailPanel .ops-geometry-toolbar {flex-wrap:wrap}
+#opsRulesDetailPanel .manage-fields {align-content:start;border-left:1px solid var(--vms-border);background:var(--vms-panel)}
+#opsRulesDetailPanel .manage-fields :is(.row,.rule-condition,.rule-references) {display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+#opsRulesDetailPanel .manage-fields label {min-width:0}
+#opsRulesDetailPanel .rule-ref {display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px;align-items:end}
+#opsRulesDetailPanel .rule-ref button {padding-inline:6px;font-size:.78rem}
+#opsRulesDetailPanel .rule-alert,#vms-main-content.rules-workspace .rule-alert,
+#opsRulesDetailPanel .rule-condition [role=alert] {color:var(--color-danger)}
+#opsRulesDetailPanel small:empty {display:none}
+#rule-targets {padding:0;margin:0;border:0;font-size:.82rem;color:var(--vms-text-muted)}
+#rule-targets [data-target-choices] {display:flex;flex-wrap:wrap;gap:10px;padding-top:5px}
+#opsRulesDetailPanel .rule-condition input[type=checkbox] {width:auto}
+@media(max-width:900px){
+  .rules-workspace .rule-tools.push {margin-left:0}
+  #opsRulesDetailPanel #opsVaRuleForm {display:block}
+  #opsRulesDetailPanel .manage-fields {border-left:none}
+  #opsRulesDetailPanel .ops-va-stage-settings {padding:10px}
+  #opsRulesDetailPanel .row {display:grid;grid-template-columns:minmax(0,1fr)}
+  #vms-main-content.rules-workspace .rule-list tr {display:table-row}
+  .rules-workspace .manage-split > .manage-empty {display:none}
+
+}
+
+#vms-main-content.rules-workspace .rules-workspace-readiness-grid,
+#vms-main-content.rules-workspace .rules-workspace-assist-grid {display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+#vms-main-content.rules-workspace .rule-editor,
+#vms-main-content.rules-workspace .ops-va-stage-settings {padding:12px 16px}
+#vms-main-content.rules-workspace .table-identity-pill {background:none;border:none;font-size:.76rem;padding:0;color:var(--vms-text-muted);float:right}
+#vms-main-content.rules-workspace .rule-more > summary {display:list-item;width:max-content}
+#vms-main-content.rules-workspace .rule-editor .actions,
+#vms-main-content.rules-workspace .ops-va-stage-panel .actions {
+  display:flex;flex-flow:row wrap;align-items:center;gap:5px;width:auto
+}
+#vms-main-content.rules-workspace :is(.actions,.manage-bar) button {width:auto;flex:none}
+#vms-main-content.rules-workspace .rule-list td,.rules-workspace .rule-more {overflow-wrap:anywhere;white-space:normal}
+#vms-main-content.rules-workspace .rule-list .rule-more .ops-row-actions {flex-wrap:wrap;display:flex}
+#vms-main-content.rules-workspace .manage-fields .rule-ref button {width:auto}
+#vms-main-content.rules-workspace .rule-alert {color:var(--vms-text-muted)}
+#vms-main-content.rules-workspace .manage-bar {gap:7px}
+@media(max-width:900px){
+  #vms-main-content.rules-workspace .rule-tools {order:6;gap:0;flex-basis:100%;justify-content:space-between}
+  #vms-main-content.rules-workspace .rule-tools summary {font-size:.78rem;padding:3px;min-height:26px}
+  #vms-main-content.rules-workspace .rule-editor {padding:6px 10px}
+  #vms-main-content.rules-workspace .rule-tab {padding:4px}
+  #vms-main-content.rules-workspace .ops-va-stage-settings {padding:10px}
+  #vms-main-content.rules-workspace .manage-bar h2 {display:none}
+  #vms-main-content.rules-workspace .manage-bar button:is(.button-primary:not(.rule-tab)) {margin-left:auto}
+}
+
+#vms-main-content.rules-workspace .rule-list .rule-detail {
+  display:inline-block;width:auto;color:var(--vms-text-muted);font-size:.76rem;font-weight:400;margin-right:14px
+}
+#vms-main-content.rules-workspace .rule-more:not([open]) {display:inline-block}
+#vms-main-content.rules-workspace .rule-more[open] {display:block}
+#vms-main-content.rules-workspace #opsRulesStatus {padding:6px 16px}
+#vms-main-content.rules-workspace [data-rule-save-progress][data-state=idle] {
+  border:none;background:none;font-size:.78rem;color:var(--vms-text-muted);padding:4px 16px
+}

@@ -21,7 +21,7 @@ function NavigationLabel({ ko, en }: { ko: string; en: string }) {
 
 mountSkipLink('ops');
 const editorHeader=document.querySelector<HTMLElement>('header.app-chrome');
-if (editorHeader && location.pathname==='/ops/sources') editorHeader.dataset.console=location.pathname;
+if (editorHeader && ['/ops/sources','/ops/rules'].includes(location.pathname)) editorHeader.dataset.console=location.pathname;
 mountNavigation();
 mountOpsSummary();
 mountOpsLive();

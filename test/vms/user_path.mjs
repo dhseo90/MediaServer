@@ -706,6 +706,10 @@ function notebook(log,page,base){
       await page.locator(target).click();
     }
     const control=page.locator(sel).nth(nth);
+    if(new URL(page.url()).pathname==='/ops/rules' && await control.count()){
+      const summaries=control.locator('xpath=ancestor::details[not(@open)]/summary');
+      for(let i=await summaries.count();i>0;i--)await summaries.first().click();
+    }
     if(new URL(page.url()).pathname==='/ops/sources' && await control.locator('xpath=ancestor::details[@id="channel-more" and not(@open)]').count())
       await reveal(control,sel);
     if(op==='click'&&/liveAllStop|liveSaveLayoutPreference|delete-channel|toggle-channel|user-set-enabled|data-user-action|data-user-reset-password|data-ops-rule-action|data-delete-rule|data-clone-channel|data-request-|data-invite-/.test(sel))

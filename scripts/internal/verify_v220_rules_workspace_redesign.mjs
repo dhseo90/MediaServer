@@ -8,7 +8,8 @@ const checks = [];
 const read = (path) => fs.readFileSync(path, 'utf8');
 const source = readWebRtcHttpServerBundle(read) +
   read('src/ingress/product_ui_server_pages.cpp');
-const css = read('src/ingress/product_ui_css.cpp');
+const css = read('frontend/src/rules.css');
+const workspace = read('frontend/src/rule-workspace.ts');
 const inventory = read('docs/project-feature-test-inventory.md');
 const stream = read('docs/stream-verification.md');
 const docs = read('docs/product-shell-component-examples.md');
@@ -34,7 +35,7 @@ check(
 );
 check(
   'rules route groups catalog and detail areas',
-  source.includes('rules-workspace-catalog-grid') &&
+  workspace.includes("element('div','rule-list')") && workspace.includes('split.append(list,panel,prompt)') &&
     source.includes('rules-workspace-detail-panel')
 );
 check(
@@ -56,8 +57,10 @@ check(
   [
     '.rules-workspace-readiness-grid',
     '.rules-workspace-assist-grid',
-    '.rules-workspace-catalog-grid',
-    '.rules-workspace-detail-panel',
+    '.rule-list',
+    '#opsRulesDetailPanel',
+    '.manage-split',
+    '@media(max-width:900px)',
     '@media (max-width: 760px)',
   ].every((needle) => css.includes(needle))
 );

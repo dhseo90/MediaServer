@@ -6644,7 +6644,9 @@ void AppendOpsShellScript(std::ostringstream& out,
         if (detailMode === 'new') return `${label} 추가`;
         return label;
       }
+      const ruleBoard = () => document.querySelector('.rules-workspace')?.board;
       function setOpsRulesEditorModeButtons(mode) {
+        ruleBoard()?.mode(mode);
         const buttons = [
           ['va-rule', document.getElementById('opsAddVaRuleBtn')],
           ['event-rule', document.getElementById('opsAddEventRuleBtn')],
@@ -7262,6 +7264,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         opsEventRuleApplyPresetToInputs(state.presetId);
         opsRulesSetSelectedCategories('opsEventRuleClassChecks', state.classes, 'opsEventRuleClassesSummary', '객체를 선택하세요.');
         opsRulesUpdateReviewLoop();
+        ruleBoard()?.dirty();
         opsRulesEditorStatus('시나리오 빌더 초안을 이벤트 템플릿 폼에 적용했습니다. 저장 전 채널 영상 기준으로 geometry와 숫자 조건을 확인하세요.', false);
         document.getElementById('opsRulesDetailPanel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
@@ -7412,6 +7415,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         setOpsVlmRuleDraftInputValue('opsEventRuleCooldownInput', draft.cooldownMs);
         setOpsVlmRuleDraftInputValue('opsEventRuleZoneThresholdInput', draft.occupancyThreshold ?? draft.minOccupancy);
         setOpsVlmRuleDraftInputValue('opsEventRuleZoneDwellInput', draft.minDwellTimeMs ?? draft.minDurationMs);
+        ruleBoard()?.dirty();
         opsRulesEditorStatus(`VLM 후보 ${candidate.eventId || candidate.candidateId || '-'}를 이벤트 템플릿 draft에 반영했습니다. 저장은 운영자가 수동으로 실행해야 합니다.`, false);
         document.getElementById('opsRulesDetailPanel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
@@ -8029,6 +8033,8 @@ void AppendOpsShellScript(std::ostringstream& out,
           button.onclick = (event) => {
             event.preventDefault();
             opsRulesApplyCategoryPreset(prefix, preset);
+            ruleBoard()?.dirty();
+            opsRulesUpdateReviewLoop();
           };
         });
       }
@@ -8347,6 +8353,8 @@ void AppendOpsShellScript(std::ostringstream& out,
         return '양방향';
       }
       function opsRulesCurrentLineDirection() {
+        const control = document.getElementById('rule-direction');
+        if (control && !control.parentElement.hidden && control.value) return control.value;
         const templateId = String(document.getElementById('opsVaRuleTemplateSeedSelect')?.value || opsRulesCurrentRecord?.item?.templateStart?.ruleId || '').trim();
         const template = templateId ? findOpsEventTemplateById(templateId) : null;
         const current = opsRulesCurrentRecord?.item;
@@ -8774,11 +8782,11 @@ void AppendOpsShellScript(std::ostringstream& out,
           updateOpsVaRulePreviewUi();
         }
       }
-      function opsRulesFillVaRuleForm(item, detailMode) {
+      function opsRulesFillVaRuleForm(item, detailMode, restoring = false) {
         const form = document.getElementById('opsVaRuleForm');
         if (!form) return;
         const analysis = item?.analysis || {};
-        const requested = detailMode === 'new' ? opsHashParams().get('channel') : '';
+        const requested = !restoring && detailMode === 'new' ? opsHashParams().get('channel') : '';
         const channel = requested ? opsRulesFindChannelById(requested) : opsRulesFindChannelForVaRule(item);
         const templateMeta = opsVaRuleStartMeta(item);
         const templateRuleId = templateMeta.templateRuleId;
@@ -9008,7 +9016,8 @@ void AppendOpsShellScript(std::ostringstream& out,
       function opsRulesReadVaRuleForm(baseRecord = {}, forcedId = '') {
         const selectedTemplateId = String(document.getElementById('opsVaRuleTemplateSeedSelect')?.value || '').trim();
         const templateBase = selectedTemplateId ? opsRulesClone(findOpsEventTemplateById(selectedTemplateId)) : null;
-        const base = templateBase || opsRulesClone(baseRecord);
+        const sameTemplate = selectedTemplateId && selectedTemplateId === opsVaRuleStartMeta(baseRecord).templateRuleId;
+        const base = sameTemplate && baseRecord.event ? opsRulesClone(baseRecord) : templateBase || opsRulesClone(baseRecord);
         const id = String(forcedId || document.getElementById('opsVaRuleIdInput')?.value || '').trim();
         const channel = opsRulesFindChannelById(document.getElementById('opsVaRuleChannelSelect')?.value || '');
         const geometryType = String(document.getElementById('opsVaRuleGeometryKindText')?.value || '영역') === '라인' ? 'line' : 'polygon';
@@ -9208,6 +9217,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           const forcedId = String(document.getElementById('opsVaRuleIdInput')?.value || '').trim() || opsRulesNextNumericId(opsCatalogVaRules, 1);
           setOpsGeneratedId('opsVaRuleIdInput', 'opsVaRuleIdDisplay', forcedId);
           const { payload, channel } = opsRulesReadVaRuleForm(current, forcedId);
+          ruleBoard()?.apply(payload);
           const payloadTemplateId = String(payload?.templateStart?.ruleId || '').trim();
           const geometryPoints = Array.isArray(payload?.event?.region?.points) ? payload.event.region.points : [];
           const isLine = String(payload?.event?.region?.type || '') === 'line';
@@ -9269,6 +9279,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           opsRuleProgress('retry');
           return;
         }
+        if (!saved && !ruleBoard()?.leave(detailMode)) return;
         if (!saved) opsRuleProgress('idle');
         stopOpsVaRulePreview({ preserveView: false }).catch(() => {});
         try {
@@ -9285,7 +9296,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           setOpsRulesComposer(mode, detailMode, item.id || recordId);
           renderOpsScenarioBuilder();
           opsRulesEditorStatus('', false);
-          document.getElementById('opsRulesDetailPanel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          ruleBoard()?.show(opsRulesCurrentRecord);
           return true;
         } catch (error) {
           if (saved) throw error;
@@ -9296,6 +9307,7 @@ void AppendOpsShellScript(std::ostringstream& out,
       async function openOpsVaRuleCreateWhenReady() {
         const readiness = opsRulesVaRuleReadiness();
         if (!readiness.ready) {
+          ruleBoard()?.missing(readiness.missing);
           opsRulesEditorStatus(readiness.message, true);
           showToast(readiness.message, true);
           document.getElementById('opsRulesPrereqSummary')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -9307,7 +9319,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         if (ruleSaving || pendingRuleSave) return;
         const nextMode = opsRulesModeConfig(mode) ? mode : 'va-rule';
         if (opsRulesDetailMode !== 'closed' && opsRulesActiveMode !== nextMode) {
-          await closeOpsRulesEditor();
+          if (!await closeOpsRulesEditor()) return;
         }
         setOpsRulesCatalogVisibility(nextMode);
         setOpsRulesEditorModeButtons(nextMode);
@@ -9323,11 +9335,13 @@ void AppendOpsShellScript(std::ostringstream& out,
         opsRulesEditorStatus('', false);
       }
       async function closeOpsRulesEditor() {
-        if (ruleSaving) return;
+        if (ruleSaving || !ruleBoard()?.leave('closed')) return false;
         pendingRuleSave = null;
         opsRuleProgress('idle');
         resetOpsRulesEditorState();
+        ruleBoard()?.show(null);
         await stopOpsVaRulePreview({ preserveView: false }).catch(() => {});
+        return true;
       }
       function wireOpsRulesShellClose() {
         return;
@@ -9364,7 +9378,9 @@ void AppendOpsShellScript(std::ostringstream& out,
       async function persistOpsRule(path, key, collection, audit, payload, current, channel) {
         const id = String(payload.id);
         const before = opsRulesCurrentRecord.detailMode === 'new' ? null : current;
-        const previous = opsSavedRule((await requestJson('/ops/api/rules/catalog'))[collection], id);
+        const catalog = await requestJson('/ops/api/rules/catalog');
+        document.getElementById('vms-main-content')?.board?.checkDependencies(catalog);
+        const previous = opsSavedRule(catalog[collection], id);
         if (opsRuleSnapshot(previous) !== opsRuleSnapshot(before)) throw new Error('목록이 변경됐습니다. 다시 열어 확인하세요.');
         const tx = { id, collection, channel, previous, expected: opsRuleSnapshot(payload), confirmed: false, audited: false,
           audit: { area: 'rules', action: before ? 'update' : 'create', target: audit.target, before, after: payload } };
@@ -9420,9 +9436,11 @@ void AppendOpsShellScript(std::ostringstream& out,
           pendingRuleSave = null;
           ruleSaving = false;
           opsRuleProgress('complete');
+          ruleBoard()?.done(tx.id);
         } catch (error) {
           ruleSaving = false;
           opsRuleProgress(pendingRuleSave ? 'retry' : 'error', error.message);
+          ruleBoard()?.error(error.message);
           opsRulesEditorStatus(error.message, true);
           document.getElementById('opsRuleSaveProgress')?.scrollIntoView({ block: 'nearest' });
         }
@@ -10390,6 +10408,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         }
         const name = item?.name ? ` '${item.name}'` : '';
         if (!opsRulesConfirmDangerAction(`delete-va-rule:${id}`, `채널 분석 설정 ${opsRulesIdText(id)}${name} 삭제 확인:`)) return;
+        ruleBoard()?.checkDelete(await requestJson('/ops/api/rules/catalog'));
         await requestJson(`${opsLabVaRulesPath}/${encodeURIComponent(id)}`, { method: 'DELETE' });
         await opsRulesDetachVaRuleFromViews(id);
         await recordOpsAudit({ area: 'rules', action: 'delete', target: `va-rule:${id}`, before: item, after: null });
@@ -10408,6 +10427,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           return;
         }
         if (!opsRulesConfirmDangerAction(`delete-event-template:${id}`, `이벤트 템플릿 '${id}' 삭제 확인:`)) return;
+        ruleBoard()?.checkDelete(await requestJson('/ops/api/rules/catalog'));
         await requestJson(`${opsLabRulesPath}/${encodeURIComponent(id)}`, { method: 'DELETE' });
         await recordOpsAudit({ area: 'rules', action: 'delete', target: `event-template:${id}`, before: item, after: null });
         renderOpsAuditTrail('ops-rules-audit-list', 'rules');
@@ -10428,6 +10448,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         const usagePrompt = usage === '없음' ? '' : `\n현재 사용처: ${usage}`;
         const usageText = usagePrompt ? ` 현재 사용처: ${usage}` : '';
         if (!opsRulesConfirmDangerAction(`delete-profile:${id}`, `분석 프로파일 '${id}' 삭제 확인:${usageText}`)) return;
+        ruleBoard()?.checkDelete(await requestJson('/ops/api/rules/catalog'));
         await requestJson(`${opsLabProfilesPath}/${encodeURIComponent(id)}`, { method: 'DELETE' });
         await recordOpsAudit({ area: 'rules', action: 'delete', target: `profile:${id}`, before: item, after: null });
         renderOpsAuditTrail('ops-rules-audit-list', 'rules');
@@ -10482,7 +10503,7 @@ void AppendOpsShellScript(std::ostringstream& out,
       let ruleRefreshGeneration = 0;
       async function refreshRules(owner = null) {
         if ((ruleSaving || pendingRuleSave) && owner !== pendingRuleSave) return;
-        if (ruleSaving && !owner) return;
+        if (!owner && (ruleSaving || ruleBoard()?.busy())) return;
         const generation = ++ruleRefreshGeneration;
         const status = document.getElementById('opsRulesStatus');
         setFeedback(status, '', false, { collapseEmpty: true });
@@ -10493,7 +10514,7 @@ void AppendOpsShellScript(std::ostringstream& out,
           requestJson('/ops/api/views'),
           requestJson('/lab/analysis/capabilities').catch(() => ({ trackingCategories: [] }))
         ]);
-        if (generation !== ruleRefreshGeneration) return;
+        if (generation !== ruleRefreshGeneration || (!owner && ruleBoard()?.busy())) return;
         const profiles = Array.isArray(catalog.profiles) ? catalog.profiles : [];
         const rules = Array.isArray(catalog.rules) ? catalog.rules : [];
         const vaRules = Array.isArray(catalog.vaRules) ? catalog.vaRules : [];
@@ -10530,7 +10551,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         if (filterInput && hashQuery && !String(filterInput.value || '').trim()) {
           filterInput.value = hashQuery;
         }
-        const searchTerm = opsRulesSearchTerm();
+        const searchTerm = ruleBoard() ? "" : opsRulesSearchTerm();
         const filteredVaRules = searchTerm ? vaRules.filter(item => opsRuleSearchableText(item).includes(searchTerm)) : vaRules;
         const filteredRules = searchTerm ? rules.filter(item => opsRuleSearchableText(item).includes(searchTerm)) : rules;
         const allProfiles = [...opsCatalogBuiltInProfiles, ...profiles];
@@ -10553,9 +10574,9 @@ void AppendOpsShellScript(std::ostringstream& out,
         renderOpsEventRules(filteredRules);
         renderOpsProfiles(filteredProfiles);
         wireOpsRuleTableActions();
+        ruleBoard()?.list(catalog, allProfiles, opsRulesValidationIssues, owner);
       }
       function wireOpsRefresh() {
-        document.getElementById('opsRulesFilterInput')?.addEventListener('input', () => refreshRules().catch(error => setFeedback(document.getElementById('opsRulesStatus'), error.message, true, { collapseEmpty: true })));
         document.getElementById('opsAddVaRuleBtn')?.addEventListener('click', () => selectOpsRulesMode('va-rule').catch(error => setFeedback(document.getElementById('opsRulesStatus'), error.message, true, { collapseEmpty: true })));
         document.getElementById('opsAddEventRuleBtn')?.addEventListener('click', () => selectOpsRulesMode('event-rule').catch(error => setFeedback(document.getElementById('opsRulesStatus'), error.message, true, { collapseEmpty: true })));
         document.getElementById('opsAddProfileBtn')?.addEventListener('click', () => selectOpsRulesMode('profile').catch(error => setFeedback(document.getElementById('opsRulesStatus'), error.message, true, { collapseEmpty: true })));
@@ -10599,7 +10620,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         document.getElementById('opsVaRuleGeometryPointsInput')?.addEventListener('input', () => opsRulesRenderVaGeometryPreview());
         document.getElementById('opsVaRuleGeometryDefaultBtn')?.addEventListener('click', () => {
           opsRulesPushGeometryUndo();
-          opsRulesRefreshVaGeometryUi(true);
+          opsRulesSetGeometryPoints(opsRulesGeometryIsLineMode() ? opsRulesDefaultLinePoints() : opsRulesDefaultPolygonPoints());
         });
         document.getElementById('opsVaRuleGeometryUndoBtn')?.addEventListener('click', () => opsRulesUndoGeometryChange());
         document.getElementById('opsVaRuleGeometryDeleteLastBtn')?.addEventListener('click', () => opsRulesRemoveLastGeometryPoint());
@@ -10634,7 +10655,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         });
         document.getElementById('opsEventRulePresetSelect')?.addEventListener('change', () => opsEventRuleApplyPresetToInputs());
         document.getElementById('opsRulesComposerEdit')?.addEventListener('click', () => editCurrentOpsRulesRecord().catch(error => setFeedback(document.getElementById('opsRulesStatus'), error.message, true, { collapseEmpty: true })));
-        document.getElementById('opsRulesComposerClose')?.addEventListener('click', () => closeOpsRulesEditor().catch(error => setFeedback(document.getElementById('opsRulesStatus'), error.message, true, { collapseEmpty: true })));
+        document.getElementById('opsRulesComposerClose')?.addEventListener('click', () => closeOpsRulesEditor().then(ok => ok && ruleBoard()?.back()).catch(error => setFeedback(document.getElementById('opsRulesStatus'), error.message, true, { collapseEmpty: true })));
         document.getElementById('opsRulesComposerSave')?.addEventListener('click', () => triggerOpsRulesSave().catch(error => setFeedback(document.getElementById('opsRulesStatus'), error.message, true, { collapseEmpty: true })));
         syncDashboardIncidentFilterFromHash();
         document.getElementById('dashIncidentTimelineSearch')?.addEventListener('input', () => handleDashboardIncidentFilterChange());
@@ -11983,16 +12004,28 @@ void AppendOpsShellScript(std::ostringstream& out,
         };
         workspace.setAttribute('data-local-labels', '');
         window.MediaServerUi?.translatePage?.(workspace);
-        renderOpsAuditTrail('ops-rules-audit-list', 'rules');
-        refreshRules().catch(error => setFeedback(document.getElementById('opsRulesStatus'), error.message, true, { collapseEmpty: true }));
+        workspace.editor = {
+          open: openOpsRulesEditor, load: refreshRules, stop: stopOpsVaRulePreview,
+          audit: () => renderOpsAuditTrail('ops-rules-audit-list', 'rules'),
+          channel: opsRulesFindChannelForVaRule, search: opsRuleSearchableText,
+          snapshot: opsRuleSnapshot, event: opsRuleEventTypeLabel, build: opsRulesRuleBasePayload,
+          redraw: opsRulesRenderVaGeometryPreview,
+          shape(line) {
+            opsRulesPushGeometryUndo();
+            document.getElementById('opsVaRuleGeometryKindText').value = line ? '라인' : '영역';
+            opsRulesSetGeometryPoints(line ? opsRulesDefaultLinePoints() : opsRulesDefaultPolygonPoints());
+          },
+          capture: () => opsRulesReadVaRuleForm(opsRulesCurrentRecord.item).payload,
+          restore: (payload, detailMode, original) => {
+            opsRulesCurrentRecord.item = original;
+            opsRulesFillVaRuleForm(payload, detailMode, true);
+            opsRulesUpdateReviewLoop();
+          }
+        };
         setOpsRulesCatalogVisibility('va-rule');
         setOpsRulesEditorModeButtons('va-rule');
         setOpsRulesComposer('', 'closed');
-        window.addEventListener('pageshow', () => {
-          closeOpsRulesEditor().catch(() => {});
-          setOpsRulesCatalogVisibility('va-rule');
-          setOpsRulesEditorModeButtons('va-rule');
-        });
+        window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
         window.addEventListener('pagehide', () => {
           stopOpsVaRulePreview({ keepalive: true }).catch(error => opsRulesEditorStatus(error.message, true));
         });

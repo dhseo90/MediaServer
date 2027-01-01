@@ -35,3 +35,9 @@ export async function photograph(page,name){
   }
   console.log(name,'20 viewport checks');
 }
+
+// 이동한 조작의 바깥 영역부터 차례로 연다. 숨겨진 조작 자체를 강제로 실행하지 않는다.
+export async function revealRule(control){
+  const summaries=control.locator('xpath=ancestor::details[not(@open)]/summary');
+  while(await summaries.count())await summaries.first().click();
+}

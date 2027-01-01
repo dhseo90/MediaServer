@@ -1,5 +1,7 @@
 // 파일 용도: 운영 화면의 시나리오 초안, 저장 실패 복구, 채널 적용과 재진입을 실제 저장값과 대조한다.
 import assert from 'node:assert/strict';
+import {consoleAppearance} from './ui_observation.mjs';
+import {revealRule} from './management_browser.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { roleContext } from './live_browser.mjs';
@@ -40,10 +42,8 @@ async function appearance(page,width,language,theme) {
   await page.setViewportSize({width,height:900});
   const shell = width <= 860 ? 'compact' : 'wide';
   const header = page.locator('header.app-chrome[data-vms-shell="' + shell + '"]');
-  await header.locator('.language-select').selectOption(language);
-  await page.waitForFunction(lang => document.documentElement.lang === lang,language);
-  if (await page.locator('html').getAttribute('data-theme') !== theme) await header.locator('#themeToggleBtn').click();
-  await page.waitForFunction(value => document.documentElement.dataset.theme === value,theme);
+  await header.waitFor();
+  await consoleAppearance(page,language,theme);
 }
 
 async function layout(page,control,dir,name) {
@@ -78,6 +78,7 @@ function fields(actual,expected) {
 
 // 제품의 프리셋 계산 함수를 호출하지 않고 기본 시나리오별 조건과 좌표 유형을 직접 비교한다.
 async function drafts(page,apply,dir) {
+  await revealRule(apply);
   const classes = page.locator('#opsScenarioBuilderClasses');
   const error = page.locator('[data-scenario-error]');
   for (const value of ['', 'person, unknown-object']) {
@@ -133,8 +134,10 @@ async function drafts(page,apply,dir) {
   const mobile = await layout(page,summary,dir,'scenarios-summary-390');
   await apply.click();
   await page.locator(threshold).waitFor();
+  await revealRule(apply);
   await error.filter({hasText:/close/i}).waitFor();
   assert(await apply.isDisabled());
+  await page.locator("#rule-drafts > summary").click();
   return {narrow,mobile,types:Object.keys(defaults)};
 }
 
@@ -241,6 +244,7 @@ async function reopen(page,base,ids,dir) {
   const open = page.locator('[data-ops-rule-action="view-event-template"][data-ops-rule-id="' + ids.template + '"]');
   const note = page.locator('#opsEventRuleRows tr').filter({has:open}).locator('.ops-rule-note')
     .filter({hasText:/Threshold\s+5\b/i});
+  await revealRule(note);
   await note.waitFor();
   const condition = await note.innerText();
   assert.match(condition,/Dwell\s+(?:3\s*s|3000\s*ms)\b/i);

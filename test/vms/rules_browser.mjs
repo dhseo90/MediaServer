@@ -1,5 +1,7 @@
 // 파일 용도: 격리한 제품에서 실제 미리보기 좌표와 Rule·Profile 저장, 채널 연결 복구를 대조한다.
 import assert from 'node:assert/strict';
+import {consoleAppearance} from './ui_observation.mjs';
+import {revealRule} from './management_browser.mjs';
 import fs from 'node:fs';
 import {digest, verifyRuleReview} from '../../scripts/internal/current_feature_registry.mjs';
 import {assertRuleResponseSafe} from '../../scripts/internal/v390_ui_exact_oracle_runtime.mjs';
@@ -83,10 +85,8 @@ async function status(page,state) {
 async function appearance(page,width,language,theme) {
   await page.setViewportSize({width,height:900});
   const header = page.locator('header.app-chrome[data-vms-shell="' + (width <= 860 ? 'compact' : 'wide') + '"]');
-  await header.locator('.language-select').selectOption(language);
-  await page.waitForFunction(lang => document.documentElement.lang === lang,language);
-  if (await page.locator('html').getAttribute('data-theme') !== theme) await header.locator('#themeToggleBtn').click();
-  await page.waitForFunction(value => document.documentElement.dataset.theme === value,theme);
+  await header.waitFor();
+  await consoleAppearance(page,language,theme);
 }
 
 async function visibleControl(control) {
@@ -157,6 +157,7 @@ async function templates(page,save,dir) {
   await page.locator('#opsEventRuleLineDirectionSelect').selectOption('forward');
   await page.locator('#opsEventRuleConfidenceInput').fill('0.37');
   await page.waitForFunction(() => /^save$/i.test(document.querySelector('#opsRulesComposerSave')?.innerText.trim()));
+  await revealRule(page.locator('#opsRulesComposerHint'));
   await expectLabels(page,{
     opsRulesDetailMode:'New',
     opsRulesComposerHint:'Enter the settings and save.',
@@ -544,6 +545,7 @@ export function validateRuleReview(feature) {
 
 async function readReview(page) {
   const panel = page.locator(reviewPanel);
+  await revealRule(panel);
   const fields = {summary:'Summary',event:'EventTypeDetail',conflict:'ConflictDetail',missing:'MissingDetail',
     preset:'PresetDetail',coverage:'CoverageDetail',conflicts:'ConflictChip',missingCount:'MissingChip'};
   const result = {};
@@ -658,6 +660,7 @@ export async function checkRuleReview(browser,runtime,feature,isolateContext,dir
           const input = page.locator('#ops'+kind+'IdInput');
           const selector = '#ops'+kind+'IdDisplay';
           const display = page.locator(selector);
+          await revealRule(display);
           await screen(page,name,selector);
           normal.generated.push({kind,value:await input.inputValue(),type:await input.getAttribute('type'),
             display:(await display.innerText()).trim(),visible:await display.isVisible()});
@@ -677,7 +680,10 @@ export async function checkRuleReview(browser,runtime,feature,isolateContext,dir
         await status(page,'idle');
         normal.ready = await readReview(page);
         await screen(page,'ready',reviewPanel);
+        let discarded=false;
+        page.once('dialog',async dialog=>{discarded=dialog.type()==='confirm';await dialog.accept();});
         await page.locator('#opsAddEventRuleBtn').click();
+        assert(discarded);
         await page.locator('#opsCreateEventRuleBtn').click();
         await page.locator('#opsEventRuleModeSelect').selectOption('scenario');
         await page.locator('#opsEventRuleTypeSelect').selectOption('loitering');
@@ -689,6 +695,7 @@ export async function checkRuleReview(browser,runtime,feature,isolateContext,dir
         }
         await screen(page,'scenario',reviewPanel);
         await drain();
+        page.once('dialog',dialog=>dialog.accept());
         await page.locator('#opsRulesReviewEventRecordLink').click();
         await screen(page,'events','[data-testid="ops-events-page"]');
         await drain();
@@ -953,9 +960,13 @@ export async function checkOperatorRules(browser,{runtime},feature,isolateContex
     assert.equal((await page.goto(channelRoute)).status(),200);
     await page.locator('[data-rules-channel="' + ownedSource + '"]').waitFor();
     await appearance(page,390,'en','dark');
+    await revealRule(page.locator('#opsRulesPrereqSummary'));
     await page.locator('.rules-workspace-readiness-grid #opsRulesPrereqSummary').waitFor();
+    await page.locator('#rule-checks > summary').click();
+    await revealRule(page.locator('#opsScenarioBuilderType'));
     await page.locator('.rules-workspace-assist-grid [data-testid="ops-scenario-builder"]').waitFor();
-    await page.locator('.rules-workspace-catalog-grid').waitFor();
+    await page.locator('#rule-drafts > summary').click();
+    await page.locator('.rule-list #opsVaRulesSection').waitFor();
     assert.equal(traffic.count(),0);
     const save = page.locator('#opsRulesComposerSave');
     const picker = id => page.locator('#' + id);
@@ -996,11 +1007,13 @@ export async function checkOperatorRules(browser,{runtime},feature,isolateContex
             'VA rule binding ownership before removal');
         }
         const before = await stored(kind);
+        await revealRule(selector.locator("xpath=ancestor::details[@data-testid]"));
         await clickRowAction(page,selector);
         await picker('opsRulesStatus').filter({hasText:'다시 누르면 실행합니다.'}).waitFor();
         assert.deepEqual(await stored(kind),before);
         input = {id:await selector.getAttribute('data-ops-rule-id'),confirmationWrites:traffic.count()-start};
         assert.equal(input.confirmationWrites,0);
+        await revealRule(selector.locator("xpath=ancestor::details[@data-testid]"));
         await clickRowAction(page,selector);
       } else {
         input = {id:await idControl.inputValue(),value:await page.locator(spec.selector).inputValue()};
@@ -1052,6 +1065,7 @@ export async function checkOperatorRules(browser,{runtime},feature,isolateContex
       await field.fill(values[1]);
       await capture(kind,'update');
     };
+    await revealRule(picker('opsRulesPrereqProfilesAction'));
     await picker('opsRulesPrereqProfilesAction').click();
     const fps = picker('opsProfileFpsInput');
     await fps.waitFor();
@@ -1064,6 +1078,7 @@ export async function checkOperatorRules(browser,{runtime},feature,isolateContex
     await picker('opsRulesComposerClose').click();
 
     const assistStart = traffic.count();
+    await revealRule(picker('opsScenarioBuilderType'));
     await select('opsScenarioBuilderType','loitering');
     await select('opsScenarioBuilderPreset','doorway');
     await picker('opsScenarioBuilderApply').click();

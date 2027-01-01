@@ -84,6 +84,8 @@ function Coordinates({ input }: { input: HTMLTextAreaElement }) {
   </details>;
 }
 
+import { ruleWorkspace } from './rule-workspace';
+
 export function mountRules() {
   const host = document.getElementById('opsRuleSaveProgress');
   const coordinates = document.getElementById('opsRuleCoordinates');
@@ -101,4 +103,5 @@ export function mountRules() {
   video.addEventListener('resize', fit);
   video.addEventListener('emptied', fit);
   fit();
+  ruleWorkspace();
 }

@@ -20,7 +20,7 @@ import {checkSearch,prepareRecordingInput as prepareTimelineInput} from './searc
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const [suite,binaryArg]=process.argv.slice(2);
-assert(['channel-read','channel-save','channels','event-time','home','overview','ops-dashboard','live','search','timeline','events','event-order','recording-detail','event-lookup','event-lookup-clean','event-scale'].includes(suite),'home, overview, ops-dashboard, live, search, timeline 또는 events, event-order, recording-detail, event-lookup, event-lookup-clean, event-scale과 네이티브 바이너리 경로가 필요합니다.');
+assert(['rule-operator','rule-review','scenarios','rules','rule-save','channel-read','channel-save','channels','event-time','home','overview','ops-dashboard','live','search','timeline','events','event-order','recording-detail','event-lookup','event-lookup-clean','event-scale'].includes(suite),'home, overview, ops-dashboard, live, search, timeline 또는 events, event-order, recording-detail, event-lookup, event-lookup-clean, event-scale과 네이티브 바이너리 경로가 필요합니다.');
 const buildPath=fs.realpathSync(binaryArg);
 const [prefix]=fs.readFileSync(buildPath+'.native-sdk','utf8').split('\n');
 assert(fs.statSync(prefix).isDirectory());
@@ -46,10 +46,10 @@ async function isolate(context,base){
 
 const eventTime=suite==='event-time',home=suite==='home',overview=suite==='overview',dashboard=suite==='ops-dashboard';
 const scale=suite==='event-scale',lookup=suite==='event-lookup' || suite==='event-lookup-clean';
-const management=suite==='channels';
+const management=suite==='channels'||suite==='rules';
 const {prepareManagement}=await import('./management_browser.mjs');
 const detail=suite==='recording-detail';
-const order=suite==='event-order',live=management || suite.startsWith("channel-") || eventTime || suite==='live' || order || lookup || home || overview || dashboard,events=suite==='events';
+const order=suite==='event-order',live=management || suite==='scenarios' || suite.startsWith('rule-') || suite.startsWith("channel-") || eventTime || suite==='live' || order || lookup || home || overview || dashboard,events=suite==='events';
 const captureEvidence=live && Boolean(process.env.VMS_CONSOLE_CAPTURES);
 const directory=fs.mkdtempSync(path.join(os.tmpdir(),'vms-live-search-'));
 process.env.MEDIA_SERVER_GST_CACHE_DIR=fs.mkdtempSync(path.join(directory,'gst-'));
@@ -73,7 +73,23 @@ try{
   const args=ownedUiChromeArgs(runtime.httpPort);
   browser=await playwright.chromium.launch({headless:true,chromiumSandbox:true,
     args:live?liveChromeArgs(args):args,executablePath:dependency.browserExecutable,env:secretStrippedProcessEnv()});
-  if(suite==='channel-save'){
+  if(suite==='scenarios'){
+    const {checkScenarios}=await import('./scenarios_browser.mjs');
+    await checkScenarios(browser,handle,feature('VMS-SCENARIOS'),isolate,directory);
+  }else if(suite==='rule-operator'){
+    const {checkOperatorRules}=await import('./rules_browser.mjs');
+    await checkOperatorRules(browser,handle,feature('VMS-RULES'),isolate,localIce.port,directory);
+  }else if(suite==='rule-review'){
+    const {checkRules,checkRuleReview}=await import('./rules_browser.mjs');
+    const rows=await checkRules(browser,handle,feature('VMS-RULES'),isolate,localIce.port,directory);
+    await checkRuleReview(browser,handle.runtime,feature('RULE-102'),isolate,directory,rows[0].normal.ids);
+  }else if(suite==='rule-save'){
+    const {checkRules}=await import('./rules_browser.mjs');
+    await checkRules(browser,handle,feature('VMS-RULES'),isolate,localIce.port,directory);
+  }else if(suite==='rules'){
+    const {checkRuleWorkspace}=await import('./rule_workspace_browser.mjs');
+    await checkRuleWorkspace(browser,handle,isolate,localIce.port);
+  }else if(suite==='channel-save'){
     const {checkChannels}=await import('./channels_browser.mjs');
     await checkChannels(browser,handle,feature('VMS-CHANNELS'),isolate,localIce.port,directory);
   }else if(suite==='channel-read'){

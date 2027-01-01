@@ -803,37 +803,6 @@ std::string ProductUiCss() {
     body.ops-shell .ops-vlm-boundary-containment-panel {
       grid-column: 1 / -1;
     }
-    body.ops-shell .rules-workspace {
-      display: grid;
-      gap: var(--space-4);
-    }
-    body.ops-shell .rules-workspace-readiness-grid {
-      display: grid;
-      grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
-      gap: var(--space-3);
-      align-items: start;
-    }
-    body.ops-shell .rules-workspace-assist-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: var(--space-3);
-      align-items: stretch;
-    }
-    body.ops-shell .rules-workspace-catalog-grid {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      gap: var(--space-3);
-      align-items: start;
-    }
-    body.ops-shell .rules-workspace-mode-panel,
-    body.ops-shell .rules-workspace-table-panel,
-    body.ops-shell .rules-workspace-detail-panel,
-    body.ops-shell .rules-workspace-audit-panel {
-      min-width: 0;
-    }
-    body.ops-shell .rules-workspace-detail-panel {
-      scroll-margin-top: 96px;
-    }
     .app-header {
       display: grid;
       gap: var(--space-3);
@@ -2140,14 +2109,6 @@ std::string ProductUiCss() {
       display: grid;
       place-items: center;
     }
-    .ops-rule-preview-stage::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      box-shadow: var(--overlay-stage-gloss-shadow);
-      z-index: 1;
-    }
     .ops-rule-preview-stage video {
       position: absolute;
       inset: 0;
@@ -3002,16 +2963,6 @@ std::string ProductUiCss() {
       border-collapse: collapse;
       min-width: 0;
     }
-    .ops-rules-col-id { width: 64px; }
-    .ops-rules-col-source { width: auto; }
-    .ops-rules-col-template { width: 140px; }
-    .ops-rules-col-profile { width: 140px; }
-    .ops-rules-col-tracking { width: 128px; }
-    .ops-rules-col-geometry { width: 92px; }
-    .ops-rules-col-output { width: 200px; }
-    .ops-rules-col-target { width: 148px; }
-    .ops-rules-col-status { width: 84px; }
-    .ops-rules-col-actions { width: 148px; }
     .ops-event-col-id { width: 72px; }
     .ops-event-col-mode { width: 96px; }
     .ops-event-col-analysis { width: 136px; }
@@ -4845,9 +4796,6 @@ std::string ProductUiCss() {
       body.ops-shell .ops-action-outcome-observer .ops-action-outcome-grid,
       body.ops-shell .ops-users-access-grid,
       body.ops-shell .ops-vlm-containment-grid,
-      body.ops-shell .rules-workspace-readiness-grid,
-      body.ops-shell .rules-workspace-assist-grid,
-      body.ops-shell .rules-workspace-catalog-grid,
       body.ops-shell .ops-metric-grid,
       body.ops-shell .v320-resolution-workspace-grid {
         grid-template-columns: minmax(0, 1fr);

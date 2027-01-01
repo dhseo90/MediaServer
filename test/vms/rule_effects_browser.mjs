@@ -1,5 +1,6 @@
 // 파일 용도: operator 읽기와 명시 저장 구간을 분리하고 실제 탭 정책 및 저장된 EventRecord를 대조한다.
 import assert from 'node:assert/strict';
+import {revealRule} from './management_browser.mjs';
 import {setTimeout as delay} from 'node:timers/promises';
 import {createHash} from 'node:crypto';
 import fs from 'node:fs';
@@ -156,6 +157,7 @@ async function edit(page,n,base,get,log,trigger='any') {
   assert.equal(await page.locator(va?'#opsVaRuleIdInput':'#opsEventRuleIdInput').inputValue(),key(n));
   if(va) {
     const [tracker,reid]=tracking[n-35];
+    await revealRule(page.locator('#opsVaRuleTrackerSelect'));
     await page.locator('#opsVaRuleTrackerSelect').selectOption(tracker);
     await page.locator('#opsVaRuleReidSelect').selectOption(reid);
     await page.locator('#opsVaRuleNameInput').fill(id(n));
