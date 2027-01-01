@@ -490,8 +490,17 @@ async function selectedEvents(surface, context, base, camera, other) {
     const element = document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
     return node.contains(element);
   }), 'selected camera event is obscured');
-  assert.equal(await card.textContent(), camera.event.scenarioName);
-  assert(!(await cards.locator('strong').allTextContents()).includes(other.event.scenarioName));
+  const language=await surface.locator('html').getAttribute('lang');
+  const row=card.locator('..').locator('..');
+  assert.equal(await card.textContent(),language==='en'?'Person detected':'사람 감지');
+  assert.equal(await row.locator('.live-event-camera').innerText(),camera.name);
+  const time=row.locator('time');
+  const expectedTime=new Date(camera.event.updateTime);
+  assert.equal(await time.getAttribute('datetime'),expectedTime.toISOString());
+  const timezone=await surface.evaluate(()=>Intl.DateTimeFormat().resolvedOptions().timeZone);
+  assert.equal(await time.innerText(),expectedTime.toLocaleTimeString(language==='en'?'en-GB':'ko',
+    {hour:'2-digit',minute:'2-digit',hour12:false,timeZone:timezone}));
+  assert(!(await cards.locator('.live-event-camera').allTextContents()).includes(other.name));
   assert.equal(await cards.locator('a[href*="event=' + other.event.eventId + '"]').count(),0);
   return {view:payload.view.viewId, fixtureEvent:camera.event.eventId, text:await card.textContent(), visible:await card.isVisible(),
     otherEventPresent:payload.events.recent.some(e => e.eventId === other.event.eventId)};
@@ -551,11 +560,19 @@ export async function roleContext(browser, runtime, role, isolateContext, freshV
   } catch (error) { await context.close(); throw error; }
 }
 
+async function openLiveTools(page) {
+  const menu=page.locator('details.workspace-actions');
+  if(!await menu.evaluate(node=>node.open))await menu.locator('summary').click();
+  return async()=>{if(await menu.evaluate(node=>node.open))await menu.locator('summary').click();};
+}
+
 async function overlay(surface, camera) {
   const toggle = surface.locator('#liveInfoOverlayToggle');
   const panel = surface.locator(tile + ' [data-role="info-overlay"]');
   // 공간보다 작은 실제 checkbox는 label을 눌러 키오스크에서도 동일한 사용자 경로를 거친다.
+  const closeTools=await openLiveTools(surface);
   if (!(await toggle.isChecked())) await surface.locator('label.live-info-toggle').click();
+  await closeTools();
   await panel.waitFor();
   const bounds = await panel.evaluate(node => {
     const rect = node.getBoundingClientRect(), stage = node.closest('.tile-stage').getBoundingClientRect();
@@ -565,7 +582,9 @@ async function overlay(surface, camera) {
   });
   assert(bounds.inside && bounds.width > 0 && bounds.height > 0);
   assert.equal(bounds.title, camera.name);
+  await openLiveTools(surface);
   await surface.locator('label.live-info-toggle').click();
+  await closeTools();
   await panel.waitFor({state:'hidden'});
   assert.equal(await toggle.isChecked(),false);
   // 같은 타일의 꺼짐 이후에도 협상된 영상이 유지되는지 확인한다.
@@ -630,11 +649,15 @@ async function viewer(page, context, admin, base, test, cameras) {
   for (const [width,language,theme] of [[320,'ko','light'],[390,'en','dark'],[760,'ko','light'],[1180,'en','dark'],[1600,'ko','light']]) {
     await page.setViewportSize({width,height:900});
     try {
+      const nav=page.locator('button.vms-nav-toggle');
+      const compact=width<=860;
+      if(compact){await nav.waitFor();if(await nav.getAttribute('aria-expanded')==='false')await nav.click();}
       await page.locator('header.app-chrome .language-select').selectOption(language);
       if (await page.locator('html').getAttribute('data-theme') !== theme) await page.locator('#themeToggleBtn').click();
       await page.waitForFunction(([lang,mode]) => document.documentElement.lang === lang &&
         document.documentElement.dataset.lang === lang && document.documentElement.dataset.theme === mode &&
         document.querySelector('header.app-chrome .language-select')?.value === lang, [language,theme]);
+      if(compact && await nav.getAttribute('aria-expanded')==='true')await nav.click();
     } catch (error) {
       // 정리 전에 표시 설정만 남긴다. 진단 실패가 원래 예외를 가리지 않게 한다.
       const actual = await page.evaluate(() => {
@@ -657,6 +680,7 @@ async function viewer(page, context, admin, base, test, cameras) {
     });
     assert.equal(geometry.lang,language);
     assert.equal(geometry.theme,theme);
+    if(width<=390) assert(geometry.left>=-1 && geometry.left<=1 && geometry.right>=width-1,'mobile video spans viewport');
     assert(geometry.viewport === width && geometry.left >= -1 && geometry.right <= width + 1 &&
       geometry.visibleHeight > 0 && geometry.paintWidth > 0 && geometry.paintHeight > 0 && geometry.fit === 'contain');
     const workspace=await measureWorkspace(page);
@@ -714,6 +738,8 @@ async function logoutPlaying(page,context,admin,base,camera,control) {
   const frames = await playing(page,camera);
   const active = await resources(admin,base);
   assert.deepEqual(active,{aliases:1,peers:1});
+  const navToggle=page.locator('button.vms-nav-toggle');
+  if(await navToggle.isVisible() && await navToggle.getAttribute('aria-expanded')==='false')await navToggle.click();
   const [logout] = await Promise.all([
     page.waitForResponse(r=>r.url()===base+'/logout' && r.request().method()==='POST'),
     page.waitForURL(base+'/login'),
@@ -836,6 +862,7 @@ async function monitor(page, context, admin, base, test, cameras, flow, captureI
     await page.locator(test.control + '[data-source-view="' + preview.view + '"]').click();
     lastSession = await Promise.race([received.promise,delay(9000).then(() => {throw Error('owned session response missing');})]);
     assert.deepEqual(await resources(admin, base), {aliases:1,peers:1});
+    await openLiveTools(page);
     // capture의 표준 동작은 그대로 두고 bubble 종료 시 navigation이 실제 취소됐는지 관측한다.
     await page.evaluate(() => document.addEventListener('click', event => {
       window.__vmsPreviewDefaultPrevented = event.defaultPrevented;
@@ -992,6 +1019,23 @@ export async function checkLive(browser, handle, feature, isolateContext, localI
       assert(observed.every(r=>r.match && r.status===r.expected),JSON.stringify(observed));
     } finally {await anonymous.close();await viewerState.context.close();await operatorState.context.close();}
     if(checkDigests){
+      const viewerPage=await admin.newPage();
+      try {
+        await viewerPage.setViewportSize({width:1440,height:900});
+        await viewerPage.goto(base+'/client/live');
+        await viewerPage.locator('[data-testid="client-live-workspace"]').waitFor();
+        assert.equal(await viewerPage.locator('#liveSelectedDetail').isVisible(),false,'details must start closed');
+        assert(await viewerPage.locator('#liveSaveLayoutPreference').isVisible(),'layout save must be available without opening the menu');
+        assert.equal(await viewerPage.locator('#liveDensity').isVisible(),false,'density belongs in More');
+        const bounds=await viewerPage.locator('.client-live-video-grid').boundingBox();
+        const layout=await viewerPage.evaluate(()=>['header.app-chrome','.client-preview-redaction-strip',
+          '.live-console-shell','.live-workspace-layout','.client-live-primary'].map(sel=>{
+          const r=document.querySelector(sel)?.getBoundingClientRect();
+          return [sel,r?.top,r?.bottom];
+        }));
+        assert(bounds && bounds.y+bounds.height>=897 && bounds.y+bounds.height<=901,
+          'video wall fits the desktop first screen '+JSON.stringify({bounds,layout}));
+      } finally {await viewerPage.close();}
       const page=await admin.newPage();
       try {
         await Promise.all([page.waitForResponse(r=>r.url()===base+'/ops/api/views'),page.goto(base+'/ops/live')]);
@@ -1102,10 +1146,12 @@ export function verifyLiveLayout(observed, expected) {
 
 async function checkSelectedDigests(page,base,view,assigned,privateValues) {
   const path='/client/api/views/'+view+'/events';
+  const close=await openLiveTools(page);
   const [response]=await Promise.all([
     page.waitForResponse(r=>r.request().method()==='GET' && r.url()===base+path+'?limit=6'),
     page.locator('#liveRefresh').click(),
   ]);
+  await close();
   assert.equal(response.status(),200);
   const data=await response.json();
   const screen={page,reply:async route=>{assert.equal(route,path);return data;}};
@@ -1153,7 +1199,6 @@ export async function checkLiveLayouts(browser,handle,isolate,ice) {
         observed.detailVisible=await page.locator('#liveSelectedDetail').isVisible();
         observed.visibleCards=await page.locator('#liveSelectedDetail [data-testid="client-live-status-summaries"] > section:visible').count();
         observed.viewerText=await page.locator('body').innerText();
-        await page.locator('details.workspace-actions > summary').click();
         const [saved]=await Promise.all([
           page.waitForResponse(r=>r.url()===base+'/client/api/preferences/live-layout' && r.request().method()==='PUT'),
           page.locator('#liveSaveLayoutPreference').click(),
@@ -1173,7 +1218,6 @@ export async function checkLiveLayouts(browser,handle,isolate,ice) {
         expected.rule=target.allowedRuleIds.find(id=>id!==target.defaultRuleId);
         await page.locator('#liveGridSize').selectOption('1');
         const actions=page.locator('details.workspace-actions');
-        await actions.locator('summary').click();
         const [saved]=await Promise.all([
           page.waitForResponse(r=>r.url()===base+'/client/api/preferences/live-layout' && r.request().method()==='PUT'),
           page.locator('#liveSaveLayoutPreference').click(),
@@ -1181,7 +1225,6 @@ export async function checkLiveLayouts(browser,handle,isolate,ice) {
         assert.equal(saved.status(),200);
         const data=saved.request().postDataJSON();
         assert.equal(data.tiles[0].viewId,original);
-        await actions.locator('summary').click();
         await page.goto(base+'/client/live#'+new URLSearchParams({view:target.viewId,mode:'va-rule',rule:expected.rule}));
         const selected=page.locator('[data-tile][aria-current="true"]');
         await selected.locator('[data-mode-action="va-rule"][aria-pressed="true"]').waitFor();

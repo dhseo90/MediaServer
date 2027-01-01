@@ -19,7 +19,7 @@ const samples = [
     ['대기','미연결','영상 대기','메타데이터 미제공','분석 탭 대기','주의'],
     ['Standby','Disconnected','Video standby','Metadata unavailable','Analysis standby','Attention']],
   ['resolutionDigest',resolution, 'Gate / 처리 완료', 'Gate / Closed',
-    ['처리 완료','처리 완료','종료된 이벤트','900ms','정상'],['Closed','Closed','Closed event','900ms','Normal']],
+    ['처리 완료','종료된 이벤트','900ms','정상'],['Closed','Closed event','900ms','Normal']],
 ];
 
 for (const en of [false,true]) {

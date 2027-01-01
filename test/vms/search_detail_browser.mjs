@@ -1,4 +1,5 @@
 // 파일 용도: 소유한 검색 원본과 제품 응답, 선택한 영상 프레임·권한·반환을 실제 브라우저에서 대조한다.
+import {consoleAppearance} from './ui_observation.mjs';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -158,6 +159,7 @@ export async function openRecordingSearch(page,url){
 }
 
 export async function refreshVisualIndex(page){
+  if(!await page.locator('#opsVisualRefresh').isVisible())await page.locator('a[href="#opsVisualTitle"]:visible').click();
   const [response]=await Promise.all([recordingResponse(page,visualStatus),page.locator('#opsVisualRefresh').click()]);
   assert.equal(response.status(),200);
   assert.equal(response.url(),new URL(visualStatus,page.url()).href);
@@ -220,6 +222,8 @@ async function submit(page, test, input) {
   await page.locator('#opsSearchStart').fill(local(input.anchor));
   await page.locator('#opsSearchEnd').fill(local(input.anchor + 60000));
   await page.locator('#opsSearchObject').fill('ball');
+  const extra=page.locator('#opsSearchForm details.search-extra');
+  if(!await extra.evaluate(el=>el.open))await extra.locator('summary').click();
   await page.locator('#opsSearchTrack').fill('track-ui');
   return submitQuery(page,test,input);
 }
@@ -652,32 +656,31 @@ export function assertDetailBounds(bounds,width) {
   }
   const {panel:box,selected:button} = bounds;
   if (width === 1600) assert(button.right <= box.left + 1, 'wide layout must show results beside detail');
+  else if (bounds.detailFirst && width<=600) assert(box.bottom<=button.top+1, 'mobile detail must precede results');
   else assert(button.right <= box.left + 1 || button.bottom <= box.top + 1);
   assert(bounds.video.top >= 0 && bounds.video.bottom <= 1001, 'capture must include the player');
 }
 
 async function layout(page, batch, width, language, theme, index, dir) {
   await page.setViewportSize({width,height:1000});
-  const header = page.locator('header.app-chrome');
-  await header.locator('.language-select').selectOption(language);
-  if (await page.locator('html').getAttribute('data-theme') !== theme) await header.locator('#themeToggleBtn').click();
-  await page.waitForFunction(([lang,mode]) => document.documentElement.lang === lang &&
-    document.documentElement.dataset.theme === mode, [language,theme]);
+  await consoleAppearance(page,language,theme);
   const selected = page.locator(rows + '[aria-pressed="true"]');
   assert.equal(await selected.getAttribute('data-hit-id'), batch.items[index].id);
   const heading = page.locator(detail + ' h3');
-  await heading.filter({hasText:language === 'en' ? 'Result details' : '결과 상세'}).waitFor();
+  await heading.filter({hasText:'UI Fulltest Sample H264'}).waitFor();
   assert.equal(await page.locator(play).innerText(),language === 'en' ? 'Play original' : '원본 재생');
   const panel = page.locator(detail);
+  const technical=panel.locator('.search-technical');
+  if(!await technical.evaluate(el=>el.open))await technical.locator('summary').click();
   const text = await panel.innerText();
   assert(text.includes('track-ui') && text.includes(batch.items[index].segmentId));
-  await heading.evaluate(n => n.scrollIntoView({block:'start'}));
+  await panel.locator('video').evaluate(n => innerWidth<=600 ? window.scrollTo(0,0) : n.scrollIntoView({block:'start'}));
   const bounds = await panel.evaluate(n => {
     const rect = node => {
       const r = node.getBoundingClientRect();
       return {left:r.left, right:r.right, top:r.top, bottom:r.bottom};
     };
-    return {width:innerWidth, scroll:document.documentElement.scrollWidth, panel:rect(n),
+    return {detailFirst:true, width:innerWidth, scroll:document.documentElement.scrollWidth, panel:rect(n),
       header:rect(document.querySelector('header.app-chrome')), heading:rect(n.querySelector('h3')),
       close:rect(n.querySelector('[data-close-detail]')),
       video:rect(n.querySelector('video')), selected:rect(document.querySelector('[data-hit-id][aria-pressed="true"]'))};

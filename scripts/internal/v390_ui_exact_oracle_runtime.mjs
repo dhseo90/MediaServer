@@ -187,7 +187,6 @@ export async function executeCatalogRuntimeOracle({
   let spec = clientSafeCase
     ? materializeClientSafeExactOracle(item.caseId, fixtureValues)
     : baseSpec;
-  if (clientSafeCase) spec = normalizeClientComposedRuntimeSpec(spec);
   const eventRuntimeContext = item.caseId.startsWith("EVT-")
     ? catalogBindings?.eventExactRuntime || null
     : null;
@@ -334,7 +333,6 @@ export async function executeCatalogRuntimeOracle({
       if (createdSessionId) {
         fixtureValues = { ...fixtureValues, "active-session": String(createdSessionId) };
         spec = materializeClientSafeExactOracle(item.caseId, fixtureValues);
-        spec = normalizeClientComposedRuntimeSpec(spec);
       }
       if (clientFixtureContract?.requiresUiCreatedSession) {
         assert(createdSessionId,
@@ -1722,7 +1720,8 @@ export function validateClientRuntimeFixtureBindings(spec, bindings = {}) {
   };
 }
 
-export function normalizeClientComposedRuntimeSpec(spec) {
+// 이미 수집된 후보의 역사 원본은 당시 타일·상태 판독과 대조한다.
+export function legacyClientVaOverlaySpec(spec) {
   const fixtures = new Set((spec?.setup?.fixtures || []).map(value => String(value)));
   if (!fixtures.has("va-metadata-sample") || spec?.action?.kind !== "activate") return spec;
   const modeSelector = '[data-tile="0"] [data-mode-action="va-overlay"]';
@@ -1799,13 +1798,7 @@ async function executeComposedClientSafeInteraction(
     assert(before.exists && before.visible && !before.disabled,
       `${item.caseId} VA mode must be actionable`);
     if (before.ariaPressed !== "true") await browser.click(modeSelector);
-    const infoToggle = await browser.snapshot("#liveInfoOverlayToggle");
-    assert(infoToggle.exists && infoToggle.visible && !infoToggle.disabled,
-      `${item.caseId} product info overlay toggle is unavailable`);
-    if (!infoToggle.checked) {
-      await browser.click("#liveInfoOverlayToggle");
-      infoOverlayChanged = true;
-    }
+    infoOverlayChanged = await prepareClientVaOverlayObservation(browser, item.caseId);
   }
   const networkStart = browser.networkEntries().length;
   await browser.click(playbackSelector);
@@ -1854,107 +1847,123 @@ async function executeComposedClientSafeInteraction(
   };
 }
 
+// 같은 재생 타일의 전송을 판독하되, 제품 RTC 처리기나 상태를 교체하지 않는다.
+function observeNextClientVaPeer() {
+  const original = RTCPeerConnection.prototype.setRemoteDescription;
+  RTCPeerConnection.prototype.setRemoteDescription = function (description, ...args) {
+    if (description?.type === "offer") {
+      RTCPeerConnection.prototype.setRemoteDescription = original;
+      const peer = this;
+      let counters = null;
+      window.__v390ReadVaCounters = track => peer.getReceivers().some(receiver => receiver.track === track) ? counters : null;
+      peer.addEventListener("datachannel", ({channel}) => {
+        if (channel.label !== "va-metadata") return;
+        channel.addEventListener("message", message => {
+          if (!message.isTrusted || typeof message.data !== "string") return;
+          counters = null;
+          try {
+            const frame = JSON.parse(message.data);
+            if (frame?.schema === "media-server.webrtc.va-metadata.v1" &&
+                Array.isArray(frame.tracks) && Array.isArray(frame.events)) {
+              counters = {trackCount:frame.tracks.length,eventCount:frame.events.length};
+            }
+          } catch {}
+        });
+      });
+    }
+    return Reflect.apply(original, this, [description, ...args]);
+  };
+}
+
+export async function prepareClientVaOverlayObservation(browser, caseId) {
+  const toggle = "#liveInfoOverlayToggle";
+  const more = "details.workspace-actions > summary";
+  const opened = !(await browser.snapshot(toggle)).visible;
+  if (opened) await browser.click(more);
+  try {
+    const state = await browser.snapshot(toggle);
+    assert(state.exists && state.visible && !state.disabled,
+      `${caseId} product info overlay toggle is unavailable`);
+    if (!state.checked) await browser.click(toggle);
+    await browser.evaluate(`(${observeNextClientVaPeer.toString()})()`);
+    return !state.checked;
+  } finally {
+    if (opened) await browser.click(more);
+  }
+}
+
+async function pollClientVaProjection({tileSelector,viewId,sampleId,timeoutMs,pollIntervalMs,words}) {
+  const deadline = Date.now() + timeoutMs;
+  let observed;
+  while (Date.now() <= deadline) {
+    let apiStatus = 0;
+    let payload;
+    try {
+      const response = await fetch('/client/api/views/' + encodeURIComponent(viewId) + '/events?limit=6', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
+      apiStatus = response.status;
+      payload = await response.json();
+    } catch {}
+    const recent = Array.isArray(payload?.events?.recent) ? payload.events.recent : [];
+    const [event, duplicate] = recent.filter(row => row?.eventId === sampleId);
+    const eventMatches = !duplicate && event?.className === 'person' && event.eventType === 'presence' &&
+      event.status === 'open' && payload?.view?.viewId === viewId && payload?.events?.provided === true;
+    const tile = document.querySelector(tileSelector);
+    const mode = tile?.querySelector('[data-mode-action="va-overlay"]');
+    const info = tile?.querySelector('[data-role="info-overlay"]');
+    const track = tile?.querySelector('video')?.srcObject?.getVideoTracks()[0];
+    const counts = track?.readyState === 'live' ? window.__v390ReadVaCounters?.(track) : null;
+    const trackText = tile?.querySelector('[data-role="tracks"]')?.textContent?.trim();
+    const eventText = tile?.querySelector('[data-role="events"]')?.textContent?.trim();
+    const language = document.documentElement.lang.split('-')[0];
+    const label = words[language];
+    const expectedLink = '/client/events#' + new URLSearchParams({view:viewId,event:sampleId});
+    const rows = [...document.querySelectorAll('#liveDockEvents .live-event-open')]
+      .filter(row => row.getAttribute('href') === expectedLink);
+    const safeProjectionRendered = Boolean(label && rows.length === 1 && rows[0].checkVisibility() &&
+      rows[0].querySelector('strong')?.innerText.trim() === label.event &&
+      rows[0].querySelector('.live-event-camera')?.innerText.trim() === payload?.view?.displayName);
+    const modeActive = tile?.dataset.viewId === viewId && tile?.getAttribute('aria-current') === 'true' &&
+      mode?.getAttribute('aria-pressed') === 'true';
+    const statusOnline = Boolean(label && tile?.dataset.tileStatus === 'live' &&
+      info?.querySelector('[data-overlay="connection"]')?.innerText.trim() === label.connected);
+    const infoOverlayVisible = Boolean(info?.checkVisibility() && !info.hidden);
+    const metadataReceived = Boolean(counts && trackText === String(counts.trackCount) && eventText === String(counts.eventCount));
+    observed = {modeActive,statusOnline,infoOverlayVisible,metadataReceived,safeProjectionRendered,apiStatus,eventMatches};
+    if (modeActive && statusOnline && infoOverlayVisible && metadataReceived && safeProjectionRendered && eventMatches && apiStatus === 200) {
+      return {...observed,eventProjection:{eventId:event.eventId,label:label.event,eventType:event.eventType,status:event.status},...counts};
+    }
+    await new Promise(resolve => setTimeout(resolve,pollIntervalMs));
+  }
+  throw Error('CLIENT VA projection timeout: ' + JSON.stringify(observed));
+}
+
 export async function waitForClientVaOverlayProjection(browser, {
-  caseId,
+  caseId = "CLIENT-021",
   tileSelector,
   viewId,
   vaMetadataSampleId,
   timeoutMs = 20_000,
   pollIntervalMs = 100,
 } = {}) {
-  assert(browser?.evaluate, `${caseId || "CLIENT-021"} browser evaluation is unavailable`);
-  assert(String(tileSelector || ""), `${caseId || "CLIENT-021"} tile selector is missing`);
-  assert(String(viewId || ""), `${caseId || "CLIENT-021"} assigned view is missing`);
-  assert(String(vaMetadataSampleId || ""),
-    `${caseId || "CLIENT-021"} VA metadata sample binding is missing`);
-  assert(Number.isFinite(timeoutMs) && timeoutMs > 0,
-    `${caseId || "CLIENT-021"} VA projection timeout is invalid`);
+  assert(browser?.evaluate, `${caseId} browser evaluation is unavailable`);
+  assert(String(tileSelector || ""), `${caseId} tile selector is missing`);
+  assert(String(viewId || ""), `${caseId} assigned view is missing`);
+  assert(String(vaMetadataSampleId || ""), `${caseId} VA metadata sample binding is missing`);
+  assert(Number.isFinite(timeoutMs) && timeoutMs > 0, `${caseId} VA projection timeout is invalid`);
   assert(Number.isFinite(pollIntervalMs) && pollIntervalMs > 0 && pollIntervalMs <= timeoutMs,
-    `${caseId || "CLIENT-021"} VA projection poll interval is invalid`);
-  const projection = await browser.evaluate(`(async () => {
-    const tileSelector = ${JSON.stringify(String(tileSelector))};
-    const viewId = ${JSON.stringify(String(viewId))};
-    const sampleId = ${JSON.stringify(String(vaMetadataSampleId))};
-    const deadline = Date.now() + ${Number(timeoutMs)};
-    const pollIntervalMs = ${Number(pollIntervalMs)};
-    let last = null;
-    while (Date.now() <= deadline) {
-      const tile = document.querySelector(tileSelector);
-      const mode = tile?.querySelector('[data-mode-action="va-overlay"]');
-      const status = tile?.querySelector('[data-role="status"]');
-      const infoOverlay = tile?.querySelector('[data-role="info-overlay"]');
-      const trackNode = tile?.querySelector('[data-role="tracks"]');
-      const eventNode = tile?.querySelector('[data-role="events"]');
-      const tileIndex = Number(tile?.dataset?.tile || -1);
-      const tileState = typeof liveTiles !== 'undefined' && Number.isInteger(tileIndex)
-        ? liveTiles[tileIndex]
-        : null;
-      const dock = document.querySelector('#liveDockEvents');
-      let apiStatus = 0;
-      let event = null;
-      try {
-        const response = await fetch('/client/api/views/' + encodeURIComponent(viewId) + '/events?limit=6', {
-          credentials: 'same-origin',
-          cache: 'no-store',
-        });
-        apiStatus = response.status;
-        const payload = await response.json();
-        const recent = Array.isArray(payload?.events?.recent) ? payload.events.recent : [];
-        event = recent.find(item => String(item?.eventId || '') === sampleId) || null;
-      } catch {}
-      const eventProjection = event ? {
-        eventId: String(event.eventId || ''),
-        label: String(event.scenarioName || event.className || event.eventId || ''),
-        eventType: String(event.eventType || ''),
-        status: String(event.status || ''),
-      } : null;
-      const dockText = String(dock?.innerText || dock?.textContent || '').replace(/\\s+/g, ' ').trim();
-      const eventTokens = eventProjection
-        ? [eventProjection.label, eventProjection.eventType, eventProjection.status].filter(Boolean)
-        : [];
-      const trackText = String(trackNode?.innerText || trackNode?.textContent || '').trim();
-      const eventText = String(eventNode?.innerText || eventNode?.textContent || '').trim();
-      const trackCount = Number(tileState?.trackCount);
-      const eventCount = Number(tileState?.eventCount);
-      const metadataReceived = Number(tileState?.lastMetadataAt || 0) > 0 &&
-        Number.isFinite(trackCount) && Number.isFinite(eventCount) &&
-        trackText === String(trackCount) && eventText === String(eventCount);
-      last = {
-        modeActive: mode?.getAttribute('aria-pressed') === 'true',
-        statusOnline: String(status?.innerText || status?.textContent || '').includes('온라인'),
-        infoOverlayVisible: Boolean(infoOverlay) && !infoOverlay.hidden &&
-          getComputedStyle(infoOverlay).display !== 'none' &&
-          getComputedStyle(infoOverlay).visibility !== 'hidden',
-        apiStatus,
-        eventProjection,
-        metadataReceived,
-        trackCount: Number.isFinite(trackCount) ? trackCount : null,
-        eventCount: Number.isFinite(eventCount) ? eventCount : null,
-        safeProjectionRendered: eventTokens.length >= 3 && eventTokens.every(token => dockText.includes(token)),
-      };
-      if (last.modeActive && last.statusOnline && last.infoOverlayVisible &&
-          last.apiStatus === 200 && last.eventProjection?.eventId === sampleId &&
-          last.metadataReceived && last.safeProjectionRendered) {
-        return last;
-      }
-      await new Promise(resolve => setTimeout(resolve, pollIntervalMs));
-    }
-    throw new Error('CLIENT VA projection timeout: ' + JSON.stringify({
-      modeActive: Boolean(last?.modeActive),
-      statusOnline: Boolean(last?.statusOnline),
-      infoOverlayVisible: Boolean(last?.infoOverlayVisible),
-      apiStatus: Number(last?.apiStatus || 0),
-      sampleObserved: Boolean(last?.eventProjection?.eventId === sampleId),
-      metadataReceived: Boolean(last?.metadataReceived),
-      safeProjectionRendered: Boolean(last?.safeProjectionRendered),
-    }));
-  })()`);
+    `${caseId} VA projection poll interval is invalid`);
+  const args = {tileSelector,viewId,sampleId:vaMetadataSampleId,timeoutMs,pollIntervalMs,words:{
+    ko:{event:"사람 감지",connected:"연결됨"}, en:{event:"Person detected",connected:"Connected"},
+  }};
+  const projection = await browser.evaluate(`(${pollClientVaProjection.toString()})(${JSON.stringify(args)})`);
   assert(projection?.modeActive === true && projection?.statusOnline === true &&
-    projection?.infoOverlayVisible === true && projection?.apiStatus === 200 &&
+    projection?.infoOverlayVisible === true && projection?.apiStatus === 200 && projection?.eventMatches === true &&
     projection?.eventProjection?.eventId === String(vaMetadataSampleId) &&
-    projection?.metadataReceived === true &&
-    projection?.safeProjectionRendered === true,
-  `${caseId || "CLIENT-021"} VA overlay projection did not reach the exact terminal state`);
+    projection?.metadataReceived === true && projection?.safeProjectionRendered === true,
+  `${caseId} VA overlay projection did not reach the exact terminal state`);
   return {
     schema: "media-server.v390-ui-client-va-overlay-projection.v1",
     sampleId: String(projection.eventProjection.eventId),

@@ -517,15 +517,16 @@ function mapSummaryItems(
 ): ViewerSummaryCardItem[] {
   return list.map(item => {
     const projected = projector(item);
+    const headline = humanizeViewerSummaryText(safeViewerText(projected.headline, fallbackHeadline), en) || fallbackHeadline;
+    const body = humanizeViewerSummaryText(safeViewerText(projected.body ?? ''), en);
+    const meta = [...new Set(projected.meta.map(entry => humanizeViewerSummaryText(safeViewerText(entry), en)))];
     return {
       states: Object.fromEntries((projected.stateKeys ?? [])
         .filter(key => item[key] && isSafeViewerText(item[key]))
         .map(key => [key, item[key]])),
-      headline: humanizeViewerSummaryText(safeViewerText(projected.headline, fallbackHeadline), en) || fallbackHeadline,
-      body: humanizeViewerSummaryText(safeViewerText(projected.body ?? ''), en),
-      meta: projected.meta
-        .map(entry => humanizeViewerSummaryText(safeViewerText(entry), en))
-        .filter(Boolean),
+      headline,
+      body: body === headline ? '' : body,
+      meta: meta.filter(entry => entry && entry !== headline && entry !== body),
     };
   });
 }
@@ -646,6 +647,12 @@ export function humanizeViewerSummaryText(raw: string, en: boolean): string {
 export function buildViewerSummaryCards(payload: ClientEventsPayload | null, en: boolean): ViewerSummaryCardModel[] {
   const t = (ko: string, english: string) => (en ? english : ko);
   const events = payload?.events;
+  const eventType = (kind?: string) => {
+    if (kind === 'presence') return t('감지', 'Detection');
+    if (kind === 'Intrusion') return t('구역 침입', 'Intrusion');
+    if (kind === 'LineCrossing') return t('선 통과', 'Line crossing');
+    return kind ?? '';
+  };
 
   const allowedActionStatus = (raw?: string) =>
     ['maintenance', 'degraded', 'recovering', 'available'].includes(String(raw ?? '')) ? String(raw) : 'degraded';
@@ -800,9 +807,9 @@ export function buildViewerSummaryCards(payload: ClientEventsPayload | null, en:
         t('이벤트 요약', 'Event summary'),
         en,
         item => ({
-          headline: item.summaryText || item.eventType,
+          headline: item.summaryText || eventType(item.eventType),
           meta: [
-            item.eventType ?? '',
+            eventType(item.eventType),
             item.status ?? '',
             item.timelineHint ?? '',
             formatOptionalMetaTime(item.time, en),
@@ -824,9 +831,9 @@ export function buildViewerSummaryCards(payload: ClientEventsPayload | null, en:
         t('주요 상황 요약', 'Incident summary'),
         en,
         item => ({
-          headline: item.summaryText || item.eventType,
+          headline: item.summaryText || eventType(item.eventType),
           meta: [
-            item.eventType ?? '',
+            eventType(item.eventType),
             item.status ?? '',
             item.severity ?? '',
             formatOptionalMetaTime(item.time, en),

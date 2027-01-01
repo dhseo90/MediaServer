@@ -1,4 +1,5 @@
 // 파일 용도: 승인 화면의 실제 영상과 이벤트 또는 검색 원본을 확인한 뒤 같은 뷰포트에서 저장한다.
+import {consoleAppearance} from './ui_observation.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -11,9 +12,7 @@ export async function captureConsole(page,name) {
   for(const [width,lang,theme] of [[1440,'ko','dark'],[1440,'ko','light'],[390,'ko','dark'],[390,'en','light'],
     [320,'en','dark'],[760,'ko','light'],[1180,'en','dark']]){
     await page.setViewportSize({width,height:width===1440?900:844});
-    await page.locator('header .language-select').selectOption(lang);
-    if(await page.locator('html').getAttribute('data-theme')!==theme)await page.locator('#themeToggleBtn').click();
-    await page.locator('html[lang="'+lang+'"][data-theme="'+theme+'"]').waitFor();
+    await consoleAppearance(page,lang,theme);
     if(live){
       await page.waitForFunction(()=>Array.from(document.querySelectorAll('[data-tile] video')).filter(v=>v.videoWidth && !v.paused && v.readyState>=2).length>=2);
       assert(await page.locator('#liveDockEvents .live-dock-event').count());

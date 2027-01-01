@@ -209,6 +209,8 @@ std::string ProductDesignTokensCss() {
 
 std::string ProductUiCss() {
     return R"CSS(  <style>
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
 )CSS" + ProductDesignTokensCss() + R"CSS(
     :root {
       color-scheme: light;

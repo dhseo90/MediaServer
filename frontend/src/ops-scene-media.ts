@@ -53,6 +53,13 @@ export function createSnapshotRequests(limit:number) {
   };
 }
 
+// 카메라 주소가 이벤트 질의의 채널로 전달되지 않도록 파일 별칭은 단일 파일명으로 제한한다.
+export function eventPhotoChannels(channelId:string,eventChannel?:string):string[] {
+  const localFile=(key:string)=>/^file:[a-z0-9_-][a-z0-9_.-]*$/i.test(key);
+  if (!channelId || /[\s:/?@#%\\]/u.test(channelId) && !localFile(channelId)) return [];
+  return eventChannel && eventChannel!==channelId && localFile(eventChannel) ? [channelId,eventChannel] : [channelId];
+}
+
 export function eventSnapshotRecord(data:RecordResponse,channelId:string,eventId:string,updateTime?:number):SnapshotKey|null {
   const page=data.records;
   if (!Array.isArray(page?.records) || page.hasMore || page.truncated) return null;

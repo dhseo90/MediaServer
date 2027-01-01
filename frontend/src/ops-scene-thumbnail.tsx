@@ -1,6 +1,6 @@
 // 파일 용도: 화면 안의 운영 행에만 기존 이벤트 사진을 표시하고 이탈·권한 회수 시 바이트와 요청을 폐기한다.
 import {useLayoutEffect,useRef,useState} from 'react';
-import {createSnapshotRequests,eventMediaPath,eventSnapshotRecord,opsGet} from './ops-scene-media';
+import {createSnapshotRequests,eventMediaPath,eventPhotoChannels,eventSnapshotRecord,opsGet} from './ops-scene-media';
 
 const requests=createSnapshotRequests(3);
 const access=new Map<string,{users:number; owner:AbortController; timer:number}>();
@@ -11,8 +11,9 @@ async function photoAllowed(channelId:string,signal:AbortSignal) {
   return response.ok && (await response.json()).allowed===true;
 }
 
-function checkChannel(channel:string) {
-  const current=access.get(channel);
+function checkChannel(channel:string,ownerChannel=channel) {
+  const key=JSON.stringify([channel,ownerChannel]);
+  const current=access.get(key);
   if (current) {
     current.users++;
   } else {
@@ -23,43 +24,50 @@ function checkChannel(channel:string) {
         if (!await photoAllowed(channel,signal)) throw Error('event access');
         if (!lease.owner.signal.aborted) lease.timer=window.setTimeout(check,lifetime);
       } catch {
-        if (!lease.owner.signal.aborted) requests.revoke(channel);
+        if (!lease.owner.signal.aborted) requests.revoke(ownerChannel);
       }
     };
-    access.set(channel,lease);
+    access.set(key,lease);
     void check();
   }
   return ()=>{
-    const lease=access.get(channel);
+    const lease=access.get(key);
     if (!lease || --lease.users>0) return;
     lease.owner.abort();
     window.clearTimeout(lease.timer);
-    access.delete(channel);
+    access.delete(key);
   };
 }
 
-type Match = {channelId:string;eventId:string;updateTime?:number};
+type Match = {channelId:string;eventChannel?:string;eventId:string;updateTime?:number};
 
 // 목록은 EventRecord와 정확히 결합한 JPEG만 요청한다. 검색 관측의 이벤트 ID가 하나로 확정되지 않으면 조회하지 않는다.
-async function readPhoto({eventId,channelId,updateTime}:Match,signal:AbortSignal) {
+async function readPhoto({eventId,channelId,eventChannel,updateTime}:Match,signal:AbortSignal,scope:(channel:string)=>void) {
+  const candidates=eventPhotoChannels(channelId,eventChannel);
+  if (!candidates.length) return null;
   if (!await photoAllowed(channelId,signal)) {
     requests.revoke(channelId);
     return null;
   }
-  const result=await opsGet('/ops/api/events/status?'+new URLSearchParams({channelId,eventId,includeArchives:'1',limit:'30'}),signal);
-  if ([401,403].includes(result.status)) requests.revoke(channelId);
-  if (!result.ok) return null;
-  const record=eventSnapshotRecord(await result.json(),channelId,eventId,updateTime);
-  if (!record) return null;
-  const data=await opsGet(eventMediaPath+new URLSearchParams({...record,updateTime:String(record.updateTime),kind:'snapshot'}),signal);
-  if ([401,403].includes(data.status)) requests.revoke(channelId);
-  if (!data.ok) return null;
-  const blob=await data.blob();
-  return blob.type==='image/jpeg' && blob.size ? blob : null;
+  for(const candidate of candidates) {
+    const result=await opsGet('/ops/api/events/status?'+new URLSearchParams({channelId:candidate,eventId,includeArchives:'1',limit:'30'}),signal);
+    if ([401,403].includes(result.status)) requests.revoke(channelId);
+    if (!result.ok) return null;
+    const record=eventSnapshotRecord(await result.json(),candidate,eventId,updateTime);
+    if (!record) continue;
+    if(candidate!==channelId && !await photoAllowed(candidate,signal))return null;
+    scope(candidate);
+    const data=await opsGet(eventMediaPath+new URLSearchParams({...record,updateTime:String(record.updateTime),kind:'snapshot'}),signal);
+    if ([401,403].includes(data.status)) requests.revoke(channelId);
+    if (!data.ok) return null;
+    const blob=await data.blob();
+    return blob.type==='image/jpeg' && blob.size ? blob : null;
+  }
+  return null;
 }
 
 export function SceneThumbnail({match}:{match:Match}) {
-  const {channelId,eventId,updateTime}=match;
+  const {channelId,eventChannel,eventId,updateTime}=match;
   const marker=useRef<HTMLSpanElement>(null);
   const [url,setUrl]=useState<string|null>(null);
   useLayoutEffect(()=>{
@@ -77,10 +85,16 @@ export function SceneThumbnail({match}:{match:Match}) {
     const observer=new IntersectionObserver(entries=>{
       if (!entries.some(entry=>entry.isIntersecting)) return hide();
       if (stop || document.hidden) return;
-      stop=requests.observe(channelId,s=>readPhoto({channelId,eventId,updateTime},s),next=>{
+      let mediaChannel=channelId;
+      stop=requests.observe(channelId,s=>readPhoto({channelId,eventChannel,eventId,updateTime},s,c=>{mediaChannel=c;}),next=>{
         setUrl(next);
         release?.();
-        release=next ? checkChannel(channelId) : null;
+        release=null;
+        if(next){
+          const sourceLease=checkChannel(channelId);
+          const mediaLease=mediaChannel===channelId ? null : checkChannel(mediaChannel,channelId);
+          release=()=>{sourceLease();mediaLease?.();};
+        }
       });
     });
     const close=()=>{observer.disconnect();hide();};
@@ -103,7 +117,7 @@ export function SceneThumbnail({match}:{match:Match}) {
       window.removeEventListener('pageshow',restore);
       document.removeEventListener('visibilitychange',visibility);
     };
-  },[channelId,eventId,updateTime]);
+  },[channelId,eventChannel,eventId,updateTime]);
   return <span ref={marker} className="ops-scene-slot" hidden={!url}>
     {url && <img data-ops-scene-photo="" src={url} alt="" onError={()=>setUrl(null)} />}
   </span>;

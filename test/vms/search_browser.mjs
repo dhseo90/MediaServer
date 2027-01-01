@@ -1,4 +1,5 @@
 // 파일 용도: 격리된 원본의 페이지 순서와 실제 장면 색인, 취소·복구·원본 디코드를 함께 대조한다.
+import {consoleAppearance} from './ui_observation.mjs';
 import {captureConsole} from './console_capture.mjs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -138,7 +139,7 @@ async function geometry(panel,settle) {
             r.top>=document.querySelector('header.app-chrome').getBoundingClientRect().bottom &&
             r.bottom<=innerHeight && points.every(Boolean)};
       };
-      return {id:selected.dataset.hitId,scrollY,listScroll:selected.parentElement.scrollTop,
+      return {cameraName:document.querySelector('#opsSearchChannels option[value="9001"]').textContent,id:selected.dataset.hitId,scrollY,listScroll:selected.parentElement.scrollTop,
         row:box(selected.querySelector('strong')),heading:box(heading),video:video.currentSrc,
         ready:video.readyState,labels:[...root.querySelectorAll('dt')].map(n=>n.textContent)};
     };
@@ -183,7 +184,7 @@ async function pixels(page,bytes,boxes) {
 export function assertSearchCapture({view,contrast},id,source,width,settle,required) {
   assert.equal(view.id,id,'wrong visible search hit');
   assert.equal(view.video,source,'wrong visible search hit');
-  assert(view.ready>=2 && [view.row,view.heading].every(box=>/\b9001\b/.test(box.text)),'wrong search caption');
+  assert(view.ready>=2 && [view.row,view.heading].every(box=>Object.hasOwn(view,'cameraName') ? view.cameraName==='UI Fulltest Sample H264' && box.text.includes(view.cameraName) : /\b9001\b/.test(box.text)),'wrong search caption: '+JSON.stringify([view.cameraName,view.row.text,view.heading.text]));
   if (required) assert(view[required].clear===true,required+' obscured at '+width);
   assert.equal(contrast.length,2,'missing search contrast');
   for (const [index,box] of [view.row,view.heading].entries()) {
@@ -201,15 +202,13 @@ async function capture(page,dir,visual) {
   const source=await panel.locator('video').evaluate(v=>v.currentSrc);
   for (const [width,language,theme] of [[1600,'ko','light'],[1180,'en','dark'],[760,'ko','dark'],[390,'en','light'],[320,'en','dark']]) {
     await page.setViewportSize({width,height:1000});
-    const header=page.locator('header.app-chrome');
-    await header.locator('.language-select').selectOption(language);
-    if (await page.locator('html').getAttribute('data-theme')!==theme) await header.locator('#themeToggleBtn').click();
-    await page.locator('html[lang="'+language+'"][data-theme="'+theme+'"]').waitFor();
+    await consoleAppearance(page,language,theme);
     await page.evaluate(()=>document.fonts.ready);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     const save=async (name,settle,required)=>{
       const file='search-'+endpoint(visual)+'-'+width+'-'+name+'.png';
       const view=await geometry(panel,settle);
+      assert.equal(view.cameraName, 'UI Fulltest Sample H264', 'capture camera name');
       await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
       const bytes=await page.screenshot({path:path.join(dir,file)});
       const contrast=await pixels(page,bytes,[view.row,view.heading]);
@@ -238,6 +237,10 @@ async function pages(page,input,dir) {
   await page.locator('#opsSearchStart').fill(stamp(input.anchor));
   await page.locator('#opsSearchEnd').fill(stamp(input.anchor+60000));
   await page.locator('#opsSearchObject').fill('ball');
+  const advanced=page.locator('#opsSearchForm details.search-extra');
+  assert.equal(await advanced.count(),1,'advanced search filters need a disclosure');
+  assert.equal(await advanced.evaluate(el=>el.open),false);
+  await advanced.locator('summary').click();
   await page.locator('#opsSearchTrack').fill('track-pages');
   await page.locator('#opsSearchLimit').selectOption('20');
   const error=await interrupt(page,false,input);
@@ -259,6 +262,10 @@ async function pages(page,input,dir) {
   const decoded=await checkWorkspacePlayback(page,false,last,0,input);
   const files=await capture(page,dir,false);
   const old=await page.locator('#opsSearchRows video').elementHandle();
+  await page.locator('a[href="#opsVisualTitle"]:visible').click();
+  await page.locator('#opsVisualForm').waitFor();
+  assert(await old.evaluate(v=>!v.isConnected && v.paused && !v.getAttribute('src')), 'inactive search retained its player');
+  await page.locator('a[href="#opsSearchTitle"]:visible').click();
   const back=await listing(page,false,'Prev',input);
   assert(!back.query.has('cursor'));
   assert.deepEqual(back.body.items.map(i=>i.observationId),expected.slice(0,20));
@@ -280,6 +287,7 @@ async function scenes(page,input,dir) {
     await delay(300);
   } while (Date.now()<until);
   assert(status.searchAvailable && status.index?.channels.some(c=>c.channelId==='9001' && c.indexedFrames>0),JSON.stringify(status));
+  await page.locator('a[href="#opsSearchTitle"]:visible').click();
   await page.locator('#opsSearchToVisual').click();
   await state(page,true,'copied');
   await page.locator('#opsVisualText').fill('A moving ball');

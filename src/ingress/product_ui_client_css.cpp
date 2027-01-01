@@ -106,8 +106,8 @@ std::string ClientShellCss() {
     a.nav { min-height: 36px; display: inline-flex; align-items: center; border-radius: 6px; padding: 0 12px; background: var(--panel-soft); color: var(--text); text-decoration: none; font-weight: 900; }
     a.nav.active { background: var(--color-primary); color: var(--color-on-primary); }
     .workspace { display: grid; grid-template-columns: minmax(260px, 360px) minmax(0, 1fr); gap: 14px; align-items: start; }
-    .workspace.live-workspace { grid-template-columns: 1fr; }
-    .workspace.live-workspace > .panel:first-child { display: none; }
+    :where(html:has(body:not([data-vms-react-live]))) .workspace.live-workspace { grid-template-columns: 1fr; }
+    :where(html:has(body:not([data-vms-react-live]))) .workspace.live-workspace > .panel:first-child { display: none; }
     .panel { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
     .views { display: grid; gap: 10px; }
     .view { width: 100%; text-align: left; display: grid; gap: 8px; border: 1px solid var(--line); border-radius: 8px; padding: 12px; background: var(--bg); color: var(--text); cursor: pointer; }
@@ -282,22 +282,21 @@ std::string ClientShellCss() {
     button:hover { background: var(--color-surface-hover); border-color: var(--color-border-strong); }
     .ghost { background: var(--color-bg-elevated); color: var(--color-text); }
     .empty { min-height: 80px; display: grid; align-content: center; gap: 8px; }
-    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
     .toolbar { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
     .client-copy-actions { display: flex; gap: 8px; flex-wrap: wrap; }
     .client-copy-actions button { min-height: 32px; padding: 0 10px; font-size: 12px; }
-    .live-monitor { display: grid; gap: 12px; }
-    .live-toolbar {
+    :where(html:has(body:not([data-vms-react-live]))) .live-monitor { display: grid; gap: 12px; }
+    :where(html:has(body:not([data-vms-react-live]))) .live-toolbar {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto auto auto auto auto;
       gap: 10px;
       align-items: end;
     }
-    .workspace-actions {
+    :where(html:has(body:not([data-vms-react-live]))) .workspace-actions {
       position: relative;
       align-self: end;
     }
-    .workspace-actions summary {
+    :where(html:has(body:not([data-vms-react-live]))) .workspace-actions summary {
       min-height: 36px;
       display: inline-flex;
       align-items: center;
@@ -312,18 +311,18 @@ std::string ClientShellCss() {
       cursor: pointer;
       list-style: none;
     }
-    .workspace-actions summary::-webkit-details-marker { display: none; }
-    .workspace-actions summary::after { content: "⋯"; font-weight: 950; }
-    .workspace-actions[open] summary {
+    :where(html:has(body:not([data-vms-react-live]))) .workspace-actions summary::-webkit-details-marker { display: none; }
+    :where(html:has(body:not([data-vms-react-live]))) .workspace-actions summary::after { content: "⋯"; font-weight: 950; }
+    :where(html:has(body:not([data-vms-react-live]))) .workspace-actions[open] summary {
       border-color: var(--color-border-strong);
       background: var(--color-surface-hover);
     }
-    .workspace-actions button {
+    :where(html:has(body:not([data-vms-react-live]))) .workspace-actions button {
       margin-top: 6px;
       width: 100%;
       white-space: nowrap;
     }
-    .live-layout-presets {
+    :where(html:has(body:not([data-vms-react-live]))) .live-layout-presets {
       display: grid;
       gap: 6px;
       min-width: 180px;
@@ -333,33 +332,33 @@ std::string ClientShellCss() {
       border-radius: 8px;
       background: var(--panel-soft);
     }
-    .live-layout-presets .chip {
+    :where(html:has(body:not([data-vms-react-live]))) .live-layout-presets .chip {
       justify-self: start;
       max-width: 100%;
       overflow-wrap: anywhere;
     }
-    .live-layout-presets button {
+    :where(html:has(body:not([data-vms-react-live]))) .live-layout-presets button {
       margin-top: 0;
     }
-    .live-workspace-layout {
+    :where(html:has(body:not([data-vms-react-live]))) .live-workspace-layout {
       display: grid;
       grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
       gap: 12px;
       align-items: start;
     }
-    .live-workspace-layout[data-dock-side="right"] {
+    :where(html:has(body:not([data-vms-react-live]))) .live-workspace-layout[data-dock-side="right"] {
       grid-template-columns: minmax(0, 1fr) minmax(220px, 280px);
     }
-    .live-workspace-layout[data-dock-side="right"] .live-source-dock { order: 2; }
-    .live-workspace-layout[data-dock-side="right"] .live-workspace-main { order: 1; }
-    .live-source-dock {
+    :where(html:has(body:not([data-vms-react-live]))) .live-workspace-layout[data-dock-side="right"] .live-source-dock { order: 2; }
+    :where(html:has(body:not([data-vms-react-live]))) .live-workspace-layout[data-dock-side="right"] .live-workspace-main { order: 1; }
+    :where(html:has(body:not([data-vms-react-live]))) .live-source-dock {
       display: grid;
       gap: 10px;
       position: sticky;
       top: 12px;
       min-width: 0;
     }
-    .live-source-dock-head {
+    :where(html:has(body:not([data-vms-react-live]))) .live-source-dock-head {
       display: flex;
       gap: 8px;
       align-items: start;
@@ -369,16 +368,16 @@ std::string ClientShellCss() {
       padding: 10px;
       background: var(--panel);
     }
-    .live-source-dock-head h3 { margin: 0; font-size: 16px; }
-    .live-source-dock-head p { margin: 4px 0 0; color: var(--muted); font-size: 12px; font-weight: 800; }
-    .live-source-tree {
+    :where(html:has(body:not([data-vms-react-live]))) .live-source-dock-head h3 { margin: 0; font-size: 16px; }
+    :where(html:has(body:not([data-vms-react-live]))) .live-source-dock-head p { margin: 4px 0 0; color: var(--muted); font-size: 12px; font-weight: 800; }
+    :where(html:has(body:not([data-vms-react-live]))) .live-source-tree {
       display: grid;
       gap: 8px;
       max-height: min(64vh, 680px);
       overflow: auto;
       padding-right: 2px;
     }
-    .live-source-group {
+    :where(html:has(body:not([data-vms-react-live]))) .live-source-group {
       display: grid;
       gap: 8px;
       border: 1px solid var(--line);
@@ -386,7 +385,7 @@ std::string ClientShellCss() {
       padding: 8px;
       background: var(--panel);
     }
-    .live-source-group summary {
+    :where(html:has(body:not([data-vms-react-live]))) .live-source-group summary {
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -398,20 +397,20 @@ std::string ClientShellCss() {
       font-weight: 900;
       list-style-position: inside;
     }
-    .live-source-group summary span {
+    :where(html:has(body:not([data-vms-react-live]))) .live-source-group summary span {
       color: var(--muted);
       font-size: 11px;
       font-weight: 900;
     }
-    .live-source-floor {
+    :where(html:has(body:not([data-vms-react-live]))) .live-source-floor {
       background: var(--bg);
       padding: 6px;
     }
-    .live-source-leaves {
+    :where(html:has(body:not([data-vms-react-live]))) .live-source-leaves {
       display: grid;
       gap: 8px;
     }
-    .live-source-node {
+    :where(html:has(body:not([data-vms-react-live]))) .live-source-node {
       width: 100%;
       min-width: 0;
       min-height: 64px;
@@ -424,21 +423,21 @@ std::string ClientShellCss() {
       background: var(--bg);
       color: var(--text);
     }
-    .live-source-node.active,
-    .live-source-node:focus-visible {
+    :where(html:has(body:not([data-vms-react-live]))) .live-source-node.active,
+    :where(html:has(body:not([data-vms-react-live]))) .live-source-node:focus-visible {
       border-color: var(--accent);
       box-shadow: 0 0 0 2px var(--color-selection-ring);
     }
-    .live-source-node.assigned { background: var(--panel-soft); }
-    .live-source-node.limit-reached { opacity: 0.62; }
-    .live-source-node.dragging { border-style: dashed; }
-    .live-source-title {
+    :where(html:has(body:not([data-vms-react-live]))) .live-source-node.assigned { background: var(--panel-soft); }
+    :where(html:has(body:not([data-vms-react-live]))) .live-source-node.limit-reached { opacity: 0.62; }
+    :where(html:has(body:not([data-vms-react-live]))) .live-source-node.dragging { border-style: dashed; }
+    :where(html:has(body:not([data-vms-react-live]))) .live-source-title {
       min-width: 0;
       overflow-wrap: anywhere;
       font-size: 14px;
       font-weight: 900;
     }
-    .live-source-meta {
+    :where(html:has(body:not([data-vms-react-live]))) .live-source-meta {
       display: flex;
       gap: 6px;
       flex-wrap: wrap;
@@ -446,12 +445,12 @@ std::string ClientShellCss() {
       font-size: 12px;
       font-weight: 850;
     }
-    .live-workspace-main {
+    :where(html:has(body:not([data-vms-react-live]))) .live-workspace-main {
       display: grid;
       gap: 12px;
       min-width: 0;
     }
-    .live-dock-event-feed {
+    :where(html:has(body:not([data-vms-react-live]))) .live-dock-event-feed {
       display: grid;
       gap: 8px;
       border: 1px solid var(--line);
@@ -459,59 +458,59 @@ std::string ClientShellCss() {
       padding: 10px;
       background: var(--panel);
     }
-    .live-dock-event-head,
-    .live-dock-event-summary {
+    :where(html:has(body:not([data-vms-react-live]))) .live-dock-event-head,
+    :where(html:has(body:not([data-vms-react-live]))) .live-dock-event-summary {
       display: flex;
       gap: 8px;
       align-items: center;
       justify-content: space-between;
       min-width: 0;
     }
-    .live-dock-event-head h3 { margin: 0; font-size: 16px; }
-    .live-dock-event-summary strong,
-    .live-dock-event-summary span {
+    :where(html:has(body:not([data-vms-react-live]))) .live-dock-event-head h3 { margin: 0; font-size: 16px; }
+    :where(html:has(body:not([data-vms-react-live]))) .live-dock-event-summary strong,
+    :where(html:has(body:not([data-vms-react-live]))) .live-dock-event-summary span {
       min-width: 0;
       overflow-wrap: anywhere;
     }
-    .live-dock-event-summary span {
+    :where(html:has(body:not([data-vms-react-live]))) .live-dock-event-summary span {
       color: var(--muted);
       font-size: 12px;
       font-weight: 800;
     }
-    .live-dock-events { display: grid; gap: 8px; }
-    .live-dock-event {
+    :where(html:has(body:not([data-vms-react-live]))) .live-dock-events { display: grid; gap: 8px; }
+    :where(html:has(body:not([data-vms-react-live]))) .live-dock-event {
       display: grid;
       gap: 5px;
       border-top: 1px solid var(--line);
       padding-top: 8px;
     }
-    .live-dock-event:first-child { border-top: 0; padding-top: 0; }
-    .live-dock-event strong,
-    .live-dock-event span {
+    :where(html:has(body:not([data-vms-react-live]))) .live-dock-event:first-child { border-top: 0; padding-top: 0; }
+    :where(html:has(body:not([data-vms-react-live]))) .live-dock-event strong,
+    :where(html:has(body:not([data-vms-react-live]))) .live-dock-event span {
       min-width: 0;
       overflow-wrap: anywhere;
     }
-    .live-dock-event > span {
+    :where(html:has(body:not([data-vms-react-live]))) .live-dock-event > span {
       color: var(--muted);
       font-size: 12px;
       font-weight: 800;
     }
-    .live-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-    .live-grid[data-grid-size="1"] { grid-template-columns: 1fr; }
-    .live-grid[data-grid-size="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .live-grid[data-grid-size="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .live-grid[data-grid-size="6"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .live-grid[data-grid-size="9"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .live-grid[data-density="compact"] { gap: 8px; }
-    .tile { min-height: 280px; display: grid; grid-template-rows: auto minmax(140px, 1fr) auto; gap: 10px; border: 1px solid var(--line); border-radius: 8px; padding: 10px; background: var(--bg); }
-    .live-grid[data-density="compact"] .tile { min-height: 224px; grid-template-rows: auto minmax(108px, 1fr) auto; gap: 8px; padding: 8px; }
-    .tile.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--color-selection-ring); }
-    .tile:focus-visible { outline: 3px solid var(--color-focus-ring); outline-offset: 2px; border-color: var(--accent); }
-    .tile-head { display: grid; gap: 8px; }
-    .tile-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .tile-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(110px, 150px); gap: 8px; }
-    .tile-controls label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; font-weight: 800; }
-    .tile-assignment {
+    :where(html:has(body:not([data-vms-react-live]))) .live-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    :where(html:has(body:not([data-vms-react-live]))) .live-grid[data-grid-size="1"] { grid-template-columns: 1fr; }
+    :where(html:has(body:not([data-vms-react-live]))) .live-grid[data-grid-size="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    :where(html:has(body:not([data-vms-react-live]))) .live-grid[data-grid-size="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    :where(html:has(body:not([data-vms-react-live]))) .live-grid[data-grid-size="6"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    :where(html:has(body:not([data-vms-react-live]))) .live-grid[data-grid-size="9"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    :where(html:has(body:not([data-vms-react-live]))) .live-grid[data-density="compact"] { gap: 8px; }
+    :where(html:has(body:not([data-vms-react-live]))) .tile { min-height: 280px; display: grid; grid-template-rows: auto minmax(140px, 1fr) auto; gap: 10px; border: 1px solid var(--line); border-radius: 8px; padding: 10px; background: var(--bg); }
+    :where(html:has(body:not([data-vms-react-live]))) .live-grid[data-density="compact"] .tile { min-height: 224px; grid-template-rows: auto minmax(108px, 1fr) auto; gap: 8px; padding: 8px; }
+    :where(html:has(body:not([data-vms-react-live]))) .tile.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--color-selection-ring); }
+    :where(html:has(body:not([data-vms-react-live]))) .tile:focus-visible { outline: 3px solid var(--color-focus-ring); outline-offset: 2px; border-color: var(--accent); }
+    :where(html:has(body:not([data-vms-react-live]))) .tile-head { display: grid; gap: 8px; }
+    :where(html:has(body:not([data-vms-react-live]))) .tile-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    :where(html:has(body:not([data-vms-react-live]))) .tile-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(110px, 150px); gap: 8px; }
+    :where(html:has(body:not([data-vms-react-live]))) .tile-controls label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; font-weight: 800; }
+    :where(html:has(body:not([data-vms-react-live]))) .tile-assignment {
       min-width: 0;
       display: grid;
       gap: 3px;
@@ -520,28 +519,28 @@ std::string ClientShellCss() {
       padding: 8px;
       background: var(--panel-soft);
     }
-    .tile-assignment span,
-    .tile-assignment small {
+    :where(html:has(body:not([data-vms-react-live]))) .tile-assignment span,
+    :where(html:has(body:not([data-vms-react-live]))) .tile-assignment small {
       min-width: 0;
       color: var(--muted);
       font-size: 12px;
       font-weight: 800;
       overflow-wrap: anywhere;
     }
-    .tile-assignment strong {
+    :where(html:has(body:not([data-vms-react-live]))) .tile-assignment strong {
       min-width: 0;
       font-size: 14px;
       overflow-wrap: anywhere;
     }
-    .live-drop-tile[data-drop-state="over"] {
+    :where(html:has(body:not([data-vms-react-live]))) .live-drop-tile[data-drop-state="over"] {
       border-color: var(--accent);
       box-shadow: 0 0 0 3px var(--color-selection-ring);
     }
-    .live-drop-tile[data-drop-state="over"] .tile-assignment {
+    :where(html:has(body:not([data-vms-react-live]))) .live-drop-tile[data-drop-state="over"] .tile-assignment {
       border-color: var(--accent);
       background: var(--accent-soft);
     }
-    .tile-actions {
+    :where(html:has(body:not([data-vms-react-live]))) .tile-actions {
       display: flex;
       gap: 6px;
       flex-wrap: wrap;
@@ -550,9 +549,9 @@ std::string ClientShellCss() {
       pointer-events: none;
       transition: opacity 120ms ease;
     }
-    .tile:hover .tile-actions,
-    .tile:focus-within .tile-actions,
-    .tile.selected .tile-actions {
+    :where(html:has(body:not([data-vms-react-live]))) .tile:hover .tile-actions,
+    :where(html:has(body:not([data-vms-react-live]))) .tile:focus-within .tile-actions,
+    :where(html:has(body:not([data-vms-react-live]))) .tile.selected .tile-actions {
       opacity: 1;
       pointer-events: auto;
     }
@@ -569,12 +568,12 @@ std::string ClientShellCss() {
       line-height: 1;
     }
     .icon-button[disabled] { opacity: 0.48; cursor: not-allowed; }
-    .tile-action-primary { background: var(--color-primary); color: var(--color-on-primary); border-color: var(--color-primary); }
-    .tile-stage { position: relative; min-height: 150px; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; background: var(--color-media-bg); display: grid; place-items: center; color: var(--color-code-text); }
-    .live-grid[data-density="compact"] .tile-stage { min-height: 108px; }
-    .tile-stage video { width: 100%; height: 100%; object-fit: contain; background: var(--color-media-bg); }
-    .tile-stage span { position: absolute; inset: auto 10px 10px 10px; font-size: 12px; font-weight: 800; color: var(--color-code-text); }
-    .tile-info-overlay {
+    :where(html:has(body:not([data-vms-react-live]))) .tile-action-primary { background: var(--color-primary); color: var(--color-on-primary); border-color: var(--color-primary); }
+    :where(html:has(body:not([data-vms-react-live]))) .tile-stage { position: relative; min-height: 150px; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; background: var(--color-media-bg); display: grid; place-items: center; color: var(--color-code-text); }
+    :where(html:has(body:not([data-vms-react-live]))) .live-grid[data-density="compact"] .tile-stage { min-height: 108px; }
+    :where(html:has(body:not([data-vms-react-live]))) .tile-stage video { width: 100%; height: 100%; object-fit: contain; background: var(--color-media-bg); }
+    :where(html:has(body:not([data-vms-react-live]))) .tile-stage span { position: absolute; inset: auto 10px 10px 10px; font-size: 12px; font-weight: 800; color: var(--color-code-text); }
+    :where(html:has(body:not([data-vms-react-live]))) .tile-info-overlay {
       position: absolute;
       inset: auto 8px 8px 8px;
       display: grid;
@@ -587,16 +586,16 @@ std::string ClientShellCss() {
       box-shadow: 0 10px 30px color-mix(in srgb, var(--color-code-bg) 28%, transparent);
       pointer-events: none;
     }
-    .tile-info-overlay[hidden] { display: none; }
-    .tile-info-overlay-head {
+    :where(html:has(body:not([data-vms-react-live]))) .tile-info-overlay[hidden] { display: none; }
+    :where(html:has(body:not([data-vms-react-live]))) .tile-info-overlay-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
       min-width: 0;
     }
-    .tile-info-overlay-head strong,
-    .tile-info-overlay-head span {
+    :where(html:has(body:not([data-vms-react-live]))) .tile-info-overlay-head strong,
+    :where(html:has(body:not([data-vms-react-live]))) .tile-info-overlay-head span {
       min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -606,12 +605,12 @@ std::string ClientShellCss() {
       inset: auto;
       color: var(--overlay-label-text);
     }
-    .tile-info-overlay-grid {
+    :where(html:has(body:not([data-vms-react-live]))) .tile-info-overlay-grid {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 4px;
     }
-    .tile-info-overlay-grid span {
+    :where(html:has(body:not([data-vms-react-live]))) .tile-info-overlay-grid span {
       position: static;
       inset: auto;
       display: grid;
@@ -621,7 +620,7 @@ std::string ClientShellCss() {
       font-size: 10px;
       line-height: 1.1;
     }
-    .tile-info-overlay-grid strong {
+    :where(html:has(body:not([data-vms-react-live]))) .tile-info-overlay-grid strong {
       min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -629,11 +628,11 @@ std::string ClientShellCss() {
       color: var(--overlay-label-text);
       font-size: 11px;
     }
-    .tile-status { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-    .live-grid[data-density="compact"] .tile-status { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .tile-status .metric { min-height: 54px; padding: 8px; }
-    .live-grid[data-density="compact"] .tile-status .metric { min-height: 44px; padding: 6px; }
-    .tile-status .metric strong { font-size: 15px; }
+    :where(html:has(body:not([data-vms-react-live]))) .tile-status { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    :where(html:has(body:not([data-vms-react-live]))) .live-grid[data-density="compact"] .tile-status { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    :where(html:has(body:not([data-vms-react-live]))) .tile-status .metric { min-height: 54px; padding: 8px; }
+    :where(html:has(body:not([data-vms-react-live]))) .live-grid[data-density="compact"] .tile-status .metric { min-height: 44px; padding: 6px; }
+    :where(html:has(body:not([data-vms-react-live]))) .tile-status .metric strong { font-size: 15px; }
     .detail-box { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
     select { width: 100%; min-height: 36px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--text); padding: 0 8px; font: inherit; font-weight: 700; }
     :root[data-theme="dark"] {
@@ -721,7 +720,7 @@ std::string ClientShellCss() {
       border: 0;
       background: transparent;
     }
-    body.client-shell .workspace.live-workspace {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .workspace.live-workspace {
       min-height: calc(100vh - 60px);
       background: var(--bg);
     }
@@ -735,7 +734,7 @@ std::string ClientShellCss() {
       background: transparent;
       box-shadow: none;
     }
-    body.client-shell .client-workspace-shell:not(.live-workspace) {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .client-workspace-shell:not(.live-workspace) {
       width: min(1480px, calc(100% - 32px));
       max-width: calc(100vw - 32px);
       margin: 16px auto 48px;
@@ -744,7 +743,7 @@ std::string ClientShellCss() {
       gap: 14px;
       align-items: stretch;
     }
-    body.client-shell .client-workspace-shell:not(.live-workspace) #detail.panel {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .client-workspace-shell:not(.live-workspace) #detail.panel {
       min-height: calc(100vh - 92px);
       padding: 0;
     }
@@ -791,14 +790,14 @@ std::string ClientShellCss() {
     body.client-shell .client-viewer-workspace,
     body.client-shell .client-viewer-dock,
     body.client-shell .client-viewer-detail,
-    body.client-shell .client-live-workspace,
-    body.client-shell .client-live-layout,
-    body.client-shell .client-live-primary,
-    body.client-shell .client-live-video-grid,
-    body.client-shell .client-live-dock,
-    body.client-shell .client-live-event-dock,
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .client-live-workspace,
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .client-live-layout,
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .client-live-primary,
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .client-live-video-grid,
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .client-live-dock,
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .client-live-event-dock,
     body.client-shell .client-viewer-dashboard,
-    body.client-shell .client-viewer-events {
+    body.client-shell .client-viewer-events  {
       min-width: 0;
     }
     body.client-shell .client-viewer-workspace {
@@ -829,20 +828,20 @@ std::string ClientShellCss() {
     body.client-shell .client-viewer-detail {
       overflow: clip;
     }
-    body.client-shell .client-live-primary {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .client-live-primary {
       display: grid;
       align-content: start;
       gap: 12px;
       min-height: calc(100vh - 60px);
     }
-    body.client-shell .client-live-video-grid {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .client-live-video-grid {
       width: 100%;
     }
-    body.client-shell .client-live-dock {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .client-live-dock {
       display: grid;
       grid-template-rows: auto auto minmax(0, 1fr) auto;
     }
-    body.client-shell .client-live-event-dock {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .client-live-event-dock {
       min-height: 0;
       overflow: auto;
     }
@@ -867,13 +866,13 @@ std::string ClientShellCss() {
       border-radius: 8px;
       background: var(--panel);
     }
-    body.client-shell .live-monitor {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-monitor {
       position: relative;
       min-height: calc(100vh - 60px);
       gap: 0;
       background: var(--bg);
     }
-    body.client-shell .live-toolbar {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-toolbar {
       position: absolute;
       top: 14px;
       right: 22px;
@@ -885,10 +884,10 @@ std::string ClientShellCss() {
       padding: 0;
       pointer-events: auto;
     }
-    body.client-shell .live-toolbar > .live-workspace-title {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-toolbar > .live-workspace-title {
       display: none;
     }
-    body.client-shell .live-toolbar label {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-toolbar label {
       min-width: 78px;
       display: grid;
       gap: 3px;
@@ -897,13 +896,13 @@ std::string ClientShellCss() {
       font-weight: 850;
       line-height: 1;
     }
-    body.client-shell .live-toolbar label select {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-toolbar label select {
       min-height: 36px;
       border-radius: 7px;
       background: var(--panel);
       font-size: 12px;
     }
-    body.client-shell .live-toolbar .live-info-toggle {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-toolbar .live-info-toggle {
       position: relative;
       min-width: 42px;
       width: 42px;
@@ -922,7 +921,7 @@ std::string ClientShellCss() {
       cursor: pointer;
       white-space: nowrap;
     }
-    body.client-shell .live-toolbar .live-info-toggle input {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-toolbar .live-info-toggle input {
       position: absolute;
       inset: 0;
       width: 100%;
@@ -931,7 +930,7 @@ std::string ClientShellCss() {
       opacity: 0;
       cursor: pointer;
     }
-    body.client-shell .live-toolbar .live-info-toggle span {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-toolbar .live-info-toggle span {
       width: 20px;
       height: 20px;
       display: inline-flex;
@@ -944,21 +943,21 @@ std::string ClientShellCss() {
       line-height: 1;
       pointer-events: none;
     }
-    body.client-shell .live-toolbar .live-info-toggle:has(input:checked) {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-toolbar .live-info-toggle:has(input:checked) {
       border-color: var(--accent);
       background: var(--accent-soft);
       color: var(--accent);
     }
-    body.client-shell .live-toolbar .live-info-toggle:has(input:focus-visible) {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-toolbar .live-info-toggle:has(input:focus-visible) {
       outline: 2px solid var(--accent);
       outline-offset: 2px;
     }
-    body.client-shell .live-copy-actions {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-copy-actions {
       display: flex;
       align-items: center;
       gap: 8px;
     }
-    body.client-shell .live-copy-actions button {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-copy-actions button {
       min-height: 36px;
       width: 84px;
       padding: 0 10px;
@@ -967,10 +966,10 @@ std::string ClientShellCss() {
       font-size: 12px;
       white-space: nowrap;
     }
-    body.client-shell .workspace-actions {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .workspace-actions {
       align-self: flex-end;
     }
-    body.client-shell .workspace-actions summary {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .workspace-actions summary {
       min-height: 36px;
       border-radius: 7px;
       background: var(--color-code-bg);
@@ -980,19 +979,19 @@ std::string ClientShellCss() {
       width: 42px;
       padding: 0;
     }
-    body.client-shell .workspace-actions summary::after {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .workspace-actions summary::after {
       content: "⋮";
       font-size: 22px;
       line-height: 1;
     }
-    body.client-shell .workspace-actions[open] {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .workspace-actions[open] {
       z-index: 50;
     }
-    body.client-shell .workspace-actions[open] summary {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .workspace-actions[open] summary {
       background: var(--color-code-bg);
       color: var(--color-code-text);
     }
-    body.client-shell .workspace-actions[open]::after {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .workspace-actions[open]::after {
       content: "";
       position: absolute;
       top: calc(100% + 8px);
@@ -1000,7 +999,7 @@ std::string ClientShellCss() {
       width: 180px;
       height: 0;
     }
-    body.client-shell .live-layout-presets {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-layout-presets {
       position: absolute;
       top: calc(100% + 8px);
       right: 0;
@@ -1011,7 +1010,7 @@ std::string ClientShellCss() {
       background: var(--panel);
       box-shadow: var(--shadow-md);
     }
-    body.client-shell #liveAllStop {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell #liveAllStop {
       position: absolute;
       top: calc(100% + 178px);
       right: 0;
@@ -1022,23 +1021,23 @@ std::string ClientShellCss() {
       color: var(--color-danger);
       box-shadow: var(--shadow-md);
     }
-    body.client-shell .live-summary-rail,
-    body.client-shell .live-selected-detail {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-summary-rail,
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-selected-detail {
       display: none;
     }
-    body.client-shell .live-workspace-layout,
-    body.client-shell .live-workspace-layout[data-dock-side],
-    body.client-shell .live-workspace-layout[data-dock-side="right"] {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-workspace-layout,
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-workspace-layout[data-dock-side],
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-workspace-layout[data-dock-side="right"] {
       min-height: calc(100vh - 60px);
       display: grid;
       grid-template-columns: 365px minmax(0, 1fr);
       gap: 0;
       align-items: stretch;
     }
-    body.client-shell .live-workspace-layout[data-dock-side="right"] {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-workspace-layout[data-dock-side="right"] {
       grid-template-columns: minmax(0, 1fr) 365px;
     }
-    body.client-shell .live-source-dock {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-source-dock {
       position: sticky;
       top: 60px;
       align-self: stretch;
@@ -1049,29 +1048,29 @@ std::string ClientShellCss() {
       background: var(--panel);
       overflow: hidden;
     }
-    body.client-shell .live-workspace-layout[data-dock-side="right"] .live-source-dock {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-workspace-layout[data-dock-side="right"] .live-source-dock {
       border-right: 0;
       border-left: 1px solid var(--line);
     }
-    body.client-shell .live-source-dock-head {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-source-dock-head {
       min-height: 54px;
       padding: 16px 22px 10px;
       border: 0;
       border-radius: 0;
       background: var(--panel);
     }
-    body.client-shell .live-source-dock-head h3 {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-source-dock-head h3 {
       font-size: 16px;
       letter-spacing: 0;
     }
-    body.client-shell .live-source-dock-head p {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-source-dock-head p {
       display: none;
     }
-    body.client-shell .live-source-search {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-source-search {
       position: relative;
       margin: 8px 22px 14px;
     }
-    body.client-shell .live-source-search input {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-source-search input {
       width: 100%;
       min-height: 36px;
       padding: 0 38px 0 12px;
@@ -1083,7 +1082,7 @@ std::string ClientShellCss() {
       font-size: 13px;
       font-weight: 700;
     }
-    body.client-shell .live-source-search span {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-source-search span {
       position: absolute;
       right: 12px;
       top: 50%;
@@ -1092,35 +1091,35 @@ std::string ClientShellCss() {
       font-size: 18px;
       line-height: 1;
     }
-    body.client-shell .live-source-tree {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-source-tree {
       max-height: calc(100vh - 386px);
       padding: 0 18px 12px;
       gap: 6px;
       overflow: auto;
     }
-    body.client-shell .live-source-group {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-source-group {
       padding: 0;
       border: 0;
       border-radius: 0;
       background: transparent;
       gap: 4px;
     }
-    body.client-shell .live-source-group summary {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-source-group summary {
       min-height: 30px;
       padding: 0 4px;
       color: var(--text);
       font-size: 13px;
       font-weight: 800;
     }
-    body.client-shell .live-source-floor summary {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-source-floor summary {
       padding-left: 20px;
       color: var(--muted);
     }
-    body.client-shell .live-source-leaves {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-source-leaves {
       gap: 6px;
       padding-left: 28px;
     }
-    body.client-shell .live-source-node {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-source-node {
       min-height: 42px;
       grid-template-columns: minmax(0, 1fr) auto;
       align-items: center;
@@ -1129,19 +1128,19 @@ std::string ClientShellCss() {
       border-radius: 7px;
       background: var(--panel);
     }
-    body.client-shell .live-source-node.active {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-source-node.active {
       background: var(--accent-soft);
       border-color: color-mix(in srgb, var(--accent) 38%, var(--line));
       box-shadow: none;
     }
-    body.client-shell .live-source-title {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-source-title {
       font-size: 13px;
     }
-    body.client-shell .live-source-meta {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-source-meta {
       grid-column: 1 / -1;
       font-size: 11px;
     }
-    body.client-shell .live-dock-event-feed {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-dock-event-feed {
       margin-top: auto;
       max-height: 330px;
       padding: 14px 12px 18px;
@@ -1150,26 +1149,26 @@ std::string ClientShellCss() {
       background: var(--panel);
       overflow: auto;
     }
-    body.client-shell .live-dock-event-head {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-dock-event-head {
       padding: 0 10px 8px;
     }
-    body.client-shell .live-dock-event-head h3 {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-dock-event-head h3 {
       font-size: 16px;
     }
-    body.client-shell .live-dock-event {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-dock-event {
       min-height: 54px;
       padding: 10px;
       border: 1px solid var(--line);
       border-radius: 7px;
       background: var(--panel);
     }
-    body.client-shell .live-workspace-main {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-workspace-main {
       min-height: calc(100vh - 60px);
       padding: 70px 8px 22px 16px;
       background: var(--bg);
     }
-    body.client-shell .live-grid,
-    body.client-shell .live-grid[data-grid-size] {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-grid,
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-grid[data-grid-size] {
       height: auto;
       min-height: 0;
       display: grid;
@@ -1177,22 +1176,22 @@ std::string ClientShellCss() {
       grid-auto-rows: auto;
       align-content: start;
     }
-    body.client-shell .live-grid[data-grid-size="1"] {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-grid[data-grid-size="1"] {
       grid-template-columns: 1fr;
     }
-    body.client-shell .live-grid[data-grid-size="2"] {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-grid[data-grid-size="2"] {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    body.client-shell .live-grid[data-grid-size="4"] {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-grid[data-grid-size="4"] {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       grid-template-rows: none;
     }
-    body.client-shell .live-grid[data-grid-size="6"],
-    body.client-shell .live-grid[data-grid-size="9"] {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-grid[data-grid-size="6"],
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-grid[data-grid-size="9"] {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
-    body.client-shell .tile,
-    body.client-shell .live-grid[data-density="compact"] .tile {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile,
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-grid[data-density="compact"] .tile {
       position: relative;
       min-height: 0;
       aspect-ratio: 16 / 9;
@@ -1204,11 +1203,11 @@ std::string ClientShellCss() {
       border: 1px solid var(--line);
       box-shadow: 0 1px 2px color-mix(in srgb, var(--color-code-bg) 8%, transparent);
     }
-    body.client-shell .tile.selected {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile.selected {
       border-color: var(--accent);
       box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
     }
-    body.client-shell .tile-head {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-head {
       position: absolute;
       inset: 12px 12px auto 12px;
       z-index: 12;
@@ -1218,7 +1217,7 @@ std::string ClientShellCss() {
       gap: 8px;
       pointer-events: none;
     }
-    body.client-shell .tile-title {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-title {
       grid-column: 1;
       grid-row: 2;
       min-width: 0;
@@ -1231,12 +1230,12 @@ std::string ClientShellCss() {
       color: var(--overlay-label-text);
       text-shadow: 0 1px 3px color-mix(in srgb, var(--color-code-bg) 55%, transparent);
     }
-    body.client-shell .tile-title span,
-    body.client-shell .tile-actions span {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-title span,
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-actions span {
       position: static;
       inset: auto;
     }
-    body.client-shell .tile-presence-dot {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-presence-dot {
       width: 7px;
       height: 7px;
       flex: 0 0 auto;
@@ -1244,7 +1243,7 @@ std::string ClientShellCss() {
       background: var(--overlay-point-fill);
       box-shadow: 0 0 0 3px color-mix(in srgb, var(--overlay-point-fill) 18%, transparent);
     }
-    body.client-shell .tile-title h3 {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-title h3 {
       min-width: 0;
       max-width: 100%;
       min-height: 18px;
@@ -1254,7 +1253,7 @@ std::string ClientShellCss() {
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    body.client-shell .tile-status-pill {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-status-pill {
       flex: 0 0 auto;
       width: auto;
       min-width: 66px;
@@ -1269,17 +1268,17 @@ std::string ClientShellCss() {
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    body.client-shell .tile-status-pill.warn {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-status-pill.warn {
       border-color: color-mix(in srgb, var(--warn) 30%, var(--line));
       background: var(--warn-soft);
       color: var(--warn);
     }
-    body.client-shell .tile-status-pill.bad {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-status-pill.bad {
       border-color: color-mix(in srgb, var(--bad) 30%, var(--line));
       background: var(--bad-soft);
       color: var(--bad);
     }
-    body.client-shell .tile-mode-controls {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-mode-controls {
       max-width: 100%;
       display: inline-flex;
       flex-wrap: nowrap;
@@ -1292,11 +1291,11 @@ std::string ClientShellCss() {
       backdrop-filter: blur(12px);
       pointer-events: auto;
     }
-    body.client-shell .tile-mode-controls[hidden],
-    body.client-shell .tile-mode-button[hidden] {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-mode-controls[hidden],
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-mode-button[hidden] {
       display: none;
     }
-    body.client-shell .tile-mode-button {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-mode-button {
       min-width: 42px;
       min-height: 26px;
       padding: 3px 8px;
@@ -1310,18 +1309,18 @@ std::string ClientShellCss() {
       white-space: nowrap;
       box-shadow: none;
     }
-    body.client-shell .tile-mode-button[aria-pressed="true"] {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-mode-button[aria-pressed="true"] {
       background: color-mix(in srgb, var(--accent) 92%, transparent);
       color: var(--overlay-label-text);
     }
-    body.client-shell .tile-mode-button:focus-visible {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-mode-button:focus-visible {
       outline: 2px solid var(--overlay-label-text);
       outline-offset: 2px;
     }
-    body.client-shell .tile-controls {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-controls {
       display: none;
     }
-    body.client-shell .tile-actions {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-actions {
       position: static;
       opacity: 1;
       pointer-events: auto;
@@ -1333,7 +1332,7 @@ std::string ClientShellCss() {
       grid-row: 1;
       justify-self: end;
     }
-    body.client-shell .tile-actions .icon-button {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-actions .icon-button {
       width: 40px;
       min-width: 40px;
       height: 40px;
@@ -1344,12 +1343,12 @@ std::string ClientShellCss() {
       color: var(--overlay-label-text);
       backdrop-filter: blur(12px);
     }
-    body.client-shell .tile-actions .tile-action-primary {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-actions .tile-action-primary {
       background: color-mix(in srgb, var(--accent) 92%, transparent);
       border-color: color-mix(in srgb, var(--overlay-label-text) 46%, transparent);
     }
-    body.client-shell .tile-stage,
-    body.client-shell .live-grid[data-density="compact"] .tile-stage {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-stage,
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-grid[data-density="compact"] .tile-stage {
       position: absolute;
       inset: 0;
       width: auto;
@@ -1362,19 +1361,19 @@ std::string ClientShellCss() {
         radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--color-neutral) 25%, transparent), transparent 34%),
         var(--color-media-bg);
     }
-    body.client-shell .tile[data-view-id=""] .tile-stage {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile[data-view-id=""] .tile-stage {
       border: 1px dashed color-mix(in srgb, var(--overlay-label-text) 34%, transparent);
       background:
         linear-gradient(180deg, color-mix(in srgb, var(--color-code-bg) 15%, transparent), color-mix(in srgb, var(--color-code-bg) 70%, transparent)),
         var(--color-media-bg);
     }
-    body.client-shell .tile-stage video {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-stage video {
       width: 100%;
       height: 100%;
       object-fit: contain;
       filter: none;
     }
-    body.client-shell .tile-stage > span[data-role="placeholder"] {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-stage > span[data-role="placeholder"] {
       display: none;
       inset: 50% 22px auto 22px;
       transform: translateY(-50%);
@@ -1383,13 +1382,13 @@ std::string ClientShellCss() {
       font-size: 18px;
       font-weight: 700;
     }
-    body.client-shell .tile[data-view-id=""] .tile-stage > span[data-role="placeholder"] {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile[data-view-id=""] .tile-stage > span[data-role="placeholder"] {
       display: block;
     }
-    body.client-shell .tile-status {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-status {
       display: none;
     }
-    body.client-shell .tile-info-overlay {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-info-overlay {
       inset: auto 14px 14px 14px;
       width: auto;
       padding: 12px;
@@ -1397,22 +1396,22 @@ std::string ClientShellCss() {
       background: color-mix(in srgb, var(--color-code-bg) 72%, transparent);
       backdrop-filter: blur(12px);
     }
-    body.client-shell .tile-info-overlay-grid {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-info-overlay-grid {
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 8px 10px;
     }
-    body.client-shell .tile-info-overlay-grid span {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-info-overlay-grid span {
       font-size: 12px;
     }
-    body.client-shell .tile-info-overlay-grid strong {
+    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-info-overlay-grid strong {
       font-size: 13px;
     }
     @media (max-width: 520px) {
-      body.client-shell .tile-info-overlay-grid {
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-info-overlay-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
     }
-    @media (max-width: 900px) { .live-grid, .live-grid[data-grid-size] { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 900px) { :where(html:has(body:not([data-vms-react-live]))) .live-grid, :where(html:has(body:not([data-vms-react-live]))) .live-grid[data-grid-size] { grid-template-columns: 1fr 1fr; } }
     @media (max-width: 860px) {
       body.client-shell header.app-chrome .app-header-top {
         grid-template-columns: 1fr;
@@ -1477,26 +1476,26 @@ std::string ClientShellCss() {
       }
     }
     @media (max-width: 780px) {
-      .workspace, .live-toolbar, .live-workspace-layout { grid-template-columns: 1fr; }
-      .live-workspace-layout[data-dock-side] { grid-template-columns: 1fr; }
-      .live-workspace-layout[data-dock-side] .live-source-dock { order: 2; }
-      .live-workspace-layout[data-dock-side] .live-workspace-main { order: 1; }
-      .live-source-dock { position: static; }
-      .live-source-tree {
+      .workspace, :where(html:has(body:not([data-vms-react-live]))) .live-toolbar, :where(html:has(body:not([data-vms-react-live]))) .live-workspace-layout { grid-template-columns: 1fr; }
+      :where(html:has(body:not([data-vms-react-live]))) .live-workspace-layout[data-dock-side] { grid-template-columns: 1fr; }
+      :where(html:has(body:not([data-vms-react-live]))) .live-workspace-layout[data-dock-side] .live-source-dock { order: 2; }
+      :where(html:has(body:not([data-vms-react-live]))) .live-workspace-layout[data-dock-side] .live-workspace-main { order: 1; }
+      :where(html:has(body:not([data-vms-react-live]))) .live-source-dock { position: static; }
+      :where(html:has(body:not([data-vms-react-live]))) .live-source-tree {
         grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
         max-height: none;
         overflow: visible;
       }
-      body.client-shell .live-workspace-layout,
-      body.client-shell .live-workspace-layout[data-dock-side],
-      body.client-shell .live-workspace-layout[data-dock-side="right"] {
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-workspace-layout,
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-workspace-layout[data-dock-side],
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-workspace-layout[data-dock-side="right"] {
         min-height: auto;
         grid-template-columns: 1fr;
       }
-      body.client-shell .live-workspace-layout[data-dock-side="right"] .live-source-dock { order: 2; }
-      body.client-shell .live-workspace-layout[data-dock-side="right"] .live-workspace-main { order: 1; }
-      body.client-shell .live-source-dock,
-      body.client-shell .live-workspace-layout[data-dock-side="right"] .live-source-dock {
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-workspace-layout[data-dock-side="right"] .live-source-dock { order: 2; }
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-workspace-layout[data-dock-side="right"] .live-workspace-main { order: 1; }
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-source-dock,
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-workspace-layout[data-dock-side="right"] .live-source-dock {
         position: static;
         height: auto;
         max-height: none;
@@ -1504,59 +1503,59 @@ std::string ClientShellCss() {
         border-left: 0;
         border-bottom: 1px solid var(--line);
       }
-      body.client-shell .client-live-layout .client-live-dock,
-      body.client-shell .client-live-layout[data-dock-side] .client-live-dock,
-      body.client-shell .client-live-layout[data-dock-side="right"] .client-live-dock {
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .client-live-layout .client-live-dock,
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .client-live-layout[data-dock-side] .client-live-dock,
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .client-live-layout[data-dock-side="right"] .client-live-dock {
         order: 2;
       }
-      body.client-shell .client-live-layout .client-live-primary,
-      body.client-shell .client-live-layout[data-dock-side] .client-live-primary,
-      body.client-shell .client-live-layout[data-dock-side="right"] .client-live-primary {
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .client-live-layout .client-live-primary,
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .client-live-layout[data-dock-side] .client-live-primary,
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .client-live-layout[data-dock-side="right"] .client-live-primary {
         order: 1;
       }
-      body.client-shell .live-source-tree {
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-source-tree {
         max-height: 260px;
         overflow: auto;
       }
-      body.client-shell .live-dock-event-feed {
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-dock-event-feed {
         max-height: none;
         overflow: visible;
       }
-      body.client-shell .live-workspace-main {
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-workspace-main {
         min-height: auto;
         padding: 14px 10px 24px;
       }
-      body.client-shell .live-toolbar {
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-toolbar {
         position: static;
         justify-content: flex-start;
         flex-wrap: wrap;
         margin-bottom: 12px;
       }
-      body.client-shell .client-live-toolbar label,
-      body.client-shell .client-live-toolbar .live-copy-actions,
-      body.client-shell .client-live-toolbar .workspace-actions {
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .client-live-toolbar label,
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .client-live-toolbar .live-copy-actions,
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .client-live-toolbar .workspace-actions {
         min-width: 0;
       }
-      body.client-shell .client-live-toolbar .live-copy-actions {
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .client-live-toolbar .live-copy-actions {
         flex-wrap: wrap;
       }
-      body.client-shell .live-grid,
-      body.client-shell .live-grid[data-grid-size],
-      body.client-shell .live-grid[data-grid-size="2"],
-      body.client-shell .live-grid[data-grid-size="4"],
-      body.client-shell .live-grid[data-grid-size="6"],
-      body.client-shell .live-grid[data-grid-size="9"] {
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-grid,
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-grid[data-grid-size],
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-grid[data-grid-size="2"],
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-grid[data-grid-size="4"],
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-grid[data-grid-size="6"],
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-grid[data-grid-size="9"] {
         height: auto;
         min-height: auto;
         grid-template-columns: 1fr;
         grid-template-rows: none;
       }
-      body.client-shell .tile,
-      body.client-shell .live-grid[data-density="compact"] .tile {
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile,
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-grid[data-density="compact"] .tile {
         min-height: 0;
         aspect-ratio: 16 / 9;
       }
-      body.client-shell .client-workspace-shell:not(.live-workspace) {
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .client-workspace-shell:not(.live-workspace) {
         grid-template-columns: 1fr;
       }
       body.client-shell .client-channel-dock {
@@ -1587,18 +1586,18 @@ std::string ClientShellCss() {
       }
     }
     @media (max-width: 560px) {
-      .live-grid, .live-grid[data-grid-size] { grid-template-columns: 1fr; }
-      .tile-controls { grid-template-columns: 1fr; }
-      .tile-actions { opacity: 1; pointer-events: auto; }
-      .tile-actions .icon-button { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
-      body.client-shell .tile-head {
+      :where(html:has(body:not([data-vms-react-live]))) .live-grid, :where(html:has(body:not([data-vms-react-live]))) .live-grid[data-grid-size] { grid-template-columns: 1fr; }
+      :where(html:has(body:not([data-vms-react-live]))) .tile-controls { grid-template-columns: 1fr; }
+      :where(html:has(body:not([data-vms-react-live]))) .tile-actions { opacity: 1; pointer-events: auto; }
+      :where(html:has(body:not([data-vms-react-live]))) .tile-actions .icon-button { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-head {
         grid-template-columns: minmax(0, 1fr);
       }
-      body.client-shell .tile-title {
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-title {
         grid-column: 1;
         grid-row: 2;
       }
-      body.client-shell .tile-actions {
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-actions {
         grid-column: 1;
         grid-row: 1;
         justify-self: stretch;
@@ -1607,35 +1606,35 @@ std::string ClientShellCss() {
         flex-wrap: wrap;
         justify-content: flex-start;
       }
-      body.client-shell .tile-status-pill {
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-status-pill {
         flex: 0 1 auto;
         min-height: 44px;
         max-width: 90px;
       }
-      body.client-shell .tile-mode-controls {
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-mode-controls {
         flex: 0 1 auto;
       }
-      body.client-shell .tile-actions .icon-button {
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-actions .icon-button {
         width: 44px;
         min-width: 44px;
         height: 44px;
         min-height: 44px;
       }
-      body.client-shell .client-live-toolbar {
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .client-live-toolbar {
         display: grid;
         grid-template-columns: 1fr;
         gap: 8px;
       }
-      body.client-shell .client-live-toolbar label,
-      body.client-shell .client-live-toolbar label select,
-      body.client-shell .client-live-toolbar .live-copy-actions,
-      body.client-shell .client-live-toolbar .live-copy-actions button,
-      body.client-shell .client-live-toolbar .workspace-actions,
-      body.client-shell .client-live-toolbar .workspace-actions summary {
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .client-live-toolbar label,
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .client-live-toolbar label select,
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .client-live-toolbar .live-copy-actions,
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .client-live-toolbar .live-copy-actions button,
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .client-live-toolbar .workspace-actions,
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .client-live-toolbar .workspace-actions summary {
         width: 100%;
         max-width: none;
       }
-      body.client-shell .client-live-toolbar .live-info-toggle {
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .client-live-toolbar .live-info-toggle {
         width: 100%;
         max-width: none;
         flex-basis: auto;
@@ -1645,17 +1644,17 @@ std::string ClientShellCss() {
       body.client-shell .client-viewer-events {
         gap: 10px;
       }
-      body.client-shell .tile-mode-button {
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-mode-button {
         min-width: 48px;
         min-height: 44px;
       }
-      body.client-shell .workspace-actions[open]::after {
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .workspace-actions[open]::after {
         right: auto;
         left: 0;
         width: min(180px, calc(100vw - 20px));
       }
-      body.client-shell .live-layout-presets,
-      body.client-shell #liveAllStop {
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-layout-presets,
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell #liveAllStop {
         right: auto;
         left: 0;
         min-width: min(190px, calc(100vw - 20px));
@@ -1663,9 +1662,9 @@ std::string ClientShellCss() {
       }
     }
     @media (max-width: 340px) {
-      .tile-actions { justify-content: flex-start; }
-      body.client-shell .tile,
-      body.client-shell .live-grid[data-density="compact"] .tile {
+      :where(html:has(body:not([data-vms-react-live]))) .tile-actions { justify-content: flex-start; }
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile,
+      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-grid[data-density="compact"] .tile {
         aspect-ratio: auto;
         min-height: 176px;
       }

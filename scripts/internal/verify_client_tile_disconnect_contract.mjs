@@ -81,7 +81,7 @@ check(
     reactLive.includes("소스 없음") &&
     reactLive.includes('id="liveAllStop"') &&
     reactLive.includes("controller.stopAll()") &&
-    reactCss.includes("max-width: calc(100vw - 24px);"),
+    reactCss.includes("width: min(245px, calc(100vw - 20px));"),
 );
 
 // 실제 그리드 변경 핸들러와 상세 조회를 실행하고 응답 순서와 DOM 교체만 제어한다.

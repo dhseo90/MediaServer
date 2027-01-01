@@ -191,6 +191,14 @@ async function runBrowserSmoke() {
           const first = tiles[0];
           const second = tiles[1];
           const toggle = document.querySelector('#liveInfoOverlayToggle');
+          const menu = document.querySelector('details.workspace-actions');
+          if (!toggle || !menu) return {ok:false,reason:'More and info control required'};
+          const hiddenInMore = !toggle.checkVisibility();
+          menu.querySelector('summary').click();
+          const bounds = toggle.closest('label').getBoundingClientRect();
+          const accessibleInMore = toggle.checkVisibility() && bounds.width > 0 &&
+            bounds.left >= 0 && bounds.right <= innerWidth;
+
           const firstOverlay = first?.querySelector('[data-testid="client-live-tile-info-overlay"]');
           const secondOverlay = second?.querySelector('[data-testid="client-live-tile-info-overlay"]');
           if (toggle && toggle.checked) {
@@ -214,17 +222,17 @@ async function runBrowserSmoke() {
           const overlayInsetAligned = Number.isFinite(overlayInsetLeft) &&
             Number.isFinite(overlayInsetRight) &&
             Math.abs(overlayInsetLeft - overlayInsetRight) <= 1;
-          const toolbarItems = Array.from(document.querySelectorAll('.live-toolbar select, .live-info-toggle, .live-copy-actions button, .workspace-actions summary'));
-          const bottoms = toolbarItems.map(item => Math.round(item.getBoundingClientRect().bottom));
-          const toolbarAligned = bottoms.length > 0 && bottoms.every(bottom => bottom === bottoms[0]);
-          const infoToggleWidth = Math.round(document.querySelector('.live-info-toggle')?.getBoundingClientRect().width || 0);
-          const infoToggleCompact = infoToggleWidth > 0 && infoToggleWidth <= 44;
+          menu.querySelector('summary').click();
+          const toolbarItems = Array.from(document.querySelectorAll('#liveGridSize,#liveSaveLayoutPreference,.workspace-actions > summary'));
+          const centerline = toolbarItems.map(item => {const r=item.getBoundingClientRect();return r.top+r.height/2;});
+          const toolbarAligned = centerline.length === 3 && centerline.every(y => Math.abs(y-centerline[0]) <= 1);
+
           const text = document.body.innerText || '';
           const forbidden = ['rtsp://', 'source URL', 'Developer URL', 'raw JSON', 'debugCounters', 'BBox diagnostics', 'SDP', 'ICE detail']
             .filter(item => text.includes(item));
           const fields = ['FPS', 'Bitrate', 'Dropped', 'Freeze', 'Reconnect', 'VA/Event'];
           return {
-            ok: Boolean(selectedHidden && adjacentHidden && toggleShowsSelected && toggleShowsAdjacent && overlayInsetAligned && toolbarAligned && infoToggleCompact) &&
+            ok: Boolean(selectedHidden && adjacentHidden && toggleShowsSelected && toggleShowsAdjacent && overlayInsetAligned && toolbarAligned && hiddenInMore && accessibleInMore) &&
               fields.every(field => firstOverlay?.innerText.includes(field)) &&
               forbidden.length === 0,
             selectedHidden: Boolean(selectedHidden),
@@ -234,10 +242,10 @@ async function runBrowserSmoke() {
             overlayInsetLeft,
             overlayInsetRight,
             overlayInsetAligned,
-            toolbarBottoms: bottoms,
+            centerline,
             toolbarAligned,
-            infoToggleWidth,
-            infoToggleCompact,
+            hiddenInMore,
+            accessibleInMore,
             overlayText: firstOverlay?.innerText || '',
             forbidden,
             overflowX: Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth),

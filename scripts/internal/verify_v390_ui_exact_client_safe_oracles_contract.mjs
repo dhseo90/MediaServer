@@ -169,17 +169,18 @@ check("CLIENT-005/021 require tile-owned UI sessions and actual product overlay 
       assertion.operator === "equals-fixture" &&
       assertion.fixtureRef === "va-metadata-sample")),
   "CLIENT-021 deterministic VA event API binding missing");
-  assert(overlay.dom.some(item => item.selector === '[data-tile] [data-mode-action="va-overlay"]' &&
+  assert(overlay.dom.some(item => item.selector === '[data-tile="0"] [data-mode-action="va-overlay"]' &&
     item.requiredAttributes.some(attribute => attribute.name === "aria-pressed" && attribute.value === "true")),
   "CLIENT-021 tile-local VA mode control assertion missing");
-  assert(overlay.dom.some(item => item.selector === '[data-tile] [data-role="status"]' &&
-    item.requiredTextTokens.includes("온라인")),
+  assert(overlay.dom.some(item => item.selector === '[data-tile="0"]' &&
+    item.requiredAttributes.some(attribute => attribute.name === "data-tile-status" && attribute.value === "live")),
   "CLIENT-021 tile-local live status assertion missing");
-  assert(overlay.dom.some(item => item.selector === '[data-tile] [data-role="info-overlay"]' &&
+  assert(overlay.dom.some(item => item.selector === '[data-tile="0"] [data-role="info-overlay"]' &&
     item.propertyAssertions.some(property => property.name === "hidden" && property.value === false)),
   "CLIENT-021 tile-local info overlay assertion missing");
-  assert(overlay.dom.some(item => item.selector === "#liveDockEvents" &&
-    ["person", "presence", "open"].every(token => item.requiredTextTokens.includes(token))),
+  assert(overlay.dom.some(item => item.selector === '#liveDockEvents a.live-event-open[href="/client/events#view={fixtureId}&event={fixtureId}"]' &&
+    item.fixtureRefs.join(",") === "assigned-view,va-metadata-sample" &&
+    item.cardinality?.operator === "equals" && item.cardinality.value === 1),
   "CLIENT-021 viewer-safe event projection DOM assertion missing");
   assert(!overlay.dom.some(item => /data-overlay-(?:status|metadata)/.test(item.selector)),
     "CLIENT-021 must reject nonexistent overlay status/metadata selectors");

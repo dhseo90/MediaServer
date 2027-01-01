@@ -34,6 +34,7 @@ function NavigationToggle({ header, nav, breakpoint }: {
   useLayoutEffect(() => {
     header.dataset.vmsShell = compact ? 'compact' : 'wide';
     nav.hidden = compact && !open;
+    header.dataset.menuOpen = String(compact && open);
     if (pendingFocus.current === 'link') focusDestination(nav);
     if (pendingFocus.current === 'button') button.current?.focus();
     pendingFocus.current = undefined;
@@ -79,6 +80,12 @@ export function mountNavigation() {
   const header = document.querySelector<HTMLElement>('header.app-chrome');
   const nav = header?.querySelector<HTMLElement>('nav.image-nav-tabs');
   if (!header || !nav?.querySelector('a[href]')) return;
+  if (['/ops/live','/ops/search','/client/live'].includes(location.pathname)) {
+    header.dataset.console = location.pathname;
+    const tools = document.createElement('div');
+    tools.id = 'console-toolbar-host';
+    header.querySelector('.app-header-top')?.append(tools);
+  }
   const current = nav.querySelector('a[aria-current="page"]') ?? nav.querySelector('a.active[href]');
   current?.setAttribute('aria-current', 'page');
   if (!nav.id) nav.id = 'vms-primary-navigation';

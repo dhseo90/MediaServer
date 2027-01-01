@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import test from 'node:test';
 import { verifyProductShutdown } from './product_shutdown.mjs';
-import { observeExpiry, observeSeekBody } from './search_detail_browser.mjs';
+import { assertDetailBounds, observeExpiry, observeSeekBody } from './search_detail_browser.mjs';
 import { attachVideo, hitQuery, resolveTarget } from '../../frontend/src/search-playback.ts';
 
 const prefix = '/ops/api/recordings/media/';
@@ -219,6 +219,7 @@ test('자동 색인과 같은 주소의 수동 조회는 요청 객체와 실제
         channels:[{channelId:'9001',indexedFrames:4,unknownTimeFrames:0}]}}};
     edit(stage,manual);
     const requested=Promise.withResolvers(),loaded=Promise.withResolvers();
+    let visual=false;
     Object.assign(page,{url:()=>url,mainFrame:()=>frame,waitForRequest:async filter=>{
       const request=await requested.promise;assert(filter(request));return request;
     },goto:async()=>{page.emit('request',automatic);requested.resolve(automatic);return {status:()=>200,url:()=>url};},
@@ -227,7 +228,9 @@ test('자동 색인과 같은 주소의 수동 조회는 요청 객체와 실제
       const ordered=reverse?[manual,automatic]:[automatic,manual];
       return ordered.map(r=>({request:()=>r,status:()=>200,url:r.url,json:async()=>r===manual?stage.body:null})).find(predicate);
     },locator:selector=>({
-      click:async()=>{assert.equal(selector,'#opsVisualRefresh');page.emit('request',manual);
+      isVisible:async()=>{assert.equal(selector,'#opsVisualRefresh');return visual;},
+      click:async()=>{if(selector==='a[href="#opsVisualTitle"]:visible'){visual=true;return;}
+        assert(visual);assert.equal(selector,'#opsVisualRefresh');page.emit('request',manual);
         if(stage.duplicate)page.emit('request',make());loaded.resolve();},
       waitFor:async()=>assert.equal(selector,'#opsVisualCoverage'),textContent:async()=>stage.coverage,
       evaluateAll:fn=>fn(stage.channels.map(value=>({value})))
@@ -381,5 +384,16 @@ test('재생할 행과 현재 조회의 원본 요청, 응답의 hit 및 거부�
     await assert.rejects(run(w=>w.body.hitId='other'));
     await assert.rejects(run(w=>w.row='other'));
     await assert.rejects(run(w=>w.selected='false'));
+  }
+});
+
+
+test('모바일 검색은 상세 아래에 목록을 두고 영상과 주요 조작이 화면 안에 보인다',()=>{
+  const rect=(top,bottom)=>({top,bottom,left:0,right:390});
+  const value={width:390,scroll:390,detailFirst:true,header:rect(0,90),panel:rect(90,570),
+    heading:rect(370,400),close:rect(370,405),video:rect(90,310),selected:rect(570,620)};
+  assert.doesNotThrow(()=>assertDetailBounds(value,390));
+  for(const change of [{selected:rect(525,580)},{video:rect(-60,160)},{heading:rect(45,85)}]){
+    assert.throws(()=>assertDetailBounds({...value,...change},390));
   }
 });

@@ -45,10 +45,10 @@ export function expectedLiveDigestRow(key, api, language, zone) {
     assert(api.summaryText.endsWith(suffix),'resolution label is missing from the API summary');
     headline=api.summaryText.slice(0,-suffix.length)+' / '+translate(api.resolutionLabel);
   }
-  const meta = [translate(api.resolutionStatus),translate(api.resolutionLabel),translate(api.timelineHint)];
+  const meta = [...new Set([translate(api.resolutionStatus),translate(api.resolutionLabel),translate(api.timelineHint)])];
   if(api.time>0) meta.push(api.time>1e12 ? new Date(api.time).toLocaleTimeString(language,{timeZone:zone}) : Math.round(api.time)+'ms');
   meta.push(translate(api.severity));
-  return {states,headline,meta};
+  return {states,headline,meta:[...new Set(meta)].filter(item=>item!==headline)};
 }
 
 export function verifyLiveDigestDisplay(key,target,data,read,privateValues,assignedViews=[target]) {
@@ -70,7 +70,15 @@ export function verifyLiveDigestDisplay(key,target,data,read,privateValues,assig
   });
 }
 
+export async function openLiveStatusPanel(page) {
+  const toggle=page.locator('[data-live-status-toggle]');
+  await toggle.waitFor({state:'visible'});
+  if(await toggle.getAttribute('aria-expanded')==='false')await toggle.click();
+  await page.locator('#liveSelectedDetail').waitFor({state:'visible'});
+}
+
 export async function readLiveDigestDisplay(screen,selector,key,target,data,privateValues,assignedViews=[target]) {
+  await openLiveStatusPanel(screen.page);
   const card=screen.page.locator(selector);
   await card.locator('.live-summary-item').first().waitFor({state:'visible'});
   const read=await card.evaluate((node,fields)=>{

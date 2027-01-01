@@ -3,6 +3,7 @@
 
 import fs from "node:fs";
 import crypto from "node:crypto";
+import vm from "node:vm";
 
 import {
   applyDeclaredVisibleControlValue,
@@ -33,6 +34,7 @@ import {
   validateEventDomSemanticCompositeEvidence,
   validateRuntimeAttributeOwners,
   validateClientRuntimeFixtureBindings,
+  prepareClientVaOverlayObservation,
   waitForClientVaOverlayProjection,
 } from "./v390_ui_exact_oracle_runtime.mjs";
 import * as exactRuntime from "./v390_ui_exact_oracle_runtime.mjs";
@@ -4358,83 +4360,85 @@ await check("CLIENT composed sessions are UI-created and VA sample bindings fail
   )), "rejects a backend-precreated session");
 });
 
-await check("CLIENT-021 waits for bound product VA event projection and fails closed", async () => {
-  const calls = [];
-  const browser = {
-    evaluate: async source => {
-      calls.push(String(source));
-      return {
-        modeActive: true,
-        statusOnline: true,
-        infoOverlayVisible: true,
-        apiStatus: 200,
-        eventProjection: {
-          eventId: "va-sample-21",
-          label: "person",
-          eventType: "presence",
-          status: "open",
-        },
-        metadataReceived: true,
-        trackCount: 1,
-        eventCount: 1,
-        safeProjectionRendered: true,
-      };
-    },
+await check("CLIENT-021 binds trusted peer messages, tile state and translated scoped event to the same input", async () => {
+  const query = {
+    caseId:"CLIENT-021", tileSelector:'[data-tile="0"]', viewId:"9001", vaMetadataSampleId:"va-sample-21",
+    timeoutMs:35, pollIntervalMs:5,
   };
-  const observed = await waitForClientVaOverlayProjection(browser, {
-    caseId: "CLIENT-021",
-    tileSelector: '[data-tile="0"]',
-    viewId: "9001",
-    vaMetadataSampleId: "va-sample-21",
-    timeoutMs: 1_000,
-    pollIntervalMs: 50,
-  });
-  assert(observed.sampleId === "va-sample-21" &&
-    observed.eventType === "presence" &&
-    observed.eventStatus === "open" &&
-    observed.metadataReceived === true &&
-    observed.safeProjectionRendered === true,
-  "CLIENT-021 safe VA event projection evidence mismatch");
-  assert(calls.length === 1 &&
-    calls[0].includes("while (Date.now() <= deadline)") &&
-    calls[0].includes("/events?limit=6") &&
-    calls[0].includes("#liveDockEvents") &&
-    calls[0].includes("lastMetadataAt") &&
-    calls[0].includes('[data-role="tracks"]') &&
-    calls[0].includes('[data-role="events"]') &&
-    calls[0].includes("statusOnline") &&
-    calls[0].includes("infoOverlayVisible"),
-  "CLIENT-021 bounded product wait does not bind API, DOM, and async tile state");
-  await expectReject(() => waitForClientVaOverlayProjection(browser, {
-    caseId: "CLIENT-021",
-    tileSelector: '[data-tile="0"]',
-    viewId: "9001",
-    vaMetadataSampleId: "",
-  }), "VA metadata sample binding is missing");
-  const mismatchBrowser = {
-    evaluate: async () => ({
-      modeActive: true,
-      statusOnline: true,
-      infoOverlayVisible: true,
-      apiStatus: 200,
-      eventProjection: {
-        eventId: "other-sample",
-        label: "person",
-        eventType: "presence",
-        status: "open",
+  async function probe(language, fault) {
+    const remoteTrack = {readyState:"live"};
+    const otherTrack = {readyState:"live"};
+    const type = fault==="mode" ? "false" : "true";
+    const empty=["zero","absent-fields","missing-events","foreign-schema"].includes(fault);
+    const counts = {tracks:empty?"0":fault==="count"?"5":"4",events:empty?"0":"2"};
+    const title = language==="en"?"Person detected":"사람 감지";
+    const status = language==="en"?"Connected":"연결됨";
+    const shown = {hidden:false,checkVisibility:()=>true,querySelector:()=>({innerText:status})};
+    const tile = {dataset:{viewId:"9001",tileStatus:"live"},getAttribute:()=>"true",
+      querySelector:selector=>{
+        switch(selector) {
+          case '[data-mode-action="va-overlay"]': return {getAttribute:()=>type};
+          case '[data-role="info-overlay"]': return shown;
+          case "video": return {srcObject:{getVideoTracks:()=>[fault==="peer"?otherTrack:remoteTrack]}};
+          case '[data-role="tracks"]': return {textContent:counts.tracks};
+          case '[data-role="events"]': return {textContent:counts.events};
+          default: return null;
+        }
+      }};
+    const row = {getAttribute:()=>fault==="link"?"/client/events#view=other&event=va-sample-21":
+      "/client/events#view=9001&event=va-sample-21",checkVisibility:()=>true,
+      querySelector:selector=>({innerText:selector==="strong"?fault==="translation"?"person":title:"Front gate"})};
+    const event = {eventId:"va-sample-21",className:"person",eventType:"presence",status:fault==="event-status"?"closed":"open"};
+    class Peer extends EventTarget {
+      setRemoteDescription() {}
+      getReceivers() {return [{track:remoteTrack}];}
+    }
+    const context = vm.createContext({
+      RTCPeerConnection:Peer, window:{},setTimeout,URLSearchParams,
+      document:{documentElement:{lang:language},querySelector:()=>tile,querySelectorAll:()=>[row]},
+      fetch:async pathname=>{
+        assert(pathname==="/client/api/views/9001/events?limit=6");
+        return {status:fault==="status"?403:200,json:async()=>({
+          view:{viewId:fault==="view"?"other":"9001", displayName:"Front gate"},
+          events:{provided:true,recent:[event]},
+        })};
       },
-      metadataReceived: true,
-      trackCount: 1,
-      eventCount: 1,
-      safeProjectionRendered: true,
-    }),
-  };
-  await expectReject(() => waitForClientVaOverlayProjection(mismatchBrowser, {
-    caseId: "CLIENT-021",
-    tileSelector: '[data-tile="0"]',
-    viewId: "9001",
-    vaMetadataSampleId: "va-sample-21",
-  }), "VA overlay projection did not reach the exact terminal state");
+    });
+    const calls = [];
+    const browser = {
+      evaluate:source=>vm.runInContext(source,context),
+      snapshot:async()=>({visible:calls.length===1,exists:true,disabled:false,checked:false}),
+      click:async selector=>calls.push(selector),
+    };
+    assert(await prepareClientVaOverlayObservation(browser,"CLIENT-021"));
+    assert(calls.join("|")==="details.workspace-actions > summary|#liveInfoOverlayToggle|details.workspace-actions > summary");
+    const peer = new Peer();
+    peer.setRemoteDescription({type:"offer"});
+    const channel = new EventTarget();
+    channel.label = "va-metadata";
+    peer.dispatchEvent(Object.assign(new Event("datachannel"),{channel}));
+    if (fault!=="missing-metadata") {
+      // 실제 브라우저의 신뢰된 datachannel 메시지를 이 단위에서 모사한다.
+      const frame={schema:fault==="foreign-schema"?"other":"media-server.webrtc.va-metadata.v1",
+        tracks:empty?[]:[{},{},{},{}],events:empty?[]:[{},{}]};
+      if (fault==="missing-events") delete frame.events;
+      channel.dispatchEvent(Object.defineProperties(new Event("message"),{
+        isTrusted:{value:fault!=="untrusted"},data:{value:JSON.stringify(fault==="absent-fields"?{}:frame)},
+      }));
+    }
+    return waitForClientVaOverlayProjection(browser,query);
+  }
+  for (const language of ["ko","en"]) {
+    const observed = await probe(language,"none");
+    assert(observed.sampleId===query.vaMetadataSampleId && observed.eventType==="presence" && observed.eventStatus==="open" &&
+      observed.trackCount===4 && observed.eventCount===2 && observed.metadataReceived && observed.safeProjectionRendered);
+  }
+  const zero=await probe("ko","zero");
+  assert(zero.trackCount===0 && zero.eventCount===0 && zero.metadataReceived);
+  for (const fault of ["peer","mode","count","link","translation","event-status","status","view","missing-metadata","untrusted","absent-fields","missing-events","foreign-schema"])
+    await expectReject(()=>probe("ko",fault),"CLIENT VA projection timeout");
+  await expectReject(()=>waitForClientVaOverlayProjection({evaluate(){}},{...query,vaMetadataSampleId:""}),
+    "VA metadata sample binding is missing");
 });
 
 await check("EVT-048 binds a deterministic response-derived baseline to current catalog state", async () => {

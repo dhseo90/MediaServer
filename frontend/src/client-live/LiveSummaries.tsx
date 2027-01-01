@@ -36,7 +36,7 @@ function Card({ card }: { card: ViewerSummaryCardModel }) {
               {item.meta.length > 0 && (
                 <div className="live-summary-meta">
                   {item.meta.map((tag, tagIdx) => (
-                    <span key={tagIdx} className="live-meta-pill">
+                    <span key={tagIdx} className="live-summary-field">
                       {tag}
                     </span>
                   ))}
@@ -53,7 +53,7 @@ function Card({ card }: { card: ViewerSummaryCardModel }) {
 export function LiveSummaries({ payload, en }: Props) {
   const cards = buildViewerSummaryCards(payload, en);
   return (
-    <div className="live-summary-cards" data-testid="client-live-status-summaries" data-view-id={payload?.view?.viewId}>
+    <div className="live-summary-sections" data-testid="client-live-status-summaries" data-view-id={payload?.view?.viewId}>
       {cards.map(card => (
         <Card key={card.testId} card={card} />
       ))}

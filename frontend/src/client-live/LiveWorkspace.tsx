@@ -1,5 +1,6 @@
 // 파일 용도: 클라이언트 라이브 관제 화면의 전체 레이아웃, 카메라 트리, 비디오 월, 이벤트 도크와 수명을 소유한다.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { useEnglish } from '../skip-link';
 import {
@@ -12,7 +13,6 @@ import {
   clampLiveTileCount,
   defaultOverlayModeForView,
   defaultViewSlots,
-  formatEventTime,
   groupViewsBySite,
   isEmbeddedMonitorFrame,
   maxLiveTilesForRole,
@@ -54,13 +54,6 @@ function parseViewsFromBootstrap(): ClientView[] {
 function formatNumber(value: number | null, suffix = '', en = false): string {
   if (value === null || !Number.isFinite(value)) return en ? 'N/A' : '미제공';
   return `${Math.max(0, Math.round(value))}${suffix}`;
-}
-
-function statusPillTone(tile: TileSnapshot): string {
-  if (tile.stale) return ' warn';
-  if (tile.status === 'live') return ' live';
-  if (tile.status === 'error') return ' bad';
-  return '';
 }
 
 function statusLabel(tile: TileSnapshot, en: boolean): string {
@@ -108,7 +101,7 @@ function liveEventLabel(eventType:string,en:boolean) {
     intrusion:['구역 침입','Intrusion'], linecrossing:['선 통과','Line crossing'],
     presence:['감지','Detection'], person:['사람 감지','Person detected'], vehicle:['차량 감지','Vehicle detected'],
   };
-  const words=labels[eventType.toLowerCase()] ?? ['이벤트','Event'];
+  const words=labels[eventType.toLowerCase().replace(/[-_]/g,'')] ?? ['이벤트','Event'];
   return words[en?1:0];
 }
 
@@ -161,6 +154,16 @@ export function LiveWorkspace({
   );
   const [selectedTile, setSelectedTile] = useState<number | null>(() => (views.length > 0 ? 0 : null));
   const [searchTerm, setSearchTerm] = useState('');
+  const [statusOpen, setStatusOpen] = useState(false);
+  const statusToggle = useRef<HTMLButtonElement>(null);
+  const statusHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (statusOpen) statusHeading.current?.focus({preventScroll:true});
+  }, [statusOpen]);
+  const closeStatus = () => {
+    setStatusOpen(false);
+    statusToggle.current?.focus();
+  };
   const [dragViewId, setDragViewId] = useState('');
   const [dropTarget, setDropTarget] = useState<number | null>(null);
   const [tick, setTick] = useState(0);
@@ -173,6 +176,7 @@ export function LiveWorkspace({
   const layoutRevision = useRef(0);
   const savedRevision = useRef(0);
   const [prefStatus, setPrefStatus] = useState('');
+  const [preferencesLoaded, setPreferencesLoaded] = useState(false);
   const [userPref, setUserPref] = useState<LiveLayoutPreference | null>(null);
   const [rolePref, setRolePref] = useState<LiveLayoutPreference | null>(null);
 
@@ -211,13 +215,10 @@ export function LiveWorkspace({
   const activeTile = selectedTile !== null && selectedTile < tiles.length ? tiles[selectedTile] : null;
   const selectedView = activeTile?.viewId ? viewMap.get(activeTile.viewId) ?? null : null;
 
-  const summaryCounts = useMemo(() => ({
-    total: tiles.length,
-    live: tiles.filter(tile => tile.sessionId && tile.status === 'live').length,
-    connecting: tiles.filter(tile => tile.status === 'connecting').length,
-    stale: tiles.filter(tile => tile.stale).length,
-    offline: tiles.filter(tile => !tile.sessionId).length,
-  }), [tiles]);
+  const problems = [
+    {name:'error', count:tiles.filter(tile => tile.status === 'error').length, label:t('오류', 'Errors')},
+    {name:'stale', count:tiles.filter(tile => tile.stale && tile.status !== 'error').length, label:t('지연', 'Delayed')},
+  ];
 
   const applyPreferenceSafely = async (pref: LiveLayoutPreference | null, useRoleDefaults = false): Promise<boolean> => {
     const revision = layoutRevision.current;
@@ -293,6 +294,7 @@ export function LiveWorkspace({
         }
         return;
       }
+      let loaded = false;
       try {
         const res = await fetch(LIVE_LAYOUT_ENDPOINT, { credentials: 'same-origin', cache: 'no-store' });
         if (res.ok && !cancelled) {
@@ -301,6 +303,7 @@ export function LiveWorkspace({
             rolePreset?: LiveLayoutPreference | null;
             activePreference?: LiveLayoutPreference | null;
           };
+          loaded = true;
           const user = normalizeLiveLayoutPreference(data.userPreference ?? null);
           const role = normalizeLiveLayoutPreference(data.rolePreset ?? null);
           if (cancelled || initialSavedRevision !== savedRevision.current) return;
@@ -321,6 +324,7 @@ export function LiveWorkspace({
         if (!cancelled && !controller.isEnded && initialRevision === layoutRevision.current) {
           await applyCurrentHashLink(true);
         }
+        if (!cancelled && loaded) setPreferencesLoaded(true);
       }
     };
     const onHashChange = () => {
@@ -670,143 +674,113 @@ export function LiveWorkspace({
   const recentEvents = activeChannelPayload?.events?.recent ?? [];
   const infoToggleLabel = infoOverlay ? t('정보 오버레이 숨김', 'Hide info overlay') : t('정보 오버레이 표시', 'Show info overlay');
 
-  return (
-    <div
-      className="live-console-shell live-monitor live-sketch-monitor client-live-workspace"
-      data-live-surface={ops?'ops':'client'}
-      data-testid="client-live-action-reduction"
-      data-viewer-flow="video-first"
-      data-client-redaction-review="viewer-safe-no-locator-debug"
-      data-admin-preview-review="preview-aware"
-      data-action-model="source-drag,tile-selection,icon-actions,keyboard-shortcuts"
-      data-disconnect-contract="tile-disconnect-clears-slot,workspace-disconnect-keeps-layout"
-      data-i18n-skip=""
-    >
-      {/* 상단 독립 관제 툴바: 도크와 별도 행으로 분리해 겹침을 원천 차단한다. */}
-      <div className="live-toolbar live-sketch-toolbar client-live-toolbar">
-        <div className="live-toolbar-brand">
-          <h2>{t('라이브', 'Live')}</h2>
-          <div className="summary live-summary-rail" id="liveSummary" aria-live="off">
-            <span className="live-summary-pill">
-              <span>{t('타일', 'Tiles')}</span>
-              <strong data-summary="total">{summaryCounts.total}</strong>
-            </span>
-            <span className="live-summary-pill" data-tone="live">
-              <span>{t('라이브', 'Live')}</span>
-              <strong data-summary="live">{summaryCounts.live}</strong>
-            </span>
-            <span className="live-summary-pill" data-tone="connecting">
-              <span>{t('연결 중', 'Connecting')}</span>
-              <strong data-summary="connecting">{summaryCounts.connecting}</strong>
-            </span>
-            <span className="live-summary-pill" data-tone="warn">
-              <span>{t('지연', 'Stale')}</span>
-              <strong data-summary="stale">{summaryCounts.stale}</strong>
-            </span>
-            <span className="live-summary-pill">
-              <span>{t('오프라인', 'Offline')}</span>
-              <strong data-summary="offline">{summaryCounts.offline}</strong>
-            </span>
-          </div>
+  const toolbar = (
+    <div className="live-toolbar client-live-toolbar" data-i18n-skip="">
+      <div className="live-toolbar-brand">
+        <h2>{t('라이브', 'Live')}</h2>
+        <div id="liveSummary" aria-live="polite">
+          {problems.filter(problem => problem.count > 0).map(problem => <span key={problem.name} data-problem={problem.name}>
+            {problem.label} <strong data-summary={problem.name}>{problem.count}</strong>
+          </span>)}
         </div>
-
-        <div className="live-toolbar-controls">
-          {ops && selectedView && <a className="live-preview-link" data-live-client-preview="" href={ops.preview(selectedView.viewId)}>
-            {t('시청자 미리보기', 'Viewer preview')}
-          </a>}
-          <label>
-            {t('그리드', 'Grid')}
-            <select
-              id="liveGridSize"
-              aria-label={t('그리드', 'Grid')}
-              value={String(gridSize)}
-              onChange={event => void changeGridSize(Number(event.target.value))}
-            >
-              {gridOptions.map(count => (
-                <option key={count} value={String(count)}>
-                  {gridOptionLabel(count, en)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {t('밀도', 'Density')}
-            <select
-              id="liveDensity"
-              aria-label={t('밀도', 'Density')}
-              value={density}
-              onChange={event => {
-                const next = event.target.value === 'compact' ? 'compact' : 'comfortable';
-                setDensity(next);
-                layoutRevision.current++;
-                setPrefStatus(t('저장 안 됨', 'Unsaved'));
-                localStorage.setItem('mediaServerClientLiveDensity', next);
-              }}
-            >
-              <option value="comfortable">{t('표준', 'Standard')}</option>
-              <option value="compact">{t('고밀도', 'Compact')}</option>
-            </select>
-          </label>
-          <label>
-            {t('도크', 'Dock')}
-            <select
-              id="liveDockSide"
-              aria-label={t('소스 도크 위치', 'Camera dock position')}
-              value={dockSide}
-              onChange={event => {
-                const next = event.target.value === 'right' ? 'right' : 'left';
-                setDockSide(next);
-                layoutRevision.current++;
-                setPrefStatus(t('저장 안 됨', 'Unsaved'));
-                localStorage.setItem('mediaServerClientLiveDockSide', next);
-              }}
-            >
-              <option value="left">{t('왼쪽', 'Left')}</option>
-              <option value="right">{t('오른쪽', 'Right')}</option>
-            </select>
-          </label>
-          <label className="live-info-toggle" title={infoToggleLabel}>
-            <input
-              id="liveInfoOverlayToggle"
-              type="checkbox"
-              aria-label={infoToggleLabel}
-              checked={infoOverlay}
-              onChange={event => {
-                const checked = event.target.checked;
-                setInfoOverlay(checked);
-                layoutRevision.current++;
-                setPrefStatus(t('저장 안 됨', 'Unsaved'));
-                localStorage.setItem('mediaServerClientLiveInfoOverlay', checked ? 'on' : 'off');
-              }}
-            />
-            <span aria-hidden="true">i</span>
-          </label>
-          <div id="liveCopyActions" className="client-copy-actions live-copy-actions" data-live-copy-actions="">
-            <button id="liveRefresh" type="button" onClick={() => void pollerRef.current?.refresh()}>
-              {t('새로고침', 'Refresh')}
-            </button>
-            <button type="button" data-client-copy="status" onClick={() => void copySummary('status')}>
-              {t('상태 복사', 'Copy status')}
-            </button>
-            <button type="button" data-client-copy="events" onClick={() => void copySummary('events')}>
-              {t('이벤트 복사', 'Copy events')}
-            </button>
-          </div>
-          <details className="workspace-actions">
-            <summary aria-label={t('워크스페이스 작업', 'Workspace actions')}>{t('작업', 'Actions')}</summary>
-            <div className="workspace-actions-menu">
-              <div
-                className="live-layout-presets"
-                data-testid="client-live-layout-presets"
-                data-preset-contract="user-preference,role-preset"
-                data-preference-endpoint={LIVE_LAYOUT_ENDPOINT}
+      </div>
+      <div className="live-toolbar-controls">
+        <label>
+          {t('화면 분할', 'Layout')}
+          <select
+            id="liveGridSize"
+            aria-label={t('화면 분할', 'Layout')}
+            value={String(gridSize)}
+            onChange={event => void changeGridSize(Number(event.target.value))}
+          >
+            {gridOptions.map(count => (
+              <option key={count} value={String(count)}>
+                {gridOptionLabel(count, en)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button id="liveSaveLayoutPreference" data-layout-loaded={preferencesLoaded} type="button" onClick={() => void saveLayout()}>
+          {t('배치 저장', 'Save layout')}
+        </button>
+        <span className="sr-only" aria-live="polite">{prefStatus}</span>
+        <details className="workspace-actions" onKeyDown={event => {
+          if (event.key === 'Escape' && event.currentTarget.open) {
+            event.currentTarget.open = false;
+            event.currentTarget.querySelector('summary')?.focus();
+          }
+        }}>
+          <summary>{t('더보기', 'More')}</summary>
+          <div className="workspace-actions-menu">
+            {ops && selectedView && <a className="live-preview-link" data-live-client-preview="" href={ops.preview(selectedView.viewId)}>
+              {t('시청자 미리보기', 'Viewer preview')}
+            </a>}
+            <label>
+              {t('밀도', 'Density')}
+              <select
+                id="liveDensity"
+                aria-label={t('밀도', 'Density')}
+                value={density}
+                onChange={event => {
+                  const next = event.target.value === 'compact' ? 'compact' : 'comfortable';
+                  setDensity(next);
+                  layoutRevision.current++;
+                  setPrefStatus(t('저장 안 됨', 'Unsaved'));
+                  localStorage.setItem('mediaServerClientLiveDensity', next);
+                }}
               >
-                <span className="live-count-chip" data-role="layout-preset-status">
-                  {prefStatus || t('기본', 'Default')}
-                </span>
-                <button id="liveSaveLayoutPreference" type="button" onClick={() => void saveLayout()}>
-                  {t('레이아웃 저장', 'Save layout')}
-                </button>
+                <option value="comfortable">{t('표준', 'Standard')}</option>
+                <option value="compact">{t('고밀도', 'Compact')}</option>
+              </select>
+            </label>
+            <label>
+              {t('도크', 'Dock')}
+              <select
+                id="liveDockSide"
+                aria-label={t('소스 도크 위치', 'Camera dock position')}
+                value={dockSide}
+                onChange={event => {
+                  const next = event.target.value === 'right' ? 'right' : 'left';
+                  setDockSide(next);
+                  layoutRevision.current++;
+                  setPrefStatus(t('저장 안 됨', 'Unsaved'));
+                  localStorage.setItem('mediaServerClientLiveDockSide', next);
+                }}
+              >
+                <option value="left">{t('왼쪽', 'Left')}</option>
+                <option value="right">{t('오른쪽', 'Right')}</option>
+              </select>
+            </label>
+            <label className="live-info-toggle" title={infoToggleLabel}>
+              <input
+                id="liveInfoOverlayToggle"
+                type="checkbox"
+                aria-label={infoToggleLabel}
+                checked={infoOverlay}
+                onChange={event => {
+                  const checked = event.target.checked;
+                  setInfoOverlay(checked);
+                  layoutRevision.current++;
+                  setPrefStatus(t('저장 안 됨', 'Unsaved'));
+                  localStorage.setItem('mediaServerClientLiveInfoOverlay', checked ? 'on' : 'off');
+                }}
+              />
+              <span>{infoToggleLabel}</span>
+            </label>
+            <div id="liveCopyActions" className="client-copy-actions live-copy-actions" data-live-copy-actions="">
+              <button id="liveRefresh" type="button" onClick={() => void pollerRef.current?.refresh()}>
+                {t('새로고침', 'Refresh')}
+              </button>
+              <button type="button" data-client-copy="status" onClick={() => void copySummary('status')}>
+                {t('상태 복사', 'Copy status')}
+              </button>
+              <button type="button" data-client-copy="events" onClick={() => void copySummary('events')}>
+                {t('이벤트 복사', 'Copy events')}
+              </button>
+            </div>
+            <div className="live-layout-presets" data-testid="client-live-layout-presets"
+              data-preset-contract="user-preference,role-preset" data-preference-endpoint={LIVE_LAYOUT_ENDPOINT}>
+              <span data-role="layout-preset-status" role="status">{prefStatus || t('기본 배치', 'Default layout')}</span>
                 <button
                   id="liveApplyUserLayoutPreference"
                   type="button"
@@ -833,19 +807,35 @@ export function LiveWorkspace({
                 >
                   {t('권한 기본', 'Role default')}
                 </button>
-              </div>
-              <button
-                id="liveAllStop"
-                className="live-danger-btn"
-                type="button"
-                onClick={() => void controller.stopAll()}
-              >
-                {t('전체 연결 해제', 'Disconnect all')}
-              </button>
             </div>
-          </details>
-        </div>
+            <button
+              id="liveAllStop"
+              className="live-danger-btn"
+                type="button"
+              onClick={() => void controller.stopAll()}
+            >
+              {t('전체 연결 해제', 'Disconnect all')}
+            </button>
+          </div>
+        </details>
       </div>
+    </div>
+  );
+  const toolbarHost = document.getElementById('console-toolbar-host');
+
+  return (
+    <div
+      className="live-console-shell client-live-workspace"
+      data-live-surface={ops?'ops':'client'}
+      data-testid="client-live-action-reduction"
+      data-viewer-flow="video-first"
+      data-client-redaction-review="viewer-safe-no-locator-debug"
+      data-admin-preview-review="preview-aware"
+      data-action-model="source-drag,tile-selection,icon-actions,keyboard-shortcuts"
+      data-disconnect-contract="tile-disconnect-clears-slot,workspace-disconnect-keeps-layout"
+      data-i18n-skip=""
+    >
+      {toolbarHost && !embeddedViewId ? createPortal(toolbar, toolbarHost) : toolbar}
 
       {copyFeedback && (
         <p className="live-copy-feedback" role="status">
@@ -864,7 +854,7 @@ export function LiveWorkspace({
 
       {/* 본문 분할: 독립 카메라/이벤트 도크 + 풀블리드 비디오 월 */}
       <div
-        className="live-workspace-layout live-sketch-layout client-live-layout"
+        className="live-workspace-layout client-live-layout"
         data-testid="client-live-workspace"
         data-workspace-model="source-tree,drag-drop-grid,multi-source"
         data-dock-side={dockSide}
@@ -880,7 +870,10 @@ export function LiveWorkspace({
           <div className="live-dock-section live-source-tree-wrap">
             <div className="live-source-dock-head">
               <h3>{t('카메라', 'Cameras')}</h3>
-              <span className="live-count-chip">{views.length}</span>
+              {!ops && <button type="button" ref={statusToggle} disabled={!selectedView} aria-controls="liveSelectedDetail"
+                aria-expanded={statusOpen} data-live-status-toggle="" onClick={() => statusOpen ? closeStatus() : setStatusOpen(true)}>
+                {t('상태 보기', 'View status')}
+              </button>}
             </div>
             <div className="live-source-search" role="search">
               <input
@@ -918,7 +911,11 @@ export function LiveWorkspace({
                           const assigned = assignedCount(view.viewId);
                           const limit = viewMaxTiles(view, roleMaxTiles);
                           const selected = activeTile?.viewId === view.viewId;
-                          const disabled = assigned >= limit && !selected;
+                          const atLimit = assigned >= limit;
+                          const disabled = atLimit && !selected;
+                          const cameraTile = tiles.find(tile => tile.viewId === view.viewId && (tile.sessionId || tile.pendingStart || tile.status === 'error'));
+                          const cameraStatus = cameraTile?.stale ? 'stale' : cameraTile?.status ?? 'idle';
+                          const cameraProblem = cameraTile && cameraStatus !== 'live' ? statusLabel(cameraTile, en) : '';
                           const visible = [
                             view.viewId,
                             view.displayName ?? '',
@@ -935,6 +932,7 @@ export function LiveWorkspace({
                               hidden={!visible}
                               className={`live-source-node${selected ? ' active' : ''}${assigned ? ' assigned' : ''}`}
                               data-source-view={view.viewId}
+                              title={atLimit ? t(`채널 제한: ${assigned}/${limit}`, `Camera limit: ${assigned}/${limit}`) : undefined}
                               aria-selected={selected}
                               aria-disabled={disabled}
                               onClick={() => {
@@ -953,13 +951,12 @@ export function LiveWorkspace({
                                 setDropTarget(null);
                               }}
                             >
+                              <span className="live-presence" data-signal={cameraStatus} aria-hidden="true" />
                               <span className="live-source-title">{safeViewerText(view.displayName, view.viewId)}</span>
-                              <span className="live-source-meta">
-                                <span>{sourceKindLabel(view.sourceKind, en, view)}</span>
-                                <span data-role="assigned-count">
-                                  {assigned}/{limit}
-                                </span>
-                              </span>
+                              {cameraProblem && <span className="live-camera-warning">{cameraProblem}</span>}
+                              {atLimit && <span className="live-camera-limit" data-role="assigned-count">
+                                {t(`한도 ${assigned}/${limit}`, `Limit ${assigned}/${limit}`)}
+                              </span>}
                             </button>
                           );
                         })}
@@ -1006,22 +1003,28 @@ export function LiveWorkspace({
                 <p className="live-summary-empty">{t('선택한 채널의 최근 이벤트가 없습니다.', 'No recent events for this channel.')}</p>
               ) : (
                 recentEvents.map((ev, idx) => {
-                  const eventType = ev.eventType || ev.type || '';
-                  const title = safeViewerText(
-                    ev.scenarioName || ev.className || ev.ruleName,
-                    liveEventLabel(eventType,en),
-                  );
-                  const href = '/client/events#'+new URLSearchParams({view:selectedView.viewId,...(ev.eventId?{event:ev.eventId}:{})});
+                  const kind = (ev.className || '').toLowerCase();
+                  const eventType = (ev.eventType || ev.type || '').toLowerCase();
+                  const subject = (eventType === '' || eventType === 'presence') && (kind === 'person' || kind === 'vehicle');
+                  const title = liveEventLabel(subject ? kind : eventType, en);
+                  const camera = safeViewerText(selectedView.displayName, selectedView.viewId);
+                  const timestamp = resolveClientEventTimestamp(ev);
+                  const when = timestamp && timestamp > 1_000_000_000_000 && timestamp <= 8_640_000_000_000_000
+                    ? new Date(timestamp) : null;
+                  const href = '/client/events#' + new URLSearchParams({view:selectedView.viewId,...(ev.eventId?{event:ev.eventId}:{})});
                   return (
-                    <article key={JSON.stringify([ev.eventId,ev.updateTime,idx])} className="live-dock-event">
-                      <div className="live-event-copy">
-                        <strong>{title}</strong>
-                        <div className="live-dock-event-foot">
-                          <a className="live-event-open" href={href}>{t('이벤트 상세', 'Event details')}</a>
-                          <span className="live-dock-event-time">{formatEventTime(resolveClientEventTimestamp(ev), en)}</span>
+                    <article key={JSON.stringify([ev.eventId,ev.updateTime,idx])} className="live-dock-event"
+                      data-alert={eventType === 'intrusion' ? '' : undefined}>
+                      <a className="live-event-open" href={href}>
+                        {ops?.eventPhoto(selectedView.viewId,ev)}
+                        <div className="live-event-copy">
+                          <strong>{title}</strong>
+                          <span className="live-event-camera">{camera}</span>
                         </div>
-                      </div>
-                      {ops?.eventPhoto(selectedView.viewId,ev)}
+                        {when && <time className="live-dock-event-time" dateTime={when.toISOString()}>
+                          {when.toLocaleTimeString(en ? 'en-GB' : 'ko', {hour:'2-digit',minute:'2-digit',hour12:false})}
+                        </time>}
+                      </a>
                     </article>
                   );
                 })
@@ -1030,7 +1033,7 @@ export function LiveWorkspace({
           </section>
         </aside>
 
-        <section className="live-workspace-main live-sketch-workspace client-live-primary" aria-label={t('라이브 워크스페이스', 'Live workspace')}>
+        <section className="live-workspace-main client-live-primary" aria-label={t('라이브 워크스페이스', 'Live workspace')}>
           <div
             className="live-grid client-live-video-grid"
             data-testid="client-live-drop-grid"
@@ -1063,10 +1066,11 @@ export function LiveWorkspace({
                   ref={el => {
                     tileRefs.current[tile.index] = el;
                   }}
-                  className={`tile live-sketch-tile live-drop-tile${isSelected ? ' selected' : ''}`}
+                  className={`tile live-drop-tile${isSelected ? ' selected' : ''}`}
                   data-tile={String(tile.index)}
                   data-view-id={tile.viewId}
                   data-tile-status={tile.status}
+                  data-signal={tile.stale ? 'stale' : tile.status}
                   data-drop-state={dropTarget === tile.index ? 'over' : 'idle'}
                   data-info-overlay={infoOverlay ? 'visible' : 'hidden'}
                   tabIndex={0}
@@ -1144,13 +1148,13 @@ export function LiveWorkspace({
                     />
                     <div className="tile-head">
                       <div className="tile-title">
-                        <span className="tile-presence-dot" aria-hidden="true" />
+                        <span className="live-presence" data-signal={tile.stale ? 'stale' : tile.status} aria-hidden="true" />
                         <h3 data-role="view-label">{viewTitle}</h3>
-                      </div>
-                      <div className="tile-actions" aria-label={t(`타일 ${tile.index + 1} 작업`, `Tile ${tile.index + 1} controls`)}>
-                        <span className={`chip tile-status-pill${statusPillTone(tile)}`} data-role="status">
+                        <span data-role="status" className={tile.status === 'live' && !tile.stale ? 'sr-only' : 'live-camera-warning'}>
                           {labelStatus}
                         </span>
+                      </div>
+                      <div className="tile-actions" aria-label={t(`타일 ${tile.index + 1} 작업`, `Tile ${tile.index + 1} controls`)}>
                         {modes.length > 1 && (
                           <div
                             className="tile-mode-controls"
@@ -1261,7 +1265,7 @@ export function LiveWorkspace({
                     </div>
                   </div>
 
-                  <div className="tile-status">
+                  <div className="tile-status" hidden>
                     <div className="metric">
                       <span>{t('연결', 'Link')}</span>
                       <strong data-role="connection">{connLabel}</strong>
@@ -1296,25 +1300,20 @@ export function LiveWorkspace({
           </div>
 
           {ops && selectedView && ops.recording(selectedView)}
-          {!ops && <section className="detail-box live-selected-detail" id="liveSelectedDetail">
-            {activeTile && selectedView ? (
-              <>
-                <header className="live-selected-header" data-dashboard-access={dashboardDenied ? 'denied' : 'granted'}>
-                  <h3>{safeViewerText(selectedView.displayName, selectedView.viewId)}</h3>
-                  <div className="live-selected-meta">
-                    <span>
-                      {t(`타일 ${activeTile.index + 1}`, `Tile ${activeTile.index + 1}`)} · {overlayModeLabel(activeTile.overlayMode, en)}
-                    </span>
-                    <span data-selected-stale="">{activeTile.stale ? t('지연', 'Stale') : t('정상', 'Normal')}</span>
-                  </div>
-                </header>
-                <LiveSummaries payload={activeChannelPayload} en={en} />
-              </>
-            ) : (
-              <p className="live-summary-empty">
-                {t('타일을 선택하면 채널 연결 상태와 요약 정보가 표시됩니다.', 'Select a tile to inspect channel connection status and summaries.')}
-              </p>
-            )}
+          {!ops && !embeddedViewId && <section className="live-selected-detail" id="liveSelectedDetail"
+            aria-labelledby="liveStatusHeading" hidden={!statusOpen} onKeyDown={event => {
+              if (event.key === 'Escape') closeStatus();
+            }}>
+            <header className="live-selected-header" data-dashboard-access={dashboardDenied ? 'denied' : 'granted'}>
+              <h3 ref={statusHeading} id="liveStatusHeading" tabIndex={-1}>
+                {selectedView ? safeViewerText(selectedView.displayName, selectedView.viewId) : t('채널 상태', 'Camera status')}
+              </h3>
+              <button type="button" onClick={closeStatus}>{t('닫기', 'Close')}</button>
+            </header>
+            <div className="live-detail-rows">
+              {selectedView ? <LiveSummaries payload={activeChannelPayload} en={en} />
+                : <p>{t('카메라를 선택하세요.', 'Select a camera.')}</p>}
+            </div>
           </section>}
         </section>
       </div>

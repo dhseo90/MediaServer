@@ -1,4 +1,5 @@
 // 파일 용도: 허용 뷰 응답, 저장 이벤트, 접근 요청과 관리자 미리보기를 실제 브라우저에서 대조한다.
+import {openLiveStatusPanel} from '../../scripts/internal/v460_client_live_digest_oracle.mjs';
 import assert from 'node:assert/strict';
 import {createHash,randomBytes} from 'node:crypto';
 import {fixtureViewerScopes} from '../../scripts/internal/feature_observations.mjs';
@@ -280,12 +281,43 @@ export function viewerClock(time,locale,zone,rows){
   return rows?.[0]?.[1]==='presence · recorded · '+alternate?alternate:value;
 }
 
+// React 라이브의 상태 패널은 서버의 원문과 독립된 한영 문구를 판독한다.
+function livePanelWords(time,language,zone,observedTime){
+  const en=language==='en';
+  assert(en || language==='ko');
+  const local=new Date(time).toLocaleTimeString(language,{timeZone:zone});
+  const other=en?local:local.replace(/^오전(?= |$)/,'AM').replace(/^오후(?= |$)/,'PM');
+  const at=observedTime===other?other:local;
+  const shared=[en?'Detection':'감지',en?'Recorded':'기록됨'];
+  const attention=en?'Attention':'주의';
+  const unavailable=en?'Unavailable':'미제공';
+  const standby=en?'Standby':'대기';
+  const review=en?'Review needed':'검토 필요';
+  return {
+    incidentDigest:[summary+' / recorded',...shared,attention,at],
+    eventDigest:[summary+' / presence / recorded',...shared,en?'Active event':'진행 중인 이벤트',at,attention],
+    followUpDigest:[shared[1],attention,at],
+    resolutionDigest:[summary+' / '+review,review,en?'Resolution updated':'처리 상태 갱신',at,attention],
+    sourceStatusDigest:en?['Analysis stream standby · disconnected',standby,'Disconnected','Video standby',
+      'Metadata unavailable','Analysis standby',attention]:
+      ['분석 스트림 대기 · 미연결',standby,'미연결','영상 대기','메타데이터 미제공','분석 탭 대기',attention],
+    maintenanceDigest:[en?'No active maintenance alerts':'등록된 점검 이슈 없음 (대기)',unavailable,attention],
+    clientImpactForecast:en?['Summary status may show standby until an analysis tap connects.','Analysis on standby','View enabled',
+      'Planned work is summarized','Live stream on standby','Dashboard in standby/recovery','Event summary available',unavailable,attention]:
+      ['분석 탭 연결 전까지 요약 상태가 대기로 표시될 수 있습니다.','분석 대기 상태','시청 허용됨','예정된 작업 영향 요약',
+        '라이브 연결 대기 가능','대시보드 대기·복구 표시','이벤트 요약 제공 중',unavailable,attention],
+    clientOperationsNotice:[standby],
+    clientActionNoticePreview:en?['Standby notice','Analysis stream is on standby or under operational review.',standby]:
+      ['분석 대기 안내','분석 탭 연결 전이거나 운영 상태 확인 중입니다.',standby],
+  };
+}
+
 export function verifyViewerDigests(samples,seed){
   const {time,event,view}=seed;
   assert(Number.isSafeInteger(time) && time>1e12 && view==='9001' && event.startsWith('client-summary-'),'wrong event seed');
   assert.deepEqual(samples.map(s=>s.route),[home,events,'/client/live'],'missing viewer screen');
   for(const sample of samples){
-    const {api,dom,route:path,locale,zone}=sample;
+    const {api,dom,route:path,locale,zone,language}=sample;
     const live=path==='/client/live',leaf=path===home?'dashboard':live?'events?limit=6':'events?limit=20';
     assert(sample.role==='viewer' && sample.view===view && sample.event===event && sample.status===200 &&
       sample.method==='GET' && sample.endpoint===route(view,leaf) && Array.isArray(sample.writes) && sample.writes.length===0,'wrong viewer request or write');
@@ -294,6 +326,7 @@ export function verifyViewerDigests(samples,seed){
     verifyViewerScope(sample.scope);
     const value=viewerClock(time,locale,zone,dom.incidentDigest?.rows);
     const expected=offlineView(time,value);
+    const liveWords=live?livePanelWords(time,language,zone,dom.followUpDigest?.rows?.[0]?.at(-1)):null;
     assert.deepEqual(Object.keys(api).sort(),['recent',...Object.keys(expected)].sort(),'wrong scoped client fields');
     assert.deepEqual(Object.keys(dom).sort(),Object.keys(expected).sort(),'missing client panel');
     for(const [key,[schema,id,denied,fields,words]] of Object.entries(expected)){
@@ -306,7 +339,7 @@ export function verifyViewerDigests(samples,seed){
         ...Object.fromEntries(denied.split(' ').map(k=>[k,false])),
         itemCount:1,[isNotice?'noticeItems':'digestItems']:[item]};
       assert.deepEqual(api[key],model,'wrong scoped client model: '+key);
-      assert.deepEqual(dom[key],{id:surfaces[key],visible:true,controls:0,rows:[words]},'wrong viewer display: '+key);
+      assert.deepEqual(dom[key],{id:surfaces[key],visible:true,controls:0,rows:[liveWords?.[key]??words]},'wrong viewer display: '+key);
     }
   }
 }
@@ -315,10 +348,12 @@ export function verifyViewerDigests(samples,seed){
 export async function recordViewerPanel(page,response,f,writes){
   const url=new URL(response.url()),payload=await response.json(),path=new URL(page.url()).pathname;
   assert.equal(url.origin,new URL(page.url()).origin);
-  const root=path==='/client/live'?'#liveDockEvents':'.client-digests';
-  const panel=page.locator(root);
-  await panel.locator('[data-testid="client-safe-event-digest"] article strong').waitFor();
-  const {dom,locale,zone}=await panel.evaluate((host,markers)=>{
+  const live=path==='/client/live';
+  if(live)await openLiveStatusPanel(page);
+  const panel=page.locator(live?'#liveSelectedDetail':'.client-digests');
+  const itemSelector=live?'.live-summary-item':'article';
+  await panel.locator('[data-testid="client-safe-event-digest"] '+itemSelector+' strong').first().waitFor();
+  const {dom,locale,zone,language}=await panel.evaluate((host,{markers,itemSelector})=>{
     const visible=el=>el.getClientRects().length>0 && getComputedStyle(el).visibility==='visible' &&
       !el.closest('[aria-hidden="true"],[hidden]') && getComputedStyle(el).opacity!=='0';
     const dom={};
@@ -326,14 +361,14 @@ export async function recordViewerPanel(page,response,f,writes){
       const nodes=host.querySelectorAll('[data-testid="'+id+'"]');
       if(nodes.length!==1)continue;
       const node=nodes[0];
-      const leaves=Array.from(node.querySelectorAll('article'),item=>Array.from(item.querySelectorAll('strong,span,small')));
+      const leaves=Array.from(node.querySelectorAll(itemSelector),item=>Array.from(item.querySelectorAll('strong,span,small')));
       dom[name]={id:node.dataset.testid,visible:visible(node)&&leaves.every(row=>row.every(visible)),
         controls:node.querySelectorAll('button,input,select,textarea,a,[role=button]').length,
         rows:leaves.map(row=>row.map(el=>el.textContent.replace(/\s+/gu,' ').trim()))};
     }
     const {locale,timeZone}=Intl.DateTimeFormat().resolvedOptions();
-    return {dom,locale,zone:timeZone};
-  },surfaces);
+    return {dom,locale,zone:timeZone,language:document.documentElement.lang.split('-')[0]};
+  },{markers:surfaces,itemSelector});
   const who=await get(page.context(),url.origin,'/auth/whoami');
   assert(who.authenticated);
   assert(payload.events.provided===true && payload.view.showEvents===true);
@@ -344,7 +379,7 @@ export async function recordViewerPanel(page,response,f,writes){
   const locator=path==='/client/live'?'#liveDockEvents .live-dock-event a[href*="event='+f.event+'"]':'[data-client-event="'+f.event+'"]';
   await page.locator(locator).first().waitFor();
   const scope=await observeViewerScope(page,payload,f);
-  return {scope,role:who.role,view:payload.view.viewId,event:f.event,route:path,api,dom,locale,zone,
+  return {scope,role:who.role,view:payload.view.viewId,event:f.event,route:path,api,dom,locale,zone,language,
     status:response.status(),method:response.request().method(),endpoint:url.pathname+url.search,writes:[...writes]};
 }
 

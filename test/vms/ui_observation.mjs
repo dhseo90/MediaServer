@@ -127,6 +127,17 @@ export function observeContext(context, emit) {
 }
 
 // 실제 저장값·응답과의 대조는 호출자가 수행한다. 화면 전환 뒤 같은 대상의 배치와 표시 상태를 다시 읽는다.
+export async function consoleAppearance(page,language,theme) {
+  const header=page.locator('header.app-chrome');
+  const toggle=header.locator('.vms-nav-toggle');
+  const compact=await header.getAttribute('data-console') && page.viewportSize().width<=860;
+  if(compact && await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
+  await header.locator('.language-select').selectOption(language);
+  if(await page.locator('html').getAttribute('data-theme')!==theme)await header.locator('#themeToggleBtn').click();
+  await page.locator('html[lang="'+language+'"][data-theme="'+theme+'"]').waitFor();
+  if(compact)await toggle.click();
+}
+
 export async function selectPresentation(page,width,language,theme) {
   await page.setViewportSize({width,height:1000});
   const header = page.locator('header.app-chrome');

@@ -5,7 +5,7 @@ import {SceneThumbnail} from './ops-scene-thumbnail';
 import { attachVideo, hitQuery, resolveTarget, type Batch, type Hit, type Phase, type Target } from './search-playback';
 import './search-detail.css';
 
-type Selection = { batch: Batch; hit: Hit; trigger: HTMLButtonElement };
+type Selection = { batch: Batch; hit: Hit; name:string; trigger: HTMLButtonElement };
 type Request = { original: boolean; serial: number };
 const messages: Record<Phase, [string, string]> = {
   loading: ['파일과 재생 위치를 확인하고 있습니다.', 'Checking the file and playback position.'],
@@ -20,6 +20,17 @@ function utc(ns?: string) {
   if (!ns || !/^\d+$/.test(ns)) return null;
   const ms = Number(BigInt(ns) / 1000000n);
   return ms <= 8640000000000000 ? new Date(ms).toISOString().replace('T', ' ').replace('Z', ' UTC') : null;
+}
+
+function clock(ns:string|undefined,en:boolean) {
+  if (!utc(ns)) return en?'Unknown time':'시각 미확인';
+  return new Date(Number(BigInt(ns!)/1000000n)).toLocaleTimeString(en?'en-GB':'ko-KR',
+    {hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+}
+
+function detection(object:string|undefined,en:boolean) {
+  const labels:Record<string,[string,string]>={person:['사람 감지','Person detected'],ball:['공 감지','Ball detected'],car:['차량 감지','Vehicle detected']};
+  return object && (labels[object]?.[en ? 1 : 0] ?? object);
 }
 
 function Playback({ selection, visual, request }: { selection: Selection; visual: boolean; request: Request }) {
@@ -77,7 +88,8 @@ function Detail({ selection, visual, close }: { selection: Selection; visual: bo
   const [request, setRequest] = useState<Request | null>(null);
   useLayoutEffect(() => {
     heading.current?.focus({ preventScroll: true });
-    heading.current?.scrollIntoView({ block: 'start' });
+    if (matchMedia('(max-width:600px)').matches) window.scrollTo(0,0);
+    else heading.current?.scrollIntoView({ block: 'start' });
     const node = actions.current!;
     const buttons = batch.actions(hit, hitQuery(batch, hit, visual));
     node.replaceChildren(...buttons);
@@ -108,24 +120,27 @@ function Detail({ selection, visual, close }: { selection: Selection; visual: bo
   return <section className="search-detail-card" data-search-detail="" onKeyDown={event => {
     if (event.key === 'Escape' && !document.fullscreenElement) close();
   }}>
+    {request ? <Playback key={request.serial} selection={selection} visual={visual} request={request} />
+      : <div className="search-stage-shell search-stage-idle" data-search-stage="idle">
+          <p className="search-stage-placeholder">{t('원본 재생을 눌러 해당 시점의 실제 영상을 확인하세요.', 'Select Play original to inspect the verified recording at this timestamp.')}</p>
+        </div>}
     <div className="search-tools search-detail-head">
-      <h3 ref={heading} tabIndex={-1}>{t('결과 상세', 'Result details')} · {hit.channelId}</h3>
+      <h3 ref={heading} tabIndex={-1}>{selection.name} · {clock(hit.timeNs ?? hit.startTimeNs,en)}</h3>
       <button type="button" className="button-secondary" data-close-detail="" onClick={close}>{t('닫기', 'Close')}</button>
     </div>
     <div className="search-tools search-play-bar">
       {hit.selectionReason === 'event-priority' && <button type="button" className="button-primary" onClick={() => play(false)}>{t('이벤트 우선 재생', 'Prefer event video')}</button>}
       <button type="button" className="button-primary" data-play-original="" onClick={() => play(true)}>{t('원본 재생', 'Play original')}</button>
     </div>
-    {request ? <Playback key={request.serial} selection={selection} visual={visual} request={request} />
-      : <div className="search-stage-shell search-stage-idle" data-search-stage="idle">
-          <p className="search-stage-placeholder">{t('원본 재생을 눌러 해당 시점의 실제 영상을 확인하세요.', 'Select Play original to inspect the verified recording at this timestamp.')}</p>
-        </div>}
-    <dl className="search-meta-grid">{fields.map(([name, value]) => value && <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
     <div className="search-tools search-evidence-actions" ref={actions} />
+    <p>{detection(hit.object,en)}</p>
+    <details className="search-technical"><summary>{t('기술 정보','Technical details')}</summary>
+    <dl className="search-meta-grid"><div><dt>{t('채널 번호','Channel ID')}</dt><dd>{hit.channelId}</dd></div>
+    {fields.map(([name, value]) => value && <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl></details>
   </section>;
 }
 
-export function Results({ batch, visual }: { batch: Batch; visual: boolean }) {
+export function Results({ batch, visual, cameras }: { batch: Batch; visual: boolean; cameras:{id:string;name:string}[] }) {
   const en = useEnglish();
   const t = (ko: string, english: string) => en ? english : ko;
   const [selected, select] = useState<Selection | null>(null);
@@ -135,6 +150,7 @@ export function Results({ batch, visual }: { batch: Batch; visual: boolean }) {
     return () => window.removeEventListener('search-selection', clear);
   }, []);
   if (!batch.items.length) return null;
+  const name=(hit:Hit)=>cameras.find(c=>c.id===hit.channelId)?.name || t('이름 없는 카메라','Unnamed camera');
   const current = selected?.batch === batch ? selected : null;
   return <div className="search-review">
     <div className="search-hits" role="group" aria-label={t('검색 결과', 'Search results')}>
@@ -145,14 +161,11 @@ export function Results({ batch, visual }: { batch: Batch; visual: boolean }) {
             return;
           }
           window.dispatchEvent(new Event('search-selection'));
-          select({ batch, hit, trigger: event.currentTarget });
+          select({ batch, hit, name:name(hit), trigger: event.currentTarget });
         }}>
-        <span className="search-hit-time">{utc(hit.timeNs ?? hit.startTimeNs) ?? t('시각 미확인', 'Unknown time')}</span>
-        <span className="search-hit-copy">
-          <strong className="search-hit-title">{hit.channelId} · {visual ? (hit.kind === 'event-snapshot' ? t('이벤트 장면', 'Event snapshot') : t('대표 장면', 'Sample frame'))
-            : hit.kind === 'observation' ? t('분석 관측', 'Observation') : t('녹화 구간', 'Recording')}</strong>
-          <span className="search-hit-meta">{[hit.object, hit.track && t('추적 ', 'Track ') + hit.track, hit.score?.toFixed(3),
-            hit.playable ? t('재생 가능', 'Playable') : t('재생 불가', 'Unavailable')].filter(Boolean).join(' · ')}</span>
+        <span className="search-hit-time">{clock(hit.timeNs ?? hit.startTimeNs,en)}</span>
+        <span className="search-hit-copy"><strong className="search-hit-title">{name(hit)}</strong>
+          <span className="search-hit-meta">{detection(hit.object,en) || (visual?t('장면','Scene'):t('녹화','Recording'))}</span>
         </span>
         {hit.eventIds?.length === 1 && hit.eventIds[0] &&
           <SceneThumbnail match={{channelId:hit.channelId,eventId:hit.eventIds[0]}}/>}

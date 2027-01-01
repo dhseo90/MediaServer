@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {verifyRecordingUiStaticContract} from '../../scripts/internal/verify_v410_recording_ui_contract.mjs';
 
+import {consoleAppearance} from './ui_observation.mjs';
+
 const cases = JSON.parse(fs.readFileSync(new URL('shell_cases.json', import.meta.url)));
 const nav = 'nav.image-nav-tabs';
 const toggle = 'button.vms-nav-toggle';
@@ -38,9 +40,7 @@ async function enterWorkspace(page, link, base, workspace) {
   assert.equal(response.status(), 200, route + ' camera status');
   const dto = await response.json();
   assert(Array.isArray(dto.channels) && dto.channels.every(camera => typeof camera.channelId === 'string' && camera.channelId));
-  const options = dto.channels.map(camera => ({value:camera.channelId, label:
-    workspace === 'search' && camera.displayName && camera.displayName !== camera.channelId
-      ? camera.displayName + ' · ' + camera.channelId : camera.displayName || camera.channelId}));
+  const options = dto.channels.map(camera => ({value:camera.channelId, label:camera.displayName || camera.channelId}));
   const recordings = workspace === 'recordings';
   const form = recordings ? '#opsRecordingFilterForm' : '#opsSearchForm';
   const select = recordings ? '#opsRecordingChannelFilter' : '#opsSearchChannels';
@@ -96,12 +96,7 @@ async function measureShell(page, width, language, theme, viewer) {
   const compact = width <= 860;
   const header = page.locator('header.app-chrome[data-vms-shell="' + (compact ? 'compact' : 'wide') + '"]');
   await header.waitFor();
-  const languageSelect = header.locator('.language-select');
-  await languageSelect.selectOption(language);
-  await page.waitForFunction(lang => document.documentElement.lang === lang, language);
-  const themeButton = header.locator('#themeToggleBtn');
-  if ((await page.locator('html').getAttribute('data-theme')) !== theme) await themeButton.click();
-  await page.waitForFunction(value => document.documentElement.dataset.theme === value, theme);
+  await consoleAppearance(page,language,theme);
 
   let focused = null, restored = null;
   if (compact) {

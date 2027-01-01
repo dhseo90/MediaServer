@@ -5,9 +5,9 @@
     "canonicalSha256": "1e4fa57709157e6f59cfc30525bb2a892236a503cf925b9ee0fc55ae51fa01f5",
     "implementationSchema": "media-server.feature-implementation-evidence.v2",
     "implementationBindingSchema": "media-server.v390-ui-native-generated-case-projection.v1",
-    "implementationProjectionSha256": "fbab489275ed3e29912ca27c4c15aeb44478bf24d95b392507a42149d0938e13",
+    "implementationProjectionSha256": "90fff3a655ee366e364ee6906aa9fd69a0eaad620779b4f43e8bfd38f0e05085",
     "runtimeOracleCatalogSchema": "media-server.v390-ui-exact-runtime-oracle-catalog-validation.v1",
-    "runtimeOracleCatalogSha256": "efc431c45da0fae23419bf9b0136a884108bc5337752cde4afbe92867dcf2b12",
+    "runtimeOracleCatalogSha256": "0a445422b8f7b02db31a4300ec9a73bda17394edf70580d08bfcece29e3a9c32",
     "selection": "canonical-exact-ordered-test-id"
   },
   "counts": {
@@ -244427,9 +244427,9 @@
           "route": "/client/live",
           "role": "viewer",
           "featureMeaning": "VA overlay toggle/status/metadata가 같은 mode에 결속",
-          "specSha256": "d42bed99d8ed1b0ba9a853ed9e49c0e05ba07ecf0debbd199db0dccdf1f55dec",
+          "specSha256": "045faee03ce1c435fc06a472c257e5a48e54dfef94411f3e4ef8459db3cb5e08",
           "requestCount": 2,
-          "domAssertionCount": 5,
+          "domAssertionCount": 4,
           "stateSnapshotCount": 1,
           "cleanupStrategy": "restore-owned-fixtures-and-assert-absence",
           "staticCatalogIsNotRuntimePass": true

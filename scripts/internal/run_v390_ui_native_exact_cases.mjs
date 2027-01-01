@@ -87,6 +87,7 @@ import {
   executeCatalogRuntimeOracle,
   executeCatalogRuntimeOracleAtSourceRoute,
   isExistingSpecializedExactOracle,
+  prepareClientVaOverlayObservation,
   waitForClientVaOverlayProjection,
 } from "./v390_ui_exact_oracle_runtime.mjs";
 import { exactRuntimeOracleFor } from "./v390_ui_exact_oracle_catalog.mjs";
@@ -2508,7 +2509,7 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
       for (const action of item.actions.slice(1)) {
         if (action.kind === "wait-visible") {
           let waitSelector = action.selector;
-          if (["#liveAllStop", "#liveSaveLayoutPreference"].includes(waitSelector)) {
+          if (waitSelector === "#liveAllStop") {
             const details = await browser.snapshot("details.workspace-actions");
             if (details.exists && !details.open) {
               await browser.click("details.workspace-actions > summary");
@@ -2518,6 +2519,13 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
                 status: "PASS",
               });
             }
+          }
+          if (["UI-068","UI-072","UI-077","UI-083","UI-084","CLIENT-027","CLIENT-028"].includes(item.caseId) &&
+              item.workflow.primaryControl.route.split(/[?#]/)[0] === "/client/live") {
+            const toggle = '[data-live-status-toggle][aria-expanded="false"]';
+            await browser.waitForSelector(toggle);
+            await browser.click(toggle);
+            trace.setup.push({kind:"open-client-live-status",selector:toggle,status:"PASS"});
           }
           if (item.workflow.workflowClass === "persisted-mutation") {
             const persistedAction = item.actions.find(candidate => candidate.kind === "execute-persisted-action");
@@ -4407,14 +4415,9 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
   }
 
   if (lifecycle.adapter === "client-layout-save") {
-    const state = await browser.evaluate(`(() => ({
-      loaded: Boolean(typeof livePreferenceState !== 'undefined' && livePreferenceState.loaded),
-      control: Boolean(document.getElementById('liveSaveLayoutPreference'))
-    }))()`);
-    assert(state?.loaded === true && state?.control === true,
-      `${item.caseId} client layout preference UI was not initialized`);
-    const saveBefore = await browser.snapshot("#liveSaveLayoutPreference");
-    if (!saveBefore.visible) await browser.click("details.workspace-actions > summary");
+    await browser.waitForSelector('#liveSaveLayoutPreference[data-layout-loaded="true"]');
+    const menu = await browser.snapshot("details.workspace-actions");
+    if (!menu.open) await browser.click("details.workspace-actions > summary");
     const grid = await browser.snapshot("#liveGridSize");
     const density = await browser.snapshot("#liveDensity");
     const dock = await browser.snapshot("#liveDockSide");
@@ -5098,13 +5101,7 @@ async function executeComposedClientLiveAction(
     const modeAfter = await browser.snapshot(modeSelector);
     assert(modeAfter.ariaPressed === "true",
       `${item.caseId} VA overlay product mode did not become active`);
-    const infoToggle = await browser.snapshot("#liveInfoOverlayToggle");
-    assert(infoToggle.exists && infoToggle.visible && !infoToggle.disabled,
-      `${item.caseId} product info overlay toggle is unavailable`);
-    if (!infoToggle.checked) {
-      await browser.click("#liveInfoOverlayToggle");
-      infoOverlayChanged = true;
-    }
+    infoOverlayChanged = await prepareClientVaOverlayObservation(browser, item.caseId);
   }
   await browser.click(playbackSelector);
   await browser.waitForRequestActionResponses(requestActionContext);

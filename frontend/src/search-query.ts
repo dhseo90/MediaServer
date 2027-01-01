@@ -180,7 +180,7 @@ export function page(raw: unknown, params: URLSearchParams, visual: boolean, sna
   if (visual) {
     check(q.text === params.get('text') && text(q.encoderText) && count(q.bodyTokens) && q.bodyTokens <= 63 &&
       q.maxBodyTokens === 63 && q.threshold === Number(params.get('threshold')) && data.returnedItems === items.length);
-    return { items, bound, next: '', used: indexSummary(data, ids, true),
+    return { items, count:items.length, bound, next: '', used: indexSummary(data, ids, true),
       applied: (t: Translate) => [range(t), t('장면 설명', 'Description') + ' ' + q.text,
         q.text !== q.encoderText && t('인코더 입력', 'Encoder input') + ' ' + q.encoderText,
         t('본문 토큰', 'Body tokens') + ' ' + q.bodyTokens + '/63 · ' + t('최소 유사도', 'Minimum similarity') + ' ' + q.threshold +
@@ -194,7 +194,7 @@ export function page(raw: unknown, params: URLSearchParams, visual: boolean, sna
   check(q.includeUnplaced === (params.get('includeUnplaced') === 'true'));
   for (const key of keys) check(sameList(q[key], params.get(key)?.split(',') ?? []));
   bound.set('snapshotId', id);
-  return { items, bound, next: next ?? '', used: null,
+  return { items, count:data.knownCount + data.unplacedCount, bound, next: next ?? '', used: null,
     applied: (t: Translate) => [range(t), keys.map(key => t(...filters[key]) + ' ' + (params.get(key) || '—')).join(' · '),
       t('시각 미확인 포함', 'Include unknown times') + ' ' + (q.includeUnplaced ? t('예','Yes') : t('아니오','No')) +
       ' · ' + t('페이지 한도', 'Page limit') + ' ' + limit,

@@ -1,5 +1,6 @@
 // 파일 용도: 두 검색의 입력과 조회 수명을 분리하고 선택한 결과를 원본 재생과 증거 보존에 연결한다.
 import { useLayoutEffect, useRef, useState } from 'react';
+import {createPortal} from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { useEnglish } from './skip-link';
 import { Results } from './search-detail';
@@ -33,12 +34,14 @@ function WorkspaceNav() {
     <div className="search-workspace-links">
       <a href="#opsSearchTitle">{t('구조화 검색', 'Metadata search')}</a>
       <a href="#opsVisualTitle">{t('장면 검색', 'Scene search')}</a>
-      <a href="#opsEvidenceWorkspace">{t('보존 증거', 'Evidence')}</a>
+      <details><summary>{t('더보기','More')}</summary><a href="#opsEvidenceWorkspace">{t('보존 증거', 'Evidence')}</a></details>
     </div>
   </nav>;
 }
 
-function Panel({ visual, host }: { visual: boolean; host: Host }) {
+type Camera = {id:string; name:string};
+function Panel({ visual, host, active, names, share }: { visual: boolean; host: Host; active:boolean;
+  names:Camera[];share:(list:Camera[])=>void }) {
   const en = useEnglish();
   const t: Translate = (ko, english) => en ? english : ko;
   const id = (name: string) => prefix(visual) + name;
@@ -66,6 +69,7 @@ function Panel({ visual, host }: { visual: boolean; host: Host }) {
     allowed.current = null;
     setSelected([]);
     setAvailable(null);
+    if(!visual)share([]);
     setRefreshing(false);
     setStatusError(null);
     reset(denied);
@@ -86,6 +90,7 @@ function Panel({ visual, host }: { visual: boolean; host: Host }) {
         allowed.current = ids;
       }
       setAvailable(data);
+      if(!visual)share(data.options);
       setNotice(value => value === denied ? 'idle' : value);
     } catch (error) {
       if (signal.aborted) return;
@@ -169,7 +174,8 @@ function Panel({ visual, host }: { visual: boolean; host: Host }) {
     target.dispatchEvent(new CustomEvent('input', { bubbles: true, detail: 'copy' }));
     window.dispatchEvent(new Event('search-selection'));
     setCopyError(false);
-    channels.focus({ preventScroll: true });
+    location.hash=prefix(!visual)+'Title';
+    requestAnimationFrame(()=>channels.focus({preventScroll:true}));
     target.scrollIntoView({ block: 'start' });
   };
 
@@ -178,27 +184,17 @@ function Panel({ visual, host }: { visual: boolean; host: Host }) {
   const title = visual ? t('장면 검색', 'Scene search') : t('구조화 검색', 'Metadata search');
   const number = listing?.cursors.length ?? 1;
   const state = listing ? 'ready' : typeof notice === 'string' ? notice : 'error';
-  const cameraCount = available?.options.length ?? 0;
-
-  return <section className="section-card search-panel" data-testid={visual ? 'ops-visual-search' : 'ops-recording-search'}
+  const channels=(available?.options ?? []).map(c=>({...c,name:c.name || names.find(other=>other.id===c.id)?.name || ''}));
+  const toolbar=document.getElementById('console-toolbar-host');
+  const inputFor=(key:typeof keys[number])=><label key={key}>{t(...filters[key])}
+    <input name={key} id={id(key[0].toUpperCase()+key.slice(1))} /></label>;
+  return <section className="search-panel" hidden={!active} data-testid={visual ? 'ops-visual-search' : 'ops-recording-search'}
     data-search-layout="control-room" aria-labelledby={id('Title')}>
-    <header className="search-panel-head">
-      <div className="search-panel-title">
-        <h2 id={id('Title')} tabIndex={-1}>{title}</h2>
-        <span className="search-pill" data-tone={available?.enabled ? 'live' : 'idle'}>
-          {refreshing ? t('범위 확인 중', 'Checking') : t(`카메라 ${cameraCount}대`, `${cameraCount} cameras`)}
-        </span>
-        {visual && coverage && <span className="search-pill" data-tone={available?.enabled ? 'accent' : 'warn'}>
-          {coverage.split('\n')[0]}
-        </span>}
-      </div>
-      <div className="search-panel-links">
-        <a href={'#' + prefix(!visual) + 'Title'}>{visual ? t('구조화 검색으로', 'Go to metadata search') : t('장면 검색으로', 'Go to scene search')}</a>
-      </div>
-    </header>
-
+    {active && toolbar && createPortal(<div className="search-titlebar"><h2 id={id('Title')} tabIndex={-1}>{t('검색','Search')}</h2>
+      {listing && <span>{t('결과','Results')} {listing.count}</span>}</div>,toolbar)}
     <div className="search-console-grid">
       <div className="search-rail">
+        <WorkspaceNav/>
         <form id={id('Form')} ref={form} onSubmit={event => { event.preventDefault(); void load(); }}
           onInput={event => {
             const copied = event.nativeEvent instanceof CustomEvent && event.nativeEvent.detail === 'copy';
@@ -217,7 +213,7 @@ function Panel({ visual, host }: { visual: boolean; host: Host }) {
               <label className="search-field-full">{t('카메라', 'Cameras')}
                 <select multiple required size={3} name="channels" id={id('Channels')} aria-describedby={id('ChannelHelp')}
                   value={selected} onChange={event => setSelected(Array.from(event.target.selectedOptions, o => o.value))}>
-                  {available?.options.map(o => <option key={o.id} value={o.id}>{o.name && o.name !== o.id ? o.name + ' · ' : ''}{o.id}</option>)}
+                  {channels.map(o => <option key={o.id} value={o.id}>{o.name || o.id}</option>)}
                 </select>
               </label>
               <label className="search-field-full">{t('시작 · 현지 시간', 'Start · local time')}<input name="start" type="datetime-local" required={!visual}
@@ -236,15 +232,15 @@ function Panel({ visual, host }: { visual: boolean; host: Host }) {
                 <label className="search-description">{t('장면 설명', 'Scene description')}
                   <input id={id('Text')} name="text" required maxLength={16384} placeholder={t('공원에서 공을 가지고 노는 사람', 'A person playing ball in a park')} /></label>
                 <label>{t('최소 유사도', 'Minimum similarity')}<input id={id('Threshold')} name="threshold" type="number" min="-1" max="1" step="0.01" defaultValue="-1" required /></label>
-              </> : keys.map(key => <label key={key}>{t(...filters[key])}
-                <input name={key} id={id(key[0].toUpperCase() + key.slice(1))} placeholder={key === 'behaviour' ? 'event:Intrusion, scenario:loitering' : key === 'object' ? 'person, car' : undefined} />
-              </label>)}
+              </> : (['object','event'] as const).map(inputFor)}
+              <details className="search-extra"><summary>{t('조건 더 보기','More filters')}</summary>
+              {!visual && keys.filter(k=>k!=='object' && k!=='event').map(inputFor)}
               <label>{visual ? t('최대 결과 수', 'Result limit') : t('페이지당 결과', 'Results per page')}
                 <select name="limit" id={id('Limit')} defaultValue={visual ? '20' : '50'}>
                   {(visual ? [10, 20, 50] : [20, 50, 100, 200]).map(n => <option key={n}>{n}</option>)}
                 </select></label>
               {!visual && <label className="search-check search-field-full"><input type="checkbox" name="unplaced" id={id('Unplaced')} />
-                {t('시각 미확인 자료 포함', 'Include unknown times')}</label>}
+                {t('시각 미확인 자료 포함', 'Include unknown times')}</label>}</details>
             </div>
           </div>
 
@@ -312,7 +308,7 @@ function Panel({ visual, host }: { visual: boolean; host: Host }) {
         </details>}
 
         <div id={id('Rows')} data-search-results={visual ? 'visual' : 'structured'}>
-          {listing ? <Results batch={listing.batch} visual={visual} /> : <div className="search-detail-empty">
+          {listing ? active && <Results batch={listing.batch} visual={visual} cameras={channels} /> : <div className="search-detail-empty">
             <p>{visual
               ? t('왼쪽에서 카메라와 장면 설명을 입력하고 장면 검색을 실행하면 유사 프레임과 원본 영상이 여기에 표시됩니다.',
                   'Enter a scene description and run Scene search on the left to inspect ranked frames and original video here.')
@@ -325,8 +321,25 @@ function Panel({ visual, host }: { visual: boolean; host: Host }) {
   </section>;
 }
 
+function Workspace({host}:{host:Host}) {
+  const [names,share]=useState<Camera[]>([]);
+  const [hash,setHash]=useState(location.hash);
+  useLayoutEffect(()=>{
+    const change=()=>setHash(location.hash);
+    window.addEventListener('hashchange',change);
+    return ()=>window.removeEventListener('hashchange',change);
+  },[]);
+  const visual=hash.startsWith('#opsVisual');
+  const evidence=hash==='#opsEvidenceWorkspace';
+  useLayoutEffect(()=>{
+    const section=document.getElementById('opsEvidenceWorkspace');
+    if(section)section.hidden=!evidence;
+  },[evidence]);
+  return <>{evidence && <WorkspaceNav/>}<Panel names={names} share={share} host={host} visual={false} active={!visual && !evidence}/>
+    <Panel names={names} share={share} host={host} visual active={visual && !evidence}/></>;
+}
 export function mountSearchWorkspace() {
   if (location.pathname !== '/ops/search') return;
   const host = document.getElementById('opsSearchWorkspace');
-  if (host) createRoot(host).render(<><WorkspaceNav /><Panel host={host} visual={false} /><Panel host={host} visual /></>);
+  if (host) createRoot(host).render(<Workspace host={host}/>);
 }

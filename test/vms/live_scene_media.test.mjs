@@ -1,7 +1,7 @@
 // 파일 용도: 운영 전용 사진 요청의 취소·동시 제한·권한 회수와 사진·녹화의 정확한 채널 연결을 검증한다.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createSnapshotRequests, eventSnapshotRecord, recordingChannelForView, recordingBands} from '../../frontend/src/ops-scene-media.ts';
+import {eventPhotoChannels, createSnapshotRequests, eventSnapshotRecord, recordingChannelForView, recordingBands} from '../../frontend/src/ops-scene-media.ts';
 
 const wait=()=>new Promise(resolve=>setImmediate(resolve));
 
@@ -72,4 +72,13 @@ test('녹화 띠는 공개 뷰의 실제 소스와 허용 녹화 채널이 맞�
   const segment={channelId:'71',startTimeMs:'70',endTimeMs:'120',kind:'continuous',playable:true};
   assert.deepEqual(recordingBands([segment,{...segment,channelId:'72'},{...segment,playable:false}],'71',100,200),
     [{start:0,width:20,event:false}]);
+});
+
+test('사진 조회 후보에는 공개 채널과 단일 파일 이름만 사용한다',()=>{
+  assert.deepEqual(eventPhotoChannels('9001','file:cam-0.mp4'),['9001','file:cam-0.mp4']);
+  for(const unsafe of ['rtsp://camera:sample@local/path','https://local/stream?key=sample',
+    'file:/var/cam.mp4','file:../cam.mp4','file:cam.mp4?key=sample','file:cam%2F0.mp4','file:cam.mp4\n']){
+    assert.deepEqual(eventPhotoChannels('9001',unsafe),['9001']);
+    assert.deepEqual(eventPhotoChannels(unsafe),[]);
+  }
 });

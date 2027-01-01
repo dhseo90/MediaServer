@@ -59,7 +59,8 @@ export function materializeComposedClientPostconditions(postconditions = [], til
     }
     if (!selector.startsWith("[data-action=") &&
         !selector.startsWith("[data-role=") &&
-        !selector.startsWith("[data-mode-action=")) {
+        !selector.startsWith("[data-mode-action=") &&
+        selector !== '[data-signal="live"]') {
       throw new Error("composed-client-postcondition-selector-unowned");
     }
     return {

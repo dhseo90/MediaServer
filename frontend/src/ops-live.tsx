@@ -8,7 +8,7 @@ import {SceneThumbnail} from './ops-scene-thumbnail';
 import {LiveRecordingStrip} from './ops-live-recordings';
 import {opsGet} from './ops-scene-media';
 
-type Binding = {viewId:string; sourceId:string; enabled:boolean};
+type Binding = {viewId:string; sourceId:string; enabled:boolean; eventChannel?:string};
 type ViewState = 'loading'|'ready'|'error';
 
 function OpsLive() {
@@ -55,7 +55,13 @@ function OpsLive() {
         if (!response.ok) throw Error('ops view list');
         const data=await response.json();
         if (!Array.isArray(data.views)) throw Error('ops view list');
-        const projected:Binding[]=data.views.map(({viewId,sourceId,enabled}:Binding)=>({viewId,sourceId,enabled}));
+        const reply=await opsGet('/ops/api/sources',signal);
+        const sources:{sourceId:string;canonicalSourceKey:string;enabled:boolean}[]=reply.ok ? (await reply.json()).sources ?? [] : [];
+        const projected:Binding[]=data.views.map(({viewId,sourceId,enabled}:Binding)=>{
+          const matches=sources.filter(s=>s.enabled && s.sourceId===sourceId);
+          const key=matches.length===1 ? matches[0].canonicalSourceKey : '';
+          return {viewId,sourceId,enabled,eventChannel:key && sources.filter(s=>s.enabled && s.canonicalSourceKey===key).length===1 ? key : undefined};
+        });
         if (!signal.aborted) setBindings(previous=>JSON.stringify(previous)===JSON.stringify(projected) ? previous : projected);
       } catch {
         if (!signal.aborted) setBindings([]);
@@ -83,15 +89,15 @@ function OpsLive() {
 
   const sourceFor=(viewId:string)=>{
     const matches=bindings.filter(binding=>binding.viewId===viewId && binding.enabled);
-    return matches.length===1 ? matches[0].sourceId : '';
+    return matches.length===1 ? matches[0] : undefined;
   };
   return <LiveWorkspace views={views} isPreviewMode embeddedViewId="" ops={{
     preview:(viewId)=>'/client/live#'+new URLSearchParams({view:viewId}),
     eventPhoto:(viewId,event)=>{
-      const channelId=sourceFor(viewId);
+      const source=sourceFor(viewId);
       const updateTime=event.updateTime==null?undefined:Number(event.updateTime);
-      return channelId && event.eventId && Number.isSafeInteger(updateTime)
-        ? <SceneThumbnail match={{channelId,eventId:event.eventId,updateTime}}/> : null;
+      return source && event.eventId && Number.isSafeInteger(updateTime)
+        ? <SceneThumbnail match={{channelId:source.sourceId,eventChannel:source.eventChannel,eventId:event.eventId,updateTime}}/> : null;
     },
     recording:(view)=><LiveRecordingStrip key={view.viewId} viewId={view.viewId} bindings={bindings}
       name={view.displayName || view.viewId} en={en}/>,

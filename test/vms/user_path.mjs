@@ -1155,6 +1155,8 @@ async function query(ctx,input,track,invalid=false){
   await fill('#opsSearchStart',await localTime(page,input.anchor));
   await fill('#opsSearchEnd',await localTime(page,input.anchor+(invalid?0:60000)));
   await fill('#opsSearchObject','ball');
+  const extra=page.locator('#opsSearchForm .search-extra');
+  if(!await extra.evaluate(el=>el.open))await click('#opsSearchForm .search-extra summary');
   await fill('#opsSearchTrack',track);
   await select('#opsSearchLimit','20');
   if(invalid){await click('#opsSearchSubmit');return snap('빈 시간 구간','#opsSearchStatus');}
@@ -1456,7 +1458,12 @@ async function live(ctx,a){
     await snap('재생 상태',a.control);
   }
 
+  const openTools=async()=>{
+    const menu=loc('details.workspace-actions');
+    if(!await menu.evaluate(node=>node.open))await click('details.workspace-actions > summary');
+  };
   await attempt('밀도와 레이아웃',async()=>{
+    await openTools();
     for(const name of ['GridSize','Density','DockSide']){
       const sel='#live'+name;
       const values=await ctx.page.locator(sel+' option').evaluateAll(list=>list.filter(x=>!x.disabled&&!x.selected).map(x=>x.value));
@@ -1475,15 +1482,15 @@ async function live(ctx,a){
       await select(density,saved==='compact'?'comfortable':'compact');
       await snap('미저장 밀도',density);
       await ctx.response(reload,path);
-      await see('#liveAllStop');
+      await openTools();await see('#liveAllStop');
       await snap('서버 설정 복원','#liveGridSize');
     }else if(['CLIENT-009','VMS-LIVE'].includes(a.id))await click('#liveSaveLayoutPreference');
     await snap('레이아웃');
   });
   if(a.id==='CLIENT-010')return;
-  await click('#liveAllStop');
+  await openTools();await click('#liveAllStop');
   await snap('정지',video);
-  await reload();await see('#liveAllStop');await snap('레이아웃 재조회','#liveGridSize');
+  await reload();await openTools();await see('#liveAllStop');await snap('레이아웃 재조회','#liveGridSize');
   if(a.id==='CLIENT-005'){
     await key(source,'Enter');await attempt('재접속',()=>frames(ctx,video));
     await ctx.go('/client/dashboard');
@@ -5033,10 +5040,17 @@ async function overlayEvidence(ctx){
     ctx.log.overlay.push({stage,enabled:await toggle.isChecked(),...ctx.log.tileStatus,geometry,
       snapshot:ctx.log.screens.at(-1).shot.name});
   };
+  const change=async()=>{
+    const menu='details.workspace-actions > summary';
+    const open=await ctx.loc('details.workspace-actions').evaluate(node=>node.open);
+    if(!open)await ctx.click(menu);
+    await ctx.click('label.live-info-toggle');
+    await ctx.click(menu);
+  };
   await capture('최초');
-  await ctx.click('label.live-info-toggle');
+  await change();
   try{await capture('변경');}
-  finally{await ctx.click('label.live-info-toggle');await capture('복원');}
+  finally{await change();await capture('복원');}
 }
 
 // 발급 탭의 저장소와 서버 감사 원문을 메모리에서 검사한다. 원문 값은 시험 기록에 복사하지 않는다.

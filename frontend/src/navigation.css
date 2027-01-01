@@ -202,6 +202,7 @@ body.product-shell header[data-vms-shell="compact"] .image-nav span {
   overflow-wrap: anywhere;
 }
 
+body.product-shell header[data-console][data-vms-shell="compact"][data-menu-open="false"] .account-menu { display:none; }
 body.product-shell header[data-vms-shell="compact"] .account-menu {
   display: flex;
   width: 100%;
@@ -237,6 +238,20 @@ body.product-shell header[data-vms-shell="compact"] .account-menu > form {
   }
 }
 
+/* 관제 화면은 탐색·계정과 같은 머리글에 실제 작업 도구를 배치한다. */
+:root { --console-header-height:52px; }
+#console-toolbar-host { grid-area:tools; min-width:0; }
+@media (max-width:860px) {
+  body.product-shell header[data-console][data-vms-shell="compact"] .app-header-top {
+    grid-template-areas:"brand toggle" "navigation navigation" "account account" "tools tools";
+  }
+}
+@media (min-width:861px) {
+  body.client-shell header[data-console][data-vms-shell="wide"] .app-header-top {
+    min-height:var(--console-header-height); grid-template-columns:auto auto 1fr auto;
+    grid-template-areas:"brand navigation tools account";
+  }
+}
 /* 넓은 운영 화면의 왼쪽 탐색과 상단 계정 도구는 서로 독립적으로 스크롤한다. */
 @media (min-width: 861px) {
   body.ops-shell .product-page { padding-inline-start: 72px; }
@@ -247,6 +262,15 @@ body.product-shell header[data-vms-shell="compact"] .account-menu > form {
   body.ops-shell header[data-vms-shell="wide"] .app-header-top {
     min-height: 48px; grid-template-columns: 1fr auto; grid-template-areas: "brand account";
   }
+  body.ops-shell header[data-console][data-vms-shell="wide"] .app-header-top {
+    min-height:var(--console-header-height); grid-template-columns:minmax(0,1fr) auto;
+    grid-template-areas:"tools account";
+  }
+  body.ops-shell header[data-console][data-vms-shell="wide"] .app-brand {
+    position:fixed; inset:0 auto auto 0; width:72px; height:52px; display:grid; place-content:center; z-index:2;
+  }
+  body.ops-shell header[data-console][data-vms-shell="wide"] .brand-copy {display:none;}
+  body.ops-shell header[data-console][data-vms-shell="wide"] nav.image-nav-tabs {padding-top:52px;}
   body.ops-shell header[data-vms-shell="wide"] nav.image-nav-tabs {
     position: fixed; inset: 0 auto 0 0; width: 72px; height: 100dvh;
     padding: 8px 0; display: flex; flex-flow: column nowrap; align-items: stretch;

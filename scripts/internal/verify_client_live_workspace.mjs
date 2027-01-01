@@ -230,9 +230,11 @@ async function runBrowserDragDropSmoke() {
           const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
           const sourceNodes = Array.from(document.querySelectorAll('[data-source-view]'));
           const targetTile = document.querySelector('.live-drop-tile[data-tile="0"]');
-          const source = sourceNodes.find(node => String(node.querySelector('[data-role="assigned-count"]')?.textContent || '').startsWith('0/')) || sourceNodes[sourceNodes.length - 1];
-          if (!source || !targetTile) return { ok: false, reason: 'source or target tile missing' };
+          if (!targetTile) return { ok: false, reason: 'target tile missing' };
           const beforeView = targetTile.dataset.viewId || '';
+          const source = sourceNodes.find(node => node.dataset.sourceView !== beforeView &&
+            node.getAttribute('aria-disabled') !== 'true');
+          if (!source) return {ok:false,reason:'different permitted camera missing'};
           const nextView = source.dataset.sourceView || '';
           const dataTransfer = new DataTransfer();
           source.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer }));

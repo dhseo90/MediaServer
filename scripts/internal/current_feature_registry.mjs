@@ -8190,10 +8190,11 @@ export function verifyHistoryReadback(spec,oracle,observed){
 }
 
 // 등록된 응답 단언과 화면 판독을 동일 순서로 연결한다. Fixture 인자는 실제 요청·DOM에서 함께 확인한다.
-function compareExactReadback(id,oracle,observed){
+function compareExactReadback(id,oracle,observed,legacyClientVa){
   const {exactRuntimeOracleFor}=loadOperator('./v390_ui_exact_oracle_catalog.mjs');
   const runtime=loadOperator('./v390_ui_exact_oracle_runtime.mjs');
-  const spec=runtime.normalizeClientComposedRuntimeSpec(exactRuntimeOracleFor(id));
+  const catalog=exactRuntimeOracleFor(id);
+  const spec=legacyClientVa?runtime.legacyClientVaOverlaySpec(catalog):catalog;
   assert(spec && oracle?.caseId===id && oracle.responses?.length===spec.requests.length &&
     oracle.dom?.length===spec.dom.length,'missing registered request or DOM');
   verifyHistoryReadback(spec,oracle,observed);
@@ -8387,7 +8388,7 @@ function compareExactReadback(id,oracle,observed){
 // 실행 원본과 독립 결정이 생기기 전에는 영수증이나 PASS를 생성하지 않는다.
 // 생산자와 판독기는 동일한 실제 조작의 값 좌표만 공유한다. 값의 의미와 합격은 독립 판정한다.
 // 진입 세션과 조작 세션은 다를 수 있다. 폼 제출·역할 전환 뒤의 실제 주 조작을 결속한다.
-export function verifyPrimaryAction(item,child){
+export function verifyPrimaryAction(item,child,legacyClientVa=false){
   const {workflow,oracle,caseId}=item;
   const primary=workflow.primaryControl;
   const matches=item.actions.filter(a=>a.actionId===oracle.primaryActionId);
@@ -8417,7 +8418,7 @@ export function verifyPrimaryAction(item,child){
         filter.observedValueDigest===filter.expectedValueDigest,'wrong incident timeline log filter');
     }
     if(!loadOperator('./v390_ui_exact_oracle_runtime.mjs').isExistingSpecializedExactOracle(item) &&
-      action.kind!=='execute-endpoint-action')compareExactReadback(caseId,exact,child.observed.semanticReadback.observation);
+      action.kind!=='execute-endpoint-action')compareExactReadback(caseId,exact,child.observed.semanticReadback.observation,legacyClientVa);
     const completion=action.semanticCompletion;
     const readback=child.observed.semanticReadback;
     const {validateSemanticReadback,clientLiveCompositionFromTransition,materializeComposedClientPostconditions}=
@@ -9131,7 +9132,14 @@ export function readinessByArea(root, features, {uiOnly=false, evidenceRoot=proc
             }
           }
           for (const c of requiredInput.actions) {
-            verifyPrimaryAction(registeredExactCase(c.id),collection.children.get(c.id));
+            // 검토 대상 Git 원본으로 이전 UI Map과 요약 문구를 구분한다.
+            const legacyClientVa=c.id==='CLIENT-021' && digest(snapshot.git('show',
+              r.commit+':scripts/internal/v390_ui_exact_client_safe_oracles.mjs'))===
+              '6146d05f9b8923ee9bdc9ef5ba7d3305f73d930541129caa4b882964c24bb101';
+            const item=legacyClientVa?JSON.parse(snapshot.git('show',
+              r.commit+':test/fixtures/v390_ui_native_exact_cases.json')).cases.find(row=>row.caseId===c.id):
+              registeredExactCase(c.id);
+            verifyPrimaryAction(item,collection.children.get(c.id),legacyClientVa);
             const ref=r.cases?.find(row=>row.id===c.id)?.source;
             assert.deepEqual(primaryCoordinate(collection.children,c,ref?.path),ref,'child action differs');
           }
