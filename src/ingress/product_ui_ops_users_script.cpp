@@ -979,21 +979,41 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
     async function checkAccount(username, before) {
       const rows = (await requestJson('/ops/api/users')).users;
       const current = rows?.find(item => item.username === username);
-      const saved = user => JSON.stringify([user.username, user.displayName, user.role, user.enabled,
-        user.mustChangePassword, [...(user.scopes || [])].sort()]);
-      if (!current || !before || saved(current) !== saved(before)) {
-        throw new Error(document.documentElement.lang === 'en' ? 'Account changed. Refresh and review it.' :
-          '계정이 변경됐습니다. 새로고침 후 다시 확인하세요.');
+      if (!before?.editVersion || before.username !== username || current?.editVersion !== before.editVersion) {
+        throw Object.assign(new Error('account changed'), { status: 409 });
       }
+      return before.editVersion;
+    }
+    function auditUser({ editVersion, ...fields }) {
+      return fields;
+    }
+    async function reportChangeError(error, feedback) {
+      if (error.status !== 409 || error.message !== 'account changed') return feedback(error.message, true);
+      if (!activePage) return;
+      const english = document.documentElement.lang === 'en';
+      if (!window.confirm(english ? 'Account changed. Discard your input and reload?' :
+          '계정이 변경됐습니다. 입력을 버리고 다시 불러올까요?')) {
+        return feedback(english ? 'Account changed. Your input is preserved.' : '계정이 변경됐습니다. 입력은 유지됩니다.', true);
+      }
+      const username = originalUser?.username;
+      await loadAll();
+      if (!activePage || !username) return;
+      const current = findLoadedUser(username);
+      if (current) fillForm(current);
+      else feedback(english ? 'Could not reload this account.' : '계정을 다시 불러오지 못했습니다.', true);
     }
     async function setEnabled(username, enabled) {
       try {
         const before = originalUser;
-        await checkAccount(username, before);
+        const editVersion = await checkAccount(username, before);
         if (!enabled && username === 'admin') {
           setStatus('마지막 활성 admin이면 서버가 비활성화를 거부합니다.', true);
         }
-        await requestJson(`/ops/api/users/${encodeURIComponent(username)}/${enabled ? 'enable' : 'disable'}`, { method: 'POST' });
+        await requestJson(`/ops/api/users/${encodeURIComponent(username)}/${enabled ? 'enable' : 'disable'}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ editVersion })
+        });
         await loadAll();
         const afterUser = findLoadedUser(username);
         if (form.elements.username.value === username && !userDetailPanel.hidden) hideUserEditor();
@@ -1002,8 +1022,8 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
           area: 'users',
           action: enabled ? 'enable' : 'disable',
           target: `user:${username}`,
-          before,
-          after: confirmed ? afterUser : { username, readback: 'unconfirmed' }
+          before: auditUser(before),
+          after: confirmed ? auditUser(afterUser) : { username, readback: 'unconfirmed' }
         });
         renderOpsAuditTrail('user-audit-list', 'users');
         if (!confirmed) {
@@ -1014,7 +1034,7 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
           ? `사용자 @${username} 복구 완료. 로그인 잠금과 실패 횟수가 초기화되었습니다.`
           : `사용자 @${username} 비활성화 완료. 기존 세션은 회수됩니다.`);
       } catch (error) {
-        setStatus(error.message, true);
+        await reportChangeError(error, setStatus);
       }
     }
     async function resetUserPassword(username) {
@@ -1035,11 +1055,11 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
         if (!window.confirm(document.documentElement.lang === 'en' ? 'Reset the password and end existing sessions?' :
             '비밀번호를 초기화하고 기존 세션을 종료할까요?')) { syncEditorDirty(); return; }
         const before = originalUser;
-        await checkAccount(username, before);
+        const editVersion = await checkAccount(username, before);
         await requestJson(`/ops/api/users/${encodeURIComponent(username)}/reset-password`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ password })
+          body: JSON.stringify({ password, editVersion })
         });
         if (resetPasswordInput) resetPasswordInput.value = '';
         if (resetPasswordConfirmInput) resetPasswordConfirmInput.value = '';
@@ -1050,8 +1070,8 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
           area: 'users',
           action: 'reset-password',
           target: `user:${username}`,
-          before,
-          after: confirmed ? { ...afterUser, passwordReset: true } : { username, readback: 'unconfirmed' }
+          before: auditUser(before),
+          after: confirmed ? { ...auditUser(afterUser), passwordReset: true } : { username, readback: 'unconfirmed' }
         });
         renderOpsAuditTrail('user-audit-list', 'users');
         if (!confirmed) {
@@ -1065,7 +1085,7 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
         setStatus(`사용자 @${username} 비밀번호 초기화 완료. 기존 세션은 회수됩니다.`);
       } catch (error) {
         syncEditorDirty();
-        setResetPasswordStatus(error.message, true);
+        await reportChangeError(error, setResetPasswordStatus);
       }
     }
     function approveViewIdFor(request) {
@@ -1226,20 +1246,20 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
         const before = originalUser;
         if (before?.enabled && !payload.enabled && !window.confirm(document.documentElement.lang === 'en'
             ? 'Disable this account and end existing sessions?' : '계정을 중지하고 기존 세션을 종료할까요?')) return;
-        await checkAccount(payload.username, before);
+        const editVersion = await checkAccount(payload.username, before);
         delete payload.password;
         delete payload.confirmPassword;
         await requestJson(`/ops/api/users/${encodeURIComponent(payload.username)}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
+          body: JSON.stringify({ ...payload, editVersion })
         });
         await loadAll();
         await recordOpsAudit({
           area: 'users',
           action: 'update',
           target: `user:${payload.username}`,
-          before,
+          before: auditUser(before),
           after: payload
         });
         renderOpsAuditTrail('user-audit-list', 'users');
@@ -1253,7 +1273,7 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
         }
         setStatus('사용자 저장 완료');
       } catch (error) {
-        setStatus(error.message, true);
+        await reportChangeError(error, setStatus);
       }
     }
     form.addEventListener('submit', event => {

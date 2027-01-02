@@ -1,6 +1,7 @@
 // 파일 요약: HTTP auth principal 생성, account password 검증, guard helper를 구현한다.
 // 동작 요약: auth off는 dev admin principal, token/session mode는 env token 또는 users file account를 사용한다.
 #include "ingress/http_auth.h"
+#include "domain/strict_json.h"
 
 #include <algorithm>
 #include <array>
@@ -847,7 +848,40 @@ void AppendJsonStringArray(std::ostringstream& out, const std::vector<std::strin
     out << "]";
 }
 
-void AppendPublicUserJson(std::ostringstream& out, const UserRecord& user) {
+// 관리자 편집 내용만 정규화한다. 인증 자료와 로그인 활동은 확인값에 섞지 않는다.
+std::string AccountEditVersion(const UserRecord& user) {
+    auto scopes = user.scopes;
+    std::sort(scopes.begin(), scopes.end());
+    std::ostringstream data;
+    AppendJsonStringArray(data, {user.username, user.display_name, user.role, user.password_updated_at});
+    data << user.enabled << user.must_change_password;
+    AppendJsonStringArray(data, scopes);
+    const auto bytes = data.str();
+#if MEDIA_SERVER_USE_LIBSODIUM
+    std::array<unsigned char, crypto_generichash_BYTES> digest{};
+    if (sodium_init() >= 0 && crypto_generichash(digest.data(), digest.size(),
+            reinterpret_cast<const unsigned char*>(bytes.data()), bytes.size(), nullptr, 0) == 0) {
+        std::array<char, crypto_generichash_BYTES * 2 + 1> encoded{};
+        sodium_bin2hex(encoded.data(), encoded.size(), digest.data(), digest.size());
+        return encoded.data();
+    }
+#endif
+    // 해시 지원이 없는 개발 빌드도 같은 공개 필드만 대조한다.
+    std::ostringstream encoded;
+    encoded << "v-" << std::hex << std::setfill('0');
+    for (unsigned char c : bytes) encoded << std::setw(2) << static_cast<unsigned>(c);
+    return encoded.str();
+}
+
+std::optional<std::string> ExpectedVersion(const std::string& body) {
+    if (Trim(body).empty()) return std::nullopt;
+    StrictJsonObjectDocument doc;
+    if (!ParseStrictJsonObjectDocument(body, &doc, nullptr)) return "";
+    if (!doc.Find("editVersion")) return std::nullopt;
+    return StrictJsonStringField(doc, "editVersion").value_or("");
+}
+
+void AppendPublicUserJson(std::ostringstream& out, const UserRecord& user, bool admin_edit = false) {
     out << "{"
         << "\"username\":\"" << JsonEscapeLocal(user.username) << "\","
         << "\"displayName\":\"" << JsonEscapeLocal(user.display_name) << "\","
@@ -856,6 +890,7 @@ void AppendPublicUserJson(std::ostringstream& out, const UserRecord& user) {
         << "\"scopesCount\":" << user.scopes.size() << ","
         << "\"scopes\":";
     AppendJsonStringArray(out, user.scopes);
+    if (admin_edit) out << ",\"editVersion\":\"" << AccountEditVersion(user) << "\"";
     out << ","
         << "\"mustChangePassword\":" << (user.must_change_password ? "true" : "false") << ","
         << "\"failedLoginCount\":" << user.failed_login_count << ","
@@ -934,7 +969,7 @@ std::string UsersJson(const std::vector<UserRecord>& users) {
         if (i != 0) {
             out << ",";
         }
-        AppendPublicUserJson(out, users[i]);
+        AppendPublicUserJson(out, users[i], true);
     }
     out << "]}";
     return out.str();
@@ -1536,6 +1571,16 @@ bool SamePasswordState(const UserRecord& current, const UserRecord& prior) {
     return current.password_hash == prior.password_hash && current.password_history == prior.password_history;
 }
 
+// 저장 시각은 초 단위다. 같은 초의 연속 변경은 파일 잠금 전에 다음 초를 기다린다.
+bool NextPasswordSecond(const UserRecord& previous) {
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+    while (IsoUtcNow() == previous.password_updated_at) {
+        if (std::chrono::steady_clock::now() >= until) return false;
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    return true;
+}
+
 void ReplacePassword(const WebRtcHttpRuntimeConfig& config, UserRecord& user,
                      const std::string& hash, bool must_change) {
     std::vector<std::string> history{hash};
@@ -1970,6 +2015,9 @@ bool ChangeUserPassword(const WebRtcHttpRuntimeConfig& config,
         if (!password_hash.has_value()) {
             return false;
         }
+        if (!NextPasswordSecond(user)) {
+            return SetError(error_message, "password update clock unavailable");
+        }
         AccountWrite write(config);
         auto* current = write.find(username);
         if (!current || !current->enabled || !SamePasswordState(*current, user)) {
@@ -2082,18 +2130,22 @@ AuthUserResult CreateAuthUser(const WebRtcHttpRuntimeConfig& config,
     }
     std::ostringstream body;
     body << "{\"status\":\"created\",\"user\":";
-    AppendPublicUserJson(body, candidate);
+    AppendPublicUserJson(body, candidate, true);
     body << "}";
     return UserJsonResult(201, "Created", body.str(), candidate.username);
 }
 
 AuthUserResult UpdateAuthUser(const WebRtcHttpRuntimeConfig& config,
                               const std::string& username,
-                              const UserMutation& mutation) {
+                              const UserMutation& mutation,
+                              const std::optional<std::string>& expected_version) {
     AccountWrite write(config);
     if (!write.store) return write.failure();
     auto* current = write.find(username);
     if (!current) return UserError(404, "Not Found", "user not found");
+    if (expected_version && *expected_version != AccountEditVersion(*current)) {
+        return UserError(409, "Conflict", "account changed");
+    }
     UserRecord& user = *current;
     const std::string next_role = mutation.role.empty() ? user.role : mutation.role;
     if (!IsKnownRole(next_role)) {
@@ -2135,14 +2187,15 @@ AuthUserResult UpdateAuthUser(const WebRtcHttpRuntimeConfig& config,
     }
     std::ostringstream body;
     body << "{\"status\":\"updated\",\"user\":";
-    AppendPublicUserJson(body, user);
+    AppendPublicUserJson(body, user, true);
     body << "}";
     return UserJsonResult(200, "OK", body.str(), user.username);
 }
 
 AuthUserResult ResetAuthUserPassword(const WebRtcHttpRuntimeConfig& config,
                                      const std::string& username,
-                                     const std::string& password) {
+                                     const std::string& password,
+                                     const std::optional<std::string>& expected_version) {
     if (!PasswordHashingAvailable()) {
         return UserError(503, "Service Unavailable", "safe password hashing is unavailable; build with libsodium");
     }
@@ -2159,6 +2212,9 @@ AuthUserResult ResetAuthUserPassword(const WebRtcHttpRuntimeConfig& config,
         return UserError(404, "Not Found", "user not found");
     }
     const UserRecord& prior = (*users)[*index];
+    if (expected_version && *expected_version != AccountEditVersion(prior)) {
+        return UserError(409, "Conflict", "account changed");
+    }
     const PasswordPolicyResult policy =
         ValidatePasswordPolicy(config, prior.username, password, password, &prior);
     if (!policy.ok) {
@@ -2169,10 +2225,16 @@ AuthUserResult ResetAuthUserPassword(const WebRtcHttpRuntimeConfig& config,
     if (!password_hash.has_value()) {
         return UserError(500, "Internal Server Error", hash_error);
     }
+    if (!NextPasswordSecond(prior)) {
+        return UserError(503, "Service Unavailable", "password update clock unavailable");
+    }
     AccountWrite write(config);
     if (!write.store) return write.failure();
     auto* current = write.find(username);
     if (!current || !SamePasswordState(*current, prior)) {
+        return UserError(409, "Conflict", "account changed");
+    }
+    if (expected_version && *expected_version != AccountEditVersion(*current)) {
         return UserError(409, "Conflict", "account changed");
     }
     UserRecord& user = *current;
@@ -2183,18 +2245,22 @@ AuthUserResult ResetAuthUserPassword(const WebRtcHttpRuntimeConfig& config,
     }
     std::ostringstream body;
     body << "{\"status\":\"passwordReset\",\"user\":";
-    AppendPublicUserJson(body, user);
+    AppendPublicUserJson(body, user, true);
     body << "}";
     return UserJsonResult(200, "OK", body.str(), user.username);
 }
 
 AuthUserResult SetAuthUserEnabled(const WebRtcHttpRuntimeConfig& config,
                                   const std::string& username,
-                                  bool enabled) {
+                                  bool enabled,
+                                  const std::optional<std::string>& expected_version) {
     AccountWrite write(config);
     if (!write.store) return write.failure();
     auto* current = write.find(username);
     if (!current) return UserError(404, "Not Found", "user not found");
+    if (expected_version && *expected_version != AccountEditVersion(*current)) {
+        return UserError(409, "Conflict", "account changed");
+    }
     UserRecord& user = *current;
     if (!enabled && user.enabled && user.role == "admin" &&
         !HasAnotherEnabledAdmin(write.store->users, user.username)) {
@@ -2215,9 +2281,15 @@ AuthUserResult SetAuthUserEnabled(const WebRtcHttpRuntimeConfig& config,
     }
     std::ostringstream body;
     body << "{\"status\":\"" << (enabled ? "enabled" : "disabled") << "\",\"user\":";
-    AppendPublicUserJson(body, user);
+    AppendPublicUserJson(body, user, true);
     body << "}";
     return UserJsonResult(200, "OK", body.str(), user.username);
+}
+
+AuthUserResult SetAuthUserEnabledFromJson(const WebRtcHttpRuntimeConfig& config,
+                                          const std::string& username, bool enabled,
+                                          const std::string& body) {
+    return SetAuthUserEnabled(config, username, enabled, ExpectedVersion(body));
 }
 
 AuthUserResult CreateAuthUserFromJson(const WebRtcHttpRuntimeConfig& config,
@@ -2233,14 +2305,14 @@ AuthUserResult UpdateAuthUserFromJson(const WebRtcHttpRuntimeConfig& config,
         return UserError(400, "Bad Request", "path username and body username do not match");
     }
     mutation.username = username;
-    return UpdateAuthUser(config, username, mutation);
+    return UpdateAuthUser(config, username, mutation, ExpectedVersion(body));
 }
 
 AuthUserResult ResetAuthUserPasswordFromJson(const WebRtcHttpRuntimeConfig& config,
                                              const std::string& username,
                                              const std::string& body) {
     const std::string password = ParseStringField(body, "password").value_or("");
-    return ResetAuthUserPassword(config, username, password);
+    return ResetAuthUserPassword(config, username, password, ExpectedVersion(body));
 }
 
 AuthUserResult CreateInviteFromJson(const WebRtcHttpRuntimeConfig& config,
@@ -2366,6 +2438,9 @@ AuthUserResult CompleteInvitePasswordSetup(const WebRtcHttpRuntimeConfig& config
         const auto password_hash = GeneratePasswordHash(password, &hash_error);
         if (!password_hash.has_value()) {
             return UserError(500, "Internal Server Error", hash_error);
+        }
+        if (prior && !NextPasswordSecond(*prior)) {
+            return UserError(503, "Service Unavailable", "password update clock unavailable");
         }
         AccountWrite write(config);
         if (!write.store) return write.failure();

@@ -2988,9 +2988,9 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                             } else if (request.method == "POST" && action == "reset-password") {
                                 result = auth::ResetAuthUserPasswordFromJson(config, username, request.body);
                             } else if (request.method == "POST" && action == "disable") {
-                                result = auth::SetAuthUserEnabled(config, username, false);
+                                result = auth::SetAuthUserEnabledFromJson(config, username, false, request.body);
                             } else if (request.method == "POST" && action == "enable") {
-                                result = auth::SetAuthUserEnabled(config, username, true);
+                                result = auth::SetAuthUserEnabledFromJson(config, username, true, request.body);
                             } else {
                                 return JsonResponse(404,
                                                     "Not Found",

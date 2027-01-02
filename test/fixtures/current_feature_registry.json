@@ -67667,6 +67667,67 @@
         "test/vms/auth_login_state.cpp",
         "test/vms/account_checks.py"
       ]
+    },
+    {
+      "id": "VMS-ACCOUNT-VERSION",
+      "version": "v4.6.0",
+      "owner": "VMS-INTEGRATIONS",
+      "implemented": true,
+      "sources": [
+        "src/ingress/http_auth.cpp",
+        "include/ingress/http_auth.h",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_ops_users_script.cpp"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server.cpp"
+      ],
+      "runners": [
+        "test/vms/live_search_focus.mjs"
+      ],
+      "stabilizationCommands": [
+        "verify-ops-client-ui-smoke"
+      ],
+      "fixtures": [
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+      ],
+      "oracles": [
+        "test/vms/user_workspace_browser.mjs",
+        "test/vms/users.test.mjs",
+        "test/vms/account_version_browser.mjs"
+      ],
+      "action": "관리자가 /ops/users에서 편집·상태 변경·초기화한다.",
+      "expect": {
+        "normal": "계정 응답의 선택 확인값을 보내고 같은 원본만 저장한다.",
+        "error": "다른 변경이 있으면 409로 거부하고 입력 보존 또는 재조회 선택을 제공한다.",
+        "boundary": "로그인 기록과 실패 횟수는 제외하고 기존 호출 및 시청자·운영자 비노출을 확인한다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "ui",
+        "contract"
+      ],
+      "uiCases": [],
+      "changedPaths": [
+        "src/ingress/http_auth.cpp",
+        "include/ingress/http_auth.h",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "src/ingress/product_ui_ops_users_script.cpp",
+        "test/vms/live_search_focus.mjs",
+        "src/ingress/webrtc_http_server.cpp",
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "test/vms/user_workspace_browser.mjs",
+        "test/vms/users.test.mjs",
+        "test/vms/account_version_browser.mjs"
+      ]
     }
   ]
 }

@@ -127,13 +127,19 @@ AuthUserResult CreateAuthUser(const WebRtcHttpRuntimeConfig& config,
                               const UserMutation& mutation);
 AuthUserResult UpdateAuthUser(const WebRtcHttpRuntimeConfig& config,
                               const std::string& username,
-                              const UserMutation& mutation);
+                              const UserMutation& mutation,
+                              const std::optional<std::string>& expected_version = std::nullopt);
 AuthUserResult ResetAuthUserPassword(const WebRtcHttpRuntimeConfig& config,
                                      const std::string& username,
-                                     const std::string& password);
+                                     const std::string& password,
+                                     const std::optional<std::string>& expected_version = std::nullopt);
 AuthUserResult SetAuthUserEnabled(const WebRtcHttpRuntimeConfig& config,
                                   const std::string& username,
-                                  bool enabled);
+                                  bool enabled,
+                                  const std::optional<std::string>& expected_version = std::nullopt);
+AuthUserResult SetAuthUserEnabledFromJson(const WebRtcHttpRuntimeConfig& config,
+                                          const std::string& username, bool enabled,
+                                          const std::string& body);
 AuthUserResult CreateAuthUserFromJson(const WebRtcHttpRuntimeConfig& config,
                                       const std::string& body);
 AuthUserResult UpdateAuthUserFromJson(const WebRtcHttpRuntimeConfig& config,

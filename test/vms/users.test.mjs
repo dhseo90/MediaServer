@@ -160,7 +160,7 @@ for (const operation of ['disable','reset-password']) {
     const audit = [];
     const feedback = [];
     const panel = {hidden:false};
-    const originalUser={username:'sample',role:'viewer',enabled:true,scopes:['view:read:1']};
+    const originalUser={editVersion:'v1',username:'sample',role:'viewer',enabled:true,scopes:['view:read:1']};
     const writes=[];
     let confirmed=0;
     const state = {
@@ -169,6 +169,7 @@ for (const operation of ['disable','reset-password']) {
       originalUser,document:{documentElement:{lang:'ko'}},window:{confirm:()=>{confirmed++;return true;}},
       findLoadedUser:() => null,requestJson:async (path,options) => {
         if(path==='/ops/api/users'&&!options)return {users:[originalUser]};
+        assert.equal(JSON.parse(options.body).editVersion,originalUser.editVersion);
         writes.push([path,options.method]);
         return {};
       },loadAll:async () => {},
@@ -188,6 +189,7 @@ for (const operation of ['disable','reset-password']) {
     assert.equal(audit[0].action,operation);
     assert.equal(audit[0].after.readback,'unconfirmed');
     assert(!JSON.stringify(audit).includes('fixture'));
+    assert(!JSON.stringify(audit).includes('editVersion'));
     assert(panel.hidden);
     assert.equal(feedback.length,1);
     assert(feedback[0].failed && feedback[0].message.includes('확인하지 못했습니다'));
