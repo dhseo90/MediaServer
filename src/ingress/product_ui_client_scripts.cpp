@@ -44,7 +44,7 @@ void AppendClientAccessRequestScript(std::ostringstream& out) {
         const request = result.accessRequest;
         if (result.status !== 'pending' || request?.status !== 'pending' || !request.requestId) throw new Error('pending request missing');
         form.reset();
-        showResult('승인 전에는 로그인/채널 접근이 열리지 않습니다. 관리자가 승인하면 초대 링크로 비밀번호를 설정하세요.', false, request.requestId);
+        showResult('승인 대기 중입니다. 승인 전에는 로그인/채널 접근이 열리지 않습니다. 관리자가 승인하면 초대 링크로 비밀번호를 설정하세요.', false, request.requestId);
       } catch {
         showResult('요청을 제출하지 못했습니다. 입력을 확인하고 다시 시도하세요.', true);
       } finally {

@@ -7,13 +7,23 @@ export async function frames(page,name,inspect=async()=>{}){
   const dir=process.env.W9_OUTPUT;
   if(dir)fs.mkdirSync(dir,{recursive:true});
   for(const lang of ['en','ko'])for(const theme of ['light','dark']){
-    await consoleAppearance(page,lang,theme);
+    if(await page.locator('body.auth-shell').count()){
+      await page.locator('.language-select').selectOption(lang);
+      if(await page.locator('html').getAttribute('data-theme')!==theme)await page.locator('#themeToggleBtn').click();
+      await page.locator('html[lang="'+lang+'"][data-theme="'+theme+'"]').waitFor();
+    }else await consoleAppearance(page,lang,theme);
     for(const width of [320,390,760,1180,1440]){
       await page.setViewportSize({width,height:width<500?844:900});
       await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
       const problems=await page.evaluate(()=>{
         const errors=[];
-        if(document.documentElement.scrollWidth>innerWidth+1)errors.push('page');
+        if(document.documentElement.scrollWidth>innerWidth+1){
+          errors.push('page '+document.documentElement.scrollWidth);
+          for(const el of document.querySelectorAll('body *')){
+            const r=el.getBoundingClientRect();
+            if(r.right>innerWidth+1)errors.push(el.tagName+' '+el.className+' '+r.right);
+          }
+        }
         for(const el of document.querySelectorAll('main :is(button,input,select,summary,a,textarea)')){
           const box=el.getBoundingClientRect();
           if(!box.width||!box.height||el.closest('details:not([open])')&&!el.matches('summary'))continue;

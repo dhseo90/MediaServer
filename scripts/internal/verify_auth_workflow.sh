@@ -324,6 +324,9 @@ expect_page_contains() {
   shift 2
   local html
   html="$(curl -fsS "${url}")"
+  if [[ "$html" == *'data-testid="auth-password-policy"'* && "$html" == *kr-privacy* ]]; then
+    fail "$label: internal password policy visible"
+  fi
   for needle in "$@"; do
     case "${html}" in
       *"${needle}"*) ;;
@@ -340,6 +343,9 @@ expect_cookie_page_contains() {
   shift 3
   local html
   html="$(curl -fsS -b "${cookie}" "${url}")"
+  if [[ "$html" == *'data-testid="auth-password-policy"'* && "$html" == *kr-privacy* ]]; then
+    fail "$label: internal password policy visible"
+  fi
   for needle in "$@"; do
     case "${html}" in
       *"${needle}"*) ;;
@@ -1624,7 +1630,7 @@ login_admin() {
 verify_password_change_lifecycle() {
   local temporary_change_code original_reuse_code history_rotation_code final_restore_code
   expect_cookie_page_contains "password change auth shell selectors" "${VIEWER_COOKIE}" "${BASE}/password/change" \
-    'class="auth-shell auth-responsive-shell"' 'data-testid="auth-password-change-form"' 'id="themeToggleBtn"' 'name="currentPassword"' 'name="password"' 'name="confirm"' '기본 kr-privacy 정책'
+    'class="auth-shell auth-responsive-shell"' 'data-testid="auth-password-change-form"' 'id="themeToggleBtn"' 'name="currentPassword"' 'name="password"' 'name="confirm"' 'data-testid="auth-password-policy"' '<span>3종류 이상</span> 8' '<span>2종류</span> 10' '바이트 이상'
   auth_ui_smoke "password-change" "/password/change" "form.auth-form" "${VIEWER_COOKIE}" 'name="currentPassword"'
   temporary_change_code="$(http_code -b "${VIEWER_COOKIE}" -c "${VIEWER_COOKIE}" \
     -X POST \
@@ -1683,7 +1689,7 @@ run_bootstrap() {
   setup_html="$(curl -fsS "${BASE}/setup")"
   case "${setup_html}" in *'name="username"'*'admin'*) setup_ui_policy=1 ;; esac
   expect_page_contains "setup auth shell selectors" "${BASE}/setup" \
-    'class="auth-shell auth-responsive-shell"' 'data-testid="auth-setup-form"' 'id="themeToggleBtn"' 'name="username"' 'name="password"' 'name="confirm"' '기본 kr-privacy 정책'
+    'class="auth-shell auth-responsive-shell"' 'data-testid="auth-setup-form"' 'id="themeToggleBtn"' 'name="username"' 'name="password"' 'name="confirm"' 'data-testid="auth-password-policy"' '<span>3종류 이상</span> 8' '<span>2종류</span> 10' '바이트 이상'
   auth_ui_smoke "setup" "/setup" "form.auth-form" "" 'name="confirm"'
   stop_server
   node - "${USERS_FILE}" <<'NODE'
@@ -1909,7 +1915,7 @@ run_users() {
     *) fail "invite setup HTTP response missing required form: ${invite_setup_html}" ;;
   esac
   expect_page_contains "invite setup auth shell selectors" "${BASE}/invite/setup?token=${invite_token}" \
-    'class="auth-shell auth-responsive-shell"' 'data-testid="auth-invite-setup-form"' 'id="themeToggleBtn"' 'name="token"' 'name="password"' 'name="confirm"' '기본 kr-privacy 정책'
+    'class="auth-shell auth-responsive-shell"' 'data-testid="auth-invite-setup-form"' 'id="themeToggleBtn"' 'name="token"' 'name="password"' 'name="confirm"' 'data-testid="auth-password-policy"' '<span>3종류 이상</span> 8' '<span>2종류</span> 10' '바이트 이상'
   auth_ui_smoke "invite-setup" "/invite/setup?token=${invite_token}" "form.auth-form" "" 'name="token"'
   invite_setup="$(http_code -X POST --data-urlencode "token=${invite_token}" \
     --data-urlencode "password=${TEST_PASSWORD}" --data-urlencode "confirm=${TEST_PASSWORD}" "${BASE}/invite/setup")"
@@ -2097,7 +2103,7 @@ run_routes() {
   local operator_sources_html
   operator_sources_html="$(curl -fsS -b "${OP_COOKIE}" "${BASE}/ops/sources")"
   case "${operator_sources_html}" in
-    *'data-testid="ops-sources-page"'*'data-scope-state="source-write-allowed"'*'id="add-channel"'*'aria-disabled="false"'*) pass "AUTH-029 operator with source write scope sees enabled source write UI" ;;
+    *'data-testid="ops-sources-page"'*'id="add-channel"'*'aria-disabled="false"'*'data-scope-state="source-write-allowed"'*) pass "AUTH-029 operator with source write scope sees enabled source write UI" ;;
     *) fail "AUTH-029 operator source write UI allowed state missing: ${operator_sources_html}" ;;
   esac
   local op_readonly_landing
@@ -2202,7 +2208,7 @@ run_routes() {
   local readonly_sources_html
   readonly_sources_html="$(curl -fsS -b "${OP_READONLY_COOKIE}" "${BASE}/ops/sources")"
   case "${readonly_sources_html}" in
-    *'data-testid="ops-sources-page"'*'data-scope-state="source-write-blocked"'*'id="add-channel"'*'disabled data-scope-blocked="source:write"'*) pass "AUTH-028 readonly operator sees ops sources UI with source write lock policy" ;;
+    *'data-testid="ops-sources-page"'*'id="add-channel"'*'disabled data-scope-blocked="source:write"'*'data-scope-state="source-write-blocked"'*) pass "AUTH-028 readonly operator sees ops sources UI with source write lock policy" ;;
     *) fail "AUTH-028 readonly operator sources UI scope policy missing: ${readonly_sources_html}" ;;
   esac
   assert_role_navigation_action_boundaries "${ops_home_html}" "${operator_sources_html}" "${readonly_sources_html}" "${client_live_html}"

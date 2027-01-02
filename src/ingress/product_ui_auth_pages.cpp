@@ -2,6 +2,8 @@
 #include "ingress/product_ui_auth_pages.h"
 #include "product_ui_auth_internal.h"
 
+#include <algorithm>
+#include <cctype>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -57,45 +59,57 @@ void AppendAuthShellStart(std::ostringstream& out,
 )" << ProductThemeBootScript() << ProductUiCss() << ProductAuthUiScript() << R"AUTH(
   <style>
     body.auth-shell[data-auth-shell] {
-      min-height: 100svh; display: grid; grid-template-rows: auto 1fr; align-items: start;
-      gap: clamp(20px, 6vh, 66px); padding: 0 0 var(--space-5);
-      background: var(--color-bg); color: var(--color-text);
+      display:grid; grid-template-columns:minmax(0,1fr) 460px; min-height:100svh;
+      place-items:stretch; padding:0; margin:0; gap:0; color:var(--color-text);
+      background:var(--color-surface); font-size:14px; line-height:1.5;
     }
     .auth-masthead {
-      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
-      gap: 8px 18px; width: 100%; padding: 10px clamp(12px, 4vw, 64px);
-      border-bottom: 1px solid var(--color-border); background: var(--color-surface);
+      display:grid; place-items:center; background:#171819; color:#fafafa;
+      border-right:1px solid var(--color-border);
     }
-    .auth-wordmark { display: inline-flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 750; }
-    .auth-wordmark .brand-mark { width: 34px; height: 34px; color: var(--color-primary); }
+    .auth-wordmark { display:flex; align-items:center; gap:14px; font-size:clamp(26px,3vw,42px); font-weight:650; letter-spacing:-.04em; }
+    .auth-wordmark .brand-mark { width:1.4em; height:1.4em; color:#171819; background:#fafafa; border-radius:25%; }
     body.auth-shell .auth-masthead .auth-theme-control {
-      position: static; display: flex; align-items: center; justify-content: end; gap: 8px; width: auto;
+      position:absolute; inset:16px 24px auto auto; display:flex; width:auto; gap:8px; align-items:center;
     }
-    .auth-masthead .language-control { display: flex; align-items: center; gap: 6px; margin: 0; }
-    .auth-masthead .language-control > span {
-      position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
-    }
-    body.auth-shell .auth-masthead .theme-toggle, .auth-masthead select { min-width: 40px; min-height: 42px; }
+    .auth-masthead .language-control { display:flex; margin:0; }
+    .auth-masthead .language-control > span { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
+    body.auth-shell .auth-theme-control > .language-control { width:108px; flex:none; }
+    body.auth-shell .auth-theme-control select.language-select { width:100%; min-width:0; }
+    body.auth-shell .auth-masthead :is(button,select) { min-height:38px; min-width:40px; margin:0; box-shadow:none; }
     body.auth-shell main.auth-responsive-card {
-      width: min(30rem, calc(100% - 24px)); margin: 0 auto; padding: clamp(20px, 4vw, 36px);
-      background: var(--color-surface); border: 1px solid var(--color-border);
-      border-top: 3px solid var(--color-primary); border-radius: var(--radius-md); box-shadow: var(--shadow-sm);
+      width:100%; max-width:none; align-self:stretch; align-content:center; grid-template-columns:minmax(0,1fr);
+      padding:76px 54px 48px; gap:16px; margin:0; background:var(--color-surface);
+      border:0; border-radius:0; box-shadow:none; overflow-wrap:anywhere;
     }
-    body.auth-shell main.auth-card-wide { width: min(35rem, calc(100% - 24px)); }
-    .auth-card h1 { margin: 0; font-size: clamp(24px, 3vw, 32px); line-height: 1.2; }
-    .auth-card p { margin: 0; line-height: 1.55; }
-    .auth-form-grid .form-grid { display: grid; gap: 5px; font-weight: 600; }
-    .auth-card input, .auth-card textarea, .auth-form-grid button[type="submit"] { min-height: 44px; }
-    .auth-form-grid textarea { resize: vertical; min-height: 72px; }
-    .auth-form-grid button[type="submit"] { width: 100%; margin: 4px 0 0; }
-    .auth-card .auth-links { border-top: 1px solid var(--color-border); padding-top: 8px; }
-    .auth-card .auth-links a, .auth-card .auth-return { display: inline-flex; align-items: center; min-height: 44px; }
-    body.auth-shell :focus-visible { outline: 2px solid var(--color-input-focus); outline-offset: 2px; }
+    body.auth-shell .auth-card h1 { margin:0 0 6px; font-weight:650; font-size:24px; line-height:1.3; }
+    .auth-card p { margin:0; }
+    .auth-card .auth-form-grid { gap:15px; grid-template-columns:minmax(0,1fr); }
+    .auth-form-grid .form-grid { display:grid; gap:6px; margin:0; font-weight:500; }
+    .auth-card :is(input,textarea,button[type=submit]) { width:100%; margin:0; min-height:44px; box-shadow:none; border-radius:5px; }
+    .auth-form-grid textarea { resize:vertical; min-height:72px; }
+    body.auth-shell .auth-form-grid button[type=submit] {
+      margin:4px 0 0; background:var(--color-text); color:var(--color-surface); border:0; font-weight:600;
+    }
+    .auth-card .auth-links a,.auth-card .auth-return { display:inline-flex; align-items:center; min-height:40px; text-decoration:underline; }
+    .auth-card .auth-helper-panel,.auth-card .auth-message { margin:0; padding:0; border:0; background:none; box-shadow:none; font-size:13px; }
+    .auth-card .auth-policy-hint ul { margin:0; padding-left:18px; display:grid; gap:4px; }
+    .auth-card .auth-message[hidden] { display:none; }
+    .auth-card .auth-message.error { color:var(--color-danger); }
+    .auth-card small { font-size:13px; font-weight:400; }
+    body.auth-shell :focus-visible { outline:2px solid var(--color-input-focus); outline-offset:2px; }
+    @media(max-width:760px) {
+      body.auth-shell[data-auth-shell] { grid-template-columns:minmax(0,1fr); grid-template-rows:auto 1fr; }
+      body.auth-shell .auth-masthead { background:inherit; border:0; color:inherit; justify-items:end; padding:12px 20px; }
+      body.auth-shell .auth-masthead .auth-theme-control { position:static; }
+      .auth-wordmark { display:none; }
+      body.auth-shell main.auth-responsive-card { justify-self:center; max-width:440px; padding:24px 22px 64px; }
+    }
   </style>
 </head>
 <body class="auth-shell auth-responsive-shell" data-auth-shell="responsive-form">
   <header class="auth-masthead">
-    <div class="auth-wordmark">)AUTH" << ProductBrandMarkSvg() << R"(<span>MediaServer</span></div>
+    <div class="auth-wordmark">)AUTH" << ProductBrandMarkSvg() << R"(<span>Media Server</span></div>
     <div class="auth-theme-control auth-responsive-control">)" << ProductThemeToggleButtonHtml() << ProductLanguageSelectHtml() << R"(</div>
   </header>
   <main class="auth-card auth-responsive-card)" << (card_extra_class.empty() ? "" : " " + HtmlEscape(card_extra_class)) << R"(">
@@ -145,7 +159,14 @@ std::string AuthMessageHtml(const std::string& message, bool failed) {
     out << R"(<div class="message auth-message)" << (failed ? " error" : "")
         << R"(" data-testid="auth-message" role=")" << (failed ? "alert" : "status") << '"';
     if (failed) out << R"( tabindex="-1" autofocus)";
-    out << '>' << HtmlEscape(message) << "</div>\n";
+    std::string display = message;
+    for (const auto& [term, label] : {std::pair{"strict 정책은", "비밀번호는"},
+                                     std::pair{"최초 setup username은", "첫 관리자 계정명은"},
+                                     std::pair{"username을", "계정명을"}}) {
+        const auto at = display.find(term);
+        if (at != std::string::npos) display.replace(at, std::string_view(term).size(), label);
+    }
+    out << '>' << HtmlEscape(display) << "</div>\n";
     return out.str();
 }
 
@@ -179,16 +200,38 @@ std::string LoginPageHtml(const std::string& message, bool failed, const std::st
     return out.str();
 }
 
-std::string PasswordPolicyHintHtml() {
-    return R"(<div class="auth-helper-panel auth-policy-hint" data-testid="auth-password-policy"><p class="hint">기본 kr-privacy 정책: 대문자/소문자/숫자/특수문자 중 3종류 이상이면 최소 8자, 2종류 조합이면 최소 10자입니다. username, 반복 문자, 연속 숫자, 키보드 배열, 흔한 비밀번호, 이전 비밀번호 재사용은 허용하지 않습니다.</p></div>)";
+// 서버가 사용하는 모드와 최소 바이트 수를 읽기만 한다. 입력의 최종 검증은 서버에 둔다.
+static std::string PasswordPolicyHintHtml(const AuthFormHints& hints) {
+    std::string policy = hints.mode;
+    for (char& c : policy) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    std::ostringstream out;
+    out << R"(<div class="auth-helper-panel auth-policy-hint" data-testid="auth-password-policy"><ul>)";
+    const auto line = [&](const char* label, int minimum) {
+        out << "<li><span>" << label << "</span> " << std::max(minimum, hints.minimum)
+            << " <span>바이트 이상</span></li>";
+    };
+    if (policy == "custom") {
+        line("최소 길이", 8);
+    } else {
+        out << "<li>영문 대문자·소문자·숫자·특수문자를 조합하세요.</li>";
+        line("3종류 이상", policy == "strict" ? 12 : 8);
+        if (policy != "strict") line("2종류", 10);
+    }
+    out << "<li>계정명, 반복 문자, 연속 숫자, 키보드 배열과 흔한 비밀번호는 피하세요.</li>";
+    if (hints.history) out << "<li>이전 비밀번호를 다시 쓸 수 없습니다.</li>";
+    out << "</ul></div>";
+    return out.str();
 }
 
 std::string SetupPageHtml(const std::string& message, bool failed) {
+    return SetupPageHtml(message, failed, AuthFormHints{});
+}
+
+std::string SetupPageHtml(const std::string& message, bool failed, const AuthFormHints& hints) {
     std::ostringstream out;
     AppendAuthShellStart(out, "MediaServer Setup");
     out << R"(    <form class="auth-form auth-form-grid" method="post" action="/setup" data-testid="auth-setup-form">
       <h1>관리자 설정</h1>
-      <p>기본 admin 계정에 강한 비밀번호를 설정한 뒤 제품 화면으로 이동합니다.</p>
 )";
     out << AuthMessageHtml(message, failed);
     out << "      " << ProductUiFormRowHtml("계정명",
@@ -203,7 +246,7 @@ std::string SetupPageHtml(const std::string& message, bool failed) {
     out << "      " << ProductUiFormRowHtml("비밀번호 확인",
                                              R"(<input name="confirm" type="password" autocomplete="new-password" required />)")
         << "\n";
-    out << "      " << PasswordPolicyHintHtml() << R"(
+    out << "      " << PasswordPolicyHintHtml(hints) << R"(
       <button class="primary" type="submit">관리자 비밀번호 설정</button>
     </form>
 )";
@@ -214,11 +257,16 @@ std::string SetupPageHtml(const std::string& message, bool failed) {
 std::string InviteSetupPageHtml(const std::string& token,
                                 const std::string& message,
                                 bool failed) {
+    return InviteSetupPageHtml(token, message, failed, AuthFormHints{});
+}
+
+std::string InviteSetupPageHtml(const std::string& token,
+                                const std::string& message,
+                                bool failed, const AuthFormHints& hints) {
     std::ostringstream out;
     AppendAuthShellStart(out, "초대 설정");
     out << R"(    <form class="auth-form auth-form-grid" method="post" action="/invite/setup" data-testid="auth-invite-setup-form" data-access-route="invite-setup">
       <h1>초대 계정 설정</h1>
-      <p>관리자가 발급한 초대 토큰으로 비밀번호를 설정합니다.</p>
 )";
     out << AuthMessageHtml(PublicPasswordFeedback(message), failed);
     out << "      " << ProductUiFormRowHtml("초대 토큰",
@@ -232,7 +280,7 @@ std::string InviteSetupPageHtml(const std::string& token,
     out << "      " << ProductUiFormRowHtml("비밀번호 확인",
                                              R"(<input name="confirm" type="password" autocomplete="new-password" required />)")
         << "\n";
-    out << "      " << PasswordPolicyHintHtml() << R"(
+    out << "      " << PasswordPolicyHintHtml(hints) << R"(
       <button class="primary" type="submit">비밀번호 설정</button>
     </form>
     <div class="auth-links"><a rel="noreferrer" href="/login">로그인으로 돌아가기</a></div>
@@ -254,7 +302,7 @@ std::string ClientAccessRequestPageHtml() {
           << R"(
       )" << ProductUiFormRowHtml("연락처", R"(<input name="contact" autocomplete="email" />)")
           << R"(
-      )" << ProductUiFormRowHtml("요청 채널 ID", R"(<input name="viewId" placeholder="선택 사항" />)")
+      )" << ProductUiFormRowHtml("요청 채널 ID", R"(<input name="viewId" aria-describedby="channel-help" placeholder="선택 사항" /><small id="channel-help">모르면 비워 두세요.</small>)")
           << R"(
       )" << ProductUiFormRowHtml("사유", R"(<textarea name="reason" required></textarea>)")
           << R"(
@@ -270,6 +318,12 @@ std::string ClientAccessRequestPageHtml() {
 std::string PasswordChangePageHtml(const ProductUiPrincipalView& principal,
                                    const std::string& message,
                                    bool failed) {
+    return PasswordChangePageHtml(principal, message, failed, AuthFormHints{});
+}
+
+std::string PasswordChangePageHtml(const ProductUiPrincipalView& principal,
+                                   const std::string& message,
+                                   bool failed, const AuthFormHints& hints) {
     std::ostringstream out;
     AppendAuthShellStart(out, "비밀번호 변경");
     out << R"(    <form class="auth-form auth-form-grid" method="post" action="/password/change" data-testid="auth-password-change-form">
@@ -286,7 +340,7 @@ std::string PasswordChangePageHtml(const ProductUiPrincipalView& principal,
     out << "      " << ProductUiFormRowHtml("새 비밀번호 확인",
                                              R"(<input name="confirm" type="password" autocomplete="new-password" required />)")
         << "\n";
-    out << "      " << PasswordPolicyHintHtml() << R"(
+    out << "      " << PasswordPolicyHintHtml(hints) << R"(
       <button class="primary" type="submit">비밀번호 변경</button>
     </form>
 )";

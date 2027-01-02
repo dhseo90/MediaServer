@@ -20,7 +20,7 @@ import {checkSearch,prepareRecordingInput as prepareTimelineInput} from './searc
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const [suite,binaryArg]=process.argv.slice(2);
-assert(['viewer-navigation','supplement','client-dashboard','viewer-list','late-preview','users','users-save','rule-operator','rule-review','scenarios','rules','rule-save','channel-read','channel-save','channels','event-time','home','overview','ops-dashboard','live','search','timeline','events','event-order','recording-detail','event-lookup','event-lookup-clean','event-scale'].includes(suite),'home, overview, ops-dashboard, live, search, timeline 또는 events, event-order, recording-detail, event-lookup, event-lookup-clean, event-scale과 네이티브 바이너리 경로가 필요합니다.');
+assert(['auth-layout','viewer-navigation','supplement','client-dashboard','viewer-list','late-preview','users','users-save','rule-operator','rule-review','scenarios','rules','rule-save','channel-read','channel-save','channels','event-time','home','overview','ops-dashboard','live','search','timeline','events','event-order','recording-detail','event-lookup','event-lookup-clean','event-scale'].includes(suite),'home, overview, ops-dashboard, live, search, timeline 또는 events, event-order, recording-detail, event-lookup, event-lookup-clean, event-scale과 네이티브 바이너리 경로가 필요합니다.');
 const buildPath=fs.realpathSync(binaryArg);
 const [prefix]=fs.readFileSync(buildPath+'.native-sdk','utf8').split('\n');
 assert(fs.statSync(prefix).isDirectory());
@@ -49,17 +49,22 @@ const scale=suite==='event-scale',lookup=suite==='event-lookup' || suite==='even
 const management=suite==='late-preview'||suite==='users'||suite==='channels'||suite==='rules';
 const {prepareManagement}=await import('./management_browser.mjs');
 const detail=suite==='recording-detail';
-const order=suite==='event-order',live=suite==='supplement'||suite==='client-dashboard'||suite==='viewer-list'||management || suite==='users-save' || suite==='scenarios' || suite.startsWith('rule-') || suite.startsWith("channel-") || eventTime || suite==='live' || order || lookup || home || overview || dashboard,events=suite==='events';
+const order=suite==='event-order',live=suite==='auth-layout'||suite==='supplement'||suite==='client-dashboard'||suite==='viewer-list'||management || suite==='users-save' || suite==='scenarios' || suite.startsWith('rule-') || suite.startsWith("channel-") || eventTime || suite==='live' || order || lookup || home || overview || dashboard,events=suite==='events';
 const captureEvidence=live && Boolean(process.env.VMS_CONSOLE_CAPTURES);
 const directory=fs.mkdtempSync(path.join(os.tmpdir(),'vms-live-search-'));
 process.env.MEDIA_SERVER_GST_CACHE_DIR=fs.mkdtempSync(path.join(directory,'gst-'));
 process.env.MEDIA_SERVER_RECORDING_ENABLED=live && !captureEvidence && suite!=='supplement'?'0':'1';
 const supplement=['viewer-navigation','supplement'].includes(suite)?await import('./review_supplement_browser.mjs'):null;
-let localIce,handle,browser,input,receiver;
+let localIce,handle,browser,input,receiver,setupObservations;
 try{
   if(suite==='supplement')receiver=await (await import('./events_browser.mjs')).openReviewEventPostReceiver(directory);
   if(live)localIce=await openLocalIce();
   handle=await startSelfContainedUiEnvironment({
+    performLocalSetup:suite==='auth-layout'?async parameters=>{
+      const {response,observations}=await (await import('./auth_browser.mjs')).checkLocalSetup(parameters,isolate);
+      setupObservations=observations;
+      return response;
+    }:undefined,
     rootDir:root,runId:'focus'+randomUUID().replaceAll('-',''),buildPath,maxPortAttempts:1,
     observeShutdown:true,preserveShutdown:()=>{},observeEventDrain:live,localIcePort:localIce?.port,
     localSceneIndex:suite==='search',localEvidence:captureEvidence || events || detail || scale,durationRecording:management,
@@ -76,7 +81,10 @@ try{
   const args=ownedUiChromeArgs(runtime.httpPort);
   browser=await playwright.chromium.launch({headless:true,chromiumSandbox:true,
     args:live?liveChromeArgs(args):args,executablePath:dependency.browserExecutable,env:secretStrippedProcessEnv()});
-  if(suite==='viewer-navigation'){
+  if(suite==='auth-layout'){
+    const {checkAuth}=await import('./auth_browser.mjs');
+    await checkAuth(browser,handle,feature('VMS-AUTH'),isolate,setupObservations);
+  }else if(suite==='viewer-navigation'){
     const {roles}=JSON.parse(fs.readFileSync(runtime.roleStateMapPath));
     const context=await browser.newContext({storageState:roles.viewer,locale:'ko-KR',serviceWorkers:'block',timezoneId:'UTC',viewport:{width:1600,height:1000}});
     try{

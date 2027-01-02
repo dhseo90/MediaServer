@@ -5,9 +5,22 @@
 
 namespace ingress {
 std::string ProductAuthUiScript();
+struct ProductUiPrincipalView;
+struct AuthFormHints {
+    std::string mode;
+    int minimum{0};
+    bool history{false};
+};
 std::string LoginPageHtml(const std::string& message, bool failed, const std::string& username);
 std::string AuthStatusPageHtml(const std::string& title,
                                const std::string& message,
                                const std::string& href,
                                const std::string& label);
+std::string SetupPageHtml(const std::string& message, bool failed, const AuthFormHints& hints);
+std::string InviteSetupPageHtml(const std::string& token,
+                                const std::string& message,
+                                bool failed, const AuthFormHints& hints);
+std::string PasswordChangePageHtml(const ProductUiPrincipalView& principal,
+                                   const std::string& message,
+                                   bool failed, const AuthFormHints& hints);
 }  // namespace ingress

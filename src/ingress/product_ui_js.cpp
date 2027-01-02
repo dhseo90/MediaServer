@@ -161,6 +161,14 @@ const char* JsonRequestJs() {
 // 공개 인증 화면에는 언어·테마와 접근 요청에 쓰이는 코드만 포함한다.
 std::string ProductAuthUiScript() {
     return std::string(R"SCRIPT(  <script>
+    if (location.pathname === '/invite/setup') {
+      // 서버가 입력란을 채운 뒤에는 현재 방문 기록에 초대 값을 남기지 않는다.
+      const address = new URL(location.href);
+      if (address.searchParams.has('token')) {
+        address.searchParams.delete('token');
+        history.replaceState(history.state, '', address.pathname + address.search + address.hash);
+      }
+    }
     window.MediaServerUi = (() => {
 )SCRIPT") + LanguageSettingsJs() + R"SCRIPT(      const koToEn = new Map(Object.entries({
         '언어': 'Language', '언어 선택': 'Select language', '한국어': 'Korean',
@@ -189,9 +197,9 @@ std::string ProductAuthUiScript() {
         '로그인 실패가 반복되어 계정이 잠시 잠겼습니다. 잠시 후 다시 시도하세요.': 'Too many sign-in attempts. Try again later.',
         '비밀번호 확인이 일치하지 않습니다.': 'The passwords do not match.',
         '비밀번호 길이가 정책 기준보다 짧습니다.': 'Use a longer password.',
-        'strict 정책은 대문자, 소문자, 숫자, 특수문자 중 3종류 이상을 요구합니다.': 'Use at least three character classes for the strict policy.',
+        '비밀번호는 대문자, 소문자, 숫자, 특수문자 중 3종류 이상을 요구합니다.': 'Use at least three character classes.',
         '비밀번호는 문자 종류를 2종류 이상 조합해야 합니다.': 'Use at least two character classes.',
-        '비밀번호에 username을 포함할 수 없습니다.': 'Choose a password that does not contain your username.',
+        '비밀번호에 계정명을 포함할 수 없습니다.': 'Choose a password that does not contain your username.',
         '같은 문자를 3회 이상 연속 사용할 수 없습니다.': 'Avoid repeating a character three or more times.',
         '4자리 이상 연속된 숫자 배열을 사용할 수 없습니다.': 'Avoid sequences of four or more digits.',
         '키보드 배열과 같은 예측 가능한 패턴을 사용할 수 없습니다.': 'Avoid predictable keyboard patterns.',
@@ -200,12 +208,17 @@ std::string ProductAuthUiScript() {
         '현재 비밀번호가 올바르지 않습니다.': 'The current password is incorrect.',
         '초대 토큰을 확인하세요.': 'Check your invitation token.',
         '초대가 만료됐습니다. 관리자에게 새 초대를 요청하세요.': 'Your invitation has expired. Ask your administrator for a new one.',
-        '최초 setup username은 admin이어야 합니다.': 'Use the admin account for initial setup.',
+        '첫 관리자 계정명은 admin이어야 합니다.': 'Use the admin account for initial setup.',
         '비밀번호를 설정하지 못했습니다. 잠시 후 다시 시도하거나 관리자에게 문의하세요.': 'The password could not be set. Try again later or contact your administrator.',
         '설정 코드를 확인하고 다시 입력하세요.': 'Check your local setup code and try again.',
         '요청을 제출하지 못했습니다. 입력을 확인하고 다시 시도하세요.': 'The request could not be submitted. Check your entries and try again.',
-        '승인 전에는 로그인/채널 접근이 열리지 않습니다. 관리자가 승인하면 초대 링크로 비밀번호를 설정하세요.': 'You cannot sign in or view channels until approval. Use the invitation link you receive to set your password.',
-        '기본 kr-privacy 정책: 대문자/소문자/숫자/특수문자 중 3종류 이상이면 최소 8자, 2종류 조합이면 최소 10자입니다. username, 반복 문자, 연속 숫자, 키보드 배열, 흔한 비밀번호, 이전 비밀번호 재사용은 허용하지 않습니다.': 'Use at least 8 characters from three character classes, or 10 from two. Avoid your username, repetitions, number sequences, keyboard patterns, common passwords and previous passwords.'
+        '승인 대기 중입니다. 승인 전에는 로그인/채널 접근이 열리지 않습니다. 관리자가 승인하면 초대 링크로 비밀번호를 설정하세요.': 'Your request is pending approval. You cannot sign in or view channels until approval. Use the invitation link you receive to set your password.',
+        '모르면 비워 두세요.': 'Leave this blank if you do not know it.',
+        '최소 길이': 'Minimum length', '바이트 이상': 'bytes or more',
+        '영문 대문자·소문자·숫자·특수문자를 조합하세요.': 'Combine uppercase and lowercase letters, numbers and symbols.',
+        '3종류 이상': 'Three or more types', '2종류': 'Two types',
+        '계정명, 반복 문자, 연속 숫자, 키보드 배열과 흔한 비밀번호는 피하세요.': 'Avoid your account name, repetitions, number sequences, keyboard patterns and common passwords.',
+        '이전 비밀번호를 다시 쓸 수 없습니다.': 'Do not reuse a previous password.'
       }));
       const translatePattern = text => text.split(/(?<=\.)\s+/).map(sentence => koToEn.get(sentence) || sentence).join(' ');
 )SCRIPT" + LanguageControlsJs() + JsonRequestJs() + R"SCRIPT(

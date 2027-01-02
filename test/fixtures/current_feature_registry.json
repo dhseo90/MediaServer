@@ -67346,6 +67346,78 @@
         "test/vms/review_supplement_browser.mjs",
         "test/vms/user_path.mjs"
       ]
+    },
+    {
+      "id": "VMS-AUTH-LAYOUT",
+      "version": "v4.6.0",
+      "owner": "VMS-AUTH",
+      "implemented": true,
+      "sources": [
+        "src/ingress/product_ui_auth_pages.cpp",
+        "src/ingress/product_ui_auth_internal.h",
+        "src/ingress/product_ui_js.cpp",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp"
+      ],
+      "consumers": [
+        "frontend/src/client.tsx",
+        "frontend/bundle-lock.json",
+        "frontend/dist/client/.vite/manifest.json",
+        "frontend/dist/client/assets/client-CMtXwrr7.js",
+        "frontend/dist/client/assets/client-CZkp1bNH.css"
+      ],
+      "runners": [
+        "test/vms/live_search_focus.mjs"
+      ],
+      "stabilizationCommands": [
+        "verify-ops-client-ui-smoke"
+      ],
+      "fixtures": [
+        "scripts/internal/v390_ui_case_runtime.mjs"
+      ],
+      "oracles": [
+        "test/vms/auth_browser.mjs",
+        "test/vms/workspace_frames.mjs",
+        "test/vms/live_search_focus.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
+      ],
+      "action": "/login·/setup·/invite/setup·접근 요청·비밀번호 변경·접근 거부의 공통 양식을 확인한다.",
+      "expect": {
+        "normal": "단색 상표와 양식, 정책별 안내와 승인 대기를 표시하고 스크립트 없이 Enter 로그인을 마친다.",
+        "error": "카메라 정보·정책 이름·비밀값 비노출과 오류 한 건을 확인한다.",
+        "boundary": "다섯 폭·두 언어·두 테마에서 가림이 없고 작은 화면은 양식만 표시한다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "ui",
+        "contract"
+      ],
+      "uiCases": [],
+      "changedPaths": [
+        "src/ingress/product_ui_auth_pages.cpp",
+        "src/ingress/product_ui_auth_internal.h",
+        "src/ingress/product_ui_js.cpp",
+        "src/ingress/product_ui_client_scripts.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client.tsx",
+        "frontend/bundle-lock.json",
+        "frontend/dist/client/.vite/manifest.json",
+        "frontend/dist/client/assets/client-CMtXwrr7.js",
+        "frontend/dist/client/assets/client-CZkp1bNH.css",
+        "test/vms/live_search_focus.mjs",
+        "scripts/internal/v390_ui_case_runtime.mjs",
+        "test/vms/auth_browser.mjs",
+        "test/vms/workspace_frames.mjs",
+        "scripts/internal/verify_auth_workflow.sh"
+      ]
     }
   ]
 }

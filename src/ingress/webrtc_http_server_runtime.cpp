@@ -1285,7 +1285,8 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                 if (!auth::PrepareBootstrapCode(config)) {
                                     return PlainTextResponse(503, "Service Unavailable", "Local setup credential unavailable.");
                                 }
-                                return HtmlPageResponse(SetupPageHtml("", false));
+                                return HtmlPageResponse(SetupPageHtml("", false,
+                                        {config.auth_password_policy, config.auth_password_min_length, false}));
                             }
                             if (request.method == "POST") {
                                 if (!auth::PasswordHashingAvailable()) {
@@ -1297,7 +1298,8 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                 const auto form = ParseQueryString(request.body);
                                 const auto code = form.find("setupCode");
                                 if (code == form.end() || !auth::BootstrapCodeMatches(config, code->second)) {
-                                    return HtmlPageResponse(SetupPageHtml("설정 코드를 확인하고 다시 입력하세요.", true), 403, "Forbidden");
+                                    return HtmlPageResponse(SetupPageHtml("설정 코드를 확인하고 다시 입력하세요.", true,
+                                        {config.auth_password_policy, config.auth_password_min_length, false}), 403, "Forbidden");
                                 }
                                 const std::string username =
                                     form.count("username") != 0 ? form.at("username") : std::string();
@@ -1307,14 +1309,16 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                     form.count("confirm") != 0 ? form.at("confirm") : std::string();
                                 if (username != "admin") {
                                     return HtmlPageResponse(
-                                        SetupPageHtml("최초 setup username은 admin이어야 합니다.", true),
+                                        SetupPageHtml("최초 setup username은 admin이어야 합니다.", true,
+                                        {config.auth_password_policy, config.auth_password_min_length, false}),
                                         400,
                                         "Bad Request");
                                 }
                                 const auth::PasswordPolicyResult policy =
                                     auth::ValidatePasswordPolicy(config, username, password, confirm, nullptr);
                                 if (!policy.ok) {
-                                    return HtmlPageResponse(SetupPageHtml(policy.message, true),
+                                    return HtmlPageResponse(SetupPageHtml(policy.message, true,
+                                        {config.auth_password_policy, config.auth_password_min_length, false}),
                                                             400,
                                                             "Bad Request");
                                 }
@@ -1357,7 +1361,8 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                                     "{\"error\":\"invite setup is not enabled for this auth mode\"}");
                             }
                             return HtmlPageResponse(InviteSetupPageHtml(
-                                query.count("token") != 0 ? query.at("token") : std::string(), "", false));
+                                query.count("token") != 0 ? query.at("token") : std::string(), "", false,
+                                        {config.auth_password_policy, config.auth_password_min_length, config.auth_password_history_count > 0}));
                         }
 
                         if (request.method == "POST" && request.path == "/invite/setup") {
@@ -1381,7 +1386,8 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                             }
                             const std::string message =
                                 ParseStringField(result.body, "error").value_or("invite setup failed");
-                            return HtmlPageResponse(InviteSetupPageHtml(token, message, true),
+                            return HtmlPageResponse(InviteSetupPageHtml(token, message, true,
+                                        {config.auth_password_policy, config.auth_password_min_length, config.auth_password_history_count > 0}),
                                                     result.status,
                                                     result.status_text);
                         }
@@ -1478,7 +1484,8 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                     PasswordChangePageHtml(
                                         ProductUiPrincipalViewFromAuthPrincipal(principal_result.principal),
                                         "",
-                                        false));
+                                        false,
+                                        {config.auth_password_policy, config.auth_password_min_length, config.auth_password_history_count > 0}));
                             }
                             const auto form = ParseQueryString(request.body);
                             const std::string current_password =
@@ -1499,7 +1506,8 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                                             ProductUiPrincipalViewFromAuthPrincipal(
                                                                 principal_result.principal),
                                                             change_error,
-                                                            true),
+                                                            true,
+                                        {config.auth_password_policy, config.auth_password_min_length, config.auth_password_history_count > 0}),
                                                         400,
                                                         "Bad Request");
                             }

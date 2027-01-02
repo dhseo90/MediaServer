@@ -79,6 +79,34 @@ async function who(context, base, expectedRole = '', username = '', setupRequire
     scopeCount:body.scopes.length, passwordChangeRequired:body.passwordChangeRequired};
 }
 
+// 화면을 기록하기 전에 폼 비밀값과 카메라 자료가 없는지 검사한다.
+export function publicAuth(text){
+  assert(!/kr-privacy|strict 정책|username은|username을|UI Fulltest|rtsp:|카메라 \d|\d+ cameras?|sample_h264/i.test(text),'private or internal auth material');
+}
+
+async function inspect(page,name){
+  if(!process.env.W9_OUTPUT)return;
+  assert(!new URL(page.url()).search);
+  const {frames}=await import('./workspace_frames.mjs');
+  await frames(page,name,async(lang,width)=>{
+    publicAuth(await page.locator('body').innerText());
+    assert.equal(await page.locator('img,video,canvas,[data-view-id],[data-source-url]').count(),0);
+    assert.equal(await page.locator('input[type=password],[name=setupCode],[name=token]').evaluateAll(ns=>ns.some(n=>n.value.length)),false);
+    assert.equal(await page.locator('.auth-wordmark').isVisible(),width>760);
+    if(width>760){
+      assert.equal(await page.locator('.auth-wordmark').innerText(),'Media Server');
+      const mark=await page.locator('.auth-wordmark svg').evaluate(n=>getComputedStyle(n).color!==getComputedStyle(n).backgroundColor);
+      assert(mark);
+      if(name==='login'){
+        const form=await page.locator('main form').boundingBox();
+        assert(form.x>width-460&&form.y>150&&form.y+form.height<750);
+      }
+    }
+    if(name==='error')assert.equal(await page.locator('main [role=alert]').count(),1);
+    if(name==='request')assert.match(await page.locator('main').innerText(),lang==='ko'?/모르면 비워/:/leave .*blank/i);
+  });
+}
+
 async function layout(page, width) {
   await page.setViewportSize({width, height:900});
   const sizes = await page.locator('main.auth-card').evaluate(card => ({
@@ -137,6 +165,7 @@ export async function checkLocalSetup({context, httpBase:base, setupCode, userna
     const before = await who(context, base, '', '', true);
     const unconfigured=await rootRedirect('/setup');
     await goto(page, base, setup.route);
+    await inspect(page,'setup');
     const geometry = await layout(page, 390);
     const account = page.locator('.auth-card [name="username"]');
     assert.equal(await account.inputValue(), username);
@@ -145,7 +174,9 @@ export async function checkLocalSetup({context, httpBase:base, setupCode, userna
     const panel = page.locator('form.auth-form-grid[data-testid="auth-setup-form"] [data-testid="auth-password-policy"]');
     assert(await panel.isVisible());
     const policy = await panel.innerText();
-    assert.match(policy,/kr-privacy/);
+    publicAuth(policy);
+    assert.match(policy,/3종류.*8.*2종류.*10/s);
+    assert(await panel.locator('li').count()>=2);
     const weak = 'lowercaseonly';
     const refusal = await submit(page, base, setup, {setupCode,password:weak,confirm:weak}, 400);
     const weakPolicy = {policy,status:refusal.status(),feedback:await feedback(page,'alert',/문자 종류를 2종류 이상/),
@@ -171,6 +202,7 @@ export async function checkLocalSetup({context, httpBase:base, setupCode, userna
 async function loginCase(page, context, state) {
   const {base, viewer, viewerPassword} = state;
   await goto(page, base, login.route);
+  await inspect(page,'login');
   const geometry = await layout(page, 320);
   const styles = await appearance(page);
   assert.equal(await page.locator('.auth-card a[href="/client/request-access"]').count(), 1);
@@ -178,6 +210,7 @@ async function loginCase(page, context, state) {
   const error = {status:refused.status(), feedback:await feedback(page, 'alert', /로그인 정보가 올바르지 않습니다/), principal:await who(context, base)};
   assert.equal(await page.locator('.auth-card [name="username"]').inputValue(), viewer);
   assert.equal((await page.locator('.auth-card [name="password"]').inputValue()).length, 0);
+  await inspect(page,'error');
   const success = await submit(page, base, login, {password:viewerPassword}, 302, '/client/live');
   return {normal:{status:success.status(), landing:new URL(page.url()).pathname, principal:await who(context, base, 'viewer', viewer)},
     error, boundary:{geometry, styles}};
@@ -193,7 +226,17 @@ async function inviteCase(page, context, state) {
   // 원본 토큰은 주소 기록이나 관측 파일에 넣지 않고 받은 폼의 입력란에만 전달한다.
   const landing = new URL(issued.setupUrl, base);
   assert(landing.origin === base && landing.pathname === invite.route && landing.searchParams.get('token') === issued.token);
-  await goto(page, base, invite.route + '?token=unissued-vms-auth-invite');
+  const opened=await page.goto(base+invite.route+'?token=unissued-vms-auth-invite',{waitUntil:'domcontentloaded'});
+  assert.equal(opened.status(),200);
+  assert.equal(new URL(opened.url()).pathname,invite.route);
+  assert.equal(page.url(),base+invite.route);
+  assert(await page.locator('.auth-card [name="token"]').inputValue() === 'unissued-vms-auth-invite');
+  await goto(page,base,login.route);
+  await page.goBack({waitUntil:'domcontentloaded'});
+  assert.equal(page.url(),base+invite.route);
+  const reopened=await page.goto(base+invite.route+'?token=unissued-vms-auth-invite',{waitUntil:'domcontentloaded'});
+  assert.equal(reopened.status(),200);
+  assert.equal(page.url(),base+invite.route);
   assert(await page.locator('.auth-card [name="token"]').inputValue() === 'unissued-vms-auth-invite');
   const geometry = await layout(page, 760);
   assert.equal(await page.locator('.auth-card a[href="/login"]').count(), 1);
@@ -203,6 +246,7 @@ async function inviteCase(page, context, state) {
   const accepted = await submit(page, base, invite, {...passwords, token:issued.token}, 302, '/login');
   const afterSetup = await who(context, base);
   await goto(page, base, invite.route);
+  await inspect(page,'invite');
   const replay = await submit(page, base, invite, {...passwords, token:issued.token}, 401);
   const replayFeedback = await feedback(page, 'alert', /invalid invite token|초대.*(?:유효하지|확인하세요)/i);
   await Promise.all([page.waitForURL(base + '/login'), page.locator('.auth-card a[href="/login"]').click()]);
@@ -217,6 +261,7 @@ async function requestCase(page, context, state) {
   await goto(page, base, '/login');
   await Promise.all([page.waitForURL(base + requestAccess.route), page.locator('.auth-card a[href="/client/request-access"]').click()]);
   const geometry = await layout(page, 390);
+  await inspect(page,'request');
   const values = {username, viewId, reason:'VMS viewer fixture'};
   const refused = await submit(page, base, requestAccess, {...values, username:'invalid viewer name'}, 400);
   const error = {status:refused.status(), feedback:await feedback(page, 'alert', /username은|요청을 제출하지 못했습니다/)};
@@ -226,6 +271,7 @@ async function requestCase(page, context, state) {
   const item = submitted.accessRequest;
   assert(item.requestId && item.username === username && item.viewId === viewId && item.status === 'pending');
   const visible = await feedback(page, 'status', /승인 전에는 로그인.채널 접근이 열리지 않습니다|관리자가 승인하면 초대 링크로 비밀번호를 설정하세요/);
+  assert.match(await page.locator('#message').innerText(),/승인 대기 중입니다/);
   const records = await admin.request.get(base + '/ops/api/access-requests', {maxRedirects:0});
   assert.equal(records.status(), 200);
   const pending = (await records.json()).accessRequests.filter(r => r.requestId === item.requestId);
@@ -260,6 +306,7 @@ async function passwordCase(page, context, state) {
   await submit(page, base, login, {username,password:original}, 302, passwordChange.route);
   const before = await who(context, base, 'operator', username);
   assert.equal(before.passwordChangeRequired, true);
+  await inspect(page,'password');
   const geometry = await layout(page, 1180);
   const restricted = await context.request.get(base + '/ops/home', {maxRedirects:0});
   assert.equal(restricted.status(), 302);
@@ -287,6 +334,7 @@ async function deniedCase(page, context, state) {
   const {base, viewer} = state;
   const before = await who(context, base, 'viewer', viewer);
   const status = await goto(page, base, denied.route, 403);
+  await inspect(page,'denied');
   const geometry = await layout(page, 1600);
   const card = page.locator('main.auth-card');
   const heading = await card.locator('h1').innerText();
@@ -317,6 +365,23 @@ export async function checkAuth(browser, handle, feature, isolateContext, setupO
   const results = [result(setup, setupObservations)];
   try {
     await who(admin, base, 'admin', runtime.auth.usernames.admin);
+    if(process.env.W9_OUTPUT){
+      const plain=await browser.newContext({javaScriptEnabled:false,serviceWorkers:'block'});
+      try{
+        const blocked=await isolateContext(plain,base);
+        const p=await plain.newPage();
+        await goto(p,base,login.route);
+        await p.keyboard.press('Tab');
+        await p.locator('[name=username]').focus();
+        await p.keyboard.type(runtime.auth.usernames.viewer);
+        await p.keyboard.press('Tab');
+        assert(await p.locator('[name=password]').evaluate(n=>n===document.activeElement));
+        await p.keyboard.insertText(viewerPassword);
+        await Promise.all([p.waitForURL(base+'/client/live'),p.keyboard.press('Enter')]);
+        await who(plain,base,'viewer',runtime.auth.usernames.viewer);
+        assert.deepEqual(blocked,[]);
+      }finally{await plain.close();}
+    }
     const state = {browser, base, admin, viewer:runtime.auth.usernames.viewer, viewerPassword,
       viewId:runtime.auth.defaultViewId, secrets:resolveAcceptanceRoleSecrets()};
     for (const [test, exercise] of [[login,loginCase],[invite,inviteCase],[requestAccess,requestCase],
