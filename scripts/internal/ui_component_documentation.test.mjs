@@ -178,7 +178,7 @@ const workspaceFailures = [
   ['auth-setup-redesign', 'src/ingress/product_ui_auth_pages.cpp', 'name="currentPassword"', 'field names'],
   ['auth-setup-redesign', 'src/ingress/webrtc_http_server_runtime.cpp', 'auth::SaveBootstrapAdmin', 'auth route guard'],
   ['client-live-redesign', 'frontend/src/client-live/LiveWorkspace.tsx', 'data-viewer-redaction="source-url-hidden"', 'viewer redaction markers'],
-  ['client-live-redesign', 'src/ingress/product_ui_client_css.cpp', '.client-live-video-grid', 'responsive Client'],
+  ['client-live-redesign', 'frontend/src/client-live/live-console.css', '.client-live-video-grid', 'responsive Client'],
   ['ops-workspace-redesign', 'src/ingress/product_ui_server_pages.cpp', 'id="dashRootCauseList"', 'existing JS hooks'],
   ['ops-workspace-redesign', 'src/ingress/product_ui_css.cpp', 'grid-template-columns: 34px minmax(0, 1fr);', 'mobile grid template missing'],
   ['rules-workspace-redesign', 'src/ingress/product_ui_server_pages.cpp', 'id="opsRulesComposerSave"', 'existing rules hooks'],

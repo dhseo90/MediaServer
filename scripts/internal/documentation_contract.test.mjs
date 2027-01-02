@@ -147,8 +147,8 @@ test('DOC-UI-GUIDE-04 공통 화면 소비자의 현행 구현·등록·문서 �
   const cases = [
     ['과거 backlog 없이 현행 shell 검사', shell, null, 0, ''],
     ['과거 backlog 없이 현행 token 검사', token, null, 0, ''],
-    ['Client CSS 누락', shell, {path:'src/ingress/product_ui_client_css.cpp',remove:'.tile-stage'}, 1, 'client CSS missing'],
-    ['Client JS 누락', shell, {path:'src/ingress/product_ui_client_scripts.cpp',remove:'class="tile'}, 1, 'client live script missing'],
+    ['Client CSS 누락', shell, {path:'frontend/src/client-live/live-console.css',remove:'.tile-stage'}, 1, 'client CSS missing'],
+    ['Client JS 누락', shell, {path:'frontend/src/client-live/LiveWorkspace.tsx',remove:'className={`tile live-drop-tile'}, 1, 'client live script missing'],
     ['공통 CSS 누락', shell, {path:'src/ingress/product_ui_css.cpp',remove:'.app-chrome'}, 1, 'product CSS missing'],
     ['shell 문서 연결 누락', shell, {path:'docs/ui-guide.md',remove:'./product-shell-component-examples.md'}, 1, 'UI guide missing examples link'],
     ['shell 명령 등록 누락', shell, {path:'server.sh',remove:'verify-product-shell-examples'}, 1, 'server.sh missing'],
@@ -206,7 +206,7 @@ test('DOC-SHELL-COPY 현행 예제·문구 소비자의 제목 변경 허용과 
     ...['app-chrome', 'chip warn', 'tile-stage', 'aria-live="polite"'].map(remove => [remove + ' 예제 누락', shell, {path:examples,remove}, 1, 'examples class snippet missing']),
     ['문구 schema 누락', copy, {path:matrix,remove:'media-server.ui-copy-matrix.v1'}, 1, 'copy matrix doc is missing'],
     ['문구 route 누락', copy, {path:matrix,remove:'/client/live'}, 1, 'copy matrix doc is missing'],
-    ['현행 Client 구현 문구 누락', copy, {path:'src/ingress/product_ui_client_scripts.cpp',remove:'Live view가 없습니다'}, 1, 'client copy snippet is missing'],
+    ['현행 Client 구현 문구 누락', copy, {path:'frontend/src/client-live/LiveWorkspace.tsx',remove:'시청 가능한 채널이 없습니다'}, 1, 'missing client live copy'],
     ['Ops 구현 문구 누락', copy, {path:'src/ingress/product_ui_page_scripts.cpp',remove:'VA 런타임 디버그를 불러오지 못했습니다.'}, 1, 'ops copy snippet is missing'],
     ['번역 표만 남고 초기 화면 문구 누락', copy, {path:'src/ingress/product_ui_server_pages.cpp',remove:'런타임 상태를 불러오는 중입니다.'}, 1, 'ops copy snippet is missing'],
     ...[[shell,'verify-product-shell-examples'],[copy,'verify-ui-copy-matrix']].flatMap(([verifier,command])=>[

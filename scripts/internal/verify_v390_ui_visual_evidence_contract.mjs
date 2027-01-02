@@ -22,7 +22,7 @@ const plan = readJson("test/fixtures/v390_ui_visual_matrix_plan.json");
 const canonical = readJson("test/fixtures/ui_fulltest_case_manifest_policy_v4.json");
 const native = readJson("test/fixtures/v390_ui_native_exact_cases.json");
 const productCss = fs.readFileSync(path.join(rootDir, "src/ingress/product_ui_css.cpp"), "utf8");
-const clientCss = fs.readFileSync(path.join(rootDir, "src/ingress/product_ui_client_css.cpp"), "utf8");
+const clientCss = fs.readFileSync(path.join(rootDir, "frontend/src/client-live/live-console.css"), "utf8");
 const adapterSource = fs.readFileSync(path.join(rootDir, "scripts/internal/v390_ui_native_adapter.mjs"), "utf8");
 const runnerSource = fs.readFileSync(path.join(rootDir, "scripts/internal/run_v390_ui_native_exact_cases.mjs"), "utf8");
 const checks = [];
@@ -70,15 +70,21 @@ check("primary hover, preview placeholder, and dark info tokens remain contrast-
 });
 
 check("mobile live event feed does not clip fixture-owned digest cards", () => {
-  const mobileStart = clientCss.indexOf("@media (max-width: 780px)");
-  const mobileEnd = clientCss.indexOf("@media", mobileStart + 1);
-  const mobileCss = clientCss.slice(mobileStart, mobileEnd < 0 ? undefined : mobileEnd);
-  const feedStart = mobileCss.indexOf("body.client-shell .live-dock-event-feed");
-  const feedEnd = mobileCss.indexOf("}", feedStart);
-  const feedRule = mobileCss.slice(feedStart, feedEnd);
-  assert(feedStart >= 0 && feedRule.includes("max-height: none;") &&
-    feedRule.includes("overflow: visible;"),
-  "mobile live event feed can still make a digest taller than its scroll owner impossible to observe");
+  // React에서는 제목 아래 목록이 스크롤을 소유하며 모바일 도크는 내용 높이만큼 늘어난다.
+  function scrollableFeed(css) {
+    const start = css.indexOf("@media (max-width: 860px)");
+    const end = css.indexOf("@media", start + 1);
+    const mobile = css.slice(start, end < 0 ? undefined : end);
+    return start >= 0 &&
+      /\.live-console-shell :is\(\.live-source-tree,\.live-dock-events-list\)\s*\{[^}]*overflow:\s*auto;/.test(css) &&
+      /\.live-dock-event-feed\s*\{[^}]*grid-template-rows:\s*auto minmax\(0,\s*1fr\);/.test(css) &&
+      /\.client-live-dock\s*\{[^}]*grid-template-rows:\s*auto auto;/.test(mobile) &&
+      /\.live-dock-events-list\s*\{[^}]*max-height:\s*340px;/.test(mobile) &&
+      !/\.live-dock-event(?:-feed|s-list)\s*\{[^}]*overflow(?:-y)?:\s*(?:hidden|clip);/.test(mobile);
+  }
+  assert(scrollableFeed(clientCss), "mobile live event feed must scroll without clipping");
+  assert(!scrollableFeed(clientCss.replaceAll("overflow: auto;", "overflow: hidden;")),
+    "a clipped event list must fail the mobile feed check");
 });
 
 check("malformed explicit regex는 browser 실행 전 digest-bound context로 거부된다", () => {

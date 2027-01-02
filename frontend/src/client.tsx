@@ -2,12 +2,11 @@
 import './styles/tokens.css';
 import { mountClientDashboard } from './client-dashboard';
 import { mountClientLive } from './client-live/LiveWorkspace';
-import { mountLiveCameras } from './live-cameras';
+import './live-workspace.css';
 import { mountNavigation } from './navigation';
 import { mountSkipLink } from './skip-link';
 
 mountSkipLink('client');
 mountNavigation();
-mountLiveCameras();
 mountClientLive();
 mountClientDashboard();

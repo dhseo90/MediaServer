@@ -61,8 +61,8 @@ check("examples document keeps route boundaries explicit", () => {
 check("examples document includes stable class examples", () => {
   const doc = readText("docs/product-shell-component-examples.md");
   const css = readText("src/ingress/product_ui_css.cpp");
-  const clientCss = readText("src/ingress/product_ui_client_css.cpp");
-  const clientScript = readText("src/ingress/product_ui_client_scripts.cpp");
+  const clientCss = readText("frontend/src/client-live/live-console.css");
+  const clientScript = readText("frontend/src/client-live/LiveWorkspace.tsx");
   const required = [
     "app-chrome",
     "app-brand",
@@ -85,8 +85,8 @@ check("examples document includes stable class examples", () => {
   for (const className of ["app-chrome", "app-brand", "image-nav-tabs", "section-card", "metric-card", "chip.warn", "ops-responsive-table"]) {
     assert(css.includes(`.${className}`), `product CSS missing documented class: ${className}`);
   }
-  assert(clientCss.includes(".tile-stage"), "client CSS missing documented class: tile-stage");
-  assert(clientScript.includes("class=\"tile"), "client live script missing documented tile class");
+  assert(clientCss.includes(".live-console-shell .tile-stage {"), "client CSS missing documented class: tile-stage");
+  assert(clientScript.includes('className={`tile live-drop-tile'), "client live script missing documented tile class");
 });
 
 check("UI guide references product shell examples verifier", () => {

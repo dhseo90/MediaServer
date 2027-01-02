@@ -68,17 +68,21 @@ check(
   'CSS defines responsive Client viewer workspace layout',
   [
     '.client-viewer-workspace',
-    '.client-live-workspace',
-    '.client-live-layout',
-    '.client-live-primary',
-    '.client-live-video-grid',
-    '.client-live-dock',
-    '.client-live-event-dock',
     '.client-viewer-dashboard',
     '.client-viewer-events',
     '@media (max-width: 780px)',
     '@media (max-width: 560px)',
-  ].every((needle) => css.includes(needle))
+  ].every((needle) => css.includes(needle)) &&
+  [
+    '.live-console-shell {',
+    '.live-console-shell .live-workspace-layout {',
+    '.live-console-shell .client-live-primary {',
+    'body[data-vms-react-live] .live-console-shell .client-live-video-grid {',
+    '.live-console-shell .client-live-dock {',
+    '.live-console-shell .live-dock-event-feed {',
+    '@media (max-width: 860px)',
+    '@media (max-width: 520px)',
+  ].every((needle) => reactCss.includes(needle))
 );
 check(
   'viewer redaction markers and existing forbidden-text guard stay connected',
