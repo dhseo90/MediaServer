@@ -180,7 +180,16 @@ export function channelPreview(host: HTMLElement, denied: () => void) {
       leaving=false;
       show('release');
     };
-    void Promise.resolve(release).then(complete,complete);
+    // 로그아웃 후에도 서버가 이 로그인에 속한 영상만 반환한다.
+    const deadline = logout ? window.setTimeout(finish, 2000) : undefined;
+    let finished = false;
+    function finish() {
+      if (finished) return;
+      finished = true;
+      window.clearTimeout(deadline);
+      complete();
+    }
+    void Promise.resolve(release).then(finish,finish);
   }
 
   document.addEventListener('click', event => {

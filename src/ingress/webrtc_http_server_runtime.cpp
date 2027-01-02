@@ -432,6 +432,53 @@ bool WebRtcHttpServer::Impl::CloseEgress(const std::string& id,
     return true;
 }
 
+void WebRtcHttpServer::Impl::LoginChangedLocked() {
+    check_logins = true;
+    login_changed.notify_one();
+}
+
+std::chrono::system_clock::time_point WebRtcHttpServer::Impl::ExpireLoginsLocked(int idle_seconds) {
+    const auto now = std::chrono::system_clock::now();
+    auto next = std::chrono::system_clock::time_point::max();
+    for (auto it = auth_sessions.begin(); it != auth_sessions.end();) {
+        auto deadline = it->second.expires_at;
+        if (idle_seconds > 0) {
+            deadline = std::min(deadline, it->second.last_seen_at + std::chrono::seconds(idle_seconds));
+        }
+        if (deadline <= now) {
+            it = auth_sessions.erase(it);
+            LoginChangedLocked();
+        } else {
+            next = std::min(next, deadline);
+            ++it;
+        }
+    }
+    return next;
+}
+
+// 종료와 만료 알림만 기다린다. 미디어 반환 중에는 인증 잠금도 세션 잠금도 유지하지 않는다.
+void WebRtcHttpServer::Impl::ReclaimLoginMedia(int idle_seconds) {
+    std::unique_lock auth_lock(auth_mu);
+    while (!stop_login_cleanup) {
+        const auto next = ExpireLoginsLocked(idle_seconds);
+        check_logins = false;
+        auth_lock.unlock();
+        std::vector<std::pair<std::string, std::shared_ptr<WebRtcMediaApplicationEgressSession>>> ended;
+        {
+            std::lock_guard lock(mu);
+            for (const auto& [id, entry] : sessions) {
+                if (entry.login && entry.login->expired()) ended.emplace_back(id, entry.bridge);
+            }
+        }
+        for (const auto& [id, bridge] : ended) CloseEgress(id, bridge.get(), false);
+        ended.clear();
+        auth_lock.lock();
+        auto changed = [&] { return stop_login_cleanup || check_logins; };
+        if (next == std::chrono::system_clock::time_point::max()) login_changed.wait(auth_lock, changed);
+        else login_changed.wait_until(auth_lock, next, changed);
+    }
+}
+
 // 응답을 모두 보낼 때까지 alias와 core 등록을 같은 요청이 소유한다.
 struct WebRtcHttpServer::Impl::PendingEgress {
     Impl& impl;
@@ -500,6 +547,12 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
     impl_->port = port;
     impl_->recording_gate = std::make_shared<RecordingRequestGate>();
     running_.store(true);
+    const auto& auth_config = GetWebRtcHttpRuntimeConfig();
+    if (auth_config.auth_mode == HttpAuthMode::Session || auth_config.auth_mode == HttpAuthMode::Auto) {
+        impl_->stop_login_cleanup = false;
+        impl_->login_cleanup = std::thread(&Impl::ReclaimLoginMedia, impl_.get(),
+                                          auth_config.auth_session_idle_timeout_seconds);
+    }
 
     // 간단한 내장 HTTP 서버다. 연결마다 thread를 만들되 parser timeout과 동시 연결 상한을 둔다.
     const bool site_request_diagnostic_enabled = SiteOperationsRequestDiagnostic::Enabled(
@@ -609,23 +662,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                         const auth::BootstrapState bootstrap_state =
                             setup_flow_enabled ? auth::InspectBootstrapState(config)
                                                : auth::BootstrapState{};
-                        auto cleanup_expired_auth_sessions = [&]() {
-                            const auto now = std::chrono::system_clock::now();
-                            for (auto it = impl_->auth_sessions.begin(); it != impl_->auth_sessions.end();) {
-                                const bool ttl_expired = it->second.expires_at <= now;
-                                const bool idle_expired =
-                                    config.auth_session_idle_timeout_seconds > 0 &&
-                                    it->second.last_seen_at +
-                                            std::chrono::seconds(
-                                                config.auth_session_idle_timeout_seconds) <=
-                                        now;
-                                if (ttl_expired || idle_expired) {
-                                    it = impl_->auth_sessions.erase(it);
-                                } else {
-                                    ++it;
-                                }
-                            }
-                        };
+                        Impl::MediaLogin media_login;
                         auto principal_from_session_cookie = [&]() -> std::optional<auth::Principal> {
                             const auto session_id =
                                 auth::ExtractSessionCookie(request.headers, config.auth_cookie_name);
@@ -635,19 +672,20 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                             auth::Principal session_principal;
                             {
                                 std::lock_guard lock(impl_->auth_mu);
-                                cleanup_expired_auth_sessions();
+                                impl_->ExpireLoginsLocked(config.auth_session_idle_timeout_seconds);
                                 const auto it = impl_->auth_sessions.find(*session_id);
                                 if (it == impl_->auth_sessions.end()) {
                                     return std::nullopt;
                                 }
                                 it->second.last_seen_at = std::chrono::system_clock::now();
                                 session_principal = it->second.principal;
+                                media_login = it->second.lifetime;
                             }
                             auth::AuthResult refreshed =
                                 auth::RefreshPrincipalFromUser(config, session_principal);
                             if (!refreshed.ok) {
                                 std::lock_guard lock(impl_->auth_mu);
-                                impl_->auth_sessions.erase(*session_id);
+                                if (impl_->auth_sessions.erase(*session_id)) impl_->LoginChangedLocked();
                                 return std::nullopt;
                             }
                             {
@@ -683,7 +721,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                 return std::nullopt;
                             }
                             std::lock_guard lock(impl_->auth_mu);
-                            cleanup_expired_auth_sessions();
+                            impl_->ExpireLoginsLocked(config.auth_session_idle_timeout_seconds);
                             impl_->auth_sessions[*session_id] =
                                 Impl::AuthSessionEntry{
                                     .session_id = *session_id,
@@ -692,6 +730,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                                   std::chrono::seconds(config.auth_session_ttl_seconds),
                                     .last_seen_at = std::chrono::system_clock::now(),
                                 };
+                            impl_->LoginChangedLocked();
                             return session_id;
                         };
                         auto destroy_auth_session = [&]() {
@@ -701,7 +740,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                 return;
                             }
                             std::lock_guard lock(impl_->auth_mu);
-                            impl_->auth_sessions.erase(*session_id);
+                            if (impl_->auth_sessions.erase(*session_id)) impl_->LoginChangedLocked();
                         };
                         auto revoke_auth_sessions_for = [&](const std::string& username) {
                             if (username.empty()) {
@@ -711,6 +750,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                             for (auto it = impl_->auth_sessions.begin(); it != impl_->auth_sessions.end();) {
                                 if (it->second.principal.username == username) {
                                     it = impl_->auth_sessions.erase(it);
+                                    impl_->LoginChangedLocked();
                                 } else {
                                     ++it;
                                 }
@@ -823,6 +863,8 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
 
                             {
                                 std::lock_guard lock(impl_->mu);
+                                if (media_login && media_login->expired())
+                                    return JsonResponse(401, "Unauthorized", "{\"error\":\"authentication required\"}");
                                 pending.published = impl_->sessions.emplace(session_id,
                                                         Impl::SessionEntry{
                                                             .session_id = session_id,
@@ -830,6 +872,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                                             .analysis_tap_id = analysis_tap_id,
                                                             .session_capability = session_capability,
                                                             .owner_principal = principal_result.principal,
+                                                            .login = media_login,
                                                             .request = std::move(ingress_request),
                                                             .bridge = bridge,
                                                         }).second;
@@ -3926,6 +3969,8 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
 	                                bool client_session_limit_reached = false;
 	                                {
 	                                    std::lock_guard lock(impl_->mu);
+	                                    if (media_login && media_login->expired())
+	                                        return JsonResponse(401, "Unauthorized", "{\"error\":\"authentication required\"}");
 	                                    if (active_client_view_sessions_locked() >=
 	                                        static_cast<std::size_t>(client_view_max_tiles)) {
 	                                        client_session_limit_reached = true;
@@ -5194,6 +5239,8 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
 
                             {
                                 std::lock_guard lock(impl_->mu);
+                                if (media_login && media_login->expired())
+                                    return JsonResponse(401, "Unauthorized", "{\"error\":\"authentication required\"}");
                                 pending.published = impl_->sessions.emplace(session_id,
                                                         Impl::SessionEntry{
                                                             .session_id = session_id,
@@ -5201,6 +5248,7 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                                             .analysis_tap_id = analysis_tap_id,
                                                             .session_capability = session_capability,
                                                             .owner_principal = principal_result.principal,
+                                                            .login = media_login,
                                                             .request = std::move(ingress_request),
                                                             .bridge = bridge,
                                                         }).second;
@@ -5517,6 +5565,14 @@ void WebRtcHttpServer::Stop() {
         std::unique_lock lock(impl_->http_drain_mu);
         for (int fd : impl_->active_fds) if (fd != 0) shutdown(fd - 1, SHUT_RDWR);
         impl_->http_drain_cv.wait(lock, [this] { return impl_->active_http_connections.load() == 0; });
+    }
+    if (impl_->login_cleanup.joinable()) {
+        {
+            std::lock_guard lock(impl_->auth_mu);
+            impl_->stop_login_cleanup = true;
+            impl_->login_changed.notify_one();
+        }
+        impl_->login_cleanup.join();
     }
     decltype(impl_->sessions) sessions;
     decltype(impl_->source_sessions) source_sessions;

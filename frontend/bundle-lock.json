@@ -6,7 +6,7 @@
     "package.json": "e3b08f93ed1604770d4efdb56d1030468b690bcf9485e1f89e60c9ead8cdba09",
     "scripts/notices.mjs": "87b489ef84aa0496f9d2b4d16c3190087b499dceed0ed8c64d243915819fa96c",
     "scripts/toolchain.mjs": "7ce17920c1f41deaf579ea1311dcf1c0591e860e15b181dff58613907138233b",
-    "src/channel-preview.ts": "b582177fa1dd80a0943e36b784bf24a89679905114a4b9b60a03426247fbd2ea",
+    "src/channel-preview.ts": "d2aa1953d27a126bccecce52746ce454fb1282653c67523c5c360fce4266ccf2",
     "src/channel-save.ts": "8ded40bd40fdcb751714ca79b2721a4e50130df4c11f3884614ed2eb2cb7e1e4",
     "src/channels.css": "c768ec8261e19b254f222677d936d058d524924411613a0f1ee68f71d45451b2",
     "src/channels.tsx": "fd9938285d74f89ad50244ba7ef80239c347c2a2527b3948eb156bf7e05ff615",
@@ -84,8 +84,8 @@
     "dist/client/.vite/manifest.json": "9bce907face6bf7595c8624feb0e3f4f358bf9aa5adbf873fe16adec9f68c377",
     "dist/client/assets/client-BhMai3pz.css": "35514ad6c106283530982a7e6aa5b356be5c7e2d6bc35f02d2450a131a5de1a9",
     "dist/client/assets/client-C9473UaX.js": "ebb98dd76a6a6bffe43b0926ec0380ed9ce242e50967a2a416c5c99f751f359a",
-    "dist/ops/.vite/manifest.json": "8c1a0130f670eb8a296d5dc41f6b0541403f822c393812eb2dc89795f2c8c705",
-    "dist/ops/assets/ops-DDpuTIpD.js": "90925da8e00f0a4381606642f8e2bf9297b7683ba322df744f13095f3da8b99d",
+    "dist/ops/.vite/manifest.json": "bb8ec47702f951562ac63098e424e9760094ecbb9540e34f5b648c761922647f",
+    "dist/ops/assets/ops-DVfTMqma.js": "0c00447502ed78bf941af96605b30d98d71fcf67ac377d6b4affcfbeb07d5ea5",
     "dist/ops/assets/ops-yZJ2CE4v.css": "b9f19627ac620f0f88e8692de94b37efead78bf7ecec174357393ef71fd32fbd"
   }
 }

@@ -18,6 +18,8 @@
 #include <atomic>
 #include <cerrno>
 #include <chrono>
+#include <condition_variable>
+#include <memory>
 #include <cstdlib>
 #include <cctype>
 #include <cstdint>
@@ -1717,12 +1719,16 @@ std::optional<HttpRequest> ReadHttpRequest(int client_fd, HttpResponse* error_re
 struct WebRtcHttpServer::Impl {
     RecordingApplicationService* recording_service{nullptr};
     std::shared_ptr<RecordingRequestGate> recording_gate{std::make_shared<RecordingRequestGate>()};
+    // 로그인 하나만 표식을 소유한다. 요청과 시청 세션은 그 수명을 연장하지 않는다.
+    struct LoginLifetime {};
+    using MediaLogin = std::optional<std::weak_ptr<LoginLifetime>>;
     struct SessionEntry {
         std::string session_id;
         std::string ingress_client_id;
         std::string analysis_tap_id;
         std::string session_capability;
         auth::Principal owner_principal;
+        MediaLogin login;
         WebRtcMediaApplicationRequest request;
         std::shared_ptr<WebRtcMediaApplicationEgressSession> bridge;
     };
@@ -1743,6 +1749,7 @@ struct WebRtcHttpServer::Impl {
     };
 
     struct AuthSessionEntry {
+        std::shared_ptr<LoginLifetime> lifetime{std::make_shared<LoginLifetime>()};
         std::string session_id;
         auth::Principal principal;
         std::chrono::system_clock::time_point expires_at;
@@ -1806,6 +1813,13 @@ struct WebRtcHttpServer::Impl {
     std::thread accept_thread;
     std::mutex mu;
     std::mutex auth_mu;
+    std::thread login_cleanup;
+    std::condition_variable login_changed;
+    bool check_logins{false};
+    bool stop_login_cleanup{false};
+    void LoginChangedLocked();
+    std::chrono::system_clock::time_point ExpireLoginsLocked(int idle_seconds);
+    void ReclaimLoginMedia(int idle_seconds);
     std::unordered_map<std::string, SessionEntry> sessions;
     std::unordered_map<std::string, SourceSessionEntry> source_sessions;
     std::unordered_map<std::string, ClientSessionEntry> client_sessions;
