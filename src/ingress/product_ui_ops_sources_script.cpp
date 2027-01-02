@@ -336,12 +336,6 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       webrtc: 'Published WebRTC 소스',
       http: 'HTTP/HLS pull'
     })[kind] || kind || '미제공';
-    const locatorForSource = source => {
-      if (source.webrtcSourceId) return `발행 sourceId: ${source.webrtcSourceId}`;
-      if (isOnvifSource(source)) return `ONVIF 스트림 URI: ${onvifStreamUriForSource(source) || '미제공'}`;
-      if (source.whepUrl) return `외부 WHEP URL: ${source.whepUrl}`;
-      return source.file || source.rtspUrl || source.httpUrl || '미제공';
-    };
     const sourceLocationParts = source => [
       source?.site,
       source?.group || source?.ownerGroup,
@@ -519,7 +513,6 @@ void AppendOpsSourcesPageScript(std::ostringstream& out, const std::string& stre
       if (!guard.discard()) return;
       preview.leave(() => location.assign('/client/live#view=' + encodeURIComponent(viewId)));
     }
-    const chip = (text, tone = '') => `<span class="chip${tone ? ' ' + tone : ''}">${escapeHtml(text)}</span>`;
     const findSource = id => loadedSources.find(source => source.sourceId === id) || null;
     function findView(id) {
       const exact = loadedViews.find(view => view.viewId === id) || null;

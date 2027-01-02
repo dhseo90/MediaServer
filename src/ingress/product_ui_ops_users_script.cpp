@@ -466,9 +466,6 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
       if (request.status === 'rejected') return '거절됨: 새 요청 또는 관리자 재초대 필요';
       return '승인 전: 로그인/세션/채널 권한 없음';
     }
-    function yesNo(value) {
-      return value ? '예' : '아니오';
-    }
     function displayValue(value, fallback = '미제공') {
       return value === null || value === undefined || value === '' ? fallback : String(value);
     }
@@ -481,13 +478,6 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
       }
       if (user.lockedUntil) notes.push(`로그인 잠금 해제 예정: ${user.lockedUntil}`);
       notes.push(user.mustChangePassword ? '다음 로그인 시 비밀번호 변경 필요' : '다음 로그인 비밀번호 변경 요구 없음');
-      return notes.join(' · ');
-    }
-    function userLifecycleTableText(user = {}) {
-      const notes = [];
-      notes.push(user.enabled === false ? '로그인 차단' : '로그인 가능');
-      if (user.lockedUntil) notes.push('잠금 중');
-      notes.push(user.mustChangePassword ? '변경 필요' : '변경 없음');
       return notes.join(' · ');
     }
     function updateLifecycleSummary(user = null) {
@@ -554,18 +544,6 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
       syncEditorDirty();
       focusTask(form.elements.username);
     }
-    function userRowCells(user) {
-      return [
-        user.username,
-        user.displayName || '',
-        roleLabel(user.role),
-        user.enabled ? '활성' : '비활성',
-        String(user.scopesCount ?? (user.scopes || []).length),
-        user.lastLoginAt || '미제공',
-        user.lockedUntil || '없음',
-        yesNo(user.mustChangePassword)
-      ];
-    }
     function userActionButton(label, className, onClick) {
       const button = document.createElement('button');
       button.type = 'button';
@@ -574,21 +552,8 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
       button.onclick = onClick;
       return button;
     }
-    function chipElement(text, tone = '') {
-      const span = document.createElement('span');
-      span.className = `chip${tone ? ` ${tone}` : ''}`;
-      span.textContent = text;
-      return span;
-    }
       function chip(text, tone = '') {
         return `<span class="chip${tone ? ` ${tone}` : ''}">${escapeHtml(displayValue(text, ''))}</span>`;
-      }
-      function appendTextCell(tr, value, className = '') {
-        const td = document.createElement('td');
-        td.textContent = displayValue(value);
-        if (className) td.className = className;
-        tr.appendChild(td);
-        return td;
       }
       function appendLabeledCell(tr, label, html, className = '') {
         return appendTableCell(tr, label, html, className);

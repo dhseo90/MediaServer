@@ -114,11 +114,6 @@ void AppendOpsShellScript(std::ostringstream& out,
         if (['va-rule', 'rule', 'varule'].includes(raw)) return 'va-rule';
         return '';
       };
-      const overlayLabel = mode => ({
-        raw: '원본',
-        'va-overlay': 'VA 오버레이',
-        'va-rule': 'VA 룰'
-      })[mode] || mode || '미제공';
       const allowedOverlayModes = view => {
         const seen = new Set();
         const out = [];
@@ -6515,31 +6510,6 @@ void AppendOpsShellScript(std::ostringstream& out,
         </div>`;
       }
       const listText = value => Array.isArray(value) ? (value.length ? value.join(', ') : '미제공') : display(value);
-      const sourceText = source => {
-        if (!source || typeof source !== 'object') return '미제공';
-        if (source.kind === 'file') return `파일 · ${display(source.file)}`;
-        if (source.kind === 'webrtc') return `Published WebRTC · ${display(source.webrtcSourceId || source.sourceId)}`;
-        if (source.kind === 'whep') return `외부 WHEP · ${display(source.whepUrl || source.url)}`;
-        if (source.url) return `${display(source.kind)} · ${source.url}`;
-        return display(source.kind);
-      };
-      const matchText = match => {
-        if (!match || typeof match !== 'object') return '전체';
-        const parts = [
-          `source ${display(match.sourceKind || '*')}`,
-          `route ${display(match.route || '*')}`
-        ];
-        if (match.clientId) parts.push(`client ${match.clientId}`);
-        if (match.vaRule) parts.push(`vaRule ${match.vaRule}`);
-        return parts.join(' · ');
-      };
-      const outputsText = outputs => {
-        if (!outputs || typeof outputs !== 'object') return '미제공';
-        return Object.entries(outputs)
-          .filter(([, value]) => value === true || value === 'true')
-          .map(([key]) => key)
-          .join(', ') || '미제공';
-      };
       function opsRulesEditorStatus(message, failed = false) {
         setFeedback(document.getElementById('opsRulesStatus'), message, failed, { collapseEmpty: true });
       }
@@ -7828,24 +7798,6 @@ void AppendOpsShellScript(std::ostringstream& out,
           events: existing.events !== false
         };
       }
-      function opsRulesDefaultEventActions(existing = {}) {
-        return {
-          highlight: {
-            enabled: existing?.highlight?.enabled !== false,
-            mode: existing?.highlight?.mode || 'blink',
-            target: existing?.highlight?.target || 'matched-object',
-            durationMs: Number(existing?.highlight?.durationMs ?? 1200),
-            color: existing?.highlight?.color || '#ff0000'
-          },
-          post: {
-            enabled: existing?.post?.enabled === true,
-            method: existing?.post?.method || 'POST',
-            url: existing?.post?.url || '',
-            contentType: existing?.post?.contentType || 'application/json',
-            payloadFormat: existing?.post?.payloadFormat || 'media-server.va.event.v1'
-          }
-        };
-      }
       function opsRulesNormalizeTrackerPolicy(value = '') {
         const token = String(value || '').trim().toLowerCase();
         if (token === 'none' || token === 'off' || token === 'disabled') return 'none';
@@ -8623,19 +8575,6 @@ void AppendOpsShellScript(std::ostringstream& out,
           }
         });
         return bestIndex;
-      }
-      function opsRulesAppendGeometryPointFromClick(event) {
-        const input = document.getElementById('opsVaRuleGeometryPointsInput');
-        if (!input) return;
-        if (input.disabled) return;
-        const nextPoint = opsRulesGeometryPointFromEvent(event);
-        if (!nextPoint) return;
-        const points = opsRulesParseGeometryPoints(input.value);
-        if (points.length >= opsRulesGeometryMaxPoints()) return;
-        opsRulesPushGeometryUndo(points);
-        const trimmed = points.slice(0, opsRulesGeometryMaxPoints() - 1);
-        trimmed.push(nextPoint);
-        opsRulesSetGeometryPoints(trimmed);
       }
       function opsRulesDeleteLastGeometryPoint() {
         const input = document.getElementById('opsVaRuleGeometryPointsInput');
