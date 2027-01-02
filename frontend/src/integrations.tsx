@@ -1,12 +1,14 @@
 // 파일 용도: Ops 보조 설정의 조건, 요청 수명, 쓰기 후 재조회와 복구를 관리한다.
 import { useLayoutEffect, useState } from 'react';
+import { createPortal, flushSync } from 'react-dom';
+import { connectVlm, choiceText, type VlmHost } from './vlm-settings';
 import { createRoot } from 'react-dom/client';
 import { useEnglish } from './skip-link';
 import './integrations.css';
 
 type Action = 'save' | 'delete' | 'preview' | 'fixture';
 type Outcome = boolean | 'empty' | { id: string; removed?: boolean; selectedOptionId?: string };
-type Host = HTMLElement & {
+type Host = VlmHost & {
   load: (signal: AbortSignal, expected: Outcome) => Promise<void>;
   clear: () => void;
   write: (action: Action, id: string, signal: AbortSignal) => Promise<Outcome>;
@@ -17,8 +19,8 @@ type Host = HTMLElement & {
 };
 type Choice = { id: string; initial: string; options: string[] };
 const labels: Record<string, [string, string]> = {
-  opsVlmHardwareClass: ['PC 등급', 'Hardware class'],
-  opsVlmRuntimeReadiness: ['로컬 런타임', 'Local runtime'],
+  opsVlmHardwareClass: ['장비 사양', 'Hardware class'],
+  opsVlmRuntimeReadiness: ['실행 환경', 'Local setup'],
   opsVlmPrivacyMode: ['개인정보 보호', 'Privacy mode'],
   opsVlmCloudOptIn: ['클라우드 사용 동의', 'Cloud opt-in'],
 };
@@ -50,6 +52,15 @@ function Settings({ host, choices }: { host: Host; choices: Choice[] }) {
     const area = host.closest<HTMLElement>(vlm ? '[data-ops-panel="vlm"]' : '[data-testid="ops-alert-delivery-integrations"]')!;
     const refresh = document.getElementById(vlm ? 'opsVlmRefresh' : 'alertDeliveryRefresh') as HTMLButtonElement;
     const results = area.querySelectorAll<HTMLElement>('[data-integration-results]');
+    const editor=vlm?connectVlm(host,profile=>{
+      flushSync(()=>setValues({
+        opsVlmHardwareClass:profile?.selectedOptionId==='local-qwen3-vl-30b'?'local-high':'local-standard',
+        opsVlmRuntimeReadiness:profile&&['ollama','vllm'].includes(profile.runtime)?'ready':'missing',
+        opsVlmPrivacyMode:profile?.privacyMode??'local-only',opsVlmCloudOptIn:'not-acknowledged',
+      }));
+      host.resetSelection?.();
+      void run();
+    }):null;
     function state(phase: 'loading' | 'ready' | 'saving' | 'failed' | 'denied', notice: keyof typeof messages = phase) {
       host.dataset.state = phase;
       setMessage(notice);
@@ -70,10 +81,13 @@ function Settings({ host, choices }: { host: Host; choices: Choice[] }) {
         if (action) {
           accepted = await host.write(action, id, signal);
           if (signal.aborted) return;
-          if (!accepted) { state('ready'); return; } // 첫 삭제 클릭은 확인만 요청한다.
+          if (!accepted) { state('ready'); editor?.afterDelete(); return; } // 첫 삭제 클릭은 확인만 요청한다.
         }
         await host.load(signal, accepted);
-        if (!signal.aborted) state('ready', accepted === 'empty' ? 'empty' : action ?? 'ready');
+        if (!signal.aborted) {
+          state('ready', accepted === 'empty' ? 'empty' : action ?? 'ready');
+          editor?.ready(accepted);
+        }
       } catch (error) {
         if (signal.aborted) return;
         owner?.abort();
@@ -81,7 +95,7 @@ function Settings({ host, choices }: { host: Host; choices: Choice[] }) {
         if (action && !accepted && status === 400) {
           state('ready', 'invalid');
         } else {
-          host.clear();
+          host.clear();editor?.clear();
           if (status === 401 || status === 403) state('denied', accepted ? 'readback' : 'denied');
           else state('failed', accepted ? 'readback' : action ? 'uncertain' : 'failed');
         }
@@ -89,33 +103,39 @@ function Settings({ host, choices }: { host: Host; choices: Choice[] }) {
       }
     }
     const reload = () => { void run(); };
+    const refreshClick = () => {
+      if(editor&&!editor.discard())return;
+      editor?.refresh();
+      reload();
+    };
     function click(event: MouseEvent) {
       const button = (event.target as Element).closest('button');
       if (!button || button.disabled) return;
       const data = button.dataset;
       if (button.id === 'opsVlmSaveProfile' || button.id === 'alertDeliverySave') void run('save');
-      else if (data.deleteVlmProfile) void run('delete', data.deleteVlmProfile);
+      else if (data.deleteVlmProfile&&(!editor||editor.discard())) void run('delete', data.deleteVlmProfile);
       else if (button.id === 'alertDeliveryDryRun' || data.alertDeliveryDryRun) void run('preview', data.alertDeliveryDryRun);
       else if (button.id === 'alertDeliveryTest' || data.alertDeliveryTest) void run('fixture', data.alertDeliveryTest);
     }
     const leave = () => {
       owner?.abort();
-      host.clear();
+      host.clear();editor?.clear();
       state('loading');
     };
     const restore = (event: PageTransitionEvent) => { if (event.persisted) reload(); };
     host.reload = reload;
     host.preview = () => run('preview');
-    refresh.addEventListener('click', reload);
+    refresh.addEventListener('click', refreshClick);
     area.addEventListener('click', click);
     window.addEventListener('pagehide', leave);
     window.addEventListener('pageshow', restore);
     reload();
     return () => {
       owner?.abort();
+      editor?.dispose();
       delete host.reload;
       delete host.preview;
-      refresh.removeEventListener('click', reload);
+      refresh.removeEventListener('click', refreshClick);
       area.removeEventListener('click', click);
       window.removeEventListener('pagehide', leave);
       window.removeEventListener('pageshow', restore);
@@ -123,6 +143,7 @@ function Settings({ host, choices }: { host: Host; choices: Choice[] }) {
   }, [host, vlm]);
   useLayoutEffect(() => { host.filter?.(); }, [host, values]);
   function change(id: string, value: string) {
+    if (vlm && host.beforeCondition?.() === false) return;
     setValues(previous => ({ ...previous, [id]: value }));
     if (vlm) {
       host.resetSelection?.();
@@ -130,14 +151,21 @@ function Settings({ host, choices }: { host: Host; choices: Choice[] }) {
       host.reload?.();
     }
   }
+  const choice=({id,options}:Choice)=><label key={id}>{labels[id][lang]}
+    <select id={id} value={values[id]} disabled={message==='saving'} onChange={e=>change(id,e.target.value)}>
+      {options.map(value=><option key={value} value={value}>{choiceText(value)}</option>)}
+    </select>
+  </label>;
   return <>
-    <p role="status" tabIndex={-1}>{messages[message][lang]}</p>
+    <p role="status" tabIndex={-1}>{vlm&&message==='ready'?(en?'Device requirements':'장비 조건'):messages[message][lang]}</p>
     <div className="integration-fields">
-      {vlm ? choices.map(({ id, options }) => <label key={id}>{labels[id][lang]}
-        <select id={id} value={values[id]} disabled={message === 'saving'} onChange={e => change(id, e.target.value)}>
-          {options.map(value => <option key={value}>{value}</option>)}
-        </select>
-      </label>) : <>
+      {vlm ? <>
+        {choices.slice(0,2).map(choice)}
+        {createPortal(<>
+          <h4>{en?'Privacy':'개인정보'}</h4>
+          <div className="integration-fields">{choices.slice(2).map(choice)}</div>
+        </>,document.getElementById('vlm-transfer')!)}
+      </> : <>
         <label>{en ? 'Search' : '검색'}<input id="alertDeliveryFilter" value={values.query ?? ''}
           placeholder={en ? 'ID, label, masked target' : 'ID, 라벨, 가려진 대상'} onChange={e => change('query', e.target.value)} /></label>
         <label>{en ? 'Kind' : '종류'}<select id="alertDeliveryKindFilter" value={values.kind ?? ''} onChange={e => change('kind', e.target.value)}>

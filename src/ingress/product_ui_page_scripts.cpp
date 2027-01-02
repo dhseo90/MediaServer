@@ -3953,8 +3953,8 @@ void AppendOpsShellScript(std::ostringstream& out,
       const renderOpsVlmOptions = payload => {
         const options = Array.isArray(payload?.options) ? payload.options : [];
         const selectableIds = new Set(payload?.decision?.selectableOptionIds || []);
-        if (!opsVlmSelectedOptionId || !selectableIds.has(opsVlmSelectedOptionId)) {
-          opsVlmSelectedOptionId = payload?.decision?.selectableOptionIds?.[0] || '';
+        if (!opsVlmSelectedOptionId) {
+          opsVlmSelectedOptionId = options.find(item => selectableIds.has(item.id) && !opsVlmOptionUsesExternalTransfer(item))?.id || '';
         }
         const tbody = document.getElementById('opsVlmOptionRows');
         if (tbody) {
@@ -4044,19 +4044,25 @@ void AppendOpsShellScript(std::ostringstream& out,
         const activationStatus = opsVlmControlValue('opsVlmActivationStatus', 'pending-evaluation');
         const enabled = document.getElementById('opsVlmProfileEnabled')?.checked === true;
         const fallbackProfileId = opsVlmControlValue('opsVlmFallbackProfileId').trim();
-        const disabledReason = opsVlmControlValue('opsVlmDisabledReason', activationStatus === 'disabled' ? 'operator-disabled' : 'evaluation-not-run').trim();
+        const disabledReason = opsVlmControlValue('opsVlmDisabledReason',
+          document.getElementById('opsVlmDisabledReason')?.dataset?.automatic ||
+          (activationStatus === 'disabled' ? 'operator-disabled' : 'evaluation-not-run')).trim();
         const externalTransfer = opsVlmOptionUsesExternalTransfer(selected);
         const providerLoggingReviewed = externalTransfer
           ? document.getElementById('opsVlmProviderLoggingReviewed')?.checked === true
           : false;
         const selectedEvaluation = opsVlmSelectedEvaluationCandidate();
+        const saved = opsVlmProfiles.find(profile => profile.id === id && profile.selectedOptionId === selected.id);
+        const task = selectedEvaluation?.promptProfile ||
+          (saved?.promptProfile?.id === promptId ? saved.promptProfile : undefined);
+        const runtime = opsVlmRuntimeForOption(selected);
         return {
           schema: 'media-server.vlm-profile.v1',
           id,
           selectedOptionId: selected.id,
           provider: selected.provider || (selected.actionType === 'cloud-api-connection-dry-run' ? 'cloud-provider-api' : 'user-supplied-local-runtime'),
           model: selected.model || '',
-          runtime: opsVlmRuntimeForOption(selected),
+          runtime: runtime === 'ollama' && saved?.runtime === 'vllm' ? saved.runtime : runtime,
           privacyMode: opsVlmLastPayload?.privacy?.mode || opsVlmControlValue('opsVlmPrivacyMode', 'local-only'),
           cloudOptInAcknowledged: opsVlmLastPayload?.privacy?.cloudOptInState === 'acknowledged',
           privacyGuard: {
@@ -4086,8 +4092,8 @@ void AppendOpsShellScript(std::ostringstream& out,
           },
           promptProfile: {
             id: promptId,
-            version: selectedEvaluation?.promptProfile?.version || 'v1',
-            language: selectedEvaluation?.promptProfile?.language || 'ko-en'
+            version: task?.version || 'v1',
+            language: task?.language || 'ko-en'
           },
           evaluation: {
             candidateId: selectedEvaluation?.id || '',
@@ -4223,6 +4229,50 @@ void AppendOpsShellScript(std::ostringstream& out,
       }
       const wireOpsVlmControls = () => {
         const host = document.querySelector('[data-vms-integrations="vlm"]');
+        // 목록과 편집기는 같은 조회 원본을 읽는다. 재선택한 외부 모델에는 동의를 이월하지 않는다.
+        host.vlmSnapshot = () => ({
+          profiles: opsVlmProfiles, payload: opsVlmLastPayload, writable: opsVlmWritable,
+          selected: opsVlmSelectedOption(), candidate: opsVlmSelectedEvaluationCandidate(), pending: opsVlmPendingDelete
+        });
+        host.editVlm = id => {
+          resetVlmSelection();
+          const profile = opsVlmProfiles.find(item => item.id === id);
+          const field = key => document.getElementById('opsVlm' + key);
+          const input = field('ProfileId');
+          input.value = profile?.id || '';
+          input.readOnly = !!profile;
+          if (profile) input.dataset.userEdited = '1';
+          else delete input.dataset.userEdited;
+          field('FallbackProfileId').value = profile?.activation?.fallbackProfileId || '';
+          field('DisabledReason').value = profile?.activation?.disabledReason || '';
+          const prompt = field('PromptProfile');
+          prompt.querySelector('[data-saved]')?.remove();
+          const task = profile?.promptProfile?.id || 'event-review-default';
+          if (!Array.from(prompt.options).some(item => item.value === task)) {
+            const option = document.createElement('option');
+            option.value = task;
+            option.dataset.saved = '1';
+            prompt.append(option);
+          }
+          prompt.value = task;
+          if (!opsVlmLastPayload) return;
+          const option = opsVlmLastPayload.options.find(row => row.id === profile?.selectedOptionId);
+          if (profile) {
+            opsVlmSelectedOptionId = profile.selectedOptionId;
+            const candidate = opsVlmEvaluationCandidates().find(row =>
+              row.id === profile.evaluation?.candidateId && row.selectedOptionId === profile.selectedOptionId &&
+              row.promptProfile?.id === profile.promptProfile?.id);
+            opsVlmSelectedEvaluationCandidateId = candidate?.id || '';
+            field('EvaluationStatus').value = profile.evaluation?.status || 'not-run';
+            if (option?.selectable && !opsVlmOptionUsesExternalTransfer(option)) {
+              field('ActivationStatus').value = profile.activation.status;
+              field('ProfileEnabled').checked = profile.activation.enabled;
+            }
+          }
+          renderOpsVlmOptions(opsVlmLastPayload);
+          renderOpsVlmEvaluationResults();
+          renderOpsVlmRuntimeStatus();
+        };
         host.load = refreshOpsVlmInstallConnection;
         host.resetSelection = resetVlmSelection;
         host.clear = () => {
@@ -4230,11 +4280,24 @@ void AppendOpsShellScript(std::ostringstream& out,
           opsVlmWritable = false;
           opsVlmProfiles = [];
           opsVlmLastPayload = opsVlmEvaluationPayload = opsVlmEvaluationPromotionGuardPayload = opsVlmRuntimeStatusPayload = null;
+          host.editVlm('');
           for (const id of ['opsVlmProfileRows', 'opsVlmOptionRows', 'opsVlmEvaluationRows', 'opsVlmRaw', 'opsVlmStatus']) {
             document.getElementById(id).replaceChildren();
           }
         };
-        host.write = (action, id, signal) => action === 'delete' ? deleteOpsVlmProfile(id, signal) : saveOpsVlmProfile(signal);
+        host.write = (action, id, signal) => {
+          if (action === 'delete') return deleteOpsVlmProfile(id, signal);
+          const option = opsVlmSelectedOption();
+          if (!opsVlmWritable || !option?.selectable || !opsVlmLastPayload.decision.selectableOptionIds.includes(option.id) ||
+              (opsVlmOptionUsesExternalTransfer(option) &&
+               (opsVlmLastPayload.privacy?.mode !== 'cloud-allowed' ||
+                opsVlmLastPayload.privacy?.cloudOptInState !== 'acknowledged' ||
+                !document.getElementById('opsVlmExternalTransferWarningAck').checked ||
+                !document.getElementById('opsVlmProviderLoggingReviewed').checked))) {
+            throw Object.assign(new Error('VLM settings not ready'), {status:400});
+          }
+          return saveOpsVlmProfile(signal);
+        };
         document.getElementById('opsVlmPretty').addEventListener('change', () =>
           renderRaw('opsVlmRaw', 'opsVlmPretty', opsVlmLastPayload));
         document.getElementById('opsVlmProfileId')?.addEventListener('input', event => { event.target.dataset.userEdited = '1'; });

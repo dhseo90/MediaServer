@@ -460,7 +460,9 @@ function tracePage(page,tab,log,work,fields){
     log.dialogs.push({at:now(),type:d.type(),message:redact(d.message())});
     const reset=d.type()==='confirm' && new URL(page.url()).pathname==='/ops/users' &&
       /비밀번호를 초기화하고 기존 세션을 종료할까요|Reset the password and end existing sessions/.test(d.message());
-    work.push((reset?d.accept():d.dismiss()).catch(e=>log.errors.push(failure(e))));
+    const discard=new URL(page.url()).pathname==='/ops/vlm'&&vlmDiscardDialogs.get(page)===d.type()&&
+      (d.type()==='beforeunload'||/^(저장하지 않은 변경을 버릴까요\?|Discard unsaved changes\?)$/.test(d.message()));
+    work.push((reset||discard?d.accept():d.dismiss()).catch(e=>log.errors.push(failure(e))));
   });
   page.on('download',d=>work.push((async()=>{
     const p=await d.path();
@@ -1840,10 +1842,22 @@ async function incident(ctx,a,roleTab){
   await fill(search,'9001');await snap('필터',search);
   await fill(search,'');
 }
+const vlmDiscardDialogs=new WeakMap();
+async function discardVlmDraft(ctx,dialogType,action){
+  vlmDiscardDialogs.set(ctx.page,dialogType);
+  try{await action();}
+  finally{vlmDiscardDialogs.delete(ctx.page);}
+}
+async function openVlmTechnical(ctx){
+  const summary='#vlm-tech > summary';
+  await ctx.see(summary);
+  if(!await ctx.loc('#vlm-tech').evaluate(details=>details.open))await ctx.click(summary);
+}
 async function vlm(ctx,a){
   const {click,fill,loc,select,see,snap,attempt,reload}=ctx;
   await see('#opsVlmPrivacyMode');
   await attempt('설치 후보',()=>see('[data-vlm-option-id]'));
+  await openVlmTechnical(ctx);
   if(ctx.log.observationOnly==='cloud-guard'||(ctx.log.observationOnly==='role-evidence'||actorOnly(ctx.log))&&a.id==='SAFE-024'){
     // 설정을 바꾸면 결과가 숨겨진다. 해당 조건의 새 요청과 화면 복귀를 모두 기다린다.
     const choice=async(sel,value,privacyMode,cloudOptIn)=>{
@@ -1889,8 +1903,8 @@ async function vlm(ctx,a){
     const enabled=loc('#opsVlmProfileEnabled');
     if(!await enabled.isChecked()&&await loc('#opsVlmProfileId').inputValue()===id&&await loc('#opsVlmSaveProfile').isEnabled()){
       await click('#opsVlmSaveProfile');
-      const remove='[data-delete-vlm-profile="'+id+'"]';
-      await see(remove);await reload();await see(remove);await snap('비활성 프로필 재조회',remove);
+      const remove='#opsVlmProfileRows [data-delete-vlm-profile="'+id+'"]';
+      await see(remove);await reload();await openVlmTechnical(ctx);await see(remove);await snap('비활성 프로필 재조회',remove);
       await click(remove);await snap('삭제 확인',remove);
       if(await loc(remove).isVisible())await click(remove);
     }
@@ -3210,11 +3224,12 @@ async function profileObservation(ctx,a,probe){
   const id=['UI-023','UI-029'].includes(a.id)?a.id.toLowerCase()+'-review4-fixture':'axis-'+a.id.toLowerCase()+'-disabled';
   if(log.observationOnly==='role-evidence'&&['UI-023','UI-029'].includes(a.id))
     assert(a.conditions.every(c=>c.input.includes('id='+id+',')));
-  const row='[data-vlm-profile-row="'+id+'"]',del='[data-delete-vlm-profile="'+id+'"]';
+  const row='#opsVlmProfileRows [data-vlm-profile-row="'+id+'"]',del=row+' [data-delete-vlm-profile]';
   const endpoint='/ops/api/vlm/profiles/'+id;
   const get=async()=>{
     await see('[data-vlm-option-id="local-qwen3-vl-8b"]');
     await see('#opsVlmSaveProfile');
+    await openVlmTechnical(ctx);
   };
   try{
 
@@ -3248,7 +3263,7 @@ async function profileObservation(ctx,a,probe){
         await snap('평가 전',pick);
         await click(pick);
         await snap('평가 후','#opsVlmEvaluationSelectionSummary');
-        await reload();await get();await snap('미저장 복귀','#opsVlmProfileRows');
+        await discardVlmDraft(ctx,'beforeunload',reload);await get();await snap('미저장 복귀','#opsVlmProfileRows');
       });
       return;
     }
@@ -3277,8 +3292,8 @@ async function profileObservation(ctx,a,probe){
     });
     if(probe)await probe(id);
     await segment(ctx,'사용자가 저장한 행의 삭제와 목록 복귀',async()=>{
-      await click(del);await snap('삭제 확인',del);
-      await response(()=>click(del),new RegExp('^'+endpoint+'$'),'DELETE');
+      await discardVlmDraft(ctx,'confirm',()=>click(del));await snap('삭제 확인',del);
+      await response(()=>discardVlmDraft(ctx,'confirm',()=>click(del)),new RegExp('^'+endpoint+'$'),'DELETE');
       await loc(row).waitFor({state:'detached'});
       if(probe)await finishReads(ctx);
       await reload();await get();await snap('삭제 후 목록','#opsVlmProfileRows');
@@ -6701,6 +6716,7 @@ async function visit(ctx,a,env,newTab,roleTab,creds,bootstrap){
     }else if(a.route==='/ops/vlm'){
       // 선택 자체의 효과만 관찰한다. 사용 설정을 바꾸고 되돌릴 때도 저장이나 모델 호출은 하지 않는다.
       await see('[data-vlm-option-id]');
+      if(await loc(a.control).evaluate(control=>!!control.closest('#vlm-tech')))await openVlmTechnical(ctx);
       await see(a.control);
       await snap('지정 입력 전',a.control);
       await click(a.control);

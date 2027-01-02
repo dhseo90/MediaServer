@@ -207,15 +207,32 @@ check("integration controls wait for the product readback before the next activa
   const input = runnerSource.indexOf("function workflowInput(");
   const inputEnd = runnerSource.indexOf("function resolveRuntimeInputValue(", input);
   assert(start >= 0 && end > start && input >= 0 && inputEnd > input, "runner lifecycle functions missing");
-  const { waitForIntegrationReady, preparePersistedUiLifecycle, activatePersistedControls } =
+  const { waitForIntegrationReady, openVlmTechnicalControls, preparePersistedUiLifecycle, activatePersistedControls } =
     new Function("assert", "uiWindows", "mutationTextDigest", `
       ${runnerSource.slice(start, end)}
       ${runnerSource.slice(input, inputEnd)}
-      return { waitForIntegrationReady, preparePersistedUiLifecycle, activatePersistedControls };
+      return { waitForIntegrationReady, openVlmTechnicalControls, preparePersistedUiLifecycle, activatePersistedControls };
     `)(assert, uiWindows, mutationTextDigest);
+  let technicalOpen = false;
+  const openTechnical = {
+    evaluate(expression) {
+      const document = {querySelectorAll: selector => selector === "#opsVlmSelectionSummary"
+        ? [{closest: ancestor => ancestor === "#vlm-tech:not([open])" && !technicalOpen ? {} : null}]
+        : []};
+      return new Function("document", `return ${expression}`)(document);
+    },
+    click(selector) {
+      deepEqual(selector, "#vlm-tech > summary");
+      assert(!technicalOpen, "technical information was already open");
+      technicalOpen = true;
+    },
+  };
+  deepEqual(await openVlmTechnicalControls(openTechnical, ["#opsVlmProfileId"]), false);
+  deepEqual(await openVlmTechnicalControls(openTechnical, ["#opsVlmProfileId", "#opsVlmSelectionSummary"]), true);
+  deepEqual(await openVlmTechnicalControls(openTechnical, ["#opsVlmSelectionSummary"]), false);
   const cases = [
     ["UI-023", "vlm", ["#opsVlmSaveProfile"]],
-    ["UI-029", "vlm", Array(2).fill('[data-delete-vlm-profile="ui-029-review4-fixture"]')],
+    ["UI-029", "vlm", Array(2).fill('#opsVlmProfileRows [data-delete-vlm-profile="ui-029-review4-fixture"]')],
     ["EVT-018", "alerts", ["#alertDeliverySave", "#alertDeliveryTest"]],
     ["EVT-038", "alerts", ["#alertDeliveryDryRun"]],
   ];
@@ -228,6 +245,7 @@ check("integration controls wait for the product readback before the next activa
     const context = {};
     const events = [];
     const enabled = "#alertDeliveryEnabled";
+    const edit = `[data-edit-vlm=${JSON.stringify(input.id)}]`;
     const fields = new Map([[enabled, caseId === "EVT-038"]]);
     const confirmed = [];
     let option;
@@ -235,6 +253,7 @@ check("integration controls wait for the product readback before the next activa
       waitForSelector(selector) { events.push(["wait", selector]); },
       click(selector) {
         events.push(["click", selector]);
+        if (caseId === "UI-023" && selector === edit) fields.set("#opsVlmProfileId", input.id);
         if (selector === enabled) fields.set(enabled, !fields.get(enabled));
         const match = selector.match(/^\[data-vlm-option-id="([^"]+)"\]$/);
         if (match) option = match[1];
@@ -263,8 +282,12 @@ check("integration controls wait for the product readback before the next activa
     deepEqual(events[0], ["wait", ready]);
     if (caseId === "UI-023") {
       deepEqual(events.slice(1), [
+        ["click", edit],
+        ["wait", ready],
+        ["wait", `${edit}[aria-pressed="true"]`],
         ["click", '[data-vlm-option-id="local-qwen3-vl-8b"]'],
-        ["fill", "#opsVlmProfileId", "ui-023-review4-fixture"],
+        ["select", "#opsVlmActivationStatus", "pending-evaluation"],
+        ["fill", "#opsVlmDisabledReason", "evaluation-not-run"],
       ]);
       deepEqual(confirmed, ["#opsVlmProfileId"]);
       deepEqual(context.mutationSelection, {
@@ -298,13 +321,17 @@ check("integration controls wait for the product readback before the next activa
     await rejects(activatePersistedControls(noQuiet, item, action, lifecycle), /network not quiet/);
     deepEqual(events, [["click", selectors[0]], ["wait", ready]]);
     events.length = 0;
-    browser.waitForSelector = () => { throw new Error("readback unavailable"); };
-    await rejects(activatePersistedControls(browser, item, action, lifecycle), /readback unavailable/);
+    const noReadback = {...browser, waitForSelector() { throw new Error("readback unavailable"); }};
+    await rejects(activatePersistedControls(noReadback, item, action, lifecycle), /readback unavailable/);
     deepEqual(events, [["click", selectors[0]]]);
     if (caseId === "UI-023") {
-      const drift = { ...browser, fill(selector) { fields.set(selector, "wrong"); } };
+      events.length = 0;
+      const drift = {...browser, click(selector) {
+        browser.click(selector);
+        if (selector === edit) fields.set("#opsVlmProfileId", "wrong");
+      }};
       await rejects(preparePersistedUiLifecycle(drift, item, action, null, {}), /field readback drift/);
-      deepEqual(events.at(-1), ["click", '[data-vlm-option-id="local-qwen3-vl-8b"]']);
+      assert(!events.some(([kind, selector]) => kind === "click" && selector === "#opsVlmSaveProfile"));
     }
   }
 });

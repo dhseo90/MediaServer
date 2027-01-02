@@ -1,0 +1,88 @@
+/* 파일 용도: VLM 설정 목록과 편집, 기술 정보의 화면 폭별 배치를 정의한다. */
+.product-page:has(> .ops-vlm-containment-workspace){width:100%;max-width:none;padding:0;gap:0}
+#vms-main-content.ops-vlm-containment-workspace{
+  display:block;width:100%;max-width:none;min-width:0;border:0;padding:0;margin:0;border-radius:0;
+  font-size:14px;background:var(--color-bg);box-shadow:none;line-height:1.45;overflow-wrap:anywhere
+}
+.vlm-bar,.vlm-heading,.vlm-actions,.vlm-overview,.vlm-example{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.vlm-bar{flex-wrap:nowrap;white-space:nowrap;gap:10px}
+.vlm-bar h2,#vms-main-content .vlm-split h3{font-size:16px;font-weight:600;line-height:1.4;margin:0}
+.vlm-overview{padding:13px 24px;border-bottom:1px solid var(--color-border);gap:6px 20px}
+.vlm-overview strong,.vlm-example b{font-weight:600}
+.vlm-overview span,.vlm-example span,#vlm-reasons,#vlm-assessment,#vlm-note,#opsVlmOptionRows td:nth-child(4){color:var(--color-text-muted,var(--color-text));font-size:13px}
+.vlm-split{display:grid;grid-template-columns:minmax(340px,44%) minmax(0,1fr)}
+.vlm-split > section{padding:20px 24px;min-width:0}
+.vlm-list{align-self:start;position:sticky;top:52px;max-height:calc(100svh - 52px);overflow:auto;border-right:1px solid var(--color-border)}
+.vlm-heading{justify-content:space-between;padding-bottom:14px}
+#vlm-list{display:grid;min-width:0}
+#vlm-list button{
+  display:grid;width:100%;grid-template-columns:1fr 1.55fr .8fr .85fr;align-items:center;gap:10px;
+  padding:14px 10px;text-align:left;border:0;border-top:1px solid var(--color-border);border-radius:0;
+  background:transparent;box-shadow:none;white-space:normal;font-weight:400
+}
+#vlm-list button span{overflow-wrap:anywhere;min-width:0}
+#vlm-list button span:first-child{font-weight:600}
+#vlm-list button:is([aria-pressed=true],:hover){background:var(--color-surface-subtle)}
+#vlm-editor{max-width:100%;background:var(--color-surface)}
+#vlm-editor h4{font-size:14px;font-weight:600;margin:15px 0 8px}
+#vlm-editor p{margin:4px 0;line-height:1.45}
+#vlm-editor [data-state=ready] p[role=status]{font-size:13px}
+#vlm-editor :is(.integration-fields,.vlm-pair){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;margin:10px 0}
+#vlm-editor label{display:grid;min-width:0;gap:5px;font-size:13px;font-weight:500;overflow-wrap:anywhere}
+#vlm-editor label:is(.vlm-check),#vlm-confirm label{display:flex;align-items:center;gap:8px;margin-top:6px}
+#vlm-editor :is(select,input:not([type=checkbox])){width:100%;height:36px;min-height:36px;border-radius:4px;font-weight:400;margin:0}
+#vlm-editor input[type=checkbox]{width:17px;min-width:17px;height:17px;margin:0}
+#vlm-models table,#opsVlmOptionRows,#opsVlmOptionRows :is(tr,td){display:block;width:100%;min-width:0;background:none;border:none;box-shadow:none;white-space:normal}
+#opsVlmOptionRows tr{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:2px 12px;border-top:1px solid var(--color-border);padding:9px 0}
+#opsVlmOptionRows td{padding:0;overflow-wrap:anywhere}
+#opsVlmOptionRows td:first-child{grid-row:1/3}
+#opsVlmOptionRows td:nth-child(n+4){grid-column:2/-1}
+#opsVlmOptionRows td:empty{display:none}
+#opsVlmOptionRows button{min-width:70px}
+#opsVlmOptionRows button[aria-pressed=true]{background:var(--color-text);color:var(--color-surface)}
+.vlm-split button{font-size:14px;white-space:normal;border-radius:4px;box-shadow:none;min-height:34px}
+.vlm-actions{margin-top:12px}
+#opsVlmSaveProfile{min-width:96px}
+.vlm-example{border-top:1px solid var(--color-border);margin-top:16px;padding-top:14px;gap:6px 12px}
+#vlm-tech{border:0;border-top:1px solid var(--color-border);padding:14px 24px;min-width:0}
+#vlm-tech summary{cursor:pointer;font-weight:600}
+#vlm-tech .ops-vlm-containment-grid{display:grid;grid-template-columns:minmax(0,1fr)}
+#vlm-tech :is(section,.metric-card,.chip,article,.debug-details){box-shadow:none;background:none;border:0;border-radius:0;min-width:0;overflow-wrap:anywhere}
+#vlm-tech section{padding:14px 0;border-top:1px solid var(--color-border)}
+#vlm-tech :is(pre,table){max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
+#vlm-tech :is(.ops-responsive-table,details){min-width:0;max-width:100%;overflow-x:auto}
+#vlm-title{scroll-margin-top:70px}
+#vlm-editor [hidden],.vlm-split [hidden],#vlm-tech[hidden]{display:none!important}
+@media(max-width:1100px){
+  #vlm-list button{grid-template-columns:1fr 1fr}
+}
+@media(max-width:900px){
+  .vlm-split{display:block}
+  .vlm-list{position:static;max-height:none;overflow:visible;border-right:0;border-bottom:1px solid var(--color-border)}
+  .vlm-split > section,.vlm-overview,#vlm-tech{padding:14px 16px}
+}
+@media(max-width:480px){
+  #vlm-editor :is(.integration-fields,.vlm-pair){grid-template-columns:minmax(0,1fr)}
+  #opsVlmOptionRows tr{grid-template-columns:auto minmax(0,1fr)}
+  #opsVlmOptionRows td:nth-child(3){grid-column:2}
+  #vlm-editor :is(button,select,input:not([type=checkbox])){min-height:40px}
+}
+
+@media(min-width:861px){
+  body.ops-shell header.app-chrome[data-console="/ops/vlm"][data-vms-shell=wide] .app-header-top{
+    grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"tools account";min-height:52px
+  }
+}
+@media(max-width:860px){
+  body.ops-shell header.app-chrome[data-console="/ops/vlm"][data-vms-shell=compact] .app-header-top{
+    grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"tools toggle" "navigation navigation" "account account"
+  }
+  body.ops-shell header[data-console="/ops/vlm"][data-vms-shell=compact] .app-brand{display:none}
+}
+#vlm-confirm.is-local{display:flex;gap:4px 14px;flex-wrap:wrap}
+#vlm-confirm.is-local label{margin-top:0;font-size:12px;color:var(--vms-text-muted)}
+#vlm-editor #vlm-confirm.is-local input{width:15px;min-width:15px;height:15px}
+#vlm-list button[aria-pressed=true] {background:var(--color-border)}
+#vlm-list button[aria-pressed=true] span:first-child {text-decoration:underline;text-underline-offset:4px}
+#vlm-editor:has([data-state=failed],[data-state=denied]){grid-column:1/-1;min-height:180px}
+#vlm-editor:has([data-state=failed],[data-state=denied]) :is(.integration-fields,#vlm-transfer){display:none}

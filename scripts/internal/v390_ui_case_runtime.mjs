@@ -1900,9 +1900,14 @@ export async function observeRulePanel(screen,id,generated,conflict){
 // 실제 설정 화면이 소비한 응답과 동일 행을 함께 읽는다. 외부 전송·저장 없이 보조 탭에서만 후보를 바꾼다.
 export async function observeVlmPanel(main,id,auxiliary){
   const {page}=main,route="/ops/api/vlm/install-connection/dry-run",list="/ops/api/vlm/profiles";
+  const openTechnical=async screen=>{
+    const details=screen.page.locator("#vlm-tech");
+    if(await details.getAttribute("open")===null)await screen.page.locator("#vlm-tech > summary").click();
+  };
   const model=async(screen,start=0)=>{
     const dry=await screen.reply(route,start);
     const {options,pcCapability,decision,contractInvariants}=dry;
+    await openTechnical(screen);
     const cells=await screen.page.evaluate(()=>{
       const text=key=>document.getElementById("opsVlm"+key).innerText.trim();
       const rows=Array.from(document.querySelectorAll("#opsVlmOptionRows [data-vlm-option-row]"),tr=>{
@@ -1942,6 +1947,7 @@ export async function observeVlmPanel(main,id,auxiliary){
       const p=screen.page;
       const ready=()=>p.locator('[data-vms-integrations="vlm"][data-state="ready"]').waitFor({state:"attached"});
       await ready();
+      await openTechnical(screen);
       const button=p.locator('[data-vlm-option-id="cloud-gemini-2-5-flash"]');
       const states=[];
       for(const opt of ["not-acknowledged","acknowledged"]){
@@ -8358,6 +8364,10 @@ export async function observeIntegrationMutationSurface(browser,item,fixtureId,p
     'wrong integration screen role or route');
   const host='[data-vms-integrations="'+plan.area+'"][data-state="ready"]';
   await browser.waitForSelector(host,{state:'attached'});
+  if(plan.area==='vlm'&&!plan.absent){
+    const technical=await browser.snapshot('#vlm-tech');
+    if(!technical.open)await browser.click('#vlm-tech > summary');
+  }
   // 어댑터의 상세 열기는 부착된 행을 전제한다. 삭제는 ready 목록에서 직접 부재를 확인한다.
   if(!plan.absent)await browser.waitForSelector('tr['+plan.attribute+'='+JSON.stringify(fixtureId)+']',{state:'visible'});
   const row=await browser.evaluate(({host,plan,fixtureId})=>{

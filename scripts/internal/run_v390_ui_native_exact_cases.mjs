@@ -2742,6 +2742,14 @@ async function executeCase(item, adapter, roleStateMap, serverLogPath) {
               status: "PASS",
             });
           }
+          if (item.screenRoute === "/ops/vlm") {
+            const primary = item.actions.find(step => step.semanticCompletion?.phase === "primary-action");
+            const selectors = [waitSelector, ...(primary?.semanticCompletion.localTransition?.postconditions ?? [])
+              .map(condition => condition.selector)];
+            if (await openVlmTechnicalControls(browser, selectors)) {
+              trace.setup.push({kind: "open-vlm-technical-information", selector: "#vlm-tech > summary", status: "PASS"});
+            }
+          }
           await browser.waitForSelector(waitSelector);
           if (["UI-068", "UI-072"].includes(item.caseId)) {
             // 빈 카드에도 제목이 있다. 표시된 서버 행이 도착한 뒤 주 조작 스냅샷을 얻는다.
@@ -3992,6 +4000,13 @@ async function waitForIntegrationReady(browser, item) {
   }
 }
 
+async function openVlmTechnicalControls(browser, selectors) {
+  const insideCollapsed = await browser.evaluate(`${JSON.stringify(selectors)}.some(selector =>
+    Array.from(document.querySelectorAll(selector)).some(control => control.closest('#vlm-tech:not([open])') !== null))`);
+  if (insideCollapsed) await browser.click("#vlm-tech > summary");
+  return insideCollapsed;
+}
+
 async function activatePersistedControls(browser, item, action, lifecycle) {
   const selectors = Array.isArray(lifecycle.activationSelectors)
     ? lifecycle.activationSelectors
@@ -4341,10 +4356,16 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
   }
 
   if (lifecycle.adapter === "vlm-profile-save") {
+    const edit = `[data-edit-vlm=${JSON.stringify(fixtureId)}]`;
+    await browser.click(edit);
+    await waitForIntegrationReady(browser, item);
+    await browser.waitForSelector(`${edit}[aria-pressed="true"]`);
     await browser.click('[data-vlm-option-id="local-qwen3-vl-8b"]');
-    await browser.fill("#opsVlmProfileId", fixtureId);
+    await browser.select("#opsVlmActivationStatus", "pending-evaluation");
+    await browser.fill("#opsVlmDisabledReason", "evaluation-not-run");
+    const displayedId = await selected("#opsVlmProfileId", fixtureId);
     if(captureSelection)caseContext.mutationSelection={
-      id:mutationTextDigest(await selected("#opsVlmProfileId",fixtureId)),
+      id:mutationTextDigest(displayedId),
       selectedOptionId:mutationTextDigest(await browser.evaluate("opsVlmSelectedOptionId")),
     };
     return base;
@@ -4353,7 +4374,7 @@ async function preparePersistedUiLifecycle(browser, item, action, caseRuntimeOwn
   if (lifecycle.adapter === "vlm-profile-delete") {
     return {
       ...base,
-      selector: `[data-delete-vlm-profile=${JSON.stringify(fixtureId)}]`,
+      selector: `#opsVlmProfileRows [data-delete-vlm-profile=${JSON.stringify(fixtureId)}]`,
       activationCount: 2,
     };
   }

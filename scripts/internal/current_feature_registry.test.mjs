@@ -3239,13 +3239,16 @@ async function scopedPanelFixture(id,mutation){
       if(p.endsWith('results'))return {profileCandidates:candidates,catalogRevision:vlm.catalogRevision};
       assert.fail('unexpected panel call '+p);
     };
+    let technical=false;
     const page={url:()=>new URL(route,'http://fixture.invalid').href,waitForFunction:async()=>{},
       selectOption:async(s,v)=>{
         if(s==='#opsVlmPrivacyMode')privacy=v;else opt=v;
         const url='http://fixture.invalid/?privacyMode='+privacy+'&cloudOptIn='+opt;
         calls.push({method:'GET',path:'/ops/api/vlm/install-connection/dry-run',response:{url:()=>url}});
       },
-      locator:s=>({waitFor(){},count:()=>s.includes('data-vlm-profile-row')?1:0,click(){if(s.includes(cloud))choice=cloud;},isDisabled:()=>ack<2,
+      locator:s=>({waitFor(){},count:()=>s.includes('data-vlm-profile-row')?1:0,
+        getAttribute:key=>s==='#vlm-tech'&&key==='open'&&technical?'':null,
+        click(){if(s.includes(cloud))choice=cloud;if(s==='#vlm-tech > summary')technical=!technical;},isDisabled:()=>ack<2,
         check(){ack++;},isVisible:()=>true,
         locator:()=>({allInnerTexts:()=>cells(stored.get(s.split('"')[1])),
           evaluateAll:fn=>fn(profileOutput([stored.get(s.split('"')[1])])[0].parts)})}),
@@ -3270,11 +3273,12 @@ async function scopedPanelFixture(id,mutation){
           return Function('document','getComputedStyle','return ('+code+')()')({getElementById:id=>nodes[id.slice(6)]},()=>({visibility:'visible'}));
         }
         if(code.includes('opsVlmOptionRows')){
+          assert(technical);
           const {options}=dry(),picked=options.find(o=>o.id===choice);
           return {hardware:'local-standard',transfer:privacy==='local-only'?'local only':'cloud allowed',guard,
             runtime:['user-supplied-local-runtime','missing-model','not-run','missing-model','local-only','default-off'],
             disabled:disabledOptions.map(x=>[x.model,x.reason,x.disabledReason]),
-            rows:options.map(o=>[o.id,o.id,o.model,!o.selectable,choice===o.id?'선택됨':'선택',o.actionType,'resources',true]),
+            rows:options.map(o=>[o.id,o.id,o.model,!o.selectable,choice===o.id?'선택됨':'선택',o.id===cloud?'클라우드':'이 장비','resources',true]),
             selection:picked.model+' · '+picked.actionType};
         }
         if(code.includes('FallbackProfileId'))return ['test','','reason','pending-evaluation',false,'a','b','c','d',false,false];
@@ -3366,6 +3370,7 @@ test('Rule and VLM panels bind the selected registration, displayed result and t
       ...(id==='UI-034'?[r=>r.evaluation.after[0]=r.evaluation.after[1],r=>r.evaluation.view.selected='other']:[]),
       ...(['UI-028','UI-030'].includes(id)?[r=>r.display[0].saved[3]='en',r=>r.display[0].planning.pop(),r=>r.display[0].planning[2][2]=false,
         r=>r.display[0].planning[3][1]='languageQuality:failed',r=>r.display[0].cells[2]+=' benchmark PASS']:[]),
+      ...(id==='UI-025'?[r=>r.dry.cells.rows[0][5]='local-model-install-dry-run',r=>r.dry.cells.rows[0][5]='클라우드']:[]),
       ...(id==='UI-028'?[r=>r.display[1].saved[9]='foreign',r=>r.display[2].saved[9]='foreign']:[]),
       ...(id==='UI-030'?[r=>r.display[0].cells[2]='passed active',r=>r.display[0].cells[2]+=' jsonStability:failed',r=>r.display[0].cells[1]+=' benchmark PASS',r=>r.display[0].cells[4]+=' benchmark PASS',r=>r.evaluation.view.rows[0][4]=r.evaluation.view.rows[0][4].replace('ko-en',''),
         r=>r.display[0].candidate=r.evaluation.catalog[1][0]]:[]),

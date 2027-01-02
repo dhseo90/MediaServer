@@ -474,9 +474,17 @@ test('integration changes require the owned fixture row, actual display and post
       assert.equal(selector,'tr['+plan.attribute+']');
       return plan.absent&&fault!=='retained'?[]:[row];
     }});
+    let technical=false;
+    browser.snapshot=async selector=>{
+      assert.equal(plan.area,'vlm');assert(!plan.absent);
+      assert.equal(selector,'#vlm-tech');
+      return {open:technical};
+    };
+    browser.click=async selector=>{assert.equal(selector,'#vlm-tech > summary');technical=!technical;};
     browser.observeRequestedObservedState=async()=>({accountRole:fault==='viewer'?'viewer':'operator',screenRoute:item.screenRoute});
     const waits=[];
     browser.waitForSelector=async(selector,options)=>{
+      if(plan.area==='vlm'&&selector!==readiness)assert(technical,'profile table is still collapsed');
       assert(!plan.absent || selector===readiness,'native reveal requires an attached row');
       waits.push([selector,options.state]);
     };

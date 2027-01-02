@@ -2145,21 +2145,25 @@ void AppendOpsHomePage(std::ostringstream& out) {
 
 void AppendOpsVlmInstallConnectionPage(std::ostringstream& out) {
     out << R"(    <section id="vms-main-content" tabindex="-1" class="panel ops-vlm-containment-workspace" data-ops-panel="vlm" data-testid="ops-vlm-page" data-vlm-containment="ops-aux-default-off">
-      <div class="toolbar panel-title-toolbar ops-workspace-hero">
-        <div>
-          <h2>VLM 설치/연결 준비</h2>
-          <p>Ops 보조 작업으로 유지하며 privacy, default-off, profile 상태를 읽기 전용 경계와 저장 경계로 분리합니다.</p>
-        </div>
+      <div class="vlm-bar" data-i18n-skip>
+        <h2 data-vlm-text="VLM 설정|VLM settings">VLM 설정</h2>
         )" << RefreshIconButtonHtml("opsVlmRefresh", "button-secondary", "새로고침") << R"(
       </div>
       <div id="opsVlmStatus" class="message" hidden></div>
-      <section class="section-card ops-vlm-aux-panel" data-testid="ops-vlm-controls" data-vlm-task="ops-aux">
-        <div class="toolbar">
-          <div>
-            <h3>입력 조건</h3>
-            <p>운영자가 검토할 PC 등급과 privacy 조건입니다.</p>
+      <div class="vlm-overview" data-integration-results hidden data-i18n-skip>
+        <strong id="vlm-current"></strong>
+        <span data-vlm-text="저장해도 모델이 설치되거나 실행되지 않습니다.|Saving does not install or run a model."></span>
+      </div>
+      <div class="vlm-split" data-i18n-skip>
+        <section class="vlm-list" data-integration-results hidden>
+          <div class="vlm-heading">
+            <h3 data-vlm-text="저장된 설정|Saved settings"></h3>
+            <button id="vlm-new" type="button" data-vlm-text="새 설정|New setting"></button>
           </div>
-        </div>
+          <div id="vlm-list"></div>
+        </section>
+        <section id="vlm-editor" data-testid="ops-vlm-controls" data-vlm-task="ops-aux">
+          <h3 id="vlm-title" tabindex="-1"></h3>
         <div data-vms-integrations="vlm" data-i18n-skip>
           <label>PC 등급
             <select id="opsVlmHardwareClass">
@@ -2189,7 +2193,60 @@ void AppendOpsVlmInstallConnectionPage(std::ostringstream& out) {
             </select>
           </label>
         </div>
-      </section>
+          <div id="vlm-models" data-integration-results hidden>
+            <h4 data-vlm-text="모델|Model"></h4>
+            <table><tbody id="opsVlmOptionRows"></tbody></table>
+            <div id="vlm-reasons"></div>
+          </div>
+          <div id="vlm-transfer"></div>
+          <div data-integration-results hidden>
+            <div id="vlm-confirm">
+              <p data-vlm-text="클라우드 분석 시 선택한 이미지와 질문이 외부 제공자에게 전송될 수 있습니다. 제공자의 기록·보관 조건을 확인하세요.|Cloud analysis may send selected images and questions to the provider. Check its logging and retention terms."></p>
+              <label><input id="opsVlmExternalTransferWarningAck" type="checkbox" disabled><span data-vlm-text="외부 전송 경고를 확인했습니다.|I understand what may be sent."></span></label>
+              <label><input id="opsVlmProviderLoggingReviewed" type="checkbox" disabled><span data-vlm-text="제공자의 기록·보관 정책과 약관을 검토했습니다.|I reviewed the provider’s logging, retention and terms."></span></label>
+            </div>
+            <h4 data-vlm-text="저장 조건|Save settings"></h4>
+            <div class="vlm-pair">
+              <label><span data-vlm-text="설정 이름|Name"></span>
+                <input id="opsVlmProfileId" autocomplete="off">
+              </label>
+              <label><span data-vlm-text="분석 목적|Task"></span>
+            <select id="opsVlmPromptProfile">
+              <option value="event-review-default">event-review-default</option>
+              <option value="false-positive-review">false-positive-review</option>
+              <option value="operator-question-review">operator-question-review</option>
+            </select>
+          </label>
+              <label><span data-vlm-text="사용 상태|Activation"></span>
+            <select id="opsVlmActivationStatus">
+              <option value="pending-evaluation" selected>pending-evaluation</option>
+              <option value="disabled">disabled</option>
+              <option value="fallback">fallback</option>
+              <option value="active">active</option>
+            </select>
+          </label>
+              <label class="vlm-check"><input id="opsVlmProfileEnabled" type="checkbox">
+                <span data-vlm-text="사용 허용|Enable"></span>
+              </label>
+              <label><span data-vlm-text="대체 설정|Fallback setting"></span><input id="opsVlmFallbackProfileId" autocomplete="off"></label>
+              <label><span data-vlm-text="사용 중지 사유|Reason for disabling"></span><input id="opsVlmDisabledReason" autocomplete="off"></label>
+            </div>
+            <p id="vlm-assessment"></p>
+            <div class="vlm-actions">
+              <button id="opsVlmSaveProfile" type="button" class="button-primary" data-vlm-text="저장|Save" disabled></button>
+              <button id="vlm-remove" type="button" hidden></button>
+              <span id="vlm-note" role="status"></span>
+            </div>
+            <div class="vlm-example">
+              <b data-vlm-text="예시 평가|Example evaluation"></b>
+              <span data-vlm-text="고정된 시험 자료이며 이 장비의 평가 결과가 아닙니다.|Fixed test data. These results were not measured on this device."></span>
+              <button id="vlm-examples" type="button" data-vlm-text="평가 보기|View examples"></button>
+            </div>
+          </div>
+        </section>
+      </div>
+      <details id="vlm-tech" data-integration-results hidden>
+        <summary data-i18n-skip data-vlm-text="기술 정보|Technical information">기술 정보</summary>
       <div class="grid ops-metric-grid ops-vlm-default-off-summary" data-integration-results hidden data-vlm-task="default-off">
         <div class="metric-card"><span>상태</span><strong id="opsVlmDecisionStatus">-</strong></div>
         <div class="metric-card"><span>선택 후보</span><strong id="opsVlmSelectableCount">-</strong></div>
@@ -2222,7 +2279,7 @@ void AppendOpsVlmInstallConnectionPage(std::ostringstream& out) {
       <section class="section-card ops-vlm-aux-panel ops-vlm-evaluation-panel" data-testid="ops-vlm-evaluation-result-workflow" data-vlm-evaluation-workflow="fixture-result-profile-selection" data-vlm-task="ops-aux">
         <div class="toolbar">
           <div>
-            <h3>Evaluation result workflow</h3>
+            <h3>예시 평가 · Example evaluation</h3>
             <p>sample event 평가 결과를 latency, JSON 안정성, 설명 품질, hallucination risk, 한국어/영어 품질 기준으로 비교하고 profile draft에 반영합니다.</p>
           </div>
         </div>
@@ -2259,20 +2316,6 @@ void AppendOpsVlmInstallConnectionPage(std::ostringstream& out) {
           </div>
         </div>
         <div id="opsVlmWarnings" class="badge-row"><span class="chip">로딩 중</span></div>
-        <div class="ops-responsive-table">
-          <table>
-            <thead>
-              <tr>
-                <th>선택</th>
-                <th>모델</th>
-                <th>실행 위치</th>
-                <th>영향</th>
-                <th>상태</th>
-              </tr>
-            </thead>
-            <tbody id="opsVlmOptionRows"><tr><td colspan="5">로딩 중</td></tr></tbody>
-          </table>
-        </div>
         <p id="opsVlmSelectionSummary">선택한 후보 없음</p>
       </section>
       <section class="section-card ops-vlm-privacy-panel" data-testid="ops-vlm-privacy-transfer-guard-panel" data-vlm-task="privacy">
@@ -2285,16 +2328,6 @@ void AppendOpsVlmInstallConnectionPage(std::ostringstream& out) {
         <div id="opsVlmPrivacyGuardBadges" class="badge-row">
           <span class="chip">redaction 확인 대기</span>
         </div>
-        <div class="form-grid">
-          <label class="check-inline">
-            <input id="opsVlmExternalTransferWarningAck" type="checkbox" disabled>
-            외부 전송 경고 확인
-          </label>
-          <label class="check-inline">
-            <input id="opsVlmProviderLoggingReviewed" type="checkbox" disabled>
-            provider logging/retention 검토 완료
-          </label>
-        </div>
         <div id="opsVlmPrivacyGuardList" class="root-cause-list">
           <div class="empty">privacy guard를 불러오는 중입니다.</div>
         </div>
@@ -2305,42 +2338,11 @@ void AppendOpsVlmInstallConnectionPage(std::ostringstream& out) {
             <h3>VLM profile 저장</h3>
             <p>S05 저장 계약은 provider, model, runtime, prompt profile, privacy, 평가, 활성화 상태만 저장합니다.</p>
           </div>
-          <button id="opsVlmSaveProfile" class="button-primary" type="button">profile 저장</button>
         </div>
         <div id="opsVlmProfileStatus" role="status" class="message" hidden></div>
-        <div class="form-grid">
-          <label>Profile ID
-            <input id="opsVlmProfileId" value="vlm-primary-qwen3-vl-8b-instruct" autocomplete="off">
-          </label>
-          <label>Prompt profile
-            <select id="opsVlmPromptProfile">
-              <option value="event-review-default">event-review-default</option>
-              <option value="false-positive-review">false-positive-review</option>
-              <option value="operator-question-review">operator-question-review</option>
-            </select>
-          </label>
           <label>Evaluation (server verified)
             <input id="opsVlmEvaluationStatus" value="not-run" readonly aria-readonly="true">
           </label>
-          <label>Activation
-            <select id="opsVlmActivationStatus">
-              <option value="pending-evaluation" selected>pending-evaluation</option>
-              <option value="disabled">disabled</option>
-              <option value="fallback">fallback</option>
-              <option value="active">active</option>
-            </select>
-          </label>
-          <label class="check-inline">
-            <input id="opsVlmProfileEnabled" type="checkbox">
-            enabled
-          </label>
-          <label>Fallback profile
-            <input id="opsVlmFallbackProfileId" placeholder="fallback profile id" autocomplete="off">
-          </label>
-          <label>Disabled reason
-            <input id="opsVlmDisabledReason" value="evaluation-not-run" autocomplete="off">
-          </label>
-        </div>
         <div class="ops-responsive-table">
           <table>
             <thead>
@@ -2349,7 +2351,7 @@ void AppendOpsVlmInstallConnectionPage(std::ostringstream& out) {
                 <th>모델</th>
                 <th>평가/활성화</th>
                 <th>Fallback</th>
-                <th>작업</th>
+                <th>설정</th>
               </tr>
             </thead>
             <tbody id="opsVlmProfileRows"><tr><td colspan="5">저장된 VLM profile을 불러오는 중입니다.</td></tr></tbody>
@@ -2379,6 +2381,7 @@ void AppendOpsVlmInstallConnectionPage(std::ostringstream& out) {
         <summary>dry-run JSON</summary>
         <label class="check-inline"><input id="opsVlmPretty" type="checkbox" checked> pretty</label>
         <pre id="opsVlmRaw">{}</pre>
+      </details>
       </details>
     </section>
 )";

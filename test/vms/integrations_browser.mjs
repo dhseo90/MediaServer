@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import {consoleAppearance} from './ui_observation.mjs';
 import {roleContext} from './live_browser.mjs';
 const read=file=>JSON.parse(fs.readFileSync(file));
 const cases=read(new URL('integrations_cases.json',import.meta.url));
@@ -10,10 +11,7 @@ const hash=data=>createHash('sha256').update(data).digest('hex');
 const match=(base,pathname)=>url=>url.origin===base && url.pathname===pathname;
 async function capture(page,dir,name,selector,width,lang,theme){
   await page.setViewportSize({width,height:1000});
-  const header=page.locator('header.app-chrome');
-  await header.locator('.language-select').selectOption(lang);
-  if(await page.locator('html').getAttribute('data-theme')!==theme)await header.locator('#themeToggleBtn').click();
-  await page.locator('html[lang="'+lang+'"][data-theme="'+theme+'"]').waitFor();
+  await consoleAppearance(page,lang,theme);
   const target=page.locator(selector).first();
   await target.waitFor();
   await target.evaluate(async el=>{
@@ -138,6 +136,9 @@ async function vlm(p,base,id,dir){
   assert.deepEqual((await get(p,base,profiles)).profiles.map(x=>x.id),[id]);
   await p.reload();await state(p,'vlm');
   const remove='[data-delete-vlm-profile="'+id+'"]';
+  await p.click('[data-edit-vlm="'+id+'"]');
+  await state(p,'vlm');
+  await p.click('#vlm-tech > summary');
   const row=p.locator('[data-vlm-profile-row="'+id+'"]');
   await row.waitFor();
   const display=await row.innerText();

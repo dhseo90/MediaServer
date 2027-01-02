@@ -1413,7 +1413,7 @@ export function verifyVlmPanel(id,r,m){
     for(const [i,[key,value,ok,action]] of d.options.entries()){
       const [row,button,name,locked,label,location,impact,visible]=d.cells.rows[i];
       assert(visible && key===row && key===button && value===name && locked===!ok &&
-        label===(key===selected?'선택됨':'선택') && location.includes(action) && impact.trim(),'wrong dry-run row');
+        label===(key===selected?'선택됨':'선택') && location===(key===cloud?'클라우드':'이 장비') && !location.includes(action) && impact.trim(),'wrong dry-run row');
       if(key===selected)assert(ok && d.cells.selection.includes(value+' · '+action),'wrong selected model');
     }
     for(const field of ['installPerformed','connectionPerformed','runtimeVlmCallPerformed','profileStored','sidecarStored',
