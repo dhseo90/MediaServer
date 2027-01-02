@@ -1,6 +1,6 @@
 // 파일 용도: 운영 문서에 공유 라이브 세션을 직접 올리고 운영 범위에만 사진·녹화 표시를 연결한다.
 import {useEffect,useMemo,useState} from 'react';
-import {createRoot} from 'react-dom/client';
+import {mountLiveScreen} from './client-live/live-access';
 import {useEnglish} from './skip-link';
 import {LiveWorkspace} from './client-live/LiveWorkspace';
 import {safeViewerText,type ClientView} from './client-live/live-types';
@@ -12,7 +12,7 @@ import {opsGet} from './ops-scene-media';
 type Binding = {viewId:string; sourceId:string; enabled:boolean; eventChannel?:string};
 type ViewState = 'loading'|'ready'|'error';
 
-function OpsLive() {
+function OpsLive({read}:{read:typeof fetch}) {
   const en=useEnglish();
   const [views,setViews]=useState<ClientView[]>([]);
   const [bindings,setBindings]=useState<Binding[]>([]);
@@ -26,7 +26,7 @@ function OpsLive() {
     async function load() {
       setPhase('loading');
       try {
-        const response=await opsGet('/client/api/views',signal);
+        const response=await read('/client/api/views',{credentials:'same-origin',cache:'no-store',redirect:'error',signal});
         if (!response.ok) throw Error('live view list');
         const data=await response.json();
         if (!Array.isArray(data.views) || data.views.some((view:ClientView)=>!view || typeof view.viewId!=='string' || !view.viewId)) {
@@ -163,7 +163,7 @@ function OpsLive() {
 
   const feed=events?.cameras===eventCameras ? events : undefined;
   const feedState=bindingState!=='ready' || !eventCameras.length ? bindingState : feed?.state ?? 'loading';
-  return <LiveWorkspace views={views} isPreviewMode embeddedViewId="" ops={{
+  return <LiveWorkspace read={read} views={views} isPreviewMode embeddedViewId="" ops={{
     preview:(viewId)=>'/client/live#'+new URLSearchParams({view:viewId}),
     events:{state:feedState,items:(feed?.items ?? []).map(item=>({...item,photo:item.photo?<SceneThumbnail match={item.photo}/>:null}))},
     recording:(view)=><LiveRecordingStrip key={view.viewId} viewId={view.viewId} bindings={bindings}
@@ -175,5 +175,5 @@ export function mountOpsLive() {
   const host=document.querySelector<HTMLElement>('[data-vms-ops-live]');
   if (!host) return;
   document.body.dataset.vmsReactLive='true';
-  createRoot(host).render(<OpsLive/>);
+  mountLiveScreen(host,read=><OpsLive read={read}/>);
 }

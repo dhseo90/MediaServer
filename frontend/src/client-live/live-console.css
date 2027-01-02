@@ -470,3 +470,27 @@ body.vms-embedded-monitor .live-console-shell .live-workspace-layout[data-dock-s
 body.vms-embedded-monitor .live-console-shell [data-dock-side] > .client-live-primary { grid-area: 1 / 1; container-type: normal; }
 body.vms-embedded-monitor .live-console-shell [data-dock-side] > .client-live-dock { grid-area: 2 / 1; grid-template-rows: auto; }
 body.vms-embedded-monitor .live-console-shell .tile-stage { aspect-ratio: 16 / 9; }
+
+body[data-vms-react-live] .live-login-ended {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 20px;
+  min-height: 100dvh;
+  padding: 16px;
+  text-align: center;
+  background: var(--vms-bg);
+  color: var(--vms-text);
+}
+.live-login-ended h1 {margin: 0;font-size: 1.25rem}
+.live-login-ended button {
+  min-height: 44px;
+  padding: 8px 20px;
+  border: 0;
+  border-radius: 4px;
+  color: var(--vms-accent-text);
+  background: var(--vms-accent);
+  font: inherit;
+  cursor: pointer;
+}
+.live-login-ended button:focus-visible {outline: 2px solid var(--vms-text);outline-offset: 4px}

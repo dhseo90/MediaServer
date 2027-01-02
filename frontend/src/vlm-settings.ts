@@ -72,7 +72,7 @@ function showModels({selected,payload}:Snapshot){
     row.cells[1].querySelector('br')?.remove();
     row.cells[1].querySelector('span')?.remove();
     row.cells[2].textContent=external(model)?t('클라우드','Cloud'):t('이 장비','Local');
-    row.cells[3].textContent=values.length?(external(model)?'':t('추정 ','Estimated '))+values.join(' · '):t('추정값 없음','No estimate');
+    row.cells[3].textContent=values.length?(external(model)?'':t('추정 ','Estimated '))+values.join(external(model)?' ':' · '):t('추정값 없음','No estimate');
     row.cells[4].textContent=button.disabled?(external(model)?t('외부 전송 동의 필요','Transfer consent required'):t('장비 조건 확인','Check device requirements')):'';
   }
   for(const item of payload.disabledOptions??[])reason(item.model||t('로컬 모델','Local model'),choiceText(item.disabledReason));

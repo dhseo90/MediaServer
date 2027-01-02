@@ -18,7 +18,18 @@ export async function checkViewer(browser,handle,isolate){
     const names=['중앙 현관','지하 주차장','서문 보행로','물류 출입구'];
     let count=4,mode='many';
     const views=()=>Array.from({length:count},(_,i)=>({...source,viewId:'cam-'+i,displayName:names[i]||'동쪽 통로 '+(i+1)}));
-    const geometry=async()=>{
+    const headings=new Map();
+    const geometry=async lang=>{
+      const page=new URL(p.url()).pathname;
+      const width=p.viewportSize().width;
+      const title=p.locator('.viewer-top h2');
+      const start=await title.evaluate(n=>n.getBoundingClientRect().left);
+      const key=lang+' '+width;
+      if(page==='/client/dashboard')headings.set(key,start);
+      else if(page==='/client/events'){
+        const left=headings.get(key);
+        check('same heading '+key+' '+left+'/'+start,Math.abs(left-start)<1);
+      }
       const layout=await p.evaluate(()=>{
         const main=document.querySelector('#vms-main-content').getBoundingClientRect();
         const node=document.querySelector('#views .viewer-history>p,#views .camera-row,#views .event-row');
@@ -47,7 +58,7 @@ export async function checkViewer(browser,handle,isolate){
         await frames(p,'native-event-detail');
       }
     };
-    if(process.env.W9_OUTPUT)await actual();
+    await actual();
     await p.route(base+root+'**',async route=>{
       const path=new URL(route.request().url()).pathname;
       if(mode==='denied')return route.fulfill({status:403,json:{error:'private-marker'}});

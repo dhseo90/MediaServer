@@ -19,7 +19,9 @@ export async function checkVlm(browser,handle,isolate){
   p.on('request',r=>{if(r.method()!=='GET')writes.push(r.method()+' '+new URL(r.url()).pathname);});
   const framesOf=async(name,anchor)=>{
     await frames(p,name,async(lang)=>{
-      publicVlm(await p.locator('body').innerText());
+      const text=await p.locator('body').innerText();
+      publicVlm(text);
+      assert(!/\.\s*·/.test(text),'redundant separator after sentence');
       assert((await p.locator('header.app-chrome').boundingBox()).height<=60,'one header line');
       if(anchor)await p.locator(anchor).evaluate(n=>n.scrollIntoView({block:'center'}));
       else await p.evaluate(()=>window.scrollTo(0,0));

@@ -68,7 +68,8 @@ body.client-shell #vms-main-content.viewer-workspace {
 body.client-shell #console-toolbar-host .viewer-top {
   display:flex;align-items:center;justify-content:flex-end;gap:8px;font-size:.85rem;padding-inline:4px;
   h2 {margin:0;font-size:1rem;white-space:nowrap}
-  span {color:var(--vms-text-muted);margin-inline-end:auto}
+  span {color:var(--vms-text-muted)}
+  h2:not(:has(+ span)), span {margin-inline-end:auto}
   a {color:var(--vms-text);text-decoration:none}
   button {min-height:32px;padding:5px 9px;white-space:nowrap}
 }

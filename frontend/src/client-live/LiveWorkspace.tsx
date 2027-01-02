@@ -1,7 +1,7 @@
 // 파일 용도: 클라이언트 라이브 관제 화면의 전체 레이아웃, 카메라 트리, 비디오 월, 이벤트 도크와 수명을 소유한다.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { createRoot } from 'react-dom/client';
+import { mountLiveScreen } from './live-access';
 import { eventLabel } from '../event-names';
 import { useEnglish } from '../skip-link';
 import {
@@ -113,11 +113,13 @@ function gridOptionLabel(count: number, en: boolean): string {
 }
 
 export function LiveWorkspace({
+  read,
   views,
   isPreviewMode,
   embeddedViewId,
   ops,
 }: {
+  read: typeof fetch;
   views: ClientView[];
   isPreviewMode: boolean;
   embeddedViewId: string;
@@ -341,9 +343,13 @@ export function LiveWorkspace({
     };
   }, []);
 
+  // 영상 DOM을 분리하기 전에 스트림·트랙을 끊고, 진행 중인 생성 응답도 무효화한다.
+  useLayoutEffect(() => () => { void controller.leaveLivePage(); }, [controller]);
+
   // 선택 채널의 이벤트와 대시보드를 격리된 폴러로 조회한다.
   useEffect(() => {
     const poller = createChannelDataPoller({
+      fetchImpl: read,
       minMetadataRefreshMs: 2500,
       onState: snapshot => {
         if (!snapshot.payload || snapshot.dashboardDenied || snapshot.eventsHidden) {
@@ -1348,9 +1354,9 @@ export function mountClientLive() {
   if (embeddedViewId && views.some(v => v.viewId === embeddedViewId)) {
     document.body.classList.add('vms-embedded-monitor');
   }
-  const root = createRoot(detail);
-  root.render(
+  mountLiveScreen(detail, read =>
     <LiveWorkspace
+      read={read}
       views={views}
       isPreviewMode={isPreviewMode}
       embeddedViewId={views.some(v => v.viewId === embeddedViewId) ? embeddedViewId : ''}
