@@ -25,8 +25,7 @@ body.ops-shell .ops-channels-workspace .manage-tools #camera-search {flex:1}
 #channel-steps p {margin:6px 0}
 #channel-steps [data-state=partial],#channel-steps [data-state=unknown] {border-left:2px solid var(--color-warning);padding-left:10px}
 #camera-technical > section,.ops-channels-audit-panel {padding:16px;border:0;box-shadow:none;background:transparent}
-#camera-technical .metric-grid {display:flex;flex-wrap:wrap;gap:16px}
-#camera-technical .metric-card {display:flex;gap:6px;padding:0;border:none;background:transparent}
+#channel-detail-panel > .manage-fields,.ops-channels-audit-panel {padding-inline:var(--manage-inset)}
 @media(max-width:500px){
   .ops-channels-list-panel .manage-table td:nth-child(4){grid-area:1/2}
   .ops-channels-list-panel .manage-table td:first-child{grid-column:1}

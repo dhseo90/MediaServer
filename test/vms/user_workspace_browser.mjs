@@ -170,6 +170,16 @@ export async function checkUserWorkspace(browser,{runtime},isolate){
     await page.locator('#user-no-match').waitFor();
     await photograph(page,'empty');
     await task('requests').click();
+    const titleInsets=async key=>{
+      const insets=[];
+      for(const width of [390,1440]){
+        await page.setViewportSize({width,height:width===390?844:900});
+        insets.push(await panel(key).evaluate(section=>Math.round(
+          section.querySelector('h2').getBoundingClientRect().top-section.getBoundingClientRect().top)));
+      }
+      return insets;
+    };
+    const requestInsets=await titleInsets('requests');
     await photograph(page,'requests');
     await choice.selectOption('9002');
     const issued=page.waitForResponse(r=>r.url().endsWith('/approve') && r.request().method()==='POST');
@@ -192,6 +202,9 @@ export async function checkUserWorkspace(browser,{runtime},isolate){
     assert.equal(await issueForm.locator('[name=viewId] option[value="9002"]').textContent(),'중앙 공원');
     assert.equal(await issueForm.locator('[name=ttlSeconds]').inputValue(),'86400');
     await photograph(page,'invites');
+    const inviteInsets=await titleInsets('invites');
+    console.log('title insets',requestInsets,inviteInsets);
+    await check('invitation title inset',inviteInsets.every((v,i)=>v>=12&&Math.abs(v-requestInsets[i])<=1));
     await issueForm.locator('[name=username]').fill('east.desk');
     await issueForm.locator('[name=viewId]').selectOption('9002');
     await issueForm.locator('[name=ttlSeconds]').selectOption('custom');
@@ -208,6 +221,20 @@ export async function checkUserWorkspace(browser,{runtime},isolate){
     assert(await panel('audit').isVisible());
     assert.equal(await page.locator('#invite-create-output').textContent(),'');
     await photograph(page,'audit');
+    const history=await page.locator('#user-audit-list').innerText();
+    await check('audit actor role',history.includes('작업자 admin · 관리자'));
+    await check('readable audit fields',!/inviteId|scopesCount|failedLoginCount|Changed|invite-create|user:|invite:|request:/.test(history));
+    const fields=await page.locator('#user-audit-list').evaluate(async list=>{
+      const sample=document.createElement('div');
+      sample.className='audit-entry-meta';
+      sample.innerHTML='<span>Changed inviteId, scopesCount, failedLoginCount, newField_8</span>';
+      list.append(sample);
+      await new Promise(done=>requestAnimationFrame(done));
+      const text=sample.innerText;
+      sample.remove();
+      return text;
+    });
+    await check('known and unknown audit fields',fields==='변경 초대 번호, 권한 수, 로그인 실패 횟수, newField_8');
     await photographAudit(page);
     const data=await accounts();
     assert(!/tokenHash|passwordHash|sessionId|passwordHistory/i.test(JSON.stringify(data)));

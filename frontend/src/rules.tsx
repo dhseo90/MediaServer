@@ -6,7 +6,7 @@ import { videoFrame } from './rule-frame';
 import './rules.css';
 
 const messages = {
-  idle: ['변경할 내용을 확인한 뒤 저장하세요.', 'Review your changes before saving.'],
+  idle: ['', ''],
   saving: ['설정을 저장하고 있습니다.', 'Saving settings…'],
   linking: ['설정 저장 완료. 채널 연결을 확인하고 있습니다.', 'Settings saved. Checking the channel link…'],
   checking: ['저장된 내용을 다시 읽고 있습니다.', 'Reading back the saved settings…'],
@@ -39,6 +39,7 @@ function Progress({ host }: { host: HTMLElement }) {
     sync();
     return () => host.removeEventListener('rule-progress', sync);
   }, [host]);
+  if (stage === 'idle') return <div data-rule-save-progress="" data-state="idle" hidden />;
   return <div data-rule-save-progress="" data-state={stage}>
     <span role="status">{messages[stage][en ? 1 : 0]}</span>
     {detail && <span role="alert">{explanation(detail, en)}</span>}

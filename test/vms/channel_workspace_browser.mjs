@@ -1,4 +1,5 @@
 // 파일 용도: 카메라 상세 전환, 미리보기 반환과 부분 저장의 실제 요청 순서를 확인한다.
+import {channelNotice,metricPairs} from './management_display_browser.mjs';
 import assert from 'node:assert/strict';
 import {roleContext,observeLocalMedia,eventually,resources,released} from './live_browser.mjs';
 import {readableRow} from './channels_browser.mjs';
@@ -245,22 +246,33 @@ export async function checkChannelWorkspace(browser,{runtime},isolate,port){
       for(const [kind,count] of [['sources',1],['views',2]])
         assert.equal(calls.filter(c=>c==='PUT /ops/api/'+kind+'/'+id).length,count);
     });
+    await check('saved detail spacing',()=>channelNotice(page,'edit'));
     await page.locator('#channel-close').click();
+    await check('saved list spacing',()=>channelNotice(page,'list'));
+    await photograph(page,'saved-list');
     await eventually(async()=>(await resources(context.request,base)).peers===0,'preview still active');
     await page.locator('#camera-search').fill('없는 카메라');
     await photograph(page,'empty');
     await page.locator('#camera-search').fill('');
     await page.locator('#channel-diagnostics').click();
+    await check('diagnostic spacing',()=>channelNotice(page,'diagnostic'));
     await photograph(page,'diagnostic');
     await page.locator('#camera-diagnostic-picker').selectOption('7');
     await page.locator('#camera-technical summary').click();
     await page.locator('#source-field-bridge-gate-list article').first().waitFor();
+    await check('diagnostic metric pairing',()=>metricPairs(page,true));
     await photograph(page,'diagnostic-technical');
     assert.equal(await page.locator('#camera-technical > section:visible').count(),1);
     await page.locator('#channel-diagnostics').click();
     await page.locator('#channel-audit').click();
     await page.locator('#channel-audit-list [data-audit-apply]').waitFor();
+    await check('audit spacing',()=>channelNotice(page,'audit'));
     await photograph(page,'audit');
+    await check('audit channel label',async()=>{
+      const history=await page.locator('#channel-audit-list .audit-entry').first().innerText();
+      assert.doesNotMatch(history,/channel:9002|Changed/);
+      assert.match(history,/채널 9002/);
+    });
     await photographAudit(page);
     await page.locator('#channel-audit').click();
     await row(9001).click();

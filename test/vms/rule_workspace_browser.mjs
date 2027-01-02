@@ -1,4 +1,5 @@
 // 파일 용도: 실제 카메라와 연결한 룰 두 개로 공유 영향, 좌표, 초안 이동과 저장 보호를 확인한다.
+import {metricPairs,measureGeometry,dragPoint,closeHandles} from './management_display_browser.mjs';
 import assert from 'node:assert/strict';
 import {observeLocalMedia,roleContext,eventually,released,resources} from './live_browser.mjs';
 import {photograph,photographAudit,photographDisclosure,verifyRevertedEdit} from './management_browser.mjs';
@@ -85,6 +86,11 @@ export async function checkRuleWorkspace(browser,{runtime},isolate,port){
       assert.deepEqual(operator.blocked,[]);
       console.log('late offer released before operator logout');
     }finally{releaseOffer.resolve();await operator.context.close();}
+    const layoutIssues=[];
+    const display=async(label,fn)=>{
+      try{await fn();console.log(label,'PASS');}
+      catch(e){layoutIssues.push(label);console.error(label,e.message.split('\n')[0]);}
+    };
     const row=(id,kind='va')=>page.locator('[data-ops-rule-action="view-'+kind+'"][data-ops-rule-id="'+id+'"]');
     const go=async suffix=>{await page.goto(url+suffix);await row(7101).waitFor({state:'attached'});};
     const edit=async()=>{
@@ -142,9 +148,19 @@ export async function checkRuleWorkspace(browser,{runtime},isolate,port){
           assert(!covered,key+' '+width+' '+covered);
         }
         await photograph(page,key);
-        if(key==='checks')await photographDisclosure(page,'.rule-ready','checks-ready');
+        if(key==='checks'){
+          await photographDisclosure(page,'.rule-ready','checks-ready');
+          await page.locator('.rule-ready > summary').click();
+          await display('check metrics',()=>metricPairs(page,false));
+          await page.locator('.rule-ready > summary').click();
+        }
         if(key==='audit')await photographAudit(page);
         if(key==='drafts'){
+          await display('Korean targets',async()=>{
+            assert.equal(await page.locator('#opsScenarioBuilderClasses').inputValue(),'사람, 차량');
+            const payload=JSON.parse(await page.locator('#opsScenarioBuilderDraft').textContent());
+            assert.deepEqual(payload.analysis.classes,['person','vehicle']);
+          });
           await photographDisclosure(page,'.scenario-builder-draft-details','drafts-technical');
           for(const kind of ['vlm','event','approval']){
             await box.locator(':scope > select').selectOption(kind);
@@ -260,6 +276,18 @@ export async function checkRuleWorkspace(browser,{runtime},isolate,port){
     await page.waitForFunction(()=>document.getElementById('opsVaRulePreviewVideo').videoWidth>0);
     assert.equal(await page.locator('[id^=opsVaRulePreview][id$=Btn]:visible').count(),1);
     await photograph(page,'detail');
+    await display('right aligned tools',async()=>{
+      const gap=await page.evaluate(()=>document.querySelector('#opsRulesRefresh').getBoundingClientRect().left-
+        document.querySelector('.rule-tools').getBoundingClientRect().right);
+      assert(gap>=0&&gap<=14,'tools gap '+gap);
+    });
+    await display('idle takes no space',async()=>{
+      assert.equal(await page.locator('#opsRuleSaveProgress').evaluate(el=>el.offsetHeight),0);
+    });
+    await display('polygon point size',()=>measureGeometry(page,'polygon'));
+    await display('nearest point',()=>closeHandles(page));
+    const dragged=await dragPoint(page,[.3,.46],[.25,.43]);
+    assert.deepEqual(dragged,[{x:.25,y:.43},{x:.74,y:.42},{x:.93,y:.89},{x:.17,y:.91}]);
     await edit();
     await page.waitForFunction(()=>document.getElementById('opsVaRulePreviewVideo').videoWidth>0);
     assert(await video.evaluate(v=>v.videoWidth>0));
@@ -268,6 +296,9 @@ export async function checkRuleWorkspace(browser,{runtime},isolate,port){
     await page.locator('[data-rule-save-progress][data-state="complete"]').waitFor();
     const persisted=await (await context.request.get(base+'/ops/api/rules/catalog')).json();
     assert.equal(persisted.vaRules.find(r=>r.id==='7101').event.minDurationMs,1000);
+    assert.deepEqual(persisted.vaRules.find(r=>r.id==='7101').event.region.points,dragged);
+    console.log('390px drag persisted, other points unchanged');
+    await page.setViewportSize({width:1440,height:900});
     await page.locator('#rule-condition').selectOption('presence');
     await page.locator('#rule-duration').fill('3.5');
     await name.fill('정문 횡단보도 진입');
@@ -310,7 +341,7 @@ export async function checkRuleWorkspace(browser,{runtime},isolate,port){
     await go('');
     await row(7101).click();
     await edit();
-    await name.fill('연결 중인 룰');
+    await name.fill('정문 횡단보도 통과');
     await page.locator('#rule-duration').fill('4.5');
     const beforeChild=writes.slice();
     await page.locator('[data-new-reference="Profile"]').click();
@@ -320,7 +351,7 @@ export async function checkRuleWorkspace(browser,{runtime},isolate,port){
     await page.locator('#opsProfileFpsInput').fill('9');
     await save.click();
     await name.waitFor();
-    assert.equal(await name.inputValue(),'연결 중인 룰');
+    assert.equal(await name.inputValue(),'정문 횡단보도 통과');
     assert.equal(await page.locator('#rule-duration').inputValue(),'4.5');
     assert.equal(await page.locator('#opsVaRuleProfileSelect').inputValue(),profileId);
     assert.equal((await catalog()).vaRules.find(r=>r.id==='7101').name,'정문 보행자 접근');
@@ -330,6 +361,9 @@ export async function checkRuleWorkspace(browser,{runtime},isolate,port){
     assert.equal(await page.locator('#opsVaRuleGeometryPointCountText').innerText(),'2/2');
     await page.locator('#opsVaRuleGeometryDefaultBtn').click();
     assert.equal(await page.locator('#opsVaRuleGeometryPointCountText').innerText(),'2/2');
+    await page.waitForFunction(()=>document.querySelector('#opsVaRulePreviewVideo').videoWidth>0);
+    await photograph(page,'line');
+    await display('line point and arrow size',()=>measureGeometry(page,'line'));
     await save.click();
     await page.locator('[data-rule-save-progress][data-state="complete"]').waitFor();
     const line=(await catalog()).vaRules.find(r=>r.id==='7101');
@@ -341,6 +375,7 @@ export async function checkRuleWorkspace(browser,{runtime},isolate,port){
     const direction=page.locator('#rule-direction');
     assert.equal(await direction.locator('option[value="any"]').count(),0);
     await direction.selectOption('reverse');
+    await display('reverse arrow',()=>measureGeometry(page,'line','reverse'));
     await save.click();
     await page.locator('[data-rule-save-progress][data-state="complete"]').waitFor();
     const wrong=(await catalog()).vaRules.find(r=>r.id==='7101');
@@ -355,6 +390,7 @@ export async function checkRuleWorkspace(browser,{runtime},isolate,port){
     await row(7101).click();
     await edit();
     await direction.selectOption('forward');
+    await display('forward arrow',()=>measureGeometry(page,'line','forward'));
     await save.click();
     await page.locator('[data-rule-save-progress][data-state="complete"]').waitFor();
     const edited=(await catalog()).vaRules.find(r=>r.id==='7101');
@@ -389,6 +425,7 @@ export async function checkRuleWorkspace(browser,{runtime},isolate,port){
     await eventually(async()=>(await resources(context.request,base)).peers===0,'revoked rule preview still active');
     console.log('read-only, revoked account and media released');
     assert.deepEqual(failures,[]);
+    assert.deepEqual(layoutIssues,[]);
     assert.deepEqual(blocked,[]);
   }finally{await context.close();}
 }

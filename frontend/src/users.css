@@ -10,7 +10,7 @@
 #vms-main-content .users-jumps button[aria-pressed=true] {border-color:var(--vms-accent);color:var(--vms-text)}
 .users-jumps [data-state=error] span,.users-recovery {color:var(--color-danger)}
 .users-jumps button span {font-size:.78rem}
-.ops-users-access-workspace .status:not(:empty),.users-recovery {display:block;padding:9px 16px}
+.ops-users-access-grid .status:not(:empty),.users-recovery {display:block;padding:9px 16px}
 .ops-users-access-workspace .users-policy {padding:12px}
 #accounts-split:not([data-detail]) {grid-template-columns:minmax(0,1fr)}
 #accounts-split .user-directory {grid-column:1}
@@ -51,6 +51,7 @@
   padding:14px 16px;min-width:0;max-width:100%;background:none;border-radius:0;border:0
 }
 .ops-users-access-grid .toolbar {display:flex;flex-wrap:wrap;justify-content:space-between}
+#vms-main-content .ops-users-invite-panel > .toolbar {padding-block:10px}
 .ops-users-access-grid .toolbar h2 {font-size:1rem;margin:0}
 .ops-users-access-grid .table-wrap {max-width:100%;overflow:auto;border:0;border-radius:0}
 .ops-users-access-grid .manage-table :is(td,th) {overflow-wrap:anywhere;white-space:normal}

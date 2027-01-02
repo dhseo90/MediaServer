@@ -75,6 +75,13 @@ export async function seed(request, base, sourceId = "9611", viewId = "9612",fil
 
 async function status(page,state) {
   const notice = page.locator('[data-rule-save-progress][data-state="' + state + '"]');
+  if(state==='idle'){
+    await notice.waitFor({state:'attached'});
+    assert(await notice.isHidden());
+    assert.equal((await notice.textContent()).trim(),'');
+    assert.equal(await page.locator('#opsRuleSaveProgress').evaluate(node=>node.offsetHeight),0);
+    return '';
+  }
   await notice.waitFor();
   const message = (await notice.innerText()).trim();
   assert(message);
@@ -136,6 +143,12 @@ async function templates(page,save,dir) {
   assert.deepEqual(writes,[]);
   await fps.fill('7');
   await status(page,'idle');
+  const idle=page.locator('[data-rule-save-progress][data-state="idle"]');
+  await idle.evaluate(node=>{node.textContent='변경할 내용을 확인한 뒤 저장하세요';});
+  try{
+    await assert.rejects(status(page,'idle'),{code:'ERR_ASSERTION',actual:'변경할 내용을 확인한 뒤 저장하세요',expected:''});
+    console.log('idle reader rejected stale advice');
+  }finally{await idle.evaluate(node=>{node.textContent='';});}
   assert(!await page.locator('[data-rule-save-progress] [role=alert]').count());
   const narrow = await visibleControl(save);
   assert.equal(narrow.label,'저장');

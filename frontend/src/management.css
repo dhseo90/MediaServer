@@ -1,15 +1,33 @@
 /* 파일 용도: 운영 편집 화면에서 제목과 목록, 상세를 구분선으로 나눈다. */
 .product-page:has(> .management) {width:100%;max-width:none;padding-block:0}
 body.ops-shell .product-page > #vms-main-content.management {
+  --manage-inset:16px;
   display:block;width:100%;max-width:none;min-width:0;border:0;padding:0;margin:0;
   background:var(--vms-bg);border-radius:0;overflow-wrap:anywhere;font-size:.875rem;
 }
 #vms-main-content.management [hidden] {display:none!important}
+#vms-main-content.management > :is(#status,#opsRulesStatus) {
+  display:block;margin:0;padding:9px var(--manage-inset);min-height:0;line-height:1.45;font-weight:500
+}
+#vms-main-content.management > :is(#status,#opsRulesStatus):empty {display:none}
+
+/* 지표별로 줄을 바꿔도 이름과 값은 같은 열에 둔다. */
+#vms-main-content.management :is(#camera-technical .metric-grid,.rule-tools .rules-metrics-grid) {
+  display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px 22px
+}
+#vms-main-content.management :is(#camera-technical,.rule-tools) .metric-card {
+  display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-height:0;min-width:0;
+  max-width:min(18ch,100%);padding:0;border:none;box-shadow:none;background:none;overflow-wrap:anywhere
+}
+#vms-main-content.management :is(#camera-technical,.rule-tools) .metric-card span {font-weight:500;line-height:1.4}
+#vms-main-content.management :is(#camera-technical,.rule-tools) .metric-card strong {
+  font-size:1.35rem;line-height:1.15;font-weight:600;font-variant-numeric:tabular-nums
+}
 .management .manage-bar,.management .manage-tools,.management .manage-actions {
   display:flex;align-items:center;gap:10px;flex-wrap:wrap;
 }
 .management .manage-bar,.management .manage-tools {
-  padding:9px 16px;border-bottom:1px solid var(--vms-border);min-height:52px;
+  padding:9px var(--manage-inset);border-bottom:1px solid var(--vms-border);min-height:52px;
 }
 .management .manage-bar h2 {font-size:1rem;line-height:1.4;margin:0;white-space:nowrap}
 .management .manage-count,.management small {font-size:.8rem;color:var(--vms-text-muted)}
@@ -56,11 +74,12 @@ body.ops-shell .management .manage-table td button:not(.danger,.button-primary) 
   .management .manage-split > :only-child,.management .manage-split > :has(+.manage-detail[hidden]) {grid-column:1/-1}
 }
 @media(max-width:900px){
+  body.ops-shell .product-page > #vms-main-content.management {--manage-inset:10px}
   .management .manage-split {display:block}
   .management .manage-split > .manage-detail {border-left:0}
   .management .manage-split[data-detail] > :first-child,.management .manage-split:not([data-detail]) > .manage-detail {display:none}
   .management .mobile-back {display:inline-flex}
-  .management .manage-bar,.management .manage-tools {gap:6px;padding:8px 10px}
+  .management .manage-bar,.management .manage-tools {gap:6px;padding:8px var(--manage-inset)}
   body.ops-shell .management .manage-bar button {font-size:.8rem;padding:5px 7px}
   .management .manage-table :is(td,th) {padding:10px}
 }

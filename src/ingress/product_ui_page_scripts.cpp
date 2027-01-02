@@ -7151,7 +7151,8 @@ void AppendOpsShellScript(std::ostringstream& out,
           || String(presetSelect?.value || '').trim() === 'custom'
           ? String(presetSelect?.value || 'default').trim()
           : 'default';
-        const raw = opsRulesSplitList(classesInput?.value || '');
+        const raw = opsRulesSplitList(classesInput?.value || '')
+          .map(value => value === '사람' ? 'person' : value === '차량' ? 'vehicle' : value);
         const choices = opsRulesCategoryItems().map(item => String(item.value));
         const valid = raw.length > 0 && raw.every(value => choices.includes(value) || (value === '*' && raw.length === 1));
         const classes = valid ? opsRulesNormalizeCategories(raw) : [];
@@ -8391,7 +8392,7 @@ void AppendOpsShellScript(std::ostringstream& out,
       }
       function opsRulesGeometryArrowSvg(startX, startY, endX, endY) {
         const angle = Math.atan2(endY - startY, endX - startX);
-        const size = 1.7;
+        const size = 8;
         const leftX = endX - Math.cos(angle - Math.PI / 7) * size;
         const leftY = endY - Math.sin(angle - Math.PI / 7) * size;
         const rightX = endX - Math.cos(angle + Math.PI / 7) * size;
@@ -8399,14 +8400,14 @@ void AppendOpsShellScript(std::ostringstream& out,
         return `<line class="ops-geometry-direction" x1="${opsRulesSvgNumber(startX)}" y1="${opsRulesSvgNumber(startY)}" x2="${opsRulesSvgNumber(endX)}" y2="${opsRulesSvgNumber(endY)}"></line>
           <path class="ops-geometry-direction-head" d="M ${opsRulesSvgNumber(endX)} ${opsRulesSvgNumber(endY)} L ${opsRulesSvgNumber(leftX)} ${opsRulesSvgNumber(leftY)} L ${opsRulesSvgNumber(rightX)} ${opsRulesSvgNumber(rightY)} Z"></path>`;
       }
-      function opsRulesGeometryDirectionSvg(points = []) {
+      function opsRulesGeometryDirectionSvg(points, width, height) {
         if (!opsRulesGeometryIsLineMode() || points.length < 2) return '';
         const start = points[0];
         const end = points[1];
-        const x1 = start.x * OPS_RULES_GEOMETRY_VIEWBOX_WIDTH;
-        const y1 = start.y * OPS_RULES_GEOMETRY_VIEWBOX_HEIGHT;
-        const x2 = end.x * OPS_RULES_GEOMETRY_VIEWBOX_WIDTH;
-        const y2 = end.y * OPS_RULES_GEOMETRY_VIEWBOX_HEIGHT;
+        const x1 = start.x * width;
+        const y1 = start.y * height;
+        const x2 = end.x * width;
+        const y2 = end.y * height;
         const dx = x2 - x1;
         const dy = y2 - y1;
         const length = Math.hypot(dx, dy);
@@ -8415,20 +8416,19 @@ void AppendOpsShellScript(std::ostringstream& out,
         const normalY = dx / length;
         const centerX = (x1 + x2) / 2;
         const centerY = (y1 + y2) / 2;
-        const arrowLength = Math.max(4.8, Math.min(8.5, length * 0.18));
-        const drawOne = (multiplier, label) => {
+        const arrowLength = 30;
+        const drawOne = multiplier => {
           const startArrowX = centerX - normalX * multiplier * arrowLength * 0.38;
           const startArrowY = centerY - normalY * multiplier * arrowLength * 0.38;
           const endArrowX = centerX + normalX * multiplier * arrowLength * 0.66;
           const endArrowY = centerY + normalY * multiplier * arrowLength * 0.66;
           return `<g class="ops-geometry-direction-group">
             ${opsRulesGeometryArrowSvg(startArrowX, startArrowY, endArrowX, endArrowY)}
-            ${opsRulesGeometryBadgeSvg(endArrowX + normalX * multiplier * 1.4, endArrowY + normalY * multiplier * 1.4 - 1.8, label)}
           </g>`;
         };
         const direction = opsRulesCurrentLineDirection();
-        if (direction === 'forward') return drawOne(1, '정방향');
-        if (direction === 'reverse') return drawOne(-1, '역방향');
+        if (direction === 'forward') return drawOne(1);
+        if (direction === 'reverse') return drawOne(-1);
         const firstStartX = centerX - normalX * arrowLength * 0.62;
         const firstStartY = centerY - normalY * arrowLength * 0.62;
         const firstEndX = centerX + normalX * arrowLength * 0.62;
@@ -8436,7 +8436,6 @@ void AppendOpsShellScript(std::ostringstream& out,
         return `<g class="ops-geometry-direction-group">
           ${opsRulesGeometryArrowSvg(firstStartX, firstStartY, firstEndX, firstEndY)}
           ${opsRulesGeometryArrowSvg(firstEndX, firstEndY, firstStartX, firstStartY)}
-          ${opsRulesGeometryBadgeSvg(centerX + normalX * 2.1, centerY + normalY * 2.1 - 1.8, '양방향')}
         </g>`;
       }
       function opsRulesGeometryStatusText(points = []) {
@@ -8470,6 +8469,30 @@ void AppendOpsShellScript(std::ostringstream& out,
         if (deleteBtn) deleteBtn.disabled = !editable || points.length === 0;
         if (clearBtn) clearBtn.disabled = !editable || points.length === 0;
       }
+      function opsRulesHandleRadius({width, height}) {
+        // 기존 투명 원의 반지름 2.8과 테두리 절반을 포함한 범위, 최소 16px을 유지한다.
+        const scale = Math.max(width / OPS_RULES_GEOMETRY_VIEWBOX_WIDTH, height / OPS_RULES_GEOMETRY_VIEWBOX_HEIGHT);
+        return Math.max(OPS_RULES_GEOMETRY_HIT_RADIUS_PX, 3.3 * scale);
+      }
+      // 좌표는 정규화된 원본에 두고 조작점과 방향 표시만 화면 픽셀로 그린다.
+      function opsRulesDrawGeometryControls(svg, points) {
+        const layer = svg.querySelector('.ops-geometry-controls');
+        const {width, height} = svg.getBoundingClientRect();
+        if (!layer || !width || !height) return;
+        layer.setAttribute('transform', `scale(${OPS_RULES_GEOMETRY_VIEWBOX_WIDTH / width} ${OPS_RULES_GEOMETRY_VIEWBOX_HEIGHT / height})`);
+        const radius = opsRulesHandleRadius({width, height});
+        const dots = points.map((point, index) => {
+          const x = opsRulesSvgNumber(point.x * width);
+          const y = opsRulesSvgNumber(point.y * height);
+          const activeClass = index === opsVaGeometryDragIndex ? ' is-active' : '';
+          return `<g class="ops-geometry-point${activeClass}" data-index="${index}">
+            <circle class="ops-geometry-touch-target" cx="${x}" cy="${y}" r="${radius}"></circle>
+            <circle cx="${x}" cy="${y}" r="7"></circle>
+            <text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central">${index + 1}</text>
+          </g>`;
+        }).join('');
+        layer.innerHTML = opsRulesGeometryDirectionSvg(points, width, height) + dots;
+      }
       function opsRulesRenderVaGeometryPreview() {
         const svg = document.getElementById('opsVaRuleGeometryPreview');
         const input = document.getElementById('opsVaRuleGeometryPointsInput');
@@ -8487,27 +8510,18 @@ void AppendOpsShellScript(std::ostringstream& out,
           .join('');
         let shape = '';
         if (points.length >= 2 && status.kind === '라인') {
-          shape = `<polyline class="ops-geometry-line" points="${escapeHtml(pointList)}"></polyline>${opsRulesGeometryDirectionSvg(points)}`;
+          shape = `<polyline class="ops-geometry-line" points="${escapeHtml(pointList)}"></polyline>`;
         } else if (points.length >= 3) {
           shape = `<polygon class="ops-geometry-polygon" points="${escapeHtml(pointList)}"></polygon>`;
         } else if (points.length >= 2) {
           shape = `<polyline class="ops-geometry-incomplete" points="${escapeHtml(pointList)}"></polyline>`;
         }
-        const dots = points.map((point, index) => {
-          const x = opsRulesGeometrySvgX(point);
-          const y = opsRulesGeometrySvgY(point);
-          const activeClass = index === opsVaGeometryDragIndex ? ' is-active' : '';
-          return `<g class="ops-geometry-point${activeClass}" data-index="${index}">
-            <circle class="ops-geometry-touch-target" cx="${x}" cy="${y}" r="2.8"></circle>
-            <circle cx="${x}" cy="${y}" r="0.95"></circle>
-            <text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central">${index + 1}</text>
-          </g>`;
-        }).join('');
         const header = [
           opsRulesGeometryBadgeSvg(2, 3, `${status.kind} ${points.length}/${status.maxPoints}`),
           status.kind === '라인' ? opsRulesGeometryBadgeSvg(2, 12, `방향 ${status.direction}`) : ''
         ].join('');
-        svg.innerHTML = `<rect class="ops-geometry-frame-dim" x="0" y="0" width="${OPS_RULES_GEOMETRY_VIEWBOX_WIDTH}" height="${OPS_RULES_GEOMETRY_VIEWBOX_HEIGHT}"></rect>${grid}${shape}${dots}${header}`;
+        svg.innerHTML = `<rect class="ops-geometry-frame-dim" x="0" y="0" width="${OPS_RULES_GEOMETRY_VIEWBOX_WIDTH}" height="${OPS_RULES_GEOMETRY_VIEWBOX_HEIGHT}"></rect>${grid}${shape}<g class="ops-geometry-controls"></g>${header}`;
+        opsRulesDrawGeometryControls(svg, points);
         if (summary) {
           summary.textContent = points.length === 0
             ? '영상 위를 눌러 점을 추가합니다. 기존 점은 드래그해서 옮깁니다.'
@@ -8531,15 +8545,14 @@ void AppendOpsShellScript(std::ostringstream& out,
           y: Number(((event.clientY - rect.top) / rect.height).toFixed(2))
         });
       }
-      function opsRulesGeometryHitTestPoint(points = [], point = null) {
-        const svg = document.getElementById('opsVaRuleGeometryPreview');
-        if (!svg || !point) return -1;
-        const rect = svg.getBoundingClientRect();
+      function opsRulesGeometryHitTestPoint(points, event) {
+        const rect = document.getElementById('opsVaRuleGeometryPreview').getBoundingClientRect();
+        // 겹친 투명 원의 그리기 순서나 저장 시 반올림에 영향을 받지 않도록 원래 포인터 위치를 쓴다.
         let bestIndex = -1;
-        let bestDistance = OPS_RULES_GEOMETRY_HIT_RADIUS_PX;
+        let bestDistance = opsRulesHandleRadius(rect);
         points.forEach((candidate, index) => {
-          const dx = (candidate.x - point.x) * rect.width;
-          const dy = (candidate.y - point.y) * rect.height;
+          const dx = rect.left + candidate.x * rect.width - event.clientX;
+          const dy = rect.top + candidate.y * rect.height - event.clientY;
           const distance = Math.hypot(dx, dy);
           if (distance <= bestDistance) {
             bestDistance = distance;
@@ -8547,14 +8560,6 @@ void AppendOpsShellScript(std::ostringstream& out,
           }
         });
         return bestIndex;
-      }
-      function opsRulesGeometryTargetPointIndex(event) {
-        const target = event?.target;
-        const pointNode = target && typeof target.closest === 'function'
-          ? target.closest('.ops-geometry-point')
-          : null;
-        const index = Number(pointNode?.dataset?.index);
-        return Number.isInteger(index) && index >= 0 ? index : -1;
       }
       function opsRulesAppendGeometryPointFromClick(event) {
         const input = document.getElementById('opsVaRuleGeometryPointsInput');
@@ -8611,8 +8616,7 @@ void AppendOpsShellScript(std::ostringstream& out,
         if (!point) return;
         event.preventDefault();
         const points = opsRulesCurrentGeometryPoints();
-        const targetIndex = opsRulesGeometryTargetPointIndex(event);
-        const hitIndex = points[targetIndex] ? targetIndex : opsRulesGeometryHitTestPoint(points, point);
+        const hitIndex = opsRulesGeometryHitTestPoint(points, event);
         opsVaGeometryDidDrag = false;
         if (hitIndex >= 0) {
           opsRulesPushGeometryUndo(points);
@@ -10674,6 +10678,10 @@ void AppendOpsShellScript(std::ostringstream& out,
           opsRulesUpdateReviewLoop();
         });
         document.getElementById('opsRuleSaveProgress')?.addEventListener('rule-retry', () => triggerOpsRulesSave());
+        if (geometryPreview) {
+          new ResizeObserver(() => opsRulesDrawGeometryControls(geometryPreview, opsRulesCurrentGeometryPoints()))
+            .observe(geometryPreview);
+        }
         geometryPreview?.addEventListener('pointerdown', (event) => opsRulesStartGeometryPointer(event));
         geometryPreview?.addEventListener('mousedown', (event) => opsRulesStartGeometryPointer(event));
         geometryPreview?.addEventListener('pointermove', (event) => opsRulesMoveGeometryPointer(event));

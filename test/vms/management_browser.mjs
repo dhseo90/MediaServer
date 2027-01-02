@@ -43,7 +43,11 @@ export async function photograph(page,name){
       if(panel && await panel.count())assert(await panel.evaluate(b=>b.open),'closed '+name);
       if(output && language==='ko' && (width===1440 || (width===390 && theme==='dark'))){
         assert(!/V390 Acceptance|Manual UI Fulltest/.test(await page.locator('main').innerText()));
-        await page.screenshot({path:output+'/'+name+'-'+width+'-'+theme+'.png',animations:'disabled'});
+        const suffix=name+'-'+width+'-'+theme+'.png';
+        await page.screenshot({path:output+'/'+suffix,animations:'disabled'});
+        const video=page.locator('#opsVaRuleGeometryPreview');
+        if((name==='detail'||name==='line')&&await video.isVisible())
+          await video.screenshot({path:output+'/video-'+suffix,animations:'disabled'});
       }
     }
   }

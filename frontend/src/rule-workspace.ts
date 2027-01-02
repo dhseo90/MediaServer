@@ -462,7 +462,20 @@ export function ruleWorkspace(){
       return true;
     }
   };
+  const classes=get<HTMLInputElement>('opsScenarioBuilderClasses');
+  // 쉼표와 직접 입력한 다른 대상은 보존한다. 입력 중에는 커서 위치를 바꾸지 않는다.
+  const showClasses=()=>{
+    classes.placeholder=label('사람, 차량','person, vehicle');
+    classes.value=classes.value.split(',').map(item=>{
+      const key=item.trim();
+      if(key==='person'||key==='사람')return item.replace(key,label('사람','person'));
+      if(key==='vehicle'||key==='차량')return item.replace(key,label('차량','vehicle'));
+      return item;
+    }).join(',');
+  };
+  classes.addEventListener('blur',showClasses);
   translateManagement(root,()=>{
+    showClasses();
     condition.translate();optionNames();shared();
     word(get('opsVaRuleOverlay'), '감지 상자','Detections');
   });

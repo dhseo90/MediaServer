@@ -24,6 +24,11 @@ type Draft = {
   event: {region: {type:string}};
   scenario: {type:string; presetId:string};
 };
+function targetLabel(value:string,en:boolean) {
+  if(en)return value;
+  return value==='person'?'사람':value==='vehicle'?'차량':value;
+}
+
 function Summary({ host }: {host: HTMLElement}) {
   const en = useEnglish();
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -40,7 +45,7 @@ function Summary({ host }: {host: HTMLElement}) {
   }, [host]);
   if (error) return <p data-scenario-error="" role="alert">{error === 'editing'
     ? (en ? 'Finish or close the open editor before applying a draft.' : '열려 있는 편집을 마치거나 닫은 뒤 초안을 적용하세요.')
-    : (en ? 'Enter supported object classes separated by commas. Choose from ' : '지원하는 대상을 쉼표로 구분해 입력하세요. 선택 가능 항목은 ') + host.dataset.choices}</p>;
+    : (en ? 'Enter supported object classes separated by commas. Choose from ' : '지원하는 대상을 쉼표로 구분해 입력하세요. 선택 가능 항목은 ') + host.dataset.choices?.split(', ').map(v=>targetLabel(v,en)).join(', ')}</p>;
   if (!draft) return null;
   const type=draft.scenario.type;
   const presets:Record<string,[string,string]>={
@@ -53,7 +58,7 @@ function Summary({ host }: {host: HTMLElement}) {
   const values: Record<string, unknown> = {...draft.event,...draft.scenario};
   return <section data-scenario-summary="" aria-label={en ? 'Draft settings' : '초안 설정'}>
     <strong>{eventLabel(type==='intrusion-after-line-crossing'?'linecrossingthenintrusion':type,en)} · {preset}</strong>
-    <p>{draft.analysis.classes.map(v=>!en && v==='person'?'사람':!en && v==='vehicle'?'차량':v).join(', ')} · {draft.event.region.type === 'line'
+    <p>{draft.analysis.classes.map(v=>targetLabel(v,en)).join(', ')} · {draft.event.region.type === 'line'
       ? (en ? 'Line' : '선') : (en ? 'Zone' : '영역')}</p>
     <dl>{Object.entries(fields).map(([key, labels]) => {
       const value = values[key];

@@ -44,19 +44,53 @@ export function managementHeader(){
   size();
   // 원본은 상세와 내려받기에 유지하고, 목록에서는 변경 항목을 번역한다.
   const terms:Record<string,[string,string]>={
-    'invite-create':['초대 발급','Invitation issued'], invited:['초대','Invitation'], username:['계정명','Username'],
+    inviteId:['초대 번호','Invitation ID'], invited:['초대','Invitation'], username:['계정명','Username'],
+    scopesCount:['권한 수','Scope count'],failedLoginCount:['로그인 실패 횟수','Failed login count'],
+    lockedUntil:['잠금 해제 시각','Locked until'],lastFailedLoginAt:['마지막 로그인 실패','Last failed login'],
+    lastLoginAt:['마지막 로그인','Last login'],expiresAt:['만료 시각','Expiry time'],requestId:['요청 번호','Request ID'],
+    channelId:['채널 번호','Channel ID'],sourceId:['입력 번호','Source ID'],profileId:['프로파일 번호','Profile ID'],
+    ruleId:['룰 번호','Rule ID'],createdAt:['생성 시각','Created at'],updatedAt:['수정 시각','Updated at'],
+    analysis:['분석','Analysis'],event:['이벤트','Event'],priority:['우선순위','Priority'],name:['이름','Name'],
+    binding:['연결','Link'],templateStart:['기준 템플릿','Base template'],scenario:['시나리오','Scenario'],
     displayName:['표시 이름','Display name'], role:['권한','Role'], viewId:['채널','Camera'], scopes:['접근 범위','Access'],
     source:['입력','Input'], view:['공개 설정','Visibility'], enabled:['사용 여부','Enabled'],
     mustChangePassword:['비밀번호 변경 요구','Password change required'], status:['상태','Status']
   };
+  const targets:Record<string,[string,string]>={
+    channel:['채널','Channel'],user:['계정','Account'],request:['접근 요청','Access request'],
+    invite:['초대','Invitation'],'va-rule':['룰','Rule'],'event-template':['이벤트 템플릿','Event template'],
+    profile:['프로파일','Profile']
+  };
+  const auditLabel=(raw:string)=>{
+    const target=/^(?:대상|Target) (.+)$/.exec(raw);
+    if(target){
+      const value=target[1], key=value.split(':',1)[0];
+      return value.includes(':')&&Object.hasOwn(targets,key)?
+        label(...targets[key])+' '+value.slice(key.length+1):label('대상 ','Target ')+value;
+    }
+    const actor=/^(?:작업자|Actor) (.+) · (admin|operator|viewer)$/.exec(raw);
+    if(actor){
+      const role=actor[2]==='admin'?label('관리자','Admin'):actor[2]==='operator'?label('운영자','Operator'):label('시청자','Viewer');
+      return label('작업자 ','Actor ')+actor[1]+' · '+role;
+    }
+    const changes=/^(?:변경|Changed) (.+)$/.exec(raw);
+    if(changes){
+      const fields=changes[1].split(/,\s*/).map(key=>Object.hasOwn(terms,key)?label(...terms[key]):key);
+      return label('변경 ','Changed ')+fields.join(', ');
+    }
+    if(/^export masking (적용|applied)$/i.test(raw))return label('민감한 정보 가림','Sensitive data masked');
+    if(/^(사용자|User) invite-create$/.test(raw))return label('사용자 초대 발급','User invitation issued');
+    return raw;
+  };
   const auditLabels=()=>{
-    for(const node of root.querySelectorAll<HTMLElement>('.audit-entry-head strong,.audit-entry-meta span:last-child,.audit-review-flags .chip')){
+    for(const node of root.querySelectorAll<HTMLElement>(
+      '.audit-entry-head strong,.audit-entry-meta span,.audit-review-flags .chip'
+    )){
       const raw=node.dataset.auditText??node.textContent??'';
+      const next=auditLabel(raw);
+      if(next===raw&&!node.dataset.auditText&&!/^(대상|Target|변경|Changed) /.test(raw))continue;
       node.dataset.auditText=raw;
       node.dataset.i18nSkip='';
-      const next=/export masking/i.test(raw)?label('민감한 정보 가림','Sensitive data masked'):
-        raw.replace(/[a-zA-Z-]+/g,term=>Object.hasOwn(terms,term)?label(...terms[term]):term)
-          .replace(/^사용자 /,label('사용자 ','User ')).replace(/^변경 /,label('변경 ','Changed '));
       if(node.textContent!==next)node.textContent=next;
     }
   };
