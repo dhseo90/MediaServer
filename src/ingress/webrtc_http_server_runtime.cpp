@@ -4114,7 +4114,10 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                         ClientViewDashboardJson(
                                             access,
                                             principal_result.principal,
-                                        impl_->analysis_session_reads.Snapshots()));
+                                        impl_->analysis_session_reads.Snapshots(),
+                                            access.source.kind == "webrtc"
+                                                ? impl_->media_sessions.PublishedSourceSnapshots()
+                                                : std::vector<WebRtcMediaApplicationPublishedSourceSnapshot>{}));
                                 }
                                 if (IsClientViewSummaryRoute(subresource) &&
                                     IsClientViewEventsSearchRoute(subresource)) {

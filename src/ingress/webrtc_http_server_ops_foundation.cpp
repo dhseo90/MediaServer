@@ -725,6 +725,14 @@ void ApplyOpsSourceHealthCodec(
     }
 }
 
+// 운영과 시청자 모두 게시가 끝났다는 근거가 있을 때만 끊김으로 표시한다.
+bool IsPublishedSourceUnreachable(
+    const SourceViewApplicationService::SourceRecord& source,
+    const AnalysisSessionApplicationSnapshot* tap,
+    const WebRtcMediaApplicationPublishedSourceSnapshot* published_source) {
+    return source.enabled && !tap && published_source && !published_source->active;
+}
+
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 9634 function
 void ClassifyOpsSourceHealth(OpsSourceHealthItem* item,
                              const SourceViewApplicationService::SourceRecord& source,
@@ -802,7 +810,10 @@ void ClassifyOpsSourceHealth(OpsSourceHealthItem* item,
     }
 
     if (published_source != nullptr) {
-        if (published_source->active && published_source->has_video) {
+        if (IsPublishedSourceUnreachable(source, tap, published_source)) {
+            item->status = "offline";
+            item->reason = "unreachable";
+        } else if (published_source->has_video) {
             const bool has_egress_session = egress_stats != nullptr && egress_stats->session_count > 0;
             if (has_egress_session) {
                 item->status = "live";
@@ -813,13 +824,10 @@ void ClassifyOpsSourceHealth(OpsSourceHealthItem* item,
                 AddOpsSourceHealthWarning(item, "published-source-ready");
                 AddOpsSourceHealthWarning(item, "no-egress-session");
             }
-        } else if (published_source->active) {
+        } else {
             item->status = "connecting";
             item->reason = "initializing";
             AddOpsSourceHealthWarning(item, "waiting-video");
-        } else {
-            item->status = "offline";
-            item->reason = "unreachable";
         }
         return;
     }

@@ -103,11 +103,14 @@ function useCameras(page:Page, wanted:string, revision:number){
   return state;
 }
 
+const disconnected=(data?:Summary)=>data?.health?.disconnected===true;
+
 function condition(item:Item,t:Translate){
   const data=item.payload,h=data?.health;
   const status=h?.status??data?.events.digests.sourceStatusDigest?.[0]?.sourceStatus;
   if(item.ok===false)return {text:t('조회 실패','Lookup failed'),tone:'warn'};
   if(!data)return {text:t('조회 중','Loading'),tone:''};
+  if(disconnected(data))return {text:t('연결 끊김','Disconnected'),tone:'bad'};
   if(h?.reason==='no-subscriber'||h?.reason==='no-egress-session'||status==='standby')
     return {text:t('대기','Standby'),tone:''};
   // 분석 탭이 없는 응답만으로 연결 장애를 판정하지 않는다.
@@ -122,14 +125,16 @@ function condition(item:Item,t:Translate){
 }
 
 // 공개 상태값만 해석한다. 서버의 설명이나 진단 원문을 그대로 붙이지 않는다.
-function notices({events:{digests:d},health}:Summary,t:Translate){
+function notices(data:Summary,t:Translate){
+  const {events:{digests:d},health}=data;
   const status=health?.status??d.sourceStatusDigest?.[0]?.sourceStatus;
   const standby=status==='offline'||status==='standby'||health?.reason==='no-subscriber'||health?.reason==='no-egress-session';
   const result=new Set<string>();
+  if(disconnected(data))result.add(t('카메라 연결이 끊겼습니다.','The camera is disconnected.'));
   for(const item of [...d.clientOperationsNotice??[],...d.clientActionNoticePreview??[],...d.maintenanceDigest??[],...d.clientImpactForecast??[]]){
     const state=item.noticeStatus??item.operationsStatus??item.maintenanceState??item.timelineHint;
     // 서버의 정비 요약은 정상 영상에도 항상 있고, 미구독 시의 제약 안내도 자동 생성된다.
-    if(standby||state==='maintenance')continue;
+    if(disconnected(data)||standby||state==='maintenance')continue;
     else if(state==='recovering')result.add(t('영상을 복구하고 있습니다.','Video is being restored.'));
     else if(state==='degraded'||state==='unavailable'||item.severity==='attention')
       result.add(t('일부 영상을 보지 못할 수 있습니다.','Some video may be unavailable.'));
@@ -184,10 +189,12 @@ function Workspace({settings,page}:{settings:Settings;page:Page}){
   const state=(i:Item)=>condition(i,t);
   const attention=(i:Item)=>['bad','warn'].includes(state(i).tone)||!!i.payload?.events.warning;
   const count=(i:Item)=>Number(i.payload?.analysis.activeEventCount??0);
-  const cameraRows=[...items].sort((a,b)=>Number(attention(b))-Number(attention(a)));
-  const comparisons=(picked?[picked,...items.filter(i=>i!==picked)]:items).slice(0,6)
+  const urgent=(a:Item,b:Item)=>Number(disconnected(b.payload))-Number(disconnected(a.payload));
+  const cameraRows=[...items].sort((a,b)=>urgent(a,b)||Number(attention(b))-Number(attention(a)));
+  const candidates=[...items].sort(urgent);
+  const comparisons=(picked?[picked,...candidates.filter(i=>i!==picked)]:candidates).slice(0,6)
     .filter(i=>filter==='warnings'?attention(i):filter==='events'?count(i)>0:filter==='live'?state(i).tone==='live':true)
-    .sort((a,b)=>sort==='name'?name(a.view).localeCompare(name(b.view)):sort==='events'?count(b)-count(a):settings.priority(b)-settings.priority(a));
+    .sort((a,b)=>sort==='name'?name(a.view).localeCompare(name(b.view)):sort==='events'?count(b)-count(a):urgent(a,b)||settings.priority(b)-settings.priority(a));
   const entries=(dashboard?(picked?[picked]:[]):wanted&&picked?[picked]:items)
     .flatMap(item=>(item.payload?.events.recent??[]).map(entry=>({item,entry})));
   if(!dashboard&&!wanted)entries.sort((a,b)=>(when(b.entry)?.getTime()??0)-(when(a.entry)?.getTime()??0));

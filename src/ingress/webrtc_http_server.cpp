@@ -3548,9 +3548,12 @@ std::string ClientViewMetadataJson(const SourceViewApplicationService::ClientVie
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 4877 function
 std::string ClientViewDashboardJson(const SourceViewApplicationService::ClientViewAccess& access,
                                     const auth::Principal& principal,
-                                    const std::vector<AnalysisSessionApplicationSnapshot>& taps) {
+                                    const std::vector<AnalysisSessionApplicationSnapshot>& taps,
+                                    const std::vector<WebRtcMediaApplicationPublishedSourceSnapshot>& published_sources) {
     const auto stream_key_candidates = ClientStreamKeyCandidates(access.source);
     const auto* tap = SelectClientDashboardTap(access, taps, stream_key_candidates);
+    const bool disconnected = IsPublishedSourceUnreachable(
+        access.source, tap, OpsHealthPublishedSourceFor(access.source, published_sources));
     const bool has_tap = tap != nullptr;
     const bool has_frame = has_tap && tap->has_latest_frame;
     const bool has_metadata = has_tap && tap->latest_result.has_value();
@@ -3648,6 +3651,7 @@ std::string ClientViewDashboardJson(const SourceViewApplicationService::ClientVi
     out << "{\"ok\":true,\"view\":";
     AppendClientViewIdentityJson(out, access);
     out << ",\"health\":{"
+        << "\"disconnected\":" << (disconnected ? "true" : "false") << ","
         << "\"live\":" << (health_status == "live" ? "true" : "false") << ","
         << "\"status\":\"" << JsonEscape(health_status) << "\","
         << "\"connectionStatus\":\"" << JsonEscape(connection_status) << "\","

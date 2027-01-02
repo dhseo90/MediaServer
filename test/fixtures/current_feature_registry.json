@@ -346,7 +346,8 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
         "scripts/internal/recording_auth_preparation.mjs",
-        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [
         {
@@ -687,7 +688,8 @@
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
         "scripts/internal/recording_auth_preparation.mjs",
-        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [
         {
@@ -2109,7 +2111,8 @@
         "scripts/internal/official_test_environment.sh",
         "scripts/internal/recording_auth_preparation.mjs",
         "scripts/internal/recording_auth_preparation.test.mjs",
-        "scripts/internal/recording_auth_preparation.sh"
+        "scripts/internal/recording_auth_preparation.sh",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -2188,7 +2191,8 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
         "scripts/internal/recording_auth_preparation.mjs",
-        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [
         {
@@ -2362,7 +2366,8 @@
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
         "scripts/internal/recording_auth_preparation.mjs",
-        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [
         {
@@ -2443,7 +2448,8 @@
         "scripts/internal/verify_auth_workflow.sh",
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/recording_auth_preparation.mjs"
+        "scripts/internal/recording_auth_preparation.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -2700,7 +2706,8 @@
         "scripts/internal/current_feature_registry.mjs",
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/recording_auth_preparation.mjs",
-        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [
         {
@@ -2791,7 +2798,8 @@
         "scripts/internal/current_feature_registry.mjs",
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/recording_auth_preparation.mjs",
-        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [
         {
@@ -2878,7 +2886,8 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
         "scripts/internal/recording_auth_preparation.mjs",
-        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [
         {
@@ -2980,7 +2989,8 @@
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/recording_auth_preparation.mjs",
-        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [
         {
@@ -3082,7 +3092,8 @@
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/recording_auth_preparation.mjs",
-        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [
         {
@@ -3184,7 +3195,8 @@
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/recording_auth_preparation.mjs",
-        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [
         {
@@ -3766,7 +3778,8 @@
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/recording_auth_preparation.mjs"
+        "scripts/internal/recording_auth_preparation.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [
         {
@@ -3851,7 +3864,8 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
         "scripts/internal/recording_auth_preparation.mjs",
-        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [
         {
@@ -3941,7 +3955,8 @@
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
         "scripts/internal/recording_auth_preparation.mjs",
-        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [
         {
@@ -4030,7 +4045,8 @@
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
         "scripts/internal/recording_auth_preparation.mjs",
-        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [
         {
@@ -4136,7 +4152,8 @@
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
         "scripts/internal/recording_auth_preparation.mjs",
-        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [
         {
@@ -4237,7 +4254,8 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
         "scripts/internal/recording_auth_preparation.mjs",
-        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [
         {
@@ -4342,7 +4360,8 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
         "scripts/internal/recording_auth_preparation.mjs",
-        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [
         {
@@ -27498,7 +27517,8 @@
         "test/vms/client_dashboard_cases.json",
         "test/vms/live_cases.json",
         "scripts/internal/recording_auth_preparation.mjs",
-        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [
         {
@@ -27910,7 +27930,8 @@
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/verify_v390_review4_lab_core_api.mjs",
         "scripts/internal/recording_auth_preparation.mjs",
-        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [
         {
@@ -29434,7 +29455,7 @@
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/bundle-lock.json",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/client/assets/client-BhMai3pz.css",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-DVfTMqma.js",
@@ -29580,7 +29601,7 @@
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/bundle-lock.json",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/client/assets/client-BhMai3pz.css",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-DVfTMqma.js",
@@ -38526,7 +38547,7 @@
         "frontend/src/client-presets.tsx",
         "frontend/dist/client/.vite/manifest.json",
         "frontend/dist/client/assets/client-BhMai3pz.css",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/bundle-lock.json",
         "scripts/internal/feature_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
@@ -38610,7 +38631,7 @@
         "test/vms/search_detail_seed.cpp",
         "frontend/bundle-lock.json",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/client/assets/client-BhMai3pz.css",
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
@@ -41271,7 +41292,7 @@
         "docs/ui-guide.md",
         "frontend/bundle-lock.json",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/client/assets/client-BhMai3pz.css",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-DVfTMqma.js",
@@ -41406,7 +41427,7 @@
         "docs/ui-guide.md",
         "frontend/bundle-lock.json",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/client/assets/client-BhMai3pz.css",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-DVfTMqma.js",
@@ -42387,7 +42408,8 @@
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
         "scripts/internal/recording_auth_preparation.mjs",
-        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [
         {
@@ -42470,7 +42492,8 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
         "scripts/internal/recording_auth_preparation.mjs",
-        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [
         {
@@ -42553,7 +42576,8 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_exact_oracle_runtime.mjs",
         "scripts/internal/recording_auth_preparation.mjs",
-        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [
         {
@@ -45868,7 +45892,7 @@
         "frontend/src/ops.tsx",
         "frontend/dist/client/.vite/manifest.json",
         "frontend/dist/client/assets/client-BhMai3pz.css",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-DVfTMqma.js",
         "frontend/dist/ops/assets/ops-yZJ2CE4v.css",
@@ -45994,7 +46018,7 @@
         "frontend/bundle-lock.json",
         "frontend/dist/client/.vite/manifest.json",
         "frontend/dist/client/assets/client-BhMai3pz.css",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-DVfTMqma.js",
         "frontend/dist/ops/assets/ops-yZJ2CE4v.css",
@@ -46484,7 +46508,7 @@
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/dist/client/.vite/manifest.json",
         "frontend/dist/client/assets/client-BhMai3pz.css",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-DVfTMqma.js",
         "frontend/dist/ops/assets/ops-yZJ2CE4v.css",
@@ -46633,7 +46657,7 @@
         "frontend/bundle-lock.json",
         "frontend/dist/client/.vite/manifest.json",
         "frontend/dist/client/assets/client-BhMai3pz.css",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-DVfTMqma.js",
         "frontend/dist/ops/assets/ops-yZJ2CE4v.css",
@@ -47487,7 +47511,7 @@
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/dist/client/.vite/manifest.json",
         "frontend/dist/client/assets/client-BhMai3pz.css",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-yZJ2CE4v.css",
         "frontend/dist/ops/assets/ops-DVfTMqma.js",
@@ -47688,7 +47712,7 @@
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/client/assets/client-BhMai3pz.css",
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
@@ -49519,7 +49543,7 @@
         "frontend/src/client-presets.tsx",
         "frontend/dist/client/.vite/manifest.json",
         "frontend/dist/client/assets/client-BhMai3pz.css",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/bundle-lock.json",
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/feature_observations.mjs",
@@ -49607,7 +49631,7 @@
         "test/vms/search_detail_seed.cpp",
         "frontend/bundle-lock.json",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/client/assets/client-BhMai3pz.css",
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
@@ -50029,7 +50053,7 @@
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/dist/client/.vite/manifest.json",
         "frontend/dist/client/assets/client-BhMai3pz.css",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-yZJ2CE4v.css",
         "frontend/dist/ops/assets/ops-DVfTMqma.js",
@@ -50213,7 +50237,7 @@
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/client/assets/client-BhMai3pz.css",
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
@@ -50374,7 +50398,8 @@
         "scripts/internal/current_feature_registry.mjs",
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/recording_auth_preparation.mjs",
-        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [
         {
@@ -50466,7 +50491,8 @@
         "scripts/internal/current_feature_registry.mjs",
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/recording_auth_preparation.mjs",
-        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [
         {
@@ -50580,7 +50606,8 @@
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/recording_auth_preparation.mjs",
-        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [
         {
@@ -50689,7 +50716,8 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/recording_auth_preparation.mjs"
+        "scripts/internal/recording_auth_preparation.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [
         {
@@ -50803,7 +50831,8 @@
         "scripts/internal/managed_api_observations.mjs",
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/recording_auth_preparation.mjs",
-        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [
         {
@@ -50857,7 +50886,7 @@
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/dist/client/.vite/manifest.json",
         "frontend/dist/client/assets/client-BhMai3pz.css",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-yZJ2CE4v.css",
         "frontend/dist/ops/assets/ops-DVfTMqma.js",
@@ -50993,7 +51022,7 @@
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/client/assets/client-BhMai3pz.css",
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
@@ -51109,7 +51138,7 @@
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/dist/client/.vite/manifest.json",
         "frontend/dist/client/assets/client-BhMai3pz.css",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-yZJ2CE4v.css",
         "frontend/dist/ops/assets/ops-DVfTMqma.js",
@@ -51270,7 +51299,7 @@
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/client/assets/client-BhMai3pz.css",
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
@@ -51409,7 +51438,7 @@
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/dist/client/.vite/manifest.json",
         "frontend/dist/client/assets/client-BhMai3pz.css",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-yZJ2CE4v.css",
         "frontend/dist/ops/assets/ops-DVfTMqma.js",
@@ -51537,7 +51566,7 @@
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/client/assets/client-BhMai3pz.css",
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
@@ -51678,7 +51707,7 @@
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/dist/client/.vite/manifest.json",
         "frontend/dist/client/assets/client-BhMai3pz.css",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-DVfTMqma.js",
         "frontend/dist/ops/assets/ops-yZJ2CE4v.css",
@@ -51860,7 +51889,7 @@
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/client/assets/client-BhMai3pz.css",
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
@@ -52025,7 +52054,7 @@
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/dist/client/.vite/manifest.json",
         "frontend/dist/client/assets/client-BhMai3pz.css",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-yZJ2CE4v.css",
         "frontend/dist/ops/assets/ops-DVfTMqma.js",
@@ -52188,7 +52217,7 @@
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/client/assets/client-BhMai3pz.css",
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
@@ -52384,7 +52413,7 @@
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/dist/client/.vite/manifest.json",
         "frontend/dist/client/assets/client-BhMai3pz.css",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-yZJ2CE4v.css",
         "frontend/dist/ops/assets/ops-DVfTMqma.js",
@@ -52567,7 +52596,7 @@
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/client/assets/client-BhMai3pz.css",
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
@@ -52778,7 +52807,7 @@
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/dist/client/.vite/manifest.json",
         "frontend/dist/client/assets/client-BhMai3pz.css",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-yZJ2CE4v.css",
         "frontend/dist/ops/assets/ops-DVfTMqma.js",
@@ -52947,7 +52976,7 @@
         "frontend/src/ops-summary.css",
         "frontend/src/ops-summary.tsx",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/client/assets/client-BhMai3pz.css",
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
@@ -53183,7 +53212,7 @@
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/dist/client/.vite/manifest.json",
         "frontend/dist/client/assets/client-BhMai3pz.css",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-yZJ2CE4v.css",
         "frontend/dist/ops/assets/ops-DVfTMqma.js",
@@ -53361,7 +53390,7 @@
         "frontend/src/ops-summary.tsx",
         "frontend/src/ops.tsx",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/client/assets/client-BhMai3pz.css",
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
@@ -53565,7 +53594,7 @@
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/dist/client/.vite/manifest.json",
         "frontend/dist/client/assets/client-BhMai3pz.css",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-DVfTMqma.js",
         "frontend/dist/ops/assets/ops-yZJ2CE4v.css",
@@ -53731,7 +53760,7 @@
         "test/vms/ops_dashboard_cases.json",
         "test/vms/ops_summary.test.mjs",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/client/assets/client-BhMai3pz.css",
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
@@ -53969,7 +53998,7 @@
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/dist/client/.vite/manifest.json",
         "frontend/dist/client/assets/client-BhMai3pz.css",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-DVfTMqma.js",
         "frontend/dist/ops/assets/ops-yZJ2CE4v.css",
@@ -54128,7 +54157,7 @@
         "scripts/internal/v390_ui_case_runtime.mjs",
         "frontend/bundle-lock.json",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/client/assets/client-BhMai3pz.css",
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
@@ -54374,7 +54403,7 @@
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/dist/client/.vite/manifest.json",
         "frontend/dist/client/assets/client-BhMai3pz.css",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/ops/.vite/manifest.json",
         "frontend/dist/ops/assets/ops-DVfTMqma.js",
         "frontend/dist/ops/assets/ops-yZJ2CE4v.css",
@@ -54642,7 +54671,7 @@
         "frontend/THIRD_PARTY_NOTICES.txt",
         "frontend/dist/client/.vite/manifest.json",
         "frontend/dist/client/assets/client-BhMai3pz.css",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "scripts/internal/verify_client_live_workspace.mjs",
         "scripts/internal/verify_client_source_dock_events.mjs",
         "scripts/internal/verify_client_tile_info_overlay_health.mjs",
@@ -54798,7 +54827,7 @@
         "frontend/src/client-presets.tsx",
         "frontend/dist/client/.vite/manifest.json",
         "frontend/dist/client/assets/client-BhMai3pz.css",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/bundle-lock.json",
         "scripts/internal/development_unit.py",
         "scripts/internal/validation_scope_lib.mjs",
@@ -54881,7 +54910,7 @@
         "test/vms/search_detail_seed.cpp",
         "frontend/bundle-lock.json",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/client/assets/client-BhMai3pz.css",
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
@@ -55805,7 +55834,7 @@
         "frontend/src/client-presets.tsx",
         "frontend/dist/client/.vite/manifest.json",
         "frontend/dist/client/assets/client-BhMai3pz.css",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/bundle-lock.json",
         "scripts/internal/development_unit.py",
         "scripts/internal/validation_scope_lib.mjs",
@@ -55890,7 +55919,7 @@
         "test/vms/search_detail_seed.cpp",
         "frontend/bundle-lock.json",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/client/assets/client-BhMai3pz.css",
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
@@ -56213,7 +56242,7 @@
         "frontend/src/client-presets.tsx",
         "frontend/dist/client/.vite/manifest.json",
         "frontend/dist/client/assets/client-BhMai3pz.css",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/bundle-lock.json",
         "scripts/internal/verify_v390_server_longrun.mjs",
         "scripts/internal/verify_v390_server_longrun_runner_contract.mjs",
@@ -56473,7 +56502,7 @@
         "scripts/internal/verify_v390_server_longrun_runner_contract.mjs",
         "frontend/bundle-lock.json",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/client/assets/client-BhMai3pz.css",
         "frontend/src/client-dashboard-data.ts",
         "frontend/src/client-dashboard.css",
@@ -64341,7 +64370,8 @@
         "scripts/internal/verify_v390_test_acceptance_bundle.mjs",
         "test/vms/events_cases.json",
         "scripts/internal/recording_auth_preparation.mjs",
-        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs"
+        "scripts/internal/v390_ui_exact_client_safe_oracles.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [
         {
@@ -64844,7 +64874,8 @@
       ],
       "changedPaths": [
         "scripts/internal/verify_auth_workflow.sh",
-        "scripts/internal/recording_auth_preparation.mjs"
+        "scripts/internal/recording_auth_preparation.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -64896,7 +64927,8 @@
         "scripts/internal/verify_auth_workflow.sh",
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/recording_auth_preparation.mjs"
+        "scripts/internal/recording_auth_preparation.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -64945,7 +64977,8 @@
         "scripts/internal/verify_auth_workflow.sh",
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/recording_auth_preparation.mjs"
+        "scripts/internal/recording_auth_preparation.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -64994,7 +65027,8 @@
         "scripts/internal/verify_auth_workflow.sh",
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/recording_auth_preparation.mjs"
+        "scripts/internal/recording_auth_preparation.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -65043,7 +65077,8 @@
         "scripts/internal/verify_auth_workflow.sh",
         "scripts/internal/verify_ops_source_registry_api.mjs",
         "scripts/internal/managed_api_observations.mjs",
-        "scripts/internal/recording_auth_preparation.mjs"
+        "scripts/internal/recording_auth_preparation.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [],
       "version": "v4.6.0",
@@ -65105,7 +65140,8 @@
         "scripts/internal/run_v390_ui_native_exact_cases.mjs",
         "scripts/internal/v390_ui_completion_oracle_lib.mjs",
         "scripts/internal/v390_ui_exact_event_oracle_evaluator.mjs",
-        "scripts/internal/recording_auth_preparation.mjs"
+        "scripts/internal/recording_auth_preparation.mjs",
+        "src/ingress/http_auth.cpp"
       ],
       "uiCases": [
         {
@@ -65549,7 +65585,7 @@
         "src/ingress/product_ui_css.cpp",
         "frontend/dist/ops/assets/ops-DVfTMqma.js",
         "frontend/dist/ops/assets/ops-yZJ2CE4v.css",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/client/assets/client-BhMai3pz.css"
       ],
       "consumers": [
@@ -65635,7 +65671,7 @@
         "src/ingress/product_ui_css.cpp",
         "frontend/dist/ops/assets/ops-DVfTMqma.js",
         "frontend/dist/ops/assets/ops-yZJ2CE4v.css",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/client/assets/client-BhMai3pz.css",
         "test/vms/live_search_focus.mjs",
         "scripts/internal/verify_client_saved_views_layout_presets.mjs",
@@ -65693,7 +65729,7 @@
         "src/ingress/product_ui_css.cpp",
         "frontend/dist/ops/assets/ops-DVfTMqma.js",
         "frontend/dist/ops/assets/ops-yZJ2CE4v.css",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/client/assets/client-BhMai3pz.css",
         "frontend/src/events.tsx",
         "src/ingress/product_ui_page_scripts.cpp",
@@ -65786,7 +65822,7 @@
         "src/ingress/product_ui_css.cpp",
         "frontend/dist/ops/assets/ops-DVfTMqma.js",
         "frontend/dist/ops/assets/ops-yZJ2CE4v.css",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/client/assets/client-BhMai3pz.css",
         "frontend/src/events.tsx",
         "src/ingress/product_ui_page_scripts.cpp",
@@ -67273,7 +67309,7 @@
         "frontend/src/client.tsx",
         "frontend/bundle-lock.json",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/client/assets/client-BhMai3pz.css"
       ],
       "runners": [
@@ -67329,7 +67365,7 @@
         "frontend/src/client.tsx",
         "frontend/bundle-lock.json",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/client/assets/client-BhMai3pz.css",
         "test/vms/live_search_focus.mjs",
         "scripts/internal/v390_ui_case_runtime.mjs",
@@ -67363,7 +67399,7 @@
         "frontend/src/client.tsx",
         "frontend/bundle-lock.json",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/client/assets/client-BhMai3pz.css"
       ],
       "runners": [
@@ -67410,7 +67446,7 @@
         "frontend/src/client.tsx",
         "frontend/bundle-lock.json",
         "frontend/dist/client/.vite/manifest.json",
-        "frontend/dist/client/assets/client-C9473UaX.js",
+        "frontend/dist/client/assets/client-D8eUbjIf.js",
         "frontend/dist/client/assets/client-BhMai3pz.css",
         "test/vms/live_search_focus.mjs",
         "scripts/internal/v390_ui_case_runtime.mjs",
@@ -67792,6 +67828,82 @@
         "test/vms/live_browser.mjs",
         "test/vms/channel_workspace_browser.mjs",
         "test/vms/rule_workspace_browser.mjs"
+      ]
+    },
+    {
+      "id": "VMS-CLIENT-DISCONNECTED",
+      "version": "v4.6.0",
+      "owner": "VMS-INTEGRATIONS",
+      "implemented": true,
+      "sources": [
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_detail.h",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-dashboard-data.ts"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server.cpp"
+      ],
+      "runners": [
+        "test/vms/live_search_focus.mjs"
+      ],
+      "stabilizationCommands": [
+        "verify-ops-client-ui-smoke"
+      ],
+      "fixtures": [
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+      ],
+      "oracles": [
+        "test/vms/dashboard_sources.cpp",
+        "test/vms/dashboard_sources.py",
+        "test/vms/disconnected_browser.mjs",
+        "test/vms/viewer_list_browser.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/ops_dashboard_browser.mjs",
+        "test/vms/media_start_order.py",
+        "test/vms/management_browser.mjs",
+        "test/vms/workspace_frames.mjs"
+      ],
+      "action": "/client/dashboard와 /client/api/views/{id}/dashboard의 연결 끊김 및 비교 경고",
+      "expect": {
+        "normal": "운영 offline/unreachable과 같은 입력으로 health.disconnected만 추가하고 끊김을 우선 표시한다.",
+        "error": "공개 범위 밖의 카메라와 내부 진단 자료는 숨기고 경고·안내와 목록을 일치시킨다.",
+        "boundary": "미구독과 항목 누락은 대기로 유지한다. 새 연결 없이 수신·대기·끊김을 비교한다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "ui",
+        "contract"
+      ],
+      "uiCases": [],
+      "changedPaths": [
+        "src/ingress/webrtc_http_server.cpp",
+        "src/ingress/webrtc_http_server_detail.h",
+        "src/ingress/webrtc_http_server_ops_foundation.cpp",
+        "src/ingress/webrtc_http_server_runtime.cpp",
+        "frontend/src/client-dashboard.tsx",
+        "frontend/src/client-dashboard-data.ts",
+        "test/vms/live_search_focus.mjs",
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "test/vms/dashboard_sources.cpp",
+        "test/vms/dashboard_sources.py",
+        "test/vms/disconnected_browser.mjs",
+        "test/vms/viewer_list_browser.mjs",
+        "test/vms/client_dashboard_browser.mjs",
+        "test/vms/ops_dashboard_browser.mjs",
+        "test/vms/media_start_order.py",
+        "test/vms/management_browser.mjs",
+        "test/vms/workspace_frames.mjs"
       ]
     }
   ]

@@ -2286,7 +2286,8 @@ std::string ClientViewMetadataJson(const SourceViewApplicationService::ClientVie
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 4877 prototype
 std::string ClientViewDashboardJson(const SourceViewApplicationService::ClientViewAccess& access,
                                     const auth::Principal& principal,
-                                    const std::vector<AnalysisSessionApplicationSnapshot>& taps);
+                                    const std::vector<AnalysisSessionApplicationSnapshot>& taps,
+                                    const std::vector<WebRtcMediaApplicationPublishedSourceSnapshot>& published_sources);
 
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 5018 prototype
 std::string NormalizeClientOverlayMode(std::string mode);
@@ -2953,6 +2954,11 @@ const AnalysisSessionApplicationSnapshot* OpsHealthTapForSource(
 const WebRtcMediaApplicationPublishedSourceSnapshot* OpsHealthPublishedSourceFor(
     const SourceViewApplicationService::SourceRecord& source,
     const std::vector<WebRtcMediaApplicationPublishedSourceSnapshot>& publish_sources);
+
+bool IsPublishedSourceUnreachable(
+    const SourceViewApplicationService::SourceRecord& source,
+    const AnalysisSessionApplicationSnapshot* tap,
+    const WebRtcMediaApplicationPublishedSourceSnapshot* published_source);
 
 // WEBRTC_HTTP_SERVER_LOGICAL_ORIGIN 9470 prototype
 const WebRtcMediaApplicationSourceReconnectStats* OpsHealthReconnectStatsForSource(

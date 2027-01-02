@@ -87,7 +87,7 @@ export function projectSummary(raw: unknown, assigned: View, page: Page) {
   view.showDashboard &&= assigned.showDashboard;
   view.showEvents &&= assigned.showEvents;
   view.showMetadataSummary &&= assigned.showMetadataSummary;
-  const health = fields(raw.health, ['status', 'reason', 'connectionStatus', 'videoFrameStatus', 'warningLevel', 'summary', 'lastFrameAgeMs']);
+  const health = fields(raw.health, ['disconnected', 'status', 'reason', 'connectionStatus', 'videoFrameStatus', 'warningLevel', 'summary', 'lastFrameAgeMs']);
   if (page === 'dashboard' ? !view.showDashboard || !viewerText(health.status) : !view.showEvents || !record(raw.events)) throw new Error('Unavailable');
   const events = eventSummary(raw.events, view.showEvents);
   if (view.showMetadataSummary) Object.assign(health, fields(raw.health, ['metadataAgeMs', 'metadataStatus']));

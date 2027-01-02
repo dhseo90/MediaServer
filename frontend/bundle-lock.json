@@ -10,9 +10,9 @@
     "src/channel-save.ts": "8ded40bd40fdcb751714ca79b2721a4e50130df4c11f3884614ed2eb2cb7e1e4",
     "src/channels.css": "c768ec8261e19b254f222677d936d058d524924411613a0f1ee68f71d45451b2",
     "src/channels.tsx": "fd9938285d74f89ad50244ba7ef80239c347c2a2527b3948eb156bf7e05ff615",
-    "src/client-dashboard-data.ts": "3fd3e5ca563e789bba1046b393cfe866e1ebdcbbae930b7da72a1ed24ae5d731",
+    "src/client-dashboard-data.ts": "311f1fcd8934b7cf1ed5fd30ca42329a42635c5fb495b64a0776333977e6624c",
     "src/client-dashboard.css": "76d8954d25766268c5beccfd2792a238b5177c94f0e9e8eb9debd60702e01cfc",
-    "src/client-dashboard.tsx": "38f3f1a67f8fab42efca08e329dccd87a7fa18ce0d500cafdde7d1c63c3834e2",
+    "src/client-dashboard.tsx": "dd5bdaa3c70a2339c39b39164e262b32e8964d13a36081844bcf0176f4a6e9bf",
     "src/client-live/LiveSummaries.tsx": "334768ac1ab74befbc5482b765622f2a5d1d365324140842a1d102753c3919f7",
     "src/client-live/LiveWorkspace.tsx": "f29cad103cb2fce241e36e72049264ad70aa5713418193243743d9a9c0ce7d6b",
     "src/client-live/live-actions.ts": "acd966c64b48e5d96164c2a65a33b9359bdbeaf2d0e69dd6d39419b5b2763ea1",
@@ -81,9 +81,9 @@
   },
   "outputs": {
     "THIRD_PARTY_NOTICES.txt": "98378de7c7af0d3d794289feaf07d65a1a8d0b730a4d77264cc9061616c060fe",
-    "dist/client/.vite/manifest.json": "9bce907face6bf7595c8624feb0e3f4f358bf9aa5adbf873fe16adec9f68c377",
+    "dist/client/.vite/manifest.json": "b473f1ed9a2ddce14d3bbe4190c85dc1da672f62445fb38f1db3162d9e26c979",
     "dist/client/assets/client-BhMai3pz.css": "35514ad6c106283530982a7e6aa5b356be5c7e2d6bc35f02d2450a131a5de1a9",
-    "dist/client/assets/client-C9473UaX.js": "ebb98dd76a6a6bffe43b0926ec0380ed9ce242e50967a2a416c5c99f751f359a",
+    "dist/client/assets/client-D8eUbjIf.js": "28f0b75cdc4d4e0b94de4add25c94c723703fb2de48c3df235726e50b2e689f3",
     "dist/ops/.vite/manifest.json": "bb8ec47702f951562ac63098e424e9760094ecbb9540e34f5b648c761922647f",
     "dist/ops/assets/ops-DVfTMqma.js": "0c00447502ed78bf941af96605b30d98d71fcf67ac377d6b4affcfbeb07d5ea5",
     "dist/ops/assets/ops-yZJ2CE4v.css": "b9f19627ac620f0f88e8692de94b37efead78bf7ecec174357393ef71fd32fbd"
