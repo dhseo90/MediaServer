@@ -2080,11 +2080,14 @@ RegistryResult SourceViewRegistry::SourceOnboardingQualitySummaryJson() {
     return JsonResult(200, "OK", out.str());
 }
 
+// 시청자 응답에는 저장 파일 경로나 카메라 주소를 싣지 않는다. 적재 실패 원인은 운영 API가 보여준다.
+constexpr char kClientViewsUnavailable[] = "client views are unavailable";
+
 RegistryResult SourceViewRegistry::ClientViewsJson(const ClientViewAccessAuthorizer& authorizer) {
     std::lock_guard lock(mu_);
     std::string load_error;
     if (!EnsureLoadedLocked(&load_error)) {
-        return ErrorResult(500, "Internal Server Error", load_error);
+        return ErrorResult(500, "Internal Server Error", kClientViewsUnavailable);
     }
     std::ostringstream out;
     out << "{\"status\":\"clientViews\",\"views\":[";
@@ -2128,7 +2131,7 @@ RegistryResult SourceViewRegistry::ResolveClientViewAccess(const std::string& vi
     std::lock_guard lock(mu_);
     std::string load_error;
     if (!EnsureLoadedLocked(&load_error)) {
-        return ErrorResult(500, "Internal Server Error", load_error);
+        return ErrorResult(500, "Internal Server Error", kClientViewsUnavailable);
     }
     const auto view_it = std::find_if(views_.begin(), views_.end(), [&](const auto& view) {
         return view.view_id == view_id;

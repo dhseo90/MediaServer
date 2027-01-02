@@ -3975,6 +3975,14 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
 	                                    create_webrtc_session_response(
 	                                        std::move(session_query), "client-live-internal", &created_session);
                                 if (created_response.status != 200) {
+                                    // 내부 오류에는 서버 파일 경로나 카메라 주소가 들어 있을 수 있다.
+                                    // 원인은 운영자에게만 보이고 시청 전용 계정에는 상태 코드와 공통 문구만 보낸다.
+                                    if ((created_response.status == 400 || created_response.status == 500) &&
+                                        !auth::RequireRole(principal_result.principal, {"operator"})) {
+                                        return JsonResponse(created_response.status,
+                                                            created_response.status_text,
+                                                            "{\"error\":\"live video is unavailable\"}");
+                                    }
                                     return created_response;
                                 }
                                 std::string client_session_error;

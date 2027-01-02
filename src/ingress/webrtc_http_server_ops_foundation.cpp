@@ -4827,7 +4827,7 @@ bool LoadClientLiveLayoutPreferenceLocked(const std::filesystem::path& path,
     std::ifstream in(path);
     if (!in) {
         if (error_message != nullptr) {
-            *error_message = "failed to open client live layout preference state: " + path.string();
+            *error_message = "failed to open client live layout preference state";
         }
         return false;
     }
@@ -4905,7 +4905,7 @@ bool UpsertClientLiveLayoutPreference(const WebRtcHttpRuntimeConfig& config,
     std::ofstream out(path, std::ios::app);
     if (!out) {
         if (error_message != nullptr) {
-            *error_message = "failed to open client live layout preference state: " + path.string();
+            *error_message = "failed to open client live layout preference state";
         }
         return false;
     }
@@ -4913,7 +4913,7 @@ bool UpsertClientLiveLayoutPreference(const WebRtcHttpRuntimeConfig& config,
     out.flush();
     if (!out) {
         if (error_message != nullptr) {
-            *error_message = "failed to write client live layout preference state: " + path.string();
+            *error_message = "failed to write client live layout preference state";
         }
         return false;
     }

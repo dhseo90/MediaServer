@@ -1,6 +1,7 @@
 // 파일 용도: 게시 종료·무구독·수신 상태를 운영 응답, 시청자 응답 및 목록 표시와 대조한다.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
 import {roleContext,eventually,resources} from './live_browser.mjs';
 import {frames} from './workspace_frames.mjs';
 import {prepareManagement} from './management_browser.mjs';
@@ -8,6 +9,7 @@ import {generateTestPassword} from '../../scripts/internal/test_password.mjs';
 
 const names=['정문','중앙 공원','휴게실','식당','지하 주차장','서문','관리 전용'];
 const ids=names.map((_,i)=>String(9001+i));
+const missingId='9108',missingFile='fixture-missing.mp4';
 
 export function prepareConnections(tmp,sources,env){
   prepareManagement(tmp,sources,env);
@@ -35,7 +37,8 @@ export async function checkConnections(browser,{runtime},isolate){
   let viewer,tapPath;
   try{
     const created=await api.post(base+'/ops/api/users',{headers,data:{username,password,role:'viewer',
-      mustChangePassword:false,scopes:allowed.flatMap(id=>['view:read:'+id,'dashboard:read:'+id,'metadata:read:'+id])}});
+      mustChangePassword:false,scopes:['view:read:'+missingId,
+        ...allowed.flatMap(id=>['view:read:'+id,'dashboard:read:'+id,'metadata:read:'+id])]}});
     assert.equal(created.status(),201);
     viewer=await roleContext(browser,runtime,'viewer',isolate,password,username);
     const {context,blocked}=viewer;
@@ -109,6 +112,36 @@ export async function checkConnections(browser,{runtime},isolate){
     });
     await open();
     check('legacy',await row(1).locator('.viewer-condition').innerText()==='대기');
+    // 영상을 열지 못한 원인은 운영자만 본다. 시청자 응답에는 파일 경로와 소스 이름이 없어야 한다.
+    for(const [name,data] of Object.entries({
+      sources:{sourceId:missingId,displayName:'없는 영상',kind:'file',file:missingFile,enabled:true},
+      views:{viewId:missingId,sourceId:missingId,displayName:'없는 영상',enabled:true,allowedOverlayModes:['raw'],maxTiles:1}})){
+      assert.equal((await api.post(base+'/ops/api/'+name,{headers,data})).status(),201);
+    }
+    for(const [id,cause] of [[missingId,missingFile],[ids[1],'fixture-ended']]){
+      const url=root+'/'+id+'/webrtc/session',data={overlayMode:'raw'};
+      const ops=await api.post(url,{headers,data}),client=await context.request.post(url,{headers,data});
+      const reason=await ops.text(),text=await client.text();
+      console.log('open failure',id,ops.status(),client.status(),text);
+      check('same status '+id,ops.status()===client.status()&&client.status()===400);
+      check('operator reason '+id,reason.includes(cause));
+      check('viewer reason '+id,text==='{"error":"live video is unavailable"}');
+    }
+    // 배치 저장 파일을 열 수 없을 때도 시청자에게 파일 위치를 알려주지 않는다.
+    const layoutFile=path.join(path.dirname(runtime.registrySeedPayloadPaths.sources),'.media_server.client_live_layout_preferences.jsonl');
+    const layoutUrl=base+'/client/api/preferences/live-layout';
+    assert.equal(fs.existsSync(layoutFile),false);
+    fs.writeFileSync(layoutFile,'',{mode:0o000});
+    try{
+      const read=await context.request.get(layoutUrl),readText=await read.text();
+      const write=await context.request.put(layoutUrl,{headers,data:{workspaceLayout:{},filters:{},overlayDefaults:{}}}),writeText=await write.text();
+      console.log('layout failure',read.status(),JSON.parse(readText).warning,write.status(),writeText);
+      check('layout read warning',read.status()===200&&/failed to open/.test(JSON.parse(readText).warning));
+      check('layout write error',write.status()===500&&/failed to open/.test(writeText));
+      check('layout path hidden',![readText,writeText].some(text=>text.includes(path.dirname(layoutFile))||text.includes('.jsonl')));
+    }finally{
+      fs.rmSync(layoutFile);
+    }
     assert.deepEqual(await resources(api,base),{aliases:0,peers:0});
     assert.deepEqual(blocked,[]);
     assert.deepEqual([...new Set(failures)],[]);

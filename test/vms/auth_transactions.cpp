@@ -262,6 +262,27 @@ int main(int argc, char** argv) {
             check("team access decision", [&] { AccessDecision(config, true); });
             check("team administrator updates", [&] { RetainAdmin(config, true); });
         }
+        // 초대 완료와 가입 요청은 로그인 전에도 부를 수 있어 저장 파일 위치를 알려주면 안 된다.
+        check("account file location hidden", [&] {
+            const auto hidden = [&](const AuthUserResult& result, int status) {
+                Require(result.status == status, "account file failure status");
+                Require(result.body.find(argv[1]) == std::string::npos &&
+                            result.body.find("accounts.json") == std::string::npos,
+                        "account file location returned");
+            };
+            const auto both = [&](int invite_status) {
+                hidden(CompleteInvitePasswordSetup(config, "any-token", password, password), invite_status);
+                hidden(CreateAccessRequestFromJson(config,
+                           "{\"username\":\"late-reader\",\"displayName\":\"Late\","
+                           "\"contact\":\"late@example.test\",\"reason\":\"view\"}"), 500);
+            };
+            for (const std::string field : {"users", "invites", "accessRequests"}) {
+                std::ofstream(config.auth_users_file, std::ios::trunc) << "{\"" << field << "\":[{}]}";
+                both(404);
+            }
+            fs::remove(config.auth_users_file);
+            hidden(CompleteInvitePasswordSetup(config, "any-token", password, password), 404);
+        });
         return failures == 0 ? 0 : 1;
     } catch (const std::exception& error) {
         std::cerr << "fixture error (" << error.what() << ")\n";

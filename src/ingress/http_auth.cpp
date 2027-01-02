@@ -482,7 +482,7 @@ std::optional<AuthStore> LoadAuthStore(const std::string& path, std::string* err
     std::ifstream in(path);
     if (!in) {
         if (error_message != nullptr) {
-            *error_message = "auth users file not found: " + path;
+            *error_message = "auth users file not found";
         }
         return std::nullopt;
     }
@@ -498,7 +498,7 @@ std::optional<AuthStore> LoadAuthStore(const std::string& path, std::string* err
         } else {
             if (error_message != nullptr) {
                 *error_message = "invalid user record in auth users file at index " +
-                                 std::to_string(i) + ": " + path;
+                                 std::to_string(i);
             }
             return std::nullopt;
         }
@@ -510,7 +510,7 @@ std::optional<AuthStore> LoadAuthStore(const std::string& path, std::string* err
         } else {
             if (error_message != nullptr) {
                 *error_message = "invalid invite record in auth users file at index " +
-                                 std::to_string(i) + ": " + path;
+                                 std::to_string(i);
             }
             return std::nullopt;
         }
@@ -523,7 +523,7 @@ std::optional<AuthStore> LoadAuthStore(const std::string& path, std::string* err
         } else {
             if (error_message != nullptr) {
                 *error_message = "invalid access request record in auth users file at index " +
-                                 std::to_string(i) + ": " + path;
+                                 std::to_string(i);
             }
             return std::nullopt;
         }

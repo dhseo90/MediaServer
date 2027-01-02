@@ -2511,6 +2511,7 @@ run_routes() {
   start_server auto lab
   login_admin
   expect_eq "$(http_code -b "${ADMIN_COOKIE}" "${BASE}/ops/api/sources")" "500" "malformed source registry fail closed"
+  expect_eq "$(curl -sS -b "${ADMIN_COOKIE}" "${BASE}/client/api/views")" '{"ok":false,"error":"client views are unavailable"}' "client view failure hides registry location"
   if grep -Fq '"sourceId":"98"' "${SOURCE_REGISTRY_FILE}"; then
     pass "malformed source registry not overwritten"
   else
