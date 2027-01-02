@@ -102,6 +102,7 @@ add_library(media_server_runtime STATIC
     src/ingress/event_post_application_service.cpp
     src/ingress/image_codec_application_service.cpp
     src/analysis/analysis_query.cpp
+    src/ingress/account_edit_request.cpp
     src/ingress/http_auth.cpp
     src/ingress/onvif_credential_provider.cpp
     src/ingress/onvif_live_import.cpp

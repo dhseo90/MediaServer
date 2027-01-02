@@ -67702,6 +67702,8 @@
       "sources": [
         "src/ingress/http_auth.cpp",
         "include/ingress/http_auth.h",
+        "include/ingress/account_edit_request.h",
+        "src/ingress/account_edit_request.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_ops_users_script.cpp"
       ],
@@ -67745,6 +67747,8 @@
       "changedPaths": [
         "src/ingress/http_auth.cpp",
         "include/ingress/http_auth.h",
+        "include/ingress/account_edit_request.h",
+        "src/ingress/account_edit_request.cpp",
         "src/ingress/webrtc_http_server_runtime.cpp",
         "src/ingress/product_ui_ops_users_script.cpp",
         "test/vms/live_search_focus.mjs",

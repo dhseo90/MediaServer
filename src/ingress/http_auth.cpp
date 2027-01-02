@@ -1,7 +1,7 @@
 // 파일 요약: HTTP auth principal 생성, account password 검증, guard helper를 구현한다.
 // 동작 요약: auth off는 dev admin principal, token/session mode는 env token 또는 users file account를 사용한다.
 #include "ingress/http_auth.h"
-#include "domain/strict_json.h"
+#include "ingress/account_edit_request.h"
 
 #include <algorithm>
 #include <array>
@@ -871,14 +871,6 @@ std::string AccountEditVersion(const UserRecord& user) {
     encoded << "v-" << std::hex << std::setfill('0');
     for (unsigned char c : bytes) encoded << std::setw(2) << static_cast<unsigned>(c);
     return encoded.str();
-}
-
-std::optional<std::string> ExpectedVersion(const std::string& body) {
-    if (Trim(body).empty()) return std::nullopt;
-    StrictJsonObjectDocument doc;
-    if (!ParseStrictJsonObjectDocument(body, &doc, nullptr)) return "";
-    if (!doc.Find("editVersion")) return std::nullopt;
-    return StrictJsonStringField(doc, "editVersion").value_or("");
 }
 
 void AppendPublicUserJson(std::ostringstream& out, const UserRecord& user, bool admin_edit = false) {
@@ -2289,7 +2281,7 @@ AuthUserResult SetAuthUserEnabled(const WebRtcHttpRuntimeConfig& config,
 AuthUserResult SetAuthUserEnabledFromJson(const WebRtcHttpRuntimeConfig& config,
                                           const std::string& username, bool enabled,
                                           const std::string& body) {
-    return SetAuthUserEnabled(config, username, enabled, ExpectedVersion(body));
+    return SetAuthUserEnabled(config, username, enabled, AccountEditExpectedVersion(body));
 }
 
 AuthUserResult CreateAuthUserFromJson(const WebRtcHttpRuntimeConfig& config,
@@ -2305,14 +2297,14 @@ AuthUserResult UpdateAuthUserFromJson(const WebRtcHttpRuntimeConfig& config,
         return UserError(400, "Bad Request", "path username and body username do not match");
     }
     mutation.username = username;
-    return UpdateAuthUser(config, username, mutation, ExpectedVersion(body));
+    return UpdateAuthUser(config, username, mutation, AccountEditExpectedVersion(body));
 }
 
 AuthUserResult ResetAuthUserPasswordFromJson(const WebRtcHttpRuntimeConfig& config,
                                              const std::string& username,
                                              const std::string& body) {
     const std::string password = ParseStringField(body, "password").value_or("");
-    return ResetAuthUserPassword(config, username, password, ExpectedVersion(body));
+    return ResetAuthUserPassword(config, username, password, AccountEditExpectedVersion(body));
 }
 
 AuthUserResult CreateInviteFromJson(const WebRtcHttpRuntimeConfig& config,
