@@ -218,7 +218,7 @@ export async function checkSearchRows(page,visual,data,input,pages=false){
   return applied;
 }
 
-async function submit(page, test, input) {
+export async function submit(page, test, input) {
   const local = ms => new Date(ms).toISOString().slice(0,16);
   await page.locator('#opsSearchChannels').selectOption('9001');
   await page.locator('#opsSearchStart').fill(local(input.anchor));
@@ -603,7 +603,16 @@ async function evictedSelection(page, test, input, record) {
     const [state,returned] = observedValues(outcomes);
     return {...state,returned};
   };
+  // 로그인 이동은 기존 문서를 폐기한다. 410 판독을 마친 관찰자는 이동 전에 원복한다.
+  let observer;
+  const restoreObserver = async () => {
+    const current = observer;
+    if (!current) return;
+    observer = undefined;
+    try { await current.evaluate(restore=>restore()); } finally { await current.dispose(); }
+  };
   const recover = async () => {
+    await restoreObserver();
     const latest = await submitQuery(page,test,input);
     const details = await page.locator(detail).count();
     record('requery',{query:latest.query.toString(),snapshotId:latest.snapshot,hitId:latest.items[1].id,details});
@@ -624,12 +633,12 @@ async function evictedSelection(page, test, input, record) {
     record(stage,stage === 'response' ? {...fields,elapsedMs} : fields);
   };
   const run=async()=>{
-    const observer=await page.evaluateHandle(observeSeekBody,valid.seekUrl);
+    observer=await page.evaluateHandle(observeSeekBody,valid.seekUrl);
     try {
       page.on('request',watch);
       return await observeExpiry(page,valid.seekUrl,inspectPage,recover,checkpoint);
     } finally {
-      try { await observer.evaluate(restore=>restore()); } finally { await observer.dispose(); }
+      await restoreObserver();
     }
   };
   const outcomes = await Promise.allSettled([run()]);
@@ -798,20 +807,24 @@ async function checkSearchLogout(page, test, latest, input, record) {
   record('logout-seek',{status:loggedOut.status()});
   assert.equal(loggedOut.status(),401);
   checkOriginalSeek(new URL(loggedOut.url()).searchParams,latest,0);
-  const notice = page.locator('body > [role="alert"]');
-  const reopen = notice.locator('a');
-  await reopen.waitFor({state:'visible'});
-  const recovery = {href:await reopen.getAttribute('href'), label:await reopen.innerText(),
-    warning:await notice.innerText(), language:await page.locator('html').getAttribute('lang')};
-  const restricted = await page.locator('#opsSearchForm, [data-search-detail], video').count();
+  const notice = page.getByRole('alert');
+  const login = page.getByRole('button',{name:'Sign in again',exact:true});
+  await login.waitFor({state:'visible'});
+  assert(await login.evaluate(n=>n===document.activeElement));
+  const restricted = await page.locator('#opsSearchForm, [data-search-detail], video, img, [data-hit-id]').count();
   const leaksSegment = (await page.locator('body').innerText()).includes(input.segment);
-  record('logout-dom',{...recovery,restricted,leaksSegment});
-  assert.equal(recovery.href, '/ops/search');
-  assert.equal(recovery.label, 'Reopen with current permissions');
-  assert.match(recovery.warning, /Access changed or could not be verified/);
+  const recovery = {label:await login.innerText(), warning:await notice.innerText(),
+    language:await page.locator('html').getAttribute('lang')};
+  assert.equal(recovery.label, 'Sign in again');
+  assert.equal(recovery.warning, 'Your session has ended.');
   assert.match(recovery.language, /^en(?:-|$)/);
   assert.equal(restricted,0);
   assert(!leaksSegment);
+  await page.keyboard.press('Enter');
+  await page.waitForURL(base+'/login');
+  recovery.href=new URL(page.url()).pathname;
+  record('logout-dom',{...recovery,restricted,leaksSegment});
+  assert.equal(recovery.href,'/login');
   return {logout:loggedOut.status(),recovery};
 }
 

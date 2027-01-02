@@ -129,7 +129,7 @@ backup-YYYYMMDD-HHMM/
    - `MEDIA_SERVER_ANALYSIS_LABELS`
 5. `./server.sh build` 후 `./server.sh diagnose`로 경로, 권한, asset 접근성을 확인합니다.
 6. 계정은 직접 JSON을 수정하지 않고 `./server.sh auth-user list`로 읽기 검증부터 수행합니다.
-7. 서버를 staging 포트로 기동해 `/health`, `/auth/whoami`, `/ops/home`, `/client/live` 접근을 확인합니다.
+7. 서버를 staging 포트로 기동해 `/health`, `/auth/whoami`, `/auth/session`, `/ops/home`, `/client/live` 접근을 확인합니다.
 8. 복구 검증이 끝나기 전에는 외부 viewer와 integrator traffic을 붙이지 않습니다.
 
 복구 후 최소 검증:

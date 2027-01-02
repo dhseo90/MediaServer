@@ -206,9 +206,14 @@ export async function checkRecordingDetail(browser,{runtime},isolate,fixture){
       const image=await photo.elementHandle();
       await context.clearCookies();
       await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
-      await page.locator('body > [role=alert] a[href="/ops/recordings"]').waitFor();
+      const login=page.getByRole('button',{name:'다시 로그인',exact:true});
+      await login.waitFor();
+      assert.equal(await page.getByRole('alert').innerText(),'로그인이 끝났습니다.');
+      assert(await login.evaluate(b=>document.activeElement===b));
       assert(await image.evaluate(img=>!img.isConnected && !img.hasAttribute('src')));
       assert(!(await page.locator('body').innerText()).includes('구역 침입'));
+      await page.keyboard.press('Enter');
+      await page.waitForURL(runtime.httpBase+'/login');
       console.log('PASS access retired');
     }
     assert.deepEqual(failures,[]);assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);

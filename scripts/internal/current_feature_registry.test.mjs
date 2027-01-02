@@ -71,7 +71,7 @@ function searchSamples(key,tag,recordingSha256){
     status:200,playable:false,seekAvailable:false,playbackUrl:'',reason:'media-unavailable',state:'unavailable',requested:[]};
   const boundary={snapshotId:ids[1],hitId:missing.hitId,issued:ids.slice(2,10),valid:play(30,ids[1])};
   const response={request:boundary.valid.seekUrl,method:'GET',status:410,elapsedMs:700};
-  const recovery={href:'/ops/search',label:'Reopen with current permissions',warning:'Access changed or could not be verified',language:'en'};
+  const recovery={href:'/login',label:'Sign in again',warning:'Your session has ended.',language:'en'};
   const expiry={...boundary,...response,state:'expired',error:'search-snapshot-expired',bodySha256:digest(body),
     message:'These results expired. Run the search again.',returned,nextSnapshotId:ids[10],plays:0,media:[]};
   const records={boundary,response,dom:{phase:'expired',message:expiry.message,selected:missing.hitId,videos:0},returned,
@@ -1927,6 +1927,9 @@ test('tool-only comparison rejects unreviewed changes, restoration and product c
         [a=>a.normal.first.seekUrl=a.normal.first.seekUrl.replace('Unplaced=false','Unplaced=true'),/wrong search includeUnplaced/],
         [a=>a.normal.first.seekUrl+='&foreign=1',/unexpected search parameter/],
         [a=>a.normal.second.before.time=1,/decoded hit/],
+        [a=>a.error.recovery.href='/ops/search',/wrong search logout/],
+        [a=>a.error.recovery.label='Reopen with current permissions',/wrong search logout/],
+        [a=>a.error.recovery.warning='Access changed or could not be verified.',/wrong search logout/],
         [a=>a.error.expiry.issued[1]=a.error.expiry.snapshotId,/reused search snapshot/],
         [a=>a.error.missing.playable=true,/missing original/],
         [a=>a.error.missing.requested.push(a.error.missing.derived),/replacement/],

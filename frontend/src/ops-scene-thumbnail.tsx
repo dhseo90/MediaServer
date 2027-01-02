@@ -8,8 +8,9 @@ type Lease={users:number; owner:AbortController; timer:number; allowed:boolean; 
 const access=new Map<string,Lease>();
 const lifetime=4000;
 
-async function photoAllowed(channelId:string,signal:AbortSignal) {
-  const response=await opsGet(eventMediaPath+new URLSearchParams({kind:'access',channelId}),signal);
+async function photoAllowed(channelId:string,signal:AbortSignal,automatic=false) {
+  const response=await opsGet(eventMediaPath+new URLSearchParams({kind:'access',channelId}),signal,
+    automatic ? {'X-VMS-Playback-Probe':'1'} : undefined);
   if([401,403].includes(response.status))return false;
   if(!response.ok)throw Error('event media unavailable');
   return (await response.json()).allowed===true;
@@ -36,7 +37,8 @@ export function checkChannel(channel:string,ownerChannel=channel,observe?:Observ
     const check=async()=>{
       try {
         const signal=AbortSignal.any([lease.owner.signal,AbortSignal.timeout(lifetime)]);
-        if (!await photoAllowed(channel,signal)) {
+        const automatic=lease.allowed && ['/ops/search','/ops/recordings'].includes(location.pathname);
+        if (!await photoAllowed(channel,signal,automatic)) {
           if (!lease.owner.signal.aborted) revoke(ownerChannel);
           return;
         }

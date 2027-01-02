@@ -86,7 +86,7 @@ export function recordingBands(items:Segment[],channelId:string,start:number,end
   });
 }
 
-export const opsGet=(path:string,signal:AbortSignal)=>fetch(path,{
-  credentials:'same-origin',cache:'no-store',redirect:'error',signal,
+export const opsGet=(path:string,signal:AbortSignal,headers?:HeadersInit)=>fetch(path,{
+  headers,credentials:'same-origin',cache:'no-store',redirect:'error',signal,
 });
 export const eventMediaPath='/ops/api/events/media?';

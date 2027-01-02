@@ -11,6 +11,7 @@ import { mountTimeline } from './timeline';
 import { mountUsers } from './users';
 import { mountOpsSummary } from './ops-summary';
 import { mountOpsLive } from './ops-live';
+import { showLogin } from './login-ended';
 import { mountSearchWorkspace } from './search-workspace';
 import { managementHeader } from './management';
 import { mountNavigation } from './navigation';
@@ -20,6 +21,12 @@ function NavigationLabel({ ko, en }: { ko: string; en: string }) {
   return useEnglish() ? en : ko;
 }
 
+// 인라인 권한 확인이 번들보다 먼저 끝나도 이미 삽입된 안내를 활성화한다.
+if (['/ops/search', '/ops/recordings'].includes(location.pathname)) {
+  customElements.define('vms-login-ended', class extends HTMLElement {
+    connectedCallback() { showLogin(); }
+  });
+}
 mountSkipLink('ops');
 const editorHeader=document.querySelector<HTMLElement>('header.app-chrome');
 if (editorHeader && ['/ops/sources','/ops/rules','/ops/users'].includes(location.pathname)) editorHeader.dataset.console=location.pathname;

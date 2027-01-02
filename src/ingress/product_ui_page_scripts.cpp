@@ -11855,24 +11855,19 @@ void AppendOpsShellScript(std::ostringstream& out,
       function bindEventsAccess() {
         const send = window.fetch.bind(window);
         const lifetime = new AbortController();
-        let principal, channels;
+        const playback = ['/ops/search', '/ops/recordings'].includes(window.location.pathname);
+        let principal, channels, account, role, confirmReopen;
         let retired = false;
         const unavailable = () => new DOMException('접근 권한을 다시 확인하세요.', 'AbortError');
-        const retire = (reopen = false) => {
+        const retire = (reopen = false, loginEnded = false) => {
           if (retired) return;
           retired = true;
           lifetime.abort();
           const media = [...document.querySelectorAll('video, audio, img, source')];
           window.dispatchEvent(new Event('events-access-ended'));
-          const notice = document.createElement('p');
-          notice.setAttribute('role', 'alert');
-          const english = document.documentElement.lang.startsWith('en');
-          notice.textContent = english ? 'Access changed or could not be verified. ' : '접근 권한이 변경되었거나 확인할 수 없습니다. ';
-          const link = document.createElement('a');
-          link.href = window.location.pathname;
-          link.textContent = english ? 'Reopen with current permissions' : '현재 권한으로 다시 열기';
-          notice.append(link);
-          document.body.replaceChildren(notice);
+          if (playback) window.dispatchEvent(new Event('search-access-denied'));
+          if (loginEnded) document.body.replaceChildren(document.createElement('vms-login-ended'));
+          else showAccessNotice();
           for (const node of media) {
             node.removeAttribute('srcset');
             node.removeAttribute('src');
@@ -11887,9 +11882,24 @@ void AppendOpsShellScript(std::ostringstream& out,
           }
           if (reopen) window.location.replace(window.location.pathname + '?access=changed');
         };
+        const showAccessNotice = () => {
+          const notice = document.createElement('p');
+          notice.setAttribute('role', 'alert');
+          const english = document.documentElement.lang.startsWith('en');
+          notice.textContent = english ? 'Access changed or could not be verified. ' : '접근 권한이 변경되었거나 확인할 수 없습니다. ';
+          const link = document.createElement('a');
+          link.href = window.location.pathname;
+          link.textContent = english ? 'Reopen with current permissions' : '현재 권한으로 다시 열기';
+          notice.append(link);
+          document.body.replaceChildren(notice);
+        };
+        const changedLogin = who => account !== undefined && (who.username !== account || who.role !== role);
         const observePrincipal = who => {
           if (!who || !who.authenticated || who.setupRequired || who.passwordChangeRequired ||
               !Array.isArray(who.scopes)) { retire(); return; }
+          if (playback && changedLogin(who)) return retire(false, true);
+          account = who.username;
+          role = who.role;
           const key = JSON.stringify([who.authMode, who.username, who.role, [...who.scopes].sort()]);
           if (principal !== undefined && principal !== key) retire(true);
           else {
@@ -11901,28 +11911,107 @@ void AppendOpsShellScript(std::ostringstream& out,
             }
           }
         };
-        const verifyPrincipal = async () => {
+        const verifyPrincipal = async (onFocus = false) => {
+          const preserve = playback && onFocus && principal !== undefined;
           try {
             const response = await send('/auth/whoami', {
               credentials: 'same-origin', cache: 'no-store', signal: lifetime.signal
             });
-            observePrincipal(response.ok && await response.json());
-          } catch { retire(); }
+            if (playback && response.status === 401) return retire(false, true);
+            if (preserve && response.status >= 500) return;
+            const who = response.ok && await response.json();
+            if (preserve && response.ok && (!who || typeof who.authenticated !== 'boolean' ||
+                (who.authenticated && (!Array.isArray(who.scopes) || typeof who.username !== 'string' ||
+                 typeof who.role !== 'string')))) return;
+            observePrincipal(who);
+          } catch { if (!preserve) retire(); }
         };
         let checking;
-        const currentPrincipal = () => checking ??= verifyPrincipal().finally(() => { checking = null; });
+        const currentPrincipal = (onFocus = false) => checking ??= verifyPrincipal(onFocus).finally(() => { checking = null; });
         const initial = currentPrincipal();
         // 미디어 요소의 네트워크 오류에는 HTTP 상태가 없다. ordinary 404와 쓰기 거부는 현재 계정으로 구분한다.
-        const recheck = () => { if (!retired) return currentPrincipal(); };
+        const recheck = () => { if (!retired) return currentPrincipal(true); };
         document.addEventListener('error', event => {
           if (!retired && (event.target instanceof HTMLMediaElement || event.target instanceof HTMLImageElement)) verifyPrincipal();
         }, true);
         document.addEventListener('play', () => { if (!retired) verifyPrincipal(); }, true);
         window.addEventListener('focus', recheck);
-        window.addEventListener('pagehide', () => retire());
-        window.addEventListener('pageshow', event => {
-          if (event.persisted) window.location.replace(window.location.pathname + '?access=changed');
-        });
+        if (playback) {
+          // 복원 전 이미 폐기한 문서는 이전 계정이 유효한 경우에만 다시 연다.
+          let restoring = false;
+          let probe, timer;
+          const stop = () => {
+            window.clearInterval(timer);
+            timer = undefined;
+            document.removeEventListener('visibilitychange', visible);
+            probe?.abort();
+            probe = undefined;
+          };
+          const check = async () => {
+            if (probe || (retired && !restoring)) return;
+            const owner = probe = new AbortController();
+            try {
+              const response = await send('/auth/session', {
+                credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+                signal: AbortSignal.any([owner.signal, AbortSignal.timeout(3500)])
+              });
+              if (probe !== owner) return;
+              if (response.status !== 401) {
+                if (response.status !== 200) return;
+                const who = await response.json();
+                if (probe !== owner || who?.authenticated !== true || typeof who.username !== 'string' ||
+                    typeof who.role !== 'string' || !who.role) return;
+                if (account === undefined) { account = who.username; role = who.role; }
+                if (!changedLogin(who)) {
+                  if (restoring) {
+                    stop();
+                    window.location.replace(window.location.pathname + '?access=changed');
+                  }
+                  return;
+                }
+              }
+              if (restoring) {
+                stop();
+                document.body.replaceChildren(document.createElement('vms-login-ended'));
+              } else retire(false, true);
+            } catch {
+              // 일시 장애·시간 초과·비정상 응답은 기존 화면을 유지하고 다음에 확인한다.
+            } finally {
+              if (probe === owner) probe = undefined;
+            }
+          };
+          const visible = () => { if (!document.hidden) void check(); };
+          const start = () => {
+            timer ??= window.setInterval(check, 8000);
+            document.addEventListener('visibilitychange', visible);
+          };
+          // 시청자 계정으로 교체되면 사진 권한 거부가 세션 조회보다 먼저 도착할 수 있다.
+          // 기존 자료는 즉시 폐기하고, 같은 계정인 경우에만 현재 권한으로 다시 연다.
+          confirmReopen = () => {
+            if (retired) return;
+            retire();
+            restoring = true;
+            start();
+            void check();
+          };
+          lifetime.signal.addEventListener('abort', stop, { once: true });
+          window.addEventListener('pagehide', event => {
+            if (retired) stop();
+            restoring = event.persisted && !retired;
+            retire();
+          });
+          window.addEventListener('pageshow', event => {
+            if (!event.persisted) return;
+            if (restoring) start();
+            void check();
+          });
+          start();
+        } else {
+          window.addEventListener('pagehide', () => retire());
+          window.addEventListener('pageshow', event => {
+            if (event.persisted) window.location.replace(window.location.pathname + '?access=changed');
+          });
+        }
         // 이 문서에서만 공통 JSON helper와 패널별 fetch를 같은 종료 신호에 묶는다.
         window.fetch = async (input, options = {}) => {
           const url = new URL(input instanceof Request ? input.url : input, window.location.href);
@@ -11933,10 +12022,12 @@ void AppendOpsShellScript(std::ostringstream& out,
           const signal = options.signal ?? (input instanceof Request ? input.signal : null);
           const response = await send(input, {...options, signal: signal ?
             AbortSignal.any([lifetime.signal, signal]) : lifetime.signal});
-          if (response.status === 401 || response.redirected) retire();
+          if (response.status === 401) retire(false, playback);
+          else if (response.redirected) retire();
           else if (response.status === 403) {
             const denied = await response.clone().json().catch(() => null);
-            if (['recording-channel-forbidden', 'recording channel forbidden', 'operator role and ops:read scope required'].includes(denied?.error)) retire(true);
+            if (playback && denied?.error === 'operator role and ops:read scope required') confirmReopen();
+            else if (['recording-channel-forbidden', 'recording channel forbidden', 'operator role and ops:read scope required'].includes(denied?.error)) retire(true);
             else await verifyPrincipal();
           } else if (response.status === 404) await verifyPrincipal();
           else if (response.ok && url.pathname === '/auth/whoami') observePrincipal(await response.clone().json());

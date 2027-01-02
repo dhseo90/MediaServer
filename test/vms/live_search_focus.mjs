@@ -20,7 +20,7 @@ import {checkSearch,prepareRecordingInput as prepareTimelineInput} from './searc
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const [suite,binaryArg]=process.argv.slice(2);
-assert(['login-document','login-expiry','login-idle','login-end','disconnected','media-login','media-pending','media-expiry','account-version','vlm-conditions','integrations','vlm-layout','auth-layout','viewer-navigation','supplement','client-dashboard','viewer-list','late-preview','users','users-save','rule-operator','rule-review','scenarios','rules','rule-save','channel-read','channel-save','channels','event-time','home','overview','ops-dashboard','live','search','timeline','events','event-order','recording-detail','event-lookup','event-lookup-clean','event-scale'].includes(suite),'home, overview, ops-dashboard, live, search, timeline 또는 events, event-order, recording-detail, event-lookup, event-lookup-clean, event-scale과 네이티브 바이너리 경로가 필요합니다.');
+assert(['playback-idle','playback-end','login-document','login-expiry','login-idle','login-end','disconnected','media-login','media-pending','media-expiry','account-version','vlm-conditions','integrations','vlm-layout','auth-layout','viewer-navigation','supplement','client-dashboard','viewer-list','late-preview','users','users-save','rule-operator','rule-review','scenarios','rules','rule-save','channel-read','channel-save','channels','event-time','home','overview','ops-dashboard','live','search','timeline','events','event-order','recording-detail','event-lookup','event-lookup-clean','event-scale'].includes(suite),'home, overview, ops-dashboard, live, search, timeline 또는 events, event-order, recording-detail, event-lookup, event-lookup-clean, event-scale과 네이티브 바이너리 경로가 필요합니다.');
 const buildPath=fs.realpathSync(binaryArg);
 const [prefix]=fs.readFileSync(buildPath+'.native-sdk','utf8').split('\n');
 assert(fs.statSync(prefix).isDirectory());
@@ -49,7 +49,8 @@ const scale=suite==='event-scale',lookup=suite==='event-lookup' || suite==='even
 const management=suite.startsWith('login-')||suite==='disconnected'||suite.startsWith('media-')||suite==='account-version'||suite==='late-preview'||suite==='users'||suite==='channels'||suite==='rules';
 const {prepareManagement}=await import('./management_browser.mjs');
 const connection=suite==='disconnected'?await import('./disconnected_browser.mjs'):null;
-const detail=suite==='recording-detail';
+const playback=suite.startsWith('playback-');
+const detail=suite==='recording-detail'||playback;
 const order=suite==='event-order',live=suite==='vlm-conditions'||suite==='vlm-layout'||suite==='integrations'||suite==='auth-layout'||suite==='supplement'||suite==='client-dashboard'||suite==='viewer-list'||management || suite==='users-save' || suite==='scenarios' || suite.startsWith('rule-') || suite.startsWith("channel-") || eventTime || suite==='live' || order || lookup || home || overview || dashboard,events=suite==='events';
 const captureEvidence=live && Boolean(process.env.VMS_CONSOLE_CAPTURES);
 const directory=fs.mkdtempSync(path.join(os.tmpdir(),'vms-live-search-'));
@@ -82,7 +83,10 @@ try{
   const args=ownedUiChromeArgs(runtime.httpPort);
   browser=await playwright.chromium.launch({headless:true,chromiumSandbox:true,
     args:live?liveChromeArgs(args):args,executablePath:dependency.browserExecutable,env:secretStrippedProcessEnv()});
-  if(suite.startsWith('login-')){
+  if(playback){
+    const {checkPlaybackLogin}=await import('./playback_login_browser.mjs');
+    await checkPlaybackLogin(browser,handle,isolate,input.input,suite,buildPath,directory);
+  }else if(suite.startsWith('login-')){
     const {checkLoginEnd}=await import('./login_end_browser.mjs');
     await checkLoginEnd(browser,handle,isolate,localIce.port,suite);
   }else if(suite==='vlm-conditions'){

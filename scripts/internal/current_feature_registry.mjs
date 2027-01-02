@@ -1655,8 +1655,8 @@ function verifySearchPlayback(key,rows,s,owners){
   assert(x.issued.length===8 && x.elapsedMs>=0 && x.elapsedMs<300000 && x.request===x.valid.seekUrl && x.method==='GET' &&
     x.hitId===hit(30) && x.status===410 && x.error==='search-snapshot-expired' && x.state==='expired' &&
     x.message==='These results expired. Run the search again.' && x.plays===0 && x.media.length===0,'wrong search eviction');
-  assert(e.logout===401 && recovery.href==='/ops/search' && recovery.label==='Reopen with current permissions' &&
-    /Access changed or could not be verified/.test(recovery.warning) && /^en(?:-|$)/.test(recovery.language),'wrong search logout');
+  assert(e.logout===401 && recovery.href==='/login' && recovery.label==='Sign in again' &&
+    recovery.warning==='Your session has ended.' && /^en(?:-|$)/.test(recovery.language),'wrong search logout');
   assert(q.stale.aborted && q.stale.lateMediaRequests===0 && q.left.paused && q.left.noSource,'stale search media');
   for(const released of [q.closed,q.switched,q.filtered,x.returned])
     assert.deepEqual(released,{removed:true,paused:true,noSource:true},'unreleased search video');

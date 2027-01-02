@@ -123,9 +123,12 @@ Auth mode:
   setup 완료 후에는 session login을 요구합니다.
 - `off`: 기존 개발/검증 호환을 위해 dev admin principal을 반환합니다.
 - `token`: admin/operator/viewer/integrator env token을
-  `/auth/whoami`에서 principal로 확인합니다.
+  `/auth/whoami`에서 principal로 확인합니다. `GET /auth/session`도 같은 인증 판정을 따릅니다.
 - `session`: users file의 `passwordHash`를 libsodium password hashing으로 검증한 뒤
   HttpOnly/SameSite=Lax cookie session을 발급합니다.
+
+검색·녹화는 `GET /auth/session`으로 로그인 상태와 계정·역할을 대조합니다.
+이 경로와 [자동 사진 권한 재확인](config-reference.md#http-auth)은 유휴 시간을 갱신하지 않습니다.
 
 Password policy/lockout/session hardening은 HTTP auth/users file에만 적용됩니다.
 media pipeline, WebRTC DataChannel schema, SSE/WS metadata schema,

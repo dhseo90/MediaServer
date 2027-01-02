@@ -471,7 +471,7 @@ body.vms-embedded-monitor .live-console-shell [data-dock-side] > .client-live-pr
 body.vms-embedded-monitor .live-console-shell [data-dock-side] > .client-live-dock { grid-area: 2 / 1; grid-template-rows: auto; }
 body.vms-embedded-monitor .live-console-shell .tile-stage { aspect-ratio: 16 / 9; }
 
-body[data-vms-react-live] .live-login-ended {
+body > .live-login-ended {
   display: grid;
   justify-items: center;
   align-content: center;

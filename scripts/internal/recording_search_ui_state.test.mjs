@@ -22,7 +22,7 @@ class Element {
   replaceWith(copy){this.replaceHook(copy);}
   pause(){this.paused=true;}
   load(){}
-  append(value){this.children.push(value);}
+  append(...values){this.children.push(...values);}
   replaceChildren(...values){this.children=values;this.options=values;}
   querySelectorAll(){return this.children;}
 }
@@ -176,6 +176,7 @@ test('access retirement clears media and offers the localized current path after
   const end=source.indexOf("const requiresRecordingAccess = ",begin);
   assert.ok(begin>=0&&end>begin);
   const shared=fs.readFileSync(new URL('../../src/ingress/product_ui_js.cpp',import.meta.url),'utf8');
+  const login=fs.readFileSync(new URL('../../frontend/src/login-ended.ts',import.meta.url),'utf8');
   const ko=['접근 권한이 변경되었거나 확인할 수 없습니다.','현재 권한으로 다시 열기'];
   const en=['Access changed or could not be verified.','Reopen with current permissions'];
   // 공통 번역과 문서 폐기 시 즉시 표시하는 안내를 같은 기대값에 대조한다.
@@ -191,8 +192,8 @@ test('access retirement clears media and offers the localized current path after
       const body=new Element();body.append(new Element());let retired=0,signal;
       const loc=new URL(route+'?selected=previous#detail','https://example.invalid');
       const redirects=[];loc.replace=url=>redirects.push(url);
-      Object.assign(doc,{documentElement:{lang:lang==='ko'?'en':'ko'},getElementById:()=>null,body,querySelectorAll:()=>media,createElement:()=>new Element()});
-      Object.assign(win,{location:loc,fetch:async(url,options)=>{
+      Object.assign(doc,{documentElement:{lang:lang==='ko'?'en':'ko'},getElementById:()=>null,body,querySelectorAll:()=>media,createElement:tag=>Object.assign(new Element(),{tag,focus(){doc.activeElement=this;}})});
+      Object.assign(win,{location:loc,setInterval:()=>1,clearInterval:()=>{},fetch:async(url,options)=>{
         if(url==='/auth/whoami')return Response.json({authenticated:true,role:'operator',username:'test',scopes:['ops:read','source:read:1']});
         if(url.endsWith('/write')) return Response.json({error:'ops-write-required'},{status:403});
         if(url.endsWith('/status')){signal=options.signal;return Response.json({channels:[{channelId:'1'}]});}
@@ -203,15 +204,28 @@ test('access retirement clears media and offers the localized current path after
       await win.fetch('/ops/api/recordings/status');assert.equal((await win.fetch('/ops/api/write')).status,403);
       doc.documentElement.lang=lang;
       assert.equal(retired,0);await assert.rejects(win.fetch('/ops/api/recordings/timeline'),{name:'AbortError'});
-      assert.equal(retired,1);assert.equal(signal.aborted,true);assert.equal(body.children[0].attrs.role,'alert');
-      const [warning,label]=lang==='ko'?ko:en;
+      assert.equal(retired,1);assert.equal(signal.aborted,true);
       assert.equal(body.children.length,1);
       const notice=body.children[0];
-      assert.equal(notice.textContent,warning+' ');
-      assert.equal(notice.children.length,1);
-      assert.equal(notice.children[0].href,route);
-      assert.equal(notice.children[0].textContent,label);
-      assert.deepEqual(redirects,reason==='logout'?[]:[route+'?access=changed']);
+      if(reason==='logout'&&['/ops/search','/ops/recordings'].includes(route)){
+        assert.equal(notice.tag,'vms-login-ended');
+        vm.runInNewContext(login.slice(login.indexOf('function showLogin()'))+'\nshowLogin();',{document:doc,location:loc});
+        const [heading,button]=body.children[0].children;
+        assert.equal(heading.attrs.role,'alert');
+        assert.equal(heading.textContent,lang==='ko'?'로그인이 끝났습니다.':'Your session has ended.');
+        assert.equal(button.textContent,lang==='ko'?'다시 로그인':'Sign in again');
+        assert.equal(doc.activeElement,button);
+        await button.fire('click');
+        assert.deepEqual(redirects,['/login']);
+      }else{
+        const [warning,label]=lang==='ko'?ko:en;
+        assert.equal(notice.attrs.role,'alert');
+        assert.equal(notice.textContent,warning+' ');
+        assert.equal(notice.children.length,1);
+        assert.equal(notice.children[0].href,route);
+        assert.equal(notice.children[0].textContent,label);
+        assert.deepEqual(redirects,reason==='logout'?[]:[route+'?access=changed']);
+      }
       for(const node of media){assert.ok(node.paused);assert.equal(node.src,'');assert.equal(node.srcObject,null);assert.equal(node.getAttribute('poster'),null);assert.equal(node.loads,1);}
       await assert.rejects(win.fetch('/ops/api/recordings/status'),{name:'AbortError'});
       assert.equal(retired,1);

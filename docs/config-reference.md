@@ -163,6 +163,8 @@ Session은 TTL과 idle timeout 중 먼저 도달한 기준으로 만료됩니다
 - 초기화된 계정은 `mustChangePassword=true`로 저장할 수 있습니다.
   로그인 후 `/password/change`에서 새 정책을 만족하는 비밀번호로 변경해야 합니다.
 - `/auth/whoami`는 `setupRequired`, `setupReason`, `authMode`, `authenticated`, `username`, `role`, `scopes`, `passwordChangeRequired`를 반환합니다.
+- `GET /auth/session`은 유휴 시간을 연장하지 않고 현재 로그인을 확인합니다. 유효하면 200과 `authenticated`, `username`, `role`만 반환하고, 로그인이 없거나 끝났으면 401을 반환합니다. 응답은 `Cache-Control: no-store`이며 쿠키를 변경하지 않습니다.
+- 검색·녹화 화면은 8초마다, 뒤로 가기 복원과 화면이 다시 보이는 시점에 로그인을 확인합니다. 이 두 화면의 자동 사진 권한 재확인(`GET /ops/api/events/media?kind=access&channelId=…`, `X-VMS-Playback-Probe: 1`)도 유휴 시간을 연장하지 않습니다. 일반 사진 조회와 `/auth/whoami`는 기존처럼 유휴 시간을 갱신합니다.
 
 계정 관리는 admin 전용 `/ops/users` 또는 `./server.sh auth-user` CLI를 사용합니다.
 Users file 직접 편집은 복구나 bootstrap 문제 해결 때만 사용합니다.

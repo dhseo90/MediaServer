@@ -662,6 +662,14 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                         const auth::BootstrapState bootstrap_state =
                             setup_flow_enabled ? auth::InspectBootstrapState(config)
                                                : auth::BootstrapState{};
+                        const bool session_probe = request.method == "GET" && request.path == "/auth/session";
+                        // 검색·녹화의 자동 사진 권한 재확인도 사용자의 조작으로 세지 않는다.
+                        // 요청 표시는 인증이나 채널 권한 판정을 건너뛰지 않는다.
+                        const bool photo_probe = request.method == "GET" && request.path == "/ops/api/events/media" &&
+                            query.size() == 2 && query.count("kind") && query.at("kind") == "access" &&
+                            query.count("channelId") && !query.at("channelId").empty() &&
+                            std::count(request.query.begin(), request.query.end(), '&') == 1 &&
+                            HeaderValue(request, "X-VMS-Playback-Probe") == "1";
                         Impl::MediaLogin media_login;
                         auto principal_from_session_cookie = [&]() -> std::optional<auth::Principal> {
                             const auto session_id =
@@ -677,7 +685,9 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                                 if (it == impl_->auth_sessions.end()) {
                                     return std::nullopt;
                                 }
-                                it->second.last_seen_at = std::chrono::system_clock::now();
+                                if (!session_probe && !photo_probe) {
+                                    it->second.last_seen_at = std::chrono::system_clock::now();
+                                }
                                 session_principal = it->second.principal;
                                 media_login = it->second.lifetime;
                             }
@@ -1376,6 +1386,18 @@ bool WebRtcHttpServer::Start(const std::string& listen_address, std::uint16_t po
                             return JsonResponse(405,
                                                 "Method Not Allowed",
                                                 "{\"error\":\"method not allowed\"}");
+                        }
+
+                        if (session_probe) {
+                            const auto& principal = principal_result.principal;
+                            const bool valid = principal_result.ok && principal.is_authenticated;
+                            HttpResponse response = valid
+                                ? JsonResponse(200, "OK", R"({"authenticated":true,"username":")" +
+                                    JsonEscape(principal.username) + R"(","role":")" + JsonEscape(principal.role) + R"("})")
+                                : JsonResponse(401, "Unauthorized", R"({"authenticated":false})");
+                            if (!valid) response.headers["WWW-Authenticate"] = "Bearer";
+                            response.headers["Cache-Control"] = "no-store";
+                            return response;
                         }
 
                         if (setup_flow_enabled && bootstrap_state.setup_required) {

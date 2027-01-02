@@ -261,7 +261,8 @@ export function recorder(out, label, capture) {
         legacy.range = r.headers()['content-range'];
         const noBody = q.method === 'HEAD' || [204, 205, 304].includes(q.status);
         const json = type.includes('json') &&
-          (q.status >= 400 || u.pathname.startsWith('/ops/api/recordings') || u.pathname === '/auth/whoami');
+          (q.status >= 400 || u.pathname.startsWith('/ops/api/recordings') || u.pathname === '/auth/whoami' ||
+            u.pathname === '/auth/session');
         const required = !noBody && (json || q.status >= 400);
         q.bodyEvidence = {
           required,

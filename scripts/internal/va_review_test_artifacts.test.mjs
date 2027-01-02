@@ -243,6 +243,29 @@ test('two bound HTTP observations resolve to one PNG within their parent run',()
   for(const id of captures)assert.throws(()=>verifyReviewTestArtifacts(path.join(run,id),binding,repo,id),/hash mismatch/);
 }));
 
+test('playback session checks retain the request path and the same response body', () => asyncFixture(async root => {
+  const detail=path.join(root,'browser-detail');
+  const evidence=recorder(detail,'playback-login');
+  const context=Object.assign(new EventEmitter(),{pages:()=>[],exposeBinding(){},addInitScript(){}});
+  const browser={version:()=>'fixture',newContext:async()=>context};
+  await evidence.attachBrowser(browser);
+  await browser.newContext();
+  const frame={page:()=>page},page={mainFrame:()=>frame};
+  for(const route of ['/auth/whoami','/auth/session','/unrelated']){
+    const request={url:()=>'http://localhost'+route,method:()=>'GET',serviceWorker:()=>null,
+      frame:()=>frame,isNavigationRequest:()=>false,resourceType:()=>'fetch',timing:()=>({})};
+    context.emit('request',request);
+    context.emit('response',{request:()=>request,status:()=>200,url:request.url,
+      headers:()=>({'content-type':'application/json'}),body:async()=>Buffer.from('{"authenticated":true}')});
+    context.emit('requestfinished',request);
+  }
+  context.emit('close');
+  await evidence.close();
+  const {requests}=JSON.parse(fs.readFileSync(path.join(detail,'network-events.json')));
+  assert.deepEqual(requests.map(r=>[new URL(r.url).pathname,r.bodyEvidence.status,r.body?.authenticated]),[
+    ['/auth/whoami','CAPTURED',true],['/auth/session','CAPTURED',true],['/unrelated','NOT_REQUESTED',undefined]]);
+}));
+
 test('review browser evidence reaches the artifact verifier with all ten viewport and theme pairs', () => asyncFixture(async root => {
   const output = createReviewTestArtifacts(repo, env(root));
   const detail = path.join(output.outputDir, 'browser-detail');

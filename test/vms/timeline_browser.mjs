@@ -468,9 +468,14 @@ export async function checkRecordingRetirement(browser,handle,isolate,input) {
     assert.equal(await movie.evaluate(v=>v.currentTime),0);
     await grant.context.clearCookies();
     await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
-    await page.locator('body > [role=alert] a[href="/ops/recordings"]').waitFor();
+    const login=page.getByRole('button',{name:'다시 로그인',exact:true});
+    await login.waitFor();
+    assert.equal(await page.getByRole('alert').innerText(),'로그인이 끝났습니다.');
+    assert(await login.evaluate(b=>document.activeElement===b));
     await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
     assert(await movie.evaluate(v=>!v.isConnected && !v.srcObject && v.paused && !v.getAttribute('src')));
+    await page.keyboard.press('Enter');
+    await page.waitForURL(runtime.httpBase+'/login');
     assert.deepEqual(errors,[]);
     assert.deepEqual(grant.blocked,[]);
   } finally { await grant.context.close(); }
