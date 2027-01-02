@@ -676,6 +676,167 @@ async function verifyDensityPersistence(page,base,geometries) {
   }
 }
 
+// 버튼을 표시한 타일만 검사한다. 포커스 이동으로 페이지가 스크롤돼도 격자 안의 위치는 그대로여야 한다.
+async function tileTargets(target) {
+  return target.evaluate(async node=>{
+    await document.fonts.ready;
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const rect=el=>el.getBoundingClientRect().toJSON();
+    const box=selector=>rect(node.querySelector(selector));
+    const grid=node.closest('.client-live-video-grid');
+    const tiles=[...grid.querySelectorAll('[data-tile]')];
+    const buttons=[...node.querySelectorAll('.tile-actions button')];
+    const origin=rect(grid);
+    const title=box('.tile-title'), name=box('.tile-title h3'), status=box('.tile-title [data-role="status"]');
+    const text=document.createRange();
+    text.selectNodeContents(node.querySelector('.tile-title h3'));
+    return {
+      tile:rect(node), video:box('video'), head:box('.tile-head'), name, dot:box('.live-presence'),
+      nameSpace:title.right-name.left-status.width-6, textWidth:text.getBoundingClientRect().width,
+      info:box('[data-role="info-overlay"]'), hint:box('[data-role="placeholder"]'),
+      buttons:buttons.filter(b=>b.checkVisibility({visibilityProperty:true})).map(rect),
+      overflow:[document.documentElement,grid,node,node.querySelector('.tile-head')].map(el=>el.scrollWidth-el.clientWidth),
+      layout:tiles.map(t=>{
+        const r=rect(t);
+        return [r.left-origin.left,r.top-origin.top,r.width,r.height];
+      }),
+    };
+  });
+}
+
+function assertTileTargets(observed,width,count) {
+  const {tile,head,name,dot,buttons,info,hint,overflow}=observed;
+  const inside=(a,b)=>a.left>=b.left && a.right<=b.right && a.top>=b.top && a.bottom<=b.bottom;
+  const apart=(a,b)=>a.right<=b.left || b.right<=a.left || a.bottom<=b.top || b.bottom<=a.top;
+  assert.equal(buttons.length,count);
+  for(const [i,b] of buttons.entries()){
+    assert(b.width>=44 && b.height>=44,`tile target ${i} at ${width}px: ${b.width}×${b.height}, expected ≥44×44`);
+    assert(inside(b,tile) && inside(b,head) && apart(b,name) && apart(b,dot));
+    assert(buttons.slice(i+1).every(other=>apart(b,other)));
+  }
+  assert(inside(head,tile) && head.bottom===tile.bottom);
+  assert(dot.width>0 && inside(dot,head) && inside(name,head));
+  // 짧은 이름 뒤의 여백은 상태 다음에 남고, 긴 이름은 최소 80px까지 표시한다.
+  assert(observed.nameSpace>=80 && name.width>=Math.min(80,observed.textWidth));
+  assert.deepEqual(observed.video,tile);
+  const twoRows=(width===320 && count>=5) || (width===390 && count===6);
+  assert.equal(name.bottom<=buttons[0].top,twoRows,'타일 이름 줄 배치');
+  for(const [label,panel] of Object.entries({info,hint})){
+    assert(panel.height>0 && inside(panel,tile) && panel.bottom<=head.top,
+      `${label} at ${width}px: bottom ${panel.bottom}, bar starts at ${head.top}`);
+  }
+  assert.deepEqual(overflow,[0,0,0,0]);
+}
+
+// 누르는 영역과 실제로 칠한 영역을 구분해, 눌린 VA 버튼의 밝은 배경만 픽셀로 잰다.
+async function pressedBackgroundHeight(target) {
+  const button=target.locator('[data-mode-action="va-overlay"][aria-pressed="true"]');
+  const png=await button.screenshot({scale:'css'});
+  return button.evaluate(async (_,data)=>{
+    const bitmap=await createImageBitmap(new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],{type:'image/png'}));
+    try{
+      const canvas=document.createElement('canvas');
+      canvas.width=bitmap.width;
+      canvas.height=bitmap.height;
+      const ctx=canvas.getContext('2d');
+      ctx.drawImage(bitmap,0,0);
+      const {width,height,data:pixels}=ctx.getImageData(0,0,canvas.width,canvas.height);
+      const rows=[];
+      for(let y=0;y<height;y++){
+        let bright=0;
+        for(let x=0;x<width;x++){
+          const p=4*(y*width+x);
+          if(Math.min(pixels[p],pixels[p+1],pixels[p+2])>200)bright++;
+        }
+        if(bright>=6)rows.push(y);
+      }
+      return rows.length ? rows.at(-1)-rows[0]+1 : 0;
+    }finally{bitmap.close();}
+  },png.toString('base64'));
+}
+
+async function shortNameGap(target) {
+  return target.evaluate(node=>{
+    const textBox=selector=>{
+      const range=document.createRange();
+      range.selectNodeContents(node.querySelector(selector));
+      return range.getBoundingClientRect();
+    };
+    const name=textBox('h3'), status=textBox('[data-role="status"]');
+    if(!name.width || name.width>=80 || !status.width || status.top>=name.bottom || status.bottom<=name.top)
+      throw Error('짧은 이름과 상태가 같은 줄에 보여야 한다');
+    return status.left-name.right;
+  });
+}
+
+function assertTileAppearance(height,gap) {
+  const issues=[];
+  if(!(height>0 && height<=28))issues.push('VA background height '+height+'px, expected 1–28px');
+  if(!(gap>=0 && gap<=8))issues.push('short name gap '+gap+'px, expected 0–8px');
+  assert.deepEqual(issues,[]);
+}
+
+async function checkTileTargets(page,base,route,view) {
+  const first=page.locator(tile), second=page.locator('[data-tile="1"]');
+  for(const lang of ['ko','en']){
+    await page.setViewportSize({width:1440,height:900});
+    await page.goto(base+route+'?lang='+lang);
+    await page.locator('#liveSaveLayoutPreference[data-layout-loaded="true"]').waitFor();
+    await page.locator('#liveGridSize').selectOption('4');
+    assert.equal(await page.locator('html').getAttribute('lang'),lang);
+    const close=await openLiveTools(page);
+    if(!await page.locator('#liveInfoOverlayToggle').isChecked())await page.locator('label.live-info-toggle').click();
+    await close();
+    const wide=await tileTargets(first);
+    assert.equal(wide.head.height,32);
+    assert.deepEqual(wide.buttons.map(b=>b.height),[26,26,26,26,26]);
+    assert.deepEqual(wide.buttons.slice(2).map(b=>b.width),[26,26,26]);
+    await page.setViewportSize({width:521,height:900});
+    const edge=await tileTargets(first);
+    assert.equal(edge.head.height,32);
+    const sizes=value=>value.buttons.map(b=>[b.width,b.height]);
+    assert.deepEqual(sizes(edge),sizes(wide));
+    for(const width of [520,390,320]){
+      await page.setViewportSize({width,height:900});
+      await page.mouse.move(0,0);
+      await first.focus();
+      const selected=await tileTargets(first);
+      assertTileTargets(selected,width,5);
+      const hidden=await tileTargets(second);
+      assert.equal(hidden.head.height,32);
+      assert.equal(hidden.buttons.length,0);
+      await second.focus();
+      const focused=await tileTargets(second);
+      assert.deepEqual(focused.layout,selected.layout);
+      assertTileTargets(focused,width,route==='/ops/live'?6:3);
+      if(width===390){
+        const style=await page.addStyleTag({content:'.tile-actions button{height:26px!important;min-height:26px!important}'});
+        const broken=await tileTargets(first);
+        assert.throws(()=>assertTileTargets(broken,width,5),/tile target .*×26, expected ≥44×44/);
+        await style.evaluate(el=>el.remove());
+      }
+    }
+    // 한국어 320px와 영어 390px에서 실제 버튼을 눌러 프레임 수신과 해당 세션 반환을 확인한다.
+    await page.setViewportSize({width:lang==='ko'?320:390,height:900});
+    const height=await pressedBackgroundHeight(first);
+    const full=await page.addStyleTag({content:'.tile-actions [aria-pressed="true"]{background:white!important}'});
+    const oversized=await pressedBackgroundHeight(first);
+    await full.evaluate(el=>el.remove());
+    const session=await observeStart(page,{view},()=>first.locator('[data-action="toggle-playback"]').click());
+    await playing(page,{view},tile);
+    await first.locator('[data-action="stop"]').click();
+    await released(page.context(),base,session);
+    await page.locator(tile+'[data-view-id=""]').waitFor();
+    const gap=await shortNameGap(first);
+    assertTileAppearance(height,gap);
+    assert.throws(()=>assertTileAppearance(oversized,gap),/VA background height/);
+    const stretched=await page.addStyleTag({content:'.tile-title h3{flex:1!important;max-width:none!important}'});
+    const separated=await shortNameGap(first);
+    await stretched.evaluate(el=>el.remove());
+    assert.throws(()=>assertTileAppearance(height,separated),/short name gap/);
+  }
+}
+
 async function tileActionLabels(page,current) {
   const language=await page.locator('html').getAttribute('lang');
   const names=language==='en' ? [current==='play'?'Play tile 1':'Stop tile 1','Clear tile 1']
@@ -1276,6 +1437,14 @@ export async function checkLive(browser, handle, feature, isolateContext, localI
       assert(observed.every(r=>r.match && r.status===r.expected),JSON.stringify(observed));
     } finally {await anonymous.close();await viewerState.context.close();await operatorState.context.close();}
     if(checkDigests){
+      for(const {role,route} of cases){
+        const {context,blocked}=await roleContext(browser,runtime,role,isolateContext);
+        try{
+          await observeLocalMedia(context,runtime,localIcePort,blocked);
+          await checkTileTargets(await context.newPage(),base,route,runtime.auth.defaultViewId);
+          assert.deepEqual(blocked,[]);
+        }finally{await context.close();}
+      }
       const densityDefects=[];
       const viewerState=await roleContext(browser,runtime,'viewer',isolateContext);
       try{

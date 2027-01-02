@@ -1,11 +1,11 @@
 {
   "src/client.tsx": {
-    "file": "assets/client-D9HF4mu6.js",
+    "file": "assets/client-DxwE7y0s.js",
     "name": "client",
     "src": "src/client.tsx",
     "isEntry": true,
     "css": [
-      "assets/client-DGfeMbq2.css"
+      "assets/client-BcoV5WZT.css"
     ]
   }
 }

@@ -461,6 +461,65 @@ body[data-vms-react-live="true"] .live-console-shell .live-selected-detail[hidde
   .live-toolbar.client-live-toolbar { padding-inline: 7px; gap: 2px; }
   .live-toolbar label { font-size: .71rem; }
   .live-toolbar :is(#liveSaveLayoutPreference,.workspace-actions > summary) { font-size: .71rem; }
+
+  /* 영상은 타일 전체에 유지하고 정보 창과 안내는 실제 막대 높이를 뺀 첫 행에 둔다. */
+  body[data-vms-react-live]:not(.vms-embedded-monitor) .live-console-shell {
+    & .tile-stage {
+      display: grid;
+      grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+    }
+    & .tile-stage video { position: absolute; inset: 0; }
+    & .tile-info-overlay { grid-row: 1 / 2; max-height: calc(100% - 13px); }
+    & .tile [data-role="placeholder"] { grid-row: 1 / 2; bottom: 0; }
+    & .tile-head {
+      position: relative;
+      grid-row: 2;
+      height: auto;
+      min-height: 32px;
+      flex-wrap: wrap;
+      row-gap: 0;
+    }
+    /* 줄바꿈 계산에는 이름 80px을 확보하되, 실제 이름은 글자 폭까지만 차지한다. */
+    & .tile-title { flex: auto; }
+    & .tile-title h3 { width: 80px; flex: 0 1 max-content; }
+    & .tile-actions { display: none; margin-inline-start: auto; }
+    & .tile:is(:focus-within,[aria-current="true"]) .tile-actions { display: flex; }
+    @media (hover: hover) {
+      & .tile:hover .tile-actions { display: flex; }
+    }
+    /* 버튼 전체로 입력을 받고, 가운데 26px 행에만 배경과 포커스 테두리를 그린다. */
+    & .tile-actions :is(.tile-icon-btn,.tile-mode-button) {
+      position: relative;
+      isolation: isolate;
+      display: grid;
+      grid-template: 26px / max-content;
+      place-content: center;
+      place-items: center;
+      min-width: 44px;
+      min-height: 44px;
+      background: transparent;
+      border-color: transparent;
+    }
+    & .tile-actions button::before {
+      content: "";
+      position: absolute;
+      grid-area: 1 / 1 / 2 / 2;
+      inset: 0 -5px;
+      z-index: -1;
+      border: inherit;
+      border-radius: inherit;
+    }
+    & .tile-actions .tile-icon-btn { grid-template-columns: 26px; }
+    & .tile-actions .tile-icon-btn::before { inset-inline: 0; }
+    & .tile-icon-btn:hover::before { background: var(--vms-hud-border); }
+    & .tile-mode-button:hover::before { background: var(--vms-panel-hover); }
+    & .tile-mode-button[aria-pressed="true"]::before { background: var(--vms-hud-text); }
+    & .tile-actions button:focus-visible { outline: none; }
+    & .tile-actions button:focus-visible::before {
+      outline: 2px solid var(--vms-focus-ring);
+      outline-offset: -2px;
+    }
+  }
 }
 body.vms-embedded-monitor .app-chrome,
 body.vms-embedded-monitor .client-preview-redaction-strip,

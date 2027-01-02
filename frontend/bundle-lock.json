@@ -17,7 +17,7 @@
     "src/client-live/LiveWorkspace.tsx": "f43d9a5a0b9cfa3d280da55484516a8c253d97a53fb44c1737b36a056ef73de8",
     "src/client-live/live-access.tsx": "410c66ee0729e8b9683d372363d55b565acba6f7d2aa0c6743440d3c76c68ed9",
     "src/client-live/live-actions.ts": "acd966c64b48e5d96164c2a65a33b9359bdbeaf2d0e69dd6d39419b5b2763ea1",
-    "src/client-live/live-console.css": "a8e280f3b43530eac0ddd7c9ddede17a9bd95045998e9486ef09a2cfe86e3d8b",
+    "src/client-live/live-console.css": "62c2f4ac3c87b389901256af2a72ed4c5874426250d2673c3e475530dfaf1264",
     "src/client-live/live-types.ts": "c18c6d7ebed7e2f36fd5201a7b07d3ad3e5062dd4876eb41a60113a29fb60c40",
     "src/client-live/ops-events.ts": "d09f11ee070321a7e251307ac29bf558fe242c9e60ba841e2cf9283d71270617",
     "src/client-live/webrtc-session.ts": "8b78660c6f10ef9abd7f0a74da909cf26867905b2aceb8af0cf707812a662654",
@@ -82,11 +82,11 @@
   },
   "outputs": {
     "THIRD_PARTY_NOTICES.txt": "98378de7c7af0d3d794289feaf07d65a1a8d0b730a4d77264cc9061616c060fe",
-    "dist/client/.vite/manifest.json": "09115a9f94ff3f8dc471dc2d76f5d6d229a49351f0db9f39c1229d48cbeb710c",
-    "dist/client/assets/client-D9HF4mu6.js": "145c3273cb6b2d4541cdb0f65d64a414eac8776cece373af8cf19087950c6202",
-    "dist/client/assets/client-DGfeMbq2.css": "c1be86e004940552f3d5d57b8bb8fe293eacc0c484808529bc4d067d9a6f11b5",
-    "dist/ops/.vite/manifest.json": "7ba7b1dc35ee7b0a62552cf1dcb5a1ecd775b3de80e934e9abeef43b5c911a85",
-    "dist/ops/assets/ops-BO6L2IT9.css": "842984dc7d2dff573a51c17b39a46472609d9e126ef1b3a3301e3feee47a8bdf",
-    "dist/ops/assets/ops-CSBaTLkj.js": "a0144ba9be79d5df5a1370d15973e4f70b819ce7a166ab0242eeb789ed658f65"
+    "dist/client/.vite/manifest.json": "982201248f697cf56d4f9ca5f71eb29f3ef7f01013b5abe89499fd11874f9f5d",
+    "dist/client/assets/client-BcoV5WZT.css": "19d96a2972e4ee3b5eaac806c0257b54479bfcb2fd4f31567b726f48f886a09e",
+    "dist/client/assets/client-DxwE7y0s.js": "145c3273cb6b2d4541cdb0f65d64a414eac8776cece373af8cf19087950c6202",
+    "dist/ops/.vite/manifest.json": "0881986ce2aaa6da5c461c6974dac869c60f402e21afff1d8204e1a80ca83e16",
+    "dist/ops/assets/ops-BHbpwaXK.js": "a0144ba9be79d5df5a1370d15973e4f70b819ce7a166ab0242eeb789ed658f65",
+    "dist/ops/assets/ops-BPwVZM02.css": "68272dfe941c3cd99e8d119faffbced00140809fc42679ccf9d4f610685f4a7f"
   }
 }
