@@ -162,7 +162,7 @@ TP03 PTS용 fitted 위상−2/3ns 역시 DTS0에 적용하면−1ns로 바뀌므
 unknown을 기존complete로 바꾸자는 뜻은 아니다. 이 결정 전에는 새 schema에 추정 phase/offset을 저장하지 않는다.
 단순히 기존 mux 단위를 유지하면 해결된다는 이전 제안은 이 조건을 생략한 불완전한 제안이었다.
 
-직접 증거: `scripts/internal/recording_mapping_ambiguity.test.mjs` 및 중앙 release-test-records의 MAP-A 기록.
+직접 증거: `scripts/internal/recording_mapping_ambiguity.test.mjs` (도구는 2027-01-02 삭제, `51a658efa`에서 복원 가능) 및 중앙 release-test-records의 MAP-A 기록.
 수학 반례는 원본과 파일의 내용 동일성을 검증하지 않는다. AU 대응 검증 역시 별도로 필요하다.
 
 ### 기존 2번 승인 계산 규칙
@@ -239,7 +239,7 @@ tail 불일치는 정수로 변환된 origin과 local PTS를 따로 더한 값�
 
 ## 4. 검증과 완료 범위
 
-`scripts/internal/recording_endpoint_contract.test.mjs`는 TP01/236의 독립 절삭 반례를 먼저 RED로 확인한 뒤
+`scripts/internal/recording_endpoint_contract.test.mjs` (도구는 2027-01-02 삭제, `51a658efa`에서 복원 가능)는 TP01/236의 독립 절삭 반례를 먼저 RED로 확인한 뒤
 native 끝 단일 변환 모델로 EP01~08을 검증한다. literal 기대값은 계측/손계산을 사용하며 모델 함수로 기대값을 만들지 않는다.
 분수fps, 실제1ns·sub-ns 양수 간격, VFR, 재정렬, 마지막 길이 부재, 무효값, 시작 결박 불일치를 포함한다.
 이 테스트는 제품 해결이나 일반 MP4·재생·복구·UTC·UI PASS가 아니다.

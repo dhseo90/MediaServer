@@ -179,6 +179,8 @@ native wrapper는 C++17, 해당 `pkg-config` 의존성, 필요한 경우 `build-
 과거 출력 경로를 고정 사용하는 진단은 기존 출력 존재 여부를 먼저 확인하고 덮어쓰지 않습니다.
 `recording_forward_probe_verify.test.cjs`는 v4.1.0의 보존 forward-probe capture가 필요합니다.
 과거 capture 검증을 현행 UI 실행 PASS로 승격하지 않습니다.
+기능 정의의 과거 기록에 나오는 `recording_mapping_ambiguity.test.mjs`, `recording_log_budget_preflight.py`,
+`recording_http_lock_overlay.py`는 쓰이지 않아 2027-01-02에 삭제했습니다. 필요하면 커밋 `51a658efa`에서 복원합니다.
 `verify_site_operations_request_diagnostic.mjs`는 실제 격리 HTTP 자식을 띄우므로
 소스 확인만 필요한 작업에서 자동 실행하지 않습니다. 하드웨어·미디어 도구의 `--self-test`는
 해당 모드만 선택하며 다른 실제 미디어 실행 모드나 장시간 검증을 뜻하지 않습니다.
@@ -2110,19 +2112,6 @@ int main(){unsigned pass=0;auto check=[&](bool ok,const char* s){if(!ok)throw st
 
 <!-- /standalone-contract -->
 
-<!-- standalone-contract:scripts/internal/recording_http_lock.test.py -->
-#### recording_http_lock.test.py
-
-- 대상·용도: `scripts/internal/recording_http_lock.test.py` — R159 collector·누락/중복·sticky 오류·cap·global loss 반례 검사; 관련 구현을 변경할 때 선택하는 개발 진단.
-- 진입·준비: `if __name__=='__main__':unittest.main()` (source line 67). 저장소의 동반 모듈과 Python 3이 필요하다. -B로 원본 pycache 생성을 막는다. R159_FOCUSED_ROOT: 새 canonical 소유 root; global-loss 하위 경로가 없어야 한다. synthetic seed를 Python shebang으로 생성한다.
-- 호출·작업 위치: R159_FOCUSED_ROOT를 자식 환경에 설정하고 python3 -B scripts/internal/recording_http_lock.test.py 호출. cwd: 저장소 루트.
-- 판정: 모든 unittest assertion 성공 및 exit 0. 예상 거부가 검출되지 않거나 import/assertion 오류면 exit nonzero. global-loss seed 실패 감지 후 fixtureStarts=0/groupsAbsent/cleanup 확인. 주요 실패: loss/terminal/duplicate 거부 누락, 종료 지연 >=0.5초, 예상 실패 rc/cleanup 불일치.
-- 부작용·소유권 (R2): global-loss/seed/build-binding 및 run 로그 생성. base.run은 synthetic seed 1개를 세션으로 spawn; 정상 예상 경로에서는 native fixture/observer 미시작. base.run이 child group 소유, TERM wait5초 후 KILL wait2초 fallback. seed 자체 sleep4초; 전체 base cap180초.
-- 종료·정리: first diagnostic failure 즉시 중단·reap/groupAbsent 확인; 원래 실패 유지. 새 소유 root만 사용하고 원본 Store를 연결하지 않는다. 보존할 정제 결과를 먼저 옮긴 뒤 PID/FD/port 부재와 root의 dev/ino/uid·symlink 경계를 대조하여 해당 root만 정리한다. 자동 디렉터리 삭제는 구현돼 있지 않다.
-- 검증 상태: **NOT_RUN**. 미입증/제약: 실패 전달 회귀가 깨지면 base.run의 뒤 단계까지 도달할 위험이 있다. 별도 실행 시 native 경로 부재와 외부 감독 필요. 이번 NOT_RUN.
-
-<!-- /standalone-contract -->
-
 <!-- standalone-contract:scripts/internal/recording_state_binding_recorder_test.py -->
 #### recording_state_binding_recorder_test.py
 
@@ -2172,19 +2161,6 @@ int main(){unsigned pass=0;auto check=[&](bool ok,const char* s){if(!ok)throw st
 - 부작용·소유권 (R2): 임시 repo에서 git init/add/commit, synthetic evidence 파일 생성·변조·unlink. Python이 git 자식 reap; 임시 repo/evidence는 testcase 소유. 원본 git stage/commit 없음.
 - 종료·정리: tearDown TemporaryDirectory cleanup. 실행 담당자는 시작 전 별도 유한 deadline과 TERM 후 reap 절차를 승인·설정하고 PID/PGID를 기록한다. 도구 자체의 join/wait가 무한 대기할 수 있으므로 정상 반환을 추정하지 않는다.
 - 검증 상태: **NOT_RUN**. 미입증/제약: 이 도구의 향후 실행 승인은 격리 git commit까지 포함해야 한다. 이번 모든 동작 NOT_RUN.
-
-<!-- /standalone-contract -->
-
-<!-- standalone-contract:scripts/internal/recording_trace_budget.test.py -->
-#### recording_trace_budget.test.py
-
-- 대상·용도: `scripts/internal/recording_trace_budget.test.py` — budget 산술·cap/loss와 원래 native producer 출력 연계 반례; 관련 구현을 변경할 때 선택하는 개발 진단.
-- 진입·준비: `if __name__=='__main__':unittest.main()` (source line 97). 저장소의 동반 모듈과 Python 3이 필요하다. -B로 원본 pycache 생성을 막는다. R160_FOCUSED_ROOT: 소유 root에 원본 producer에 결속된 focused 바이너리 준비. 10 native mode 및 record-over.stderr를 후속 stream 시험에 사용.
-- 호출·작업 위치: R160_FOCUSED_ROOT 설정 후 python3 -B scripts/internal/recording_trace_budget.test.py 호출. 정상 unittest 순서에서 producer가 stream replay보다 먼저 수행된다. cwd: 저장소 루트.
-- 판정: 모든 unittest assertion 성공 및 exit 0. 예상 거부가 검출되지 않거나 import/assertion 오류면 exit nonzero. 원본 loss byte가 Live에서 즉시 fail; output-failure는 전달 성공이 아닌 기존 한계 관측. 주요 실패: cap·loss·terminal·group 잔존·nonzero·64KiB output 초과면 실패.
-- 부작용·소유권 (R2): focused를 10회 Popen(start_new_session), stdout/stderr/native-results 및 replay seed/run 파일 생성. native communicate timeout5초; 예외는 killpg SIGKILL 후 wait. replay seed는 base.run 소유.
-- 종료·정리: 각 group 부재 assertion, base.run TERM5/KILL2 reap. 새 소유 root만 사용하고 원본 Store를 연결하지 않는다. 보존할 정제 결과를 먼저 옮긴 뒤 PID/FD/port 부재와 root의 dev/ino/uid·symlink 경계를 대조하여 해당 root만 정리한다. 자동 디렉터리 삭제는 구현돼 있지 않다.
-- 검증 상태: **NOT_RUN**. 미입증/제약: 현재 도구는 timeout 시 SIGKILL을 사용하므로 SIGKILL 0 계약의 실행 대체로 쓸 수 없다. 이번 NOT_RUN.
 
 <!-- /standalone-contract -->
 
