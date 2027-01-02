@@ -1,5 +1,5 @@
 // 파일 용도: 카메라 상세 전환, 미리보기 반환과 부분 저장의 실제 요청 순서를 확인한다.
-import {channelNotice,metricPairs} from './management_display_browser.mjs';
+import {compactCells,channelNotice,metricPairs} from './management_display_browser.mjs';
 import assert from 'node:assert/strict';
 import {roleContext,observeLocalMedia,eventually,resources,released} from './live_browser.mjs';
 import {readableRow} from './channels_browser.mjs';
@@ -180,6 +180,7 @@ export async function checkChannelWorkspace(browser,{runtime},isolate,port){
     });
     if(failures.includes('mobile history'))await page.reload();
     await photograph(page,'list');
+    await check('mobile channel labels',async()=>assert(await compactCells(page,'#channels-body',['','위치','입력'])));
     await page.locator('#camera-filter').selectOption('waiting');
     assert.equal(await page.locator('#channels-body [data-state=waiting]').count(),4);
     await page.locator('#camera-filter').selectOption('');

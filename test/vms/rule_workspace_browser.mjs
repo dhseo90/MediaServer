@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {observeLocalMedia,roleContext,eventually,released,resources} from './live_browser.mjs';
 import {photograph,photographAudit,photographDisclosure,verifyRevertedEdit} from './management_browser.mjs';
 
-async function seedRules(request,base){
+export async function seedRules(request,base){
   const store=async (route,data)=>{
     const response=await request.put(base+route,{data,headers:{Origin:base},maxRedirects:0});
     assert([200,201].includes(response.status()),route+' returned '+response.status());

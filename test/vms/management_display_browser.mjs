@@ -168,3 +168,28 @@ export async function closeHandles(page){
     assert.deepEqual(saved.slice(0,2),[{x:.25,y:.41},{x:.32,y:.46}]);
   }finally{await set(original);}
 }
+
+// 접힌 표에서 헤더 없이 표시되는 값은 눈으로 읽을 수 있는 이름이 필요하다.
+export async function compactCells(page,rows,labels){
+  await size(page,390);
+  try{
+    const observed=await page.locator(rows+' tr').first().evaluate(row=>Array.from(row.cells,cell=>{
+      const before=getComputedStyle(cell,'::before');
+      return before.display==='none'?'':before.content.replaceAll('"','');
+    }));
+    const empty=await page.locator(rows).evaluate(body=>{
+      const tr=body.insertRow();
+      try{
+        const cell=tr.insertCell();
+        cell.colSpan=body.rows[0].cells.length;
+        return ['빈 목록','조회 실패'].every(message=>{
+          cell.textContent=message;
+          return getComputedStyle(cell,'::before').content==='none';
+        });
+      }finally{tr.remove();}
+    });
+    assert(empty,'unexpected label on an empty or failed list');
+    console.log(rows,observed);
+    return labels.every((text,i)=>!text||observed[i]===text);
+  }finally{await size(page,1440);}
+}

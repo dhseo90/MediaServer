@@ -20,7 +20,7 @@ import {checkSearch,prepareRecordingInput as prepareTimelineInput} from './searc
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const [suite,binaryArg]=process.argv.slice(2);
-assert(['users','users-save','rule-operator','rule-review','scenarios','rules','rule-save','channel-read','channel-save','channels','event-time','home','overview','ops-dashboard','live','search','timeline','events','event-order','recording-detail','event-lookup','event-lookup-clean','event-scale'].includes(suite),'home, overview, ops-dashboard, live, search, timeline 또는 events, event-order, recording-detail, event-lookup, event-lookup-clean, event-scale과 네이티브 바이너리 경로가 필요합니다.');
+assert(['late-preview','users','users-save','rule-operator','rule-review','scenarios','rules','rule-save','channel-read','channel-save','channels','event-time','home','overview','ops-dashboard','live','search','timeline','events','event-order','recording-detail','event-lookup','event-lookup-clean','event-scale'].includes(suite),'home, overview, ops-dashboard, live, search, timeline 또는 events, event-order, recording-detail, event-lookup, event-lookup-clean, event-scale과 네이티브 바이너리 경로가 필요합니다.');
 const buildPath=fs.realpathSync(binaryArg);
 const [prefix]=fs.readFileSync(buildPath+'.native-sdk','utf8').split('\n');
 assert(fs.statSync(prefix).isDirectory());
@@ -46,7 +46,7 @@ async function isolate(context,base){
 
 const eventTime=suite==='event-time',home=suite==='home',overview=suite==='overview',dashboard=suite==='ops-dashboard';
 const scale=suite==='event-scale',lookup=suite==='event-lookup' || suite==='event-lookup-clean';
-const management=suite==='users'||suite==='channels'||suite==='rules';
+const management=suite==='late-preview'||suite==='users'||suite==='channels'||suite==='rules';
 const {prepareManagement}=await import('./management_browser.mjs');
 const detail=suite==='recording-detail';
 const order=suite==='event-order',live=management || suite==='users-save' || suite==='scenarios' || suite.startsWith('rule-') || suite.startsWith("channel-") || eventTime || suite==='live' || order || lookup || home || overview || dashboard,events=suite==='events';
@@ -73,7 +73,10 @@ try{
   const args=ownedUiChromeArgs(runtime.httpPort);
   browser=await playwright.chromium.launch({headless:true,chromiumSandbox:true,
     args:live?liveChromeArgs(args):args,executablePath:dependency.browserExecutable,env:secretStrippedProcessEnv()});
-  if(suite==='users-save'){
+  if(suite==='late-preview'){
+    const {checkLatePreview}=await import('./late_preview_browser.mjs');
+    await checkLatePreview(browser,handle,isolate,localIce.port,directory);
+  }else if(suite==='users-save'){
     const {checkUsers}=await import('./users_browser.mjs');
     await checkUsers(browser,handle,feature('VMS-USERS'),isolate,directory);
   }else if(suite==='users'){

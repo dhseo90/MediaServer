@@ -838,6 +838,7 @@ void AppendOpsUsersPageScript(std::ostringstream& out) {
         if (!invitesBody) return;
         const tr = document.createElement('tr');
         const status = inviteStatusText(invite);
+        tr.toggleAttribute('data-used', Boolean(invite.usedAt));
         appendLabeledCell(tr, '계정명', `<div class="user-id-cell" data-i18n-skip><span class="table-identity-pill table-identity-user">${escapeHtml(displayValue(invite.username))}</span></div>`);
         appendLabeledCell(tr, '이름', literalValue(invite.displayName));
         appendLabeledCell(tr, '권한', userValueHtml(roleLabel(invite.role)));

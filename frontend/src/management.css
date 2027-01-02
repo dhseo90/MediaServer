@@ -147,3 +147,41 @@ body.ops-shell .management .manage-table td button:not(.danger,.button-primary) 
 #vms-main-content.management .audit-review-flags .chip {
   background:none;border:0;color:var(--vms-text-muted);padding:0;border-radius:0;font-weight:400
 }
+
+/* 접힌 표에서만 값을 설명한다. 상태와 역할은 값 자체가 이름이다. */
+#vms-main-content.management .manage-table :is(td:not([colspan]),.user-note)::before {
+  content:var(--compact-label,none);display:block;color:var(--vms-text-muted);
+  font-size:.75rem;font-weight:500;line-height:1.5;text-align:left
+}
+@media(max-width:500px) {
+  #users-body td[data-cameras] {--compact-label:"시청 채널"}
+  #channels-body td:nth-child(2) {--compact-label:"위치"}
+  #channels-body td:nth-child(3) {--compact-label:"입력"}
+  :lang(en) #users-body td[data-cameras] {--compact-label:"Cameras"}
+  :lang(en) #channels-body td:nth-child(2) {--compact-label:"Location"}
+  :lang(en) #channels-body td:nth-child(3) {--compact-label:"Input"}
+}
+@media(max-width:1050px) {
+  #access-requests-body td:nth-child(3) {--compact-label:"연락처"}
+  #access-requests-body td:nth-child(5) {--compact-label:"사유"}
+  #invite-list-body td:nth-child(6) {--compact-label:"만료"}
+  :is(#access-requests-body,#invite-list-body) td:not([colspan]):first-child {--compact-label:"계정명"}
+  :is(#access-requests-body,#invite-list-body) td:nth-child(2) {--compact-label:"이름"}
+  :is(#access-requests-body,#invite-list-body) td:nth-child(4) {--compact-label:"채널"}
+  #access-requests-body td:nth-child(7) {--compact-label:"요청"}
+  #access-requests-body td:nth-child(7) .user-note {--compact-label:"결정"}
+  #invite-list-body td:nth-child(7) {--compact-label:"발급"}
+  #invite-list-body td:nth-child(7) .user-note {--compact-label:"발급자"}
+  #invite-list-body tr[data-used] td:nth-child(7) .user-note {--compact-label:"사용"}
+  :lang(en) :is(#access-requests-body,#invite-list-body) td:not([colspan]):first-child {--compact-label:"Username"}
+  :lang(en) :is(#access-requests-body,#invite-list-body) td:nth-child(2) {--compact-label:"Name"}
+  :lang(en) :is(#access-requests-body,#invite-list-body) td:nth-child(4) {--compact-label:"Camera"}
+  :lang(en) #access-requests-body td:nth-child(3) {--compact-label:"Contact"}
+  :lang(en) #access-requests-body td:nth-child(5) {--compact-label:"Reason"}
+  :lang(en) #access-requests-body td:nth-child(7) {--compact-label:"Requested"}
+  :lang(en) #access-requests-body td:nth-child(7) .user-note {--compact-label:"Decided"}
+  :lang(en) #invite-list-body td:nth-child(6) {--compact-label:"Expires"}
+  :lang(en) #invite-list-body td:nth-child(7) {--compact-label:"Issued"}
+  :lang(en) #invite-list-body td:nth-child(7) .user-note {--compact-label:"Issued by"}
+  :lang(en) #invite-list-body tr[data-used] td:nth-child(7) .user-note {--compact-label:"Used"}
+}

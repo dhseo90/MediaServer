@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {roleContext} from './live_browser.mjs';
 import {readAccountRow} from '../../scripts/internal/v390_ui_case_runtime.mjs';
+import {compactCells} from './management_display_browser.mjs';
 import {photograph,photographAudit,photographDisclosure,verifyRevertedEdit} from './management_browser.mjs';
 
 export async function checkUserWorkspace(browser,{runtime},isolate){
@@ -143,6 +144,7 @@ export async function checkUserWorkspace(browser,{runtime},isolate){
     await assert.rejects(()=>readAccountRow(clone),/account row identity mismatch/);
     console.log('reader rejected mismatched account');
     await photograph(page,'list');
+    await check('compact list',await compactCells(page,'#users-body',['', '', '시청 채널']));
     await pick(account).click();
     await photograph(page,'detail');
     await page.locator('#user-advanced > summary').click();
@@ -181,6 +183,7 @@ export async function checkUserWorkspace(browser,{runtime},isolate){
     };
     const requestInsets=await titleInsets('requests');
     await photograph(page,'requests');
+    await check('compact requests',await compactCells(page,'#access-requests-body',['계정명', '이름', '연락처', '채널', '사유', '', '요청']));
     await choice.selectOption('9002');
     const issued=page.waitForResponse(r=>r.url().endsWith('/approve') && r.request().method()==='POST');
     await page.locator('[data-request-approve]').first().click();
@@ -202,6 +205,7 @@ export async function checkUserWorkspace(browser,{runtime},isolate){
     assert.equal(await issueForm.locator('[name=viewId] option[value="9002"]').textContent(),'중앙 공원');
     assert.equal(await issueForm.locator('[name=ttlSeconds]').inputValue(),'86400');
     await photograph(page,'invites');
+    await check('compact invites',await compactCells(page,'#invite-list-body',['계정명', '이름', '', '채널', '', '만료', '발급']));
     const inviteInsets=await titleInsets('invites');
     console.log('title insets',requestInsets,inviteInsets);
     await check('invitation title inset',inviteInsets.every((v,i)=>v>=12&&Math.abs(v-requestInsets[i])<=1));

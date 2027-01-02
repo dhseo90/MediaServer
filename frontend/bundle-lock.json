@@ -32,7 +32,7 @@
     "src/integrations.tsx": "d9b516ef9e5400017cbc5154a7a4a21cca5a494ecdd39cc89af805a985aeca32",
     "src/live-cameras.tsx": "2292425e1682612311fe2382b5d0c1c0d05689c8fc79245d611d42c24b285d71",
     "src/live-workspace.css": "747f42228a0ca55c8a3066e607680fded0ddf65cb7185f45a3198d11d977291d",
-    "src/management.css": "cdd0c4d1b413a0badc974126db974ff9b9a608ea76375e210dbb1d9dc58e007e",
+    "src/management.css": "443b45ca0e457988a1afa0ae3e563a39c76a94395c1a810fbc568e0a49540d9f",
     "src/management.ts": "fc6963f30cdf5016e8a427ea263abc4298ceaa410452ced86cc99656ad3c73a2",
     "src/navigation.css": "649a88ae09342ad56fe4e7a85796197b9ee2b593226bbf725c6475af881e7205",
     "src/navigation.tsx": "919db61cbdf3f4ab705d72198382aa5e734a6fc49272eebad87e795fb813a4b6",
@@ -82,8 +82,8 @@
     "dist/client/.vite/manifest.json": "cadc3e2982346707ba10aadcb73016fab22d82a99df5321f7fb6645c33ee54ea",
     "dist/client/assets/client-BGBYVllU.css": "a6d6282f0eaf88486c97b4aed2428785e8b851801ef218f342975f150948ce48",
     "dist/client/assets/client-C76fYSj-.js": "34d4649ee26ebb2e16b013512ea2e83a9636113a7b5a62091c1c29dfa4014cf2",
-    "dist/ops/.vite/manifest.json": "56bd1a92a9d2a4c9a164b1b4e9d98c26a2f1f54159dc26824efa81ec464b4a73",
-    "dist/ops/assets/ops-Czzc6EpL.css": "4eb3a0dd2c0cf0e07e730e096a6002a6f2fc5ff610ccb981a548ceb3bd9d4fbb",
-    "dist/ops/assets/ops-DW2PO52q.js": "ceb8d49364200c5575e44ee339bd85c6080baefecf8bc8f2cd9c1a8f6203c5e1"
+    "dist/ops/.vite/manifest.json": "ffb13081c15197c336ab43ccca6f1dd7108aab8598afc0752996662e0fa93f9b",
+    "dist/ops/assets/ops-CRq1ax-g.js": "ceb8d49364200c5575e44ee339bd85c6080baefecf8bc8f2cd9c1a8f6203c5e1",
+    "dist/ops/assets/ops-Cni5afc2.css": "105fa0ebdaaa19423f8a51454f85a53a32a48b0cfd4e207d5dc5a01f3b18086e"
   }
 }
