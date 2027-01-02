@@ -169,7 +169,16 @@ check("Ops sources UI renders the manual persist handoff decision", () => {
   const channels = readText("frontend/src/channels.tsx");
   assert(/import\s*\{[^}]*\breconcile\b[^}]*\}\s*from '\.\/channel-save'/.test(channels), "channel adapter must import reconcile");
   assertIncludes(channels, "('#channel-steps')", "channel host");
-  assert(/Object\.assign\(host,\s*\{\s*reconcile,/.test(channels), "channel host must expose reconcile");
+  // 조정기는 host 확장 객체의 축약 속성이어야 한다. 앞뒤 다른 속성의 순서는 계약이 아니다.
+  const exposed = extractBlock(channels, "Object.assign(host, {", "host.dispatchEvent(");
+  const shorthand = text => {
+    let flat = text.slice(text.indexOf("{") + 1).replace(/\/\/.*$/gm, "");
+    for (let prior; prior !== flat;) { prior = flat; flat = flat.replace(/\([^()]*\)/g, ""); }
+    return /(?:^|,)\s*reconcile\s*[,}]/.test(flat);
+  };
+  assert(shorthand(exposed), "channel host must expose reconcile");
+  for (const hidden of ["", "other: reconcile,", "x: f(a, reconcile, b),", "// reconcile,\n"])
+    assert(!shorthand(exposed.replace("reconcile,", hidden)), `channel host exposure mutation accepted: ${hidden}`);
   const transport = readText("frontend/src/channel-save.ts");
   const reconcile = transport.indexOf("export async function reconcile(");
   assert(reconcile >= 0, "channel save must export reconcile");

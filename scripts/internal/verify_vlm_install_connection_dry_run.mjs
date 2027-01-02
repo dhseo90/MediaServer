@@ -205,6 +205,8 @@ function artifactText(file, text) {
         clean(feature.expected, kind);
         clean(feature.observations, kind);
       }
+      // 승계 판정의 동등성 설명만 제외한다. 승계 행의 다른 필드는 계속 검사한다.
+      for (const item of Object.values(feature.inherited ?? {})) clean(item, "equivalence");
     }
   } else if (file === "test/fixtures/v390_review4_feature_semantic_source_approvals.json" &&
       doc.schema === "media-server.v390-review4-feature-semantic-source-approvals.v1") {
@@ -251,6 +253,13 @@ check("source tree does not add sidecar, runtime, client VLM, or model artifacts
     contains(registry, {...example, schema:"other"}) && contains(registry, {...example, payload:"vlm_sidecar"}) &&
     contains(registry, {...example, features:[{action:"VLMObservation /client/vlm",uiCases:[]}]}),
     "review text, executable inputs and client paths must be distinguished");
+  const review = `test/fixtures/feature-reviews/${"0".repeat(64)}.json`;
+  const inherited = row => ({schema:"media-server.independent-feature-review.v3",
+    features:[{expected:{},observations:{},inherited:{stabilization:row}}]});
+  assert(!contains(review, inherited({equivalence:"VLMObservation"})) &&
+    contains(review, inherited({payload:"VLMObservation"})) &&
+    contains(review, inherited({equivalence:"VLMObservation /client/vlm"})),
+    "inherited review text and other inherited fields must be distinguished");
   for (const file of sourceFiles) {
     if (allowlisted.has(file)) continue;
     const text = artifactText(file, readText(file));

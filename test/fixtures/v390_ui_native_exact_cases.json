@@ -5,9 +5,9 @@
     "canonicalSha256": "1e4fa57709157e6f59cfc30525bb2a892236a503cf925b9ee0fc55ae51fa01f5",
     "implementationSchema": "media-server.feature-implementation-evidence.v2",
     "implementationBindingSchema": "media-server.v390-ui-native-generated-case-projection.v1",
-    "implementationProjectionSha256": "591f50479891fd424a344ae59d0635645edfe493f90ccdc8e4338c6d012b5d08",
+    "implementationProjectionSha256": "2e9a9533fec2342f13d96b6ac72e5e73bba09b1ec24a52e4c4c17da414ad4412",
     "runtimeOracleCatalogSchema": "media-server.v390-ui-exact-runtime-oracle-catalog-validation.v1",
-    "runtimeOracleCatalogSha256": "0a445422b8f7b02db31a4300ec9a73bda17394edf70580d08bfcece29e3a9c32",
+    "runtimeOracleCatalogSha256": "961ab737d0d76e251c5a5dab84a7f11011a8ea9e0744c2a9a79330a7b138a700",
     "selection": "canonical-exact-ordered-test-id"
   },
   "counts": {
@@ -2504,7 +2504,7 @@
             "expectedBehaviorSha256": "d97d5f54966ab4dcc224d967fc5ff1820ebbdc7e2cddee8c625b219bccda1ab4",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#verify_password_change_lifecycle#9340030976791206830a7629ec606b38495510d32bc146ce2db58a7b49aae713",
-              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#ChangeUserPassword#4d887882ecfd0a790d0dbfe643c1c0fc16b86c680a150fa84e2606d25b406809",
+              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#ChangeUserPassword#9e07f6256b62df75953f23689783f7efb173731e02b66f555a2acb400bde310e",
               "expectedBehaviorSha256": "d97d5f54966ab4dcc224d967fc5ff1820ebbdc7e2cddee8c625b219bccda1ab4",
               "allowedObservationSources": [
                 "browser-dom",
@@ -2536,7 +2536,7 @@
           "kind": "verify-independent-readback",
           "dispatch": "playwright-native",
           "actionId": "UI-004:verify-independent-readback",
-          "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#ChangeUserPassword#4d887882ecfd0a790d0dbfe643c1c0fc16b86c680a150fa84e2606d25b406809",
+          "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#ChangeUserPassword#9e07f6256b62df75953f23689783f7efb173731e02b66f555a2acb400bde310e",
           "expectedBehaviorSha256": "d97d5f54966ab4dcc224d967fc5ff1820ebbdc7e2cddee8c625b219bccda1ab4",
           "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#verify_password_change_lifecycle#9340030976791206830a7629ec606b38495510d32bc146ce2db58a7b49aae713",
           "readbackLocator": {
@@ -2563,7 +2563,7 @@
             "expectedBehaviorSha256": "d97d5f54966ab4dcc224d967fc5ff1820ebbdc7e2cddee8c625b219bccda1ab4",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#verify_password_change_lifecycle#9340030976791206830a7629ec606b38495510d32bc146ce2db58a7b49aae713",
-              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#ChangeUserPassword#4d887882ecfd0a790d0dbfe643c1c0fc16b86c680a150fa84e2606d25b406809",
+              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#ChangeUserPassword#9e07f6256b62df75953f23689783f7efb173731e02b66f555a2acb400bde310e",
               "expectedBehaviorSha256": "d97d5f54966ab4dcc224d967fc5ff1820ebbdc7e2cddee8c625b219bccda1ab4",
               "allowedObservationSources": [
                 "browser-dom",
@@ -2576,7 +2576,7 @@
             "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#verify_password_change_lifecycle#9340030976791206830a7629ec606b38495510d32bc146ce2db58a7b49aae713",
             "readbackExpectation": {
               "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#verify_password_change_lifecycle#9340030976791206830a7629ec606b38495510d32bc146ce2db58a7b49aae713",
-              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#ChangeUserPassword#4d887882ecfd0a790d0dbfe643c1c0fc16b86c680a150fa84e2606d25b406809",
+              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#ChangeUserPassword#9e07f6256b62df75953f23689783f7efb173731e02b66f555a2acb400bde310e",
               "expectedBehaviorSha256": "d97d5f54966ab4dcc224d967fc5ff1820ebbdc7e2cddee8c625b219bccda1ab4",
               "runtimeEvidenceRequired": true
             },
@@ -2683,15 +2683,15 @@
           "localAction": null
         },
         "expectedProductState": {
-          "identity": "product-state:src/ingress/http_auth.cpp#ChangeUserPassword#4d887882ecfd0a790d0dbfe643c1c0fc16b86c680a150fa84e2606d25b406809",
+          "identity": "product-state:src/ingress/http_auth.cpp#ChangeUserPassword#9e07f6256b62df75953f23689783f7efb173731e02b66f555a2acb400bde310e",
           "expectedBehavior": "S08 `auth-password-change-form`, 사용자 지정 테스트 pw -> 임시 pw 변경 성공, 임시 pw 로그인, 즉시 원래 pw 재사용 거부, history count 기준 복원 후 최종 로그인 확인",
           "expectedBehaviorSha256": "d97d5f54966ab4dcc224d967fc5ff1820ebbdc7e2cddee8c625b219bccda1ab4",
           "locator": {
             "file": "src/ingress/http_auth.cpp",
             "symbol": "ChangeUserPassword",
-            "anchor": "return SaveUsersFile(config.auth_users_file, *users, error_message);",
-            "anchorSha256": "ef0064e820d3d605b9f94dd0ddc2dea49b0fd57c81fc77b75d5becfa8d87b9a6",
-            "contextSha256": "4d887882ecfd0a790d0dbfe643c1c0fc16b86c680a150fa84e2606d25b406809"
+            "anchor": "ReplacePassword(config, *current, *password_hash, false);\n        return write.save(error_message);",
+            "anchorSha256": "9e07f6256b62df75953f23689783f7efb173731e02b66f555a2acb400bde310e",
+            "contextSha256": "9e07f6256b62df75953f23689783f7efb173731e02b66f555a2acb400bde310e"
           }
         },
         "independentReadback": {
@@ -2863,7 +2863,7 @@
               "expectedBehaviorSha256": "d97d5f54966ab4dcc224d967fc5ff1820ebbdc7e2cddee8c625b219bccda1ab4",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#verify_password_change_lifecycle#9340030976791206830a7629ec606b38495510d32bc146ce2db58a7b49aae713",
-                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#ChangeUserPassword#4d887882ecfd0a790d0dbfe643c1c0fc16b86c680a150fa84e2606d25b406809",
+                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#ChangeUserPassword#9e07f6256b62df75953f23689783f7efb173731e02b66f555a2acb400bde310e",
                 "expectedBehaviorSha256": "d97d5f54966ab4dcc224d967fc5ff1820ebbdc7e2cddee8c625b219bccda1ab4",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -2895,7 +2895,7 @@
             "kind": "verify-independent-readback",
             "dispatch": "playwright-native",
             "actionId": "UI-004:verify-independent-readback",
-            "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#ChangeUserPassword#4d887882ecfd0a790d0dbfe643c1c0fc16b86c680a150fa84e2606d25b406809",
+            "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#ChangeUserPassword#9e07f6256b62df75953f23689783f7efb173731e02b66f555a2acb400bde310e",
             "expectedBehaviorSha256": "d97d5f54966ab4dcc224d967fc5ff1820ebbdc7e2cddee8c625b219bccda1ab4",
             "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#verify_password_change_lifecycle#9340030976791206830a7629ec606b38495510d32bc146ce2db58a7b49aae713",
             "readbackLocator": {
@@ -2922,7 +2922,7 @@
               "expectedBehaviorSha256": "d97d5f54966ab4dcc224d967fc5ff1820ebbdc7e2cddee8c625b219bccda1ab4",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#verify_password_change_lifecycle#9340030976791206830a7629ec606b38495510d32bc146ce2db58a7b49aae713",
-                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#ChangeUserPassword#4d887882ecfd0a790d0dbfe643c1c0fc16b86c680a150fa84e2606d25b406809",
+                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#ChangeUserPassword#9e07f6256b62df75953f23689783f7efb173731e02b66f555a2acb400bde310e",
                 "expectedBehaviorSha256": "d97d5f54966ab4dcc224d967fc5ff1820ebbdc7e2cddee8c625b219bccda1ab4",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -2935,7 +2935,7 @@
               "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#verify_password_change_lifecycle#9340030976791206830a7629ec606b38495510d32bc146ce2db58a7b49aae713",
               "readbackExpectation": {
                 "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#verify_password_change_lifecycle#9340030976791206830a7629ec606b38495510d32bc146ce2db58a7b49aae713",
-                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#ChangeUserPassword#4d887882ecfd0a790d0dbfe643c1c0fc16b86c680a150fa84e2606d25b406809",
+                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#ChangeUserPassword#9e07f6256b62df75953f23689783f7efb173731e02b66f555a2acb400bde310e",
                 "expectedBehaviorSha256": "d97d5f54966ab4dcc224d967fc5ff1820ebbdc7e2cddee8c625b219bccda1ab4",
                 "runtimeEvidenceRequired": true
               },
@@ -2957,7 +2957,7 @@
             "stateLocator": {
               "file": "src/ingress/http_auth.cpp",
               "symbol": "ChangeUserPassword",
-              "contextSha256": "4d887882ecfd0a790d0dbfe643c1c0fc16b86c680a150fa84e2606d25b406809"
+              "contextSha256": "9e07f6256b62df75953f23689783f7efb173731e02b66f555a2acb400bde310e"
             },
             "readbackLocator": {
               "file": "scripts/internal/verify_auth_workflow.sh",
@@ -2993,7 +2993,7 @@
               "expectedBehaviorSha256": "d97d5f54966ab4dcc224d967fc5ff1820ebbdc7e2cddee8c625b219bccda1ab4",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#verify_password_change_lifecycle#9340030976791206830a7629ec606b38495510d32bc146ce2db58a7b49aae713",
-                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#ChangeUserPassword#4d887882ecfd0a790d0dbfe643c1c0fc16b86c680a150fa84e2606d25b406809",
+                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#ChangeUserPassword#9e07f6256b62df75953f23689783f7efb173731e02b66f555a2acb400bde310e",
                 "expectedBehaviorSha256": "d97d5f54966ab4dcc224d967fc5ff1820ebbdc7e2cddee8c625b219bccda1ab4",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -6847,7 +6847,7 @@
             "expectedBehaviorSha256": "00a5a8465cb5858afc0a0722144e0a95d704b620fef1cfc80c8692f18883aabe",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#runtime-oracle:ops-sources-page#378dbbd9f574c3c93a7d9c50da1e91e6f5c281aff23b0cc5ceadcc350cdfcafa",
-              "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsSourcesPageHtml#d3b043640706e2dcb62ba75b36be4842ba23e6f4f24a5991ceed22cab1bc6efa",
+              "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsSourcesPageHtml#8123689e5dcafecb9f2383632b2f64334b3e2e333d4e68a0d9fdacc60c85ee07",
               "expectedBehaviorSha256": "00a5a8465cb5858afc0a0722144e0a95d704b620fef1cfc80c8692f18883aabe",
               "allowedObservationSources": [
                 "browser-dom",
@@ -6873,7 +6873,7 @@
           "kind": "verify-independent-readback",
           "dispatch": "playwright-native",
           "actionId": "UI-011:verify-independent-readback",
-          "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsSourcesPageHtml#d3b043640706e2dcb62ba75b36be4842ba23e6f4f24a5991ceed22cab1bc6efa",
+          "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsSourcesPageHtml#8123689e5dcafecb9f2383632b2f64334b3e2e333d4e68a0d9fdacc60c85ee07",
           "expectedBehaviorSha256": "00a5a8465cb5858afc0a0722144e0a95d704b620fef1cfc80c8692f18883aabe",
           "readbackIdentity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#runtime-oracle:ops-sources-page#378dbbd9f574c3c93a7d9c50da1e91e6f5c281aff23b0cc5ceadcc350cdfcafa",
           "readbackLocator": {
@@ -6900,7 +6900,7 @@
             "expectedBehaviorSha256": "00a5a8465cb5858afc0a0722144e0a95d704b620fef1cfc80c8692f18883aabe",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#runtime-oracle:ops-sources-page#378dbbd9f574c3c93a7d9c50da1e91e6f5c281aff23b0cc5ceadcc350cdfcafa",
-              "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsSourcesPageHtml#d3b043640706e2dcb62ba75b36be4842ba23e6f4f24a5991ceed22cab1bc6efa",
+              "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsSourcesPageHtml#8123689e5dcafecb9f2383632b2f64334b3e2e333d4e68a0d9fdacc60c85ee07",
               "expectedBehaviorSha256": "00a5a8465cb5858afc0a0722144e0a95d704b620fef1cfc80c8692f18883aabe",
               "allowedObservationSources": [
                 "browser-dom",
@@ -6913,7 +6913,7 @@
             "readbackIdentity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#runtime-oracle:ops-sources-page#378dbbd9f574c3c93a7d9c50da1e91e6f5c281aff23b0cc5ceadcc350cdfcafa",
             "readbackExpectation": {
               "readbackIdentity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#runtime-oracle:ops-sources-page#378dbbd9f574c3c93a7d9c50da1e91e6f5c281aff23b0cc5ceadcc350cdfcafa",
-              "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsSourcesPageHtml#d3b043640706e2dcb62ba75b36be4842ba23e6f4f24a5991ceed22cab1bc6efa",
+              "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsSourcesPageHtml#8123689e5dcafecb9f2383632b2f64334b3e2e333d4e68a0d9fdacc60c85ee07",
               "expectedBehaviorSha256": "00a5a8465cb5858afc0a0722144e0a95d704b620fef1cfc80c8692f18883aabe",
               "runtimeEvidenceRequired": true
             },
@@ -6982,9 +6982,9 @@
           "sourceLocator": {
             "file": "src/ingress/webrtc_http_server.cpp",
             "symbol": "BuildOpsSourcesPageHtml",
-            "anchor": "<section class=\"section-card ops-workspace-wide\" data-channel-task=\"source-reliability-search-metrics\" data-testid=\"source-reliability-search-metrics\">",
-            "anchorSha256": "a3f67b3c8866d00175b3eb480f5058bab3bc3b1dc1a204df71e13dd8410cd94a",
-            "contextSha256": "40daeb01713e45ae489013f5fb46b33075472a9e4bc7c91090b6a5b1992a573b"
+            "anchor": "<section hidden class=\"section-card ops-workspace-wide\" data-channel-task=\"source-reliability-search-metrics\" data-testid=\"source-reliability-search-metrics\">",
+            "anchorSha256": "83d49ba06c39a09a56795a865c09d9dfd5ff0f5c076c2714c757df174620c282",
+            "contextSha256": "83d49ba06c39a09a56795a865c09d9dfd5ff0f5c076c2714c757df174620c282"
           }
         },
         "productAction": {
@@ -6999,15 +6999,15 @@
           "localAction": null
         },
         "expectedProductState": {
-          "identity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsSourcesPageHtml#d3b043640706e2dcb62ba75b36be4842ba23e6f4f24a5991ceed22cab1bc6efa",
+          "identity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsSourcesPageHtml#8123689e5dcafecb9f2383632b2f64334b3e2e333d4e68a0d9fdacc60c85ee07",
           "expectedBehavior": "source/view CRUD와 validation을 직접 조작",
           "expectedBehaviorSha256": "00a5a8465cb5858afc0a0722144e0a95d704b620fef1cfc80c8692f18883aabe",
           "locator": {
             "file": "src/ingress/webrtc_http_server.cpp",
             "symbol": "BuildOpsSourcesPageHtml",
-            "anchor": "out << R\"OPS(    <section id=\"vms-main-content\" tabindex=\"-1\" class=\"panel ops-channels-workspace\" data-ops-panel=\"sources\" data-testid=\"ops-sources-page\" data-channel-workspace=\"task-units\">",
-            "anchorSha256": "d3b043640706e2dcb62ba75b36be4842ba23e6f4f24a5991ceed22cab1bc6efa",
-            "contextSha256": "d3b043640706e2dcb62ba75b36be4842ba23e6f4f24a5991ceed22cab1bc6efa"
+            "anchor": "out << R\"OPS(    <section id=\"vms-main-content\" tabindex=\"-1\" class=\"panel ops-channels-workspace management\" data-ops-panel=\"sources\" data-testid=\"ops-sources-page\" data-channel-workspace=\"task-units\">",
+            "anchorSha256": "8123689e5dcafecb9f2383632b2f64334b3e2e333d4e68a0d9fdacc60c85ee07",
+            "contextSha256": "8123689e5dcafecb9f2383632b2f64334b3e2e333d4e68a0d9fdacc60c85ee07"
           }
         },
         "independentReadback": {
@@ -7142,7 +7142,7 @@
               "expectedBehaviorSha256": "00a5a8465cb5858afc0a0722144e0a95d704b620fef1cfc80c8692f18883aabe",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#runtime-oracle:ops-sources-page#378dbbd9f574c3c93a7d9c50da1e91e6f5c281aff23b0cc5ceadcc350cdfcafa",
-                "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsSourcesPageHtml#d3b043640706e2dcb62ba75b36be4842ba23e6f4f24a5991ceed22cab1bc6efa",
+                "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsSourcesPageHtml#8123689e5dcafecb9f2383632b2f64334b3e2e333d4e68a0d9fdacc60c85ee07",
                 "expectedBehaviorSha256": "00a5a8465cb5858afc0a0722144e0a95d704b620fef1cfc80c8692f18883aabe",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -7168,7 +7168,7 @@
             "kind": "verify-independent-readback",
             "dispatch": "playwright-native",
             "actionId": "UI-011:verify-independent-readback",
-            "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsSourcesPageHtml#d3b043640706e2dcb62ba75b36be4842ba23e6f4f24a5991ceed22cab1bc6efa",
+            "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsSourcesPageHtml#8123689e5dcafecb9f2383632b2f64334b3e2e333d4e68a0d9fdacc60c85ee07",
             "expectedBehaviorSha256": "00a5a8465cb5858afc0a0722144e0a95d704b620fef1cfc80c8692f18883aabe",
             "readbackIdentity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#runtime-oracle:ops-sources-page#378dbbd9f574c3c93a7d9c50da1e91e6f5c281aff23b0cc5ceadcc350cdfcafa",
             "readbackLocator": {
@@ -7195,7 +7195,7 @@
               "expectedBehaviorSha256": "00a5a8465cb5858afc0a0722144e0a95d704b620fef1cfc80c8692f18883aabe",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#runtime-oracle:ops-sources-page#378dbbd9f574c3c93a7d9c50da1e91e6f5c281aff23b0cc5ceadcc350cdfcafa",
-                "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsSourcesPageHtml#d3b043640706e2dcb62ba75b36be4842ba23e6f4f24a5991ceed22cab1bc6efa",
+                "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsSourcesPageHtml#8123689e5dcafecb9f2383632b2f64334b3e2e333d4e68a0d9fdacc60c85ee07",
                 "expectedBehaviorSha256": "00a5a8465cb5858afc0a0722144e0a95d704b620fef1cfc80c8692f18883aabe",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -7208,7 +7208,7 @@
               "readbackIdentity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#runtime-oracle:ops-sources-page#378dbbd9f574c3c93a7d9c50da1e91e6f5c281aff23b0cc5ceadcc350cdfcafa",
               "readbackExpectation": {
                 "readbackIdentity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#runtime-oracle:ops-sources-page#378dbbd9f574c3c93a7d9c50da1e91e6f5c281aff23b0cc5ceadcc350cdfcafa",
-                "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsSourcesPageHtml#d3b043640706e2dcb62ba75b36be4842ba23e6f4f24a5991ceed22cab1bc6efa",
+                "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsSourcesPageHtml#8123689e5dcafecb9f2383632b2f64334b3e2e333d4e68a0d9fdacc60c85ee07",
                 "expectedBehaviorSha256": "00a5a8465cb5858afc0a0722144e0a95d704b620fef1cfc80c8692f18883aabe",
                 "runtimeEvidenceRequired": true
               },
@@ -7230,7 +7230,7 @@
             "stateLocator": {
               "file": "src/ingress/webrtc_http_server.cpp",
               "symbol": "BuildOpsSourcesPageHtml",
-              "contextSha256": "d3b043640706e2dcb62ba75b36be4842ba23e6f4f24a5991ceed22cab1bc6efa"
+              "contextSha256": "8123689e5dcafecb9f2383632b2f64334b3e2e333d4e68a0d9fdacc60c85ee07"
             },
             "readbackLocator": {
               "file": "scripts/internal/verify_ops_route_boundaries.mjs",
@@ -7266,7 +7266,7 @@
               "expectedBehaviorSha256": "00a5a8465cb5858afc0a0722144e0a95d704b620fef1cfc80c8692f18883aabe",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#runtime-oracle:ops-sources-page#378dbbd9f574c3c93a7d9c50da1e91e6f5c281aff23b0cc5ceadcc350cdfcafa",
-                "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsSourcesPageHtml#d3b043640706e2dcb62ba75b36be4842ba23e6f4f24a5991ceed22cab1bc6efa",
+                "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsSourcesPageHtml#8123689e5dcafecb9f2383632b2f64334b3e2e333d4e68a0d9fdacc60c85ee07",
                 "expectedBehaviorSha256": "00a5a8465cb5858afc0a0722144e0a95d704b620fef1cfc80c8692f18883aabe",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -8116,7 +8116,7 @@
             "expectedBehaviorSha256": "cfc990d5cf6da7b4209f7a78f52d2ef8d5e9b05946c2c5504528e574b2cac761",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#runtime-oracle:ops-users-page#c54eb4d24ee7b99fc6b6701c9fd8ca55efe2df8e7275976bd5275cdf2dbf6580",
-              "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsUsersPageHtml#d7d7fdbca005b379865eedf753d160eb664423878e9c76388719558c005de681",
+              "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsUsersPageHtml#e836189b2e2da2d8a6f8a6decf133645b9afc0cbebe7101d8bc1753954c357dd",
               "expectedBehaviorSha256": "cfc990d5cf6da7b4209f7a78f52d2ef8d5e9b05946c2c5504528e574b2cac761",
               "allowedObservationSources": [
                 "browser-dom",
@@ -8142,7 +8142,7 @@
           "kind": "verify-independent-readback",
           "dispatch": "playwright-native",
           "actionId": "UI-013:verify-independent-readback",
-          "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsUsersPageHtml#d7d7fdbca005b379865eedf753d160eb664423878e9c76388719558c005de681",
+          "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsUsersPageHtml#e836189b2e2da2d8a6f8a6decf133645b9afc0cbebe7101d8bc1753954c357dd",
           "expectedBehaviorSha256": "cfc990d5cf6da7b4209f7a78f52d2ef8d5e9b05946c2c5504528e574b2cac761",
           "readbackIdentity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#runtime-oracle:ops-users-page#c54eb4d24ee7b99fc6b6701c9fd8ca55efe2df8e7275976bd5275cdf2dbf6580",
           "readbackLocator": {
@@ -8169,7 +8169,7 @@
             "expectedBehaviorSha256": "cfc990d5cf6da7b4209f7a78f52d2ef8d5e9b05946c2c5504528e574b2cac761",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#runtime-oracle:ops-users-page#c54eb4d24ee7b99fc6b6701c9fd8ca55efe2df8e7275976bd5275cdf2dbf6580",
-              "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsUsersPageHtml#d7d7fdbca005b379865eedf753d160eb664423878e9c76388719558c005de681",
+              "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsUsersPageHtml#e836189b2e2da2d8a6f8a6decf133645b9afc0cbebe7101d8bc1753954c357dd",
               "expectedBehaviorSha256": "cfc990d5cf6da7b4209f7a78f52d2ef8d5e9b05946c2c5504528e574b2cac761",
               "allowedObservationSources": [
                 "browser-dom",
@@ -8182,7 +8182,7 @@
             "readbackIdentity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#runtime-oracle:ops-users-page#c54eb4d24ee7b99fc6b6701c9fd8ca55efe2df8e7275976bd5275cdf2dbf6580",
             "readbackExpectation": {
               "readbackIdentity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#runtime-oracle:ops-users-page#c54eb4d24ee7b99fc6b6701c9fd8ca55efe2df8e7275976bd5275cdf2dbf6580",
-              "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsUsersPageHtml#d7d7fdbca005b379865eedf753d160eb664423878e9c76388719558c005de681",
+              "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsUsersPageHtml#e836189b2e2da2d8a6f8a6decf133645b9afc0cbebe7101d8bc1753954c357dd",
               "expectedBehaviorSha256": "cfc990d5cf6da7b4209f7a78f52d2ef8d5e9b05946c2c5504528e574b2cac761",
               "runtimeEvidenceRequired": true
             },
@@ -8276,15 +8276,15 @@
           "localAction": null
         },
         "expectedProductState": {
-          "identity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsUsersPageHtml#d7d7fdbca005b379865eedf753d160eb664423878e9c76388719558c005de681",
+          "identity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsUsersPageHtml#e836189b2e2da2d8a6f8a6decf133645b9afc0cbebe7101d8bc1753954c357dd",
           "expectedBehavior": "user/invite/access request/role/scope flow 확인",
           "expectedBehaviorSha256": "cfc990d5cf6da7b4209f7a78f52d2ef8d5e9b05946c2c5504528e574b2cac761",
           "locator": {
             "file": "src/ingress/webrtc_http_server.cpp",
             "symbol": "BuildOpsUsersPageHtml",
-            "anchor": "out << R\"USERS(    <section id=\"vms-main-content\" tabindex=\"-1\" class=\"panel ops-users-access-workspace\" data-ops-panel=\"users\" data-testid=\"ops-users-page\" data-access-workspace=\"task-units\">",
-            "anchorSha256": "d7d7fdbca005b379865eedf753d160eb664423878e9c76388719558c005de681",
-            "contextSha256": "d7d7fdbca005b379865eedf753d160eb664423878e9c76388719558c005de681"
+            "anchor": "out << R\"USERS(    <section id=\"vms-main-content\" tabindex=\"-1\" class=\"panel ops-users-access-workspace management\" data-ops-panel=\"users\" data-testid=\"ops-users-page\" data-access-workspace=\"task-units\">",
+            "anchorSha256": "e836189b2e2da2d8a6f8a6decf133645b9afc0cbebe7101d8bc1753954c357dd",
+            "contextSha256": "e836189b2e2da2d8a6f8a6decf133645b9afc0cbebe7101d8bc1753954c357dd"
           }
         },
         "independentReadback": {
@@ -8412,7 +8412,7 @@
               "expectedBehaviorSha256": "cfc990d5cf6da7b4209f7a78f52d2ef8d5e9b05946c2c5504528e574b2cac761",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#runtime-oracle:ops-users-page#c54eb4d24ee7b99fc6b6701c9fd8ca55efe2df8e7275976bd5275cdf2dbf6580",
-                "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsUsersPageHtml#d7d7fdbca005b379865eedf753d160eb664423878e9c76388719558c005de681",
+                "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsUsersPageHtml#e836189b2e2da2d8a6f8a6decf133645b9afc0cbebe7101d8bc1753954c357dd",
                 "expectedBehaviorSha256": "cfc990d5cf6da7b4209f7a78f52d2ef8d5e9b05946c2c5504528e574b2cac761",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -8438,7 +8438,7 @@
             "kind": "verify-independent-readback",
             "dispatch": "playwright-native",
             "actionId": "UI-013:verify-independent-readback",
-            "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsUsersPageHtml#d7d7fdbca005b379865eedf753d160eb664423878e9c76388719558c005de681",
+            "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsUsersPageHtml#e836189b2e2da2d8a6f8a6decf133645b9afc0cbebe7101d8bc1753954c357dd",
             "expectedBehaviorSha256": "cfc990d5cf6da7b4209f7a78f52d2ef8d5e9b05946c2c5504528e574b2cac761",
             "readbackIdentity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#runtime-oracle:ops-users-page#c54eb4d24ee7b99fc6b6701c9fd8ca55efe2df8e7275976bd5275cdf2dbf6580",
             "readbackLocator": {
@@ -8465,7 +8465,7 @@
               "expectedBehaviorSha256": "cfc990d5cf6da7b4209f7a78f52d2ef8d5e9b05946c2c5504528e574b2cac761",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#runtime-oracle:ops-users-page#c54eb4d24ee7b99fc6b6701c9fd8ca55efe2df8e7275976bd5275cdf2dbf6580",
-                "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsUsersPageHtml#d7d7fdbca005b379865eedf753d160eb664423878e9c76388719558c005de681",
+                "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsUsersPageHtml#e836189b2e2da2d8a6f8a6decf133645b9afc0cbebe7101d8bc1753954c357dd",
                 "expectedBehaviorSha256": "cfc990d5cf6da7b4209f7a78f52d2ef8d5e9b05946c2c5504528e574b2cac761",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -8478,7 +8478,7 @@
               "readbackIdentity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#runtime-oracle:ops-users-page#c54eb4d24ee7b99fc6b6701c9fd8ca55efe2df8e7275976bd5275cdf2dbf6580",
               "readbackExpectation": {
                 "readbackIdentity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#runtime-oracle:ops-users-page#c54eb4d24ee7b99fc6b6701c9fd8ca55efe2df8e7275976bd5275cdf2dbf6580",
-                "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsUsersPageHtml#d7d7fdbca005b379865eedf753d160eb664423878e9c76388719558c005de681",
+                "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsUsersPageHtml#e836189b2e2da2d8a6f8a6decf133645b9afc0cbebe7101d8bc1753954c357dd",
                 "expectedBehaviorSha256": "cfc990d5cf6da7b4209f7a78f52d2ef8d5e9b05946c2c5504528e574b2cac761",
                 "runtimeEvidenceRequired": true
               },
@@ -8500,7 +8500,7 @@
             "stateLocator": {
               "file": "src/ingress/webrtc_http_server.cpp",
               "symbol": "BuildOpsUsersPageHtml",
-              "contextSha256": "d7d7fdbca005b379865eedf753d160eb664423878e9c76388719558c005de681"
+              "contextSha256": "e836189b2e2da2d8a6f8a6decf133645b9afc0cbebe7101d8bc1753954c357dd"
             },
             "readbackLocator": {
               "file": "scripts/internal/verify_ops_route_boundaries.mjs",
@@ -8536,7 +8536,7 @@
               "expectedBehaviorSha256": "cfc990d5cf6da7b4209f7a78f52d2ef8d5e9b05946c2c5504528e574b2cac761",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#runtime-oracle:ops-users-page#c54eb4d24ee7b99fc6b6701c9fd8ca55efe2df8e7275976bd5275cdf2dbf6580",
-                "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsUsersPageHtml#d7d7fdbca005b379865eedf753d160eb664423878e9c76388719558c005de681",
+                "expectedStateIdentity": "product-state:src/ingress/webrtc_http_server.cpp#BuildOpsUsersPageHtml#e836189b2e2da2d8a6f8a6decf133645b9afc0cbebe7101d8bc1753954c357dd",
                 "expectedBehaviorSha256": "cfc990d5cf6da7b4209f7a78f52d2ef8d5e9b05946c2c5504528e574b2cac761",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -14419,9 +14419,9 @@
           "sourceLocator": {
             "file": "src/ingress/product_ui_server_pages.cpp",
             "symbol": "review4-primary-control:UI-023",
-            "anchor": "<button id=\"opsVlmSaveProfile\" class=\"button-primary\" type=\"button\">profile 저장</button>",
-            "anchorSha256": "f1a6d88cb0f2989f92f61df5d87091e1dd44d41d46a817694877c74d18639e5a",
-            "contextSha256": "f1a6d88cb0f2989f92f61df5d87091e1dd44d41d46a817694877c74d18639e5a"
+            "anchor": "<button id=\"opsVlmSaveProfile\" type=\"button\" class=\"button-primary\" data-vlm-text=\"저장|Save\" disabled></button>",
+            "anchorSha256": "16f0d4b37c4b6e591d4ed1c3bba17def05cf209fe83488d46f40ab253f07edb2",
+            "contextSha256": "16f0d4b37c4b6e591d4ed1c3bba17def05cf209fe83488d46f40ab253f07edb2"
           }
         },
         "productAction": {
@@ -30288,9 +30288,9 @@
           "sourceLocator": {
             "file": "src/ingress/webrtc_http_server.cpp",
             "symbol": "BuildOpsSourcesPageHtml",
-            "anchor": "<section class=\"section-card ops-workspace-wide\" data-channel-task=\"source-backup-recovery-handoff\" data-testid=\"source-backup-recovery-handoff\">",
-            "anchorSha256": "5c034d42350c2e0a0fd40c2e139b6bfc2d2d71b75a43e35f71405a607b4b4297",
-            "contextSha256": "63c7048f09957987fe50093a36bd9b0e8aa05758bcf06e016dd18bd446ab69a1"
+            "anchor": "<section hidden class=\"section-card ops-workspace-wide\" data-channel-task=\"source-backup-recovery-handoff\" data-testid=\"source-backup-recovery-handoff\">",
+            "anchorSha256": "e2501c6921b26bd159ae92343b95d8def62c364f2fb2bc7bd4e44799e0618cff",
+            "contextSha256": "e2501c6921b26bd159ae92343b95d8def62c364f2fb2bc7bd4e44799e0618cff"
           }
         },
         "productAction": {
@@ -47381,9 +47381,9 @@
           "sourceLocator": {
             "file": "src/ingress/webrtc_http_server.cpp",
             "symbol": "BuildOpsSourcesPageHtml",
-            "anchor": "<section class=\"section-card ops-workspace-wide\" data-channel-task=\"source-reliability-search-metrics\" data-testid=\"source-reliability-search-metrics\">",
-            "anchorSha256": "a3f67b3c8866d00175b3eb480f5058bab3bc3b1dc1a204df71e13dd8410cd94a",
-            "contextSha256": "40daeb01713e45ae489013f5fb46b33075472a9e4bc7c91090b6a5b1992a573b"
+            "anchor": "<section hidden class=\"section-card ops-workspace-wide\" data-channel-task=\"source-reliability-search-metrics\" data-testid=\"source-reliability-search-metrics\">",
+            "anchorSha256": "83d49ba06c39a09a56795a865c09d9dfd5ff0f5c076c2714c757df174620c282",
+            "contextSha256": "83d49ba06c39a09a56795a865c09d9dfd5ff0f5c076c2714c757df174620c282"
           }
         },
         "productAction": {
@@ -48039,9 +48039,9 @@
           "sourceLocator": {
             "file": "src/ingress/webrtc_http_server.cpp",
             "symbol": "BuildOpsSourcesPageHtml",
-            "anchor": "<section class=\"section-card ops-workspace-wide\" data-channel-task=\"source-backup-recovery-handoff\" data-testid=\"source-backup-recovery-handoff\">",
-            "anchorSha256": "5c034d42350c2e0a0fd40c2e139b6bfc2d2d71b75a43e35f71405a607b4b4297",
-            "contextSha256": "63c7048f09957987fe50093a36bd9b0e8aa05758bcf06e016dd18bd446ab69a1"
+            "anchor": "<section hidden class=\"section-card ops-workspace-wide\" data-channel-task=\"source-backup-recovery-handoff\" data-testid=\"source-backup-recovery-handoff\">",
+            "anchorSha256": "e2501c6921b26bd159ae92343b95d8def62c364f2fb2bc7bd4e44799e0618cff",
+            "contextSha256": "e2501c6921b26bd159ae92343b95d8def62c364f2fb2bc7bd4e44799e0618cff"
           }
         },
         "productAction": {
@@ -48696,9 +48696,9 @@
           "sourceLocator": {
             "file": "src/ingress/webrtc_http_server.cpp",
             "symbol": "BuildOpsSourcesPageHtml",
-            "anchor": "<section class=\"section-card ops-workspace-wide\" data-channel-task=\"ops-continuity-drill-workspace\" data-testid=\"ops-continuity-drill-workspace\">",
-            "anchorSha256": "69e62ceb8ce46389db6fbfaa47405ec2f63f0c9251973297ddd7d4c34aa8d07b",
-            "contextSha256": "6cb253f6fb586b38b6bdaecf10e7113554cd051619aef3410da2beb0e3f035b5"
+            "anchor": "<section hidden class=\"section-card ops-workspace-wide\" data-channel-task=\"ops-continuity-drill-workspace\" data-testid=\"ops-continuity-drill-workspace\">",
+            "anchorSha256": "dbe1ddce40550fe36e5f6d3cf1e7c8d8ddd8a672b6d336b03c1e631c69b6b3d5",
+            "contextSha256": "dbe1ddce40550fe36e5f6d3cf1e7c8d8ddd8a672b6d336b03c1e631c69b6b3d5"
           }
         },
         "productAction": {
@@ -70718,9 +70718,9 @@
           "sourceLocator": {
             "file": "src/ingress/webrtc_http_server.cpp",
             "symbol": "review4-primary-control:UI-109",
-            "anchor": "<button id=\"channel-save-selected\" class=\"button-primary\" type=\"submit\" form=\"channel-form\">저장</button>",
-            "anchorSha256": "58ca0fcc21fdecaa09fd2940dc6c97e3f6ef56dd2ea79ea749523385ca60f484",
-            "contextSha256": "58ca0fcc21fdecaa09fd2940dc6c97e3f6ef56dd2ea79ea749523385ca60f484"
+            "anchor": "<button id=\"channel-save-selected\" class=\"push button-primary\" type=\"submit\" form=\"channel-form\">저장</button>",
+            "anchorSha256": "d7bde21826337731039eef41ebcb621f830d5fbc2c532740968b61165d9344d3",
+            "contextSha256": "d7bde21826337731039eef41ebcb621f830d5fbc2c532740968b61165d9344d3"
           }
         },
         "productAction": {
@@ -77676,9 +77676,9 @@
           "sourceLocator": {
             "file": "src/ingress/product_ui_auth_pages.cpp",
             "symbol": "PasswordPolicyHintHtml",
-            "anchor": "return R\"(<div class=\"auth-helper-panel auth-policy-hint\" data-testid=\"auth-password-policy\"><p class=\"hint\">기본 kr-privacy 정책: 대문자/소문자/숫자/특수문자 중 3종류 이상이면 최소 8자, 2종류 조합이면 최소 10자입니다. username, 반복 문자, 연속 숫자, 키보드 배열, 흔한 비밀번호, 이전 비밀번호 재사용은 허용하지 않습니다.</p></div>)\";",
-            "anchorSha256": "70b953d24d53634f83b26aad14dced5401a0e325dd030414b61138dedfe646ab",
-            "contextSha256": "0295d591cdc978f9b427c4e42ea8bc2af1e0844cb1f93583ea233837f9a25b9c"
+            "anchor": "out << R\"(<div class=\"auth-helper-panel auth-policy-hint\" data-testid=\"auth-password-policy\"><ul>)\";\n    const auto line = [&](const char* label, int minimum) {\n        out << \"<li><span>\" << label << \"</span> \" << std::max(minimum, hints.minimum)\n            << \"<span>바이트 이상</span></li>\";\n    };\n    if (policy == \"custom\") {\n        line(\"최소 길이\", 8);\n    } else {\n        out << \"<li>영문 대문자·소문자·숫자·특수문자를 조합하세요.</li>\";\n        line(\"3종류 이상을 섞으면\", policy == \"strict\" ? 12 : 8);\n        if (policy != \"strict\") line(\"2종류를 섞으면\", 10);\n    }\n    out << \"<li>계정명, 반복 문자, 연속 숫자, 키보드 배열과 흔한 비밀번호는 피하세요.</li>\";\n    if (hints.history) out << \"<li>이전 비밀번호를 다시 쓸 수 없습니다.</li>\";",
+            "anchorSha256": "5b7a7a6253d9afb9b3f924d5840a8c38dd4132b311d75c68651ba1bf735fcdce",
+            "contextSha256": "5b7a7a6253d9afb9b3f924d5840a8c38dd4132b311d75c68651ba1bf735fcdce"
           }
         },
         "productAction": {
@@ -78249,7 +78249,7 @@
             "expectedBehaviorSha256": "898c55f40e04dee60c4157dca4b99d560c298537a91b8af15d2e8239c44219c4",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#cee573b492bbaad35e26985e6a9a055be4eeebb3ede9da9ef18cc9cb5c9acb21",
-              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c",
+              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
               "expectedBehaviorSha256": "898c55f40e04dee60c4157dca4b99d560c298537a91b8af15d2e8239c44219c4",
               "allowedObservationSources": [
                 "browser-dom",
@@ -78275,7 +78275,7 @@
           "kind": "verify-independent-readback",
           "dispatch": "playwright-native",
           "actionId": "AUTH-012:verify-independent-readback",
-          "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c",
+          "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
           "expectedBehaviorSha256": "898c55f40e04dee60c4157dca4b99d560c298537a91b8af15d2e8239c44219c4",
           "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#cee573b492bbaad35e26985e6a9a055be4eeebb3ede9da9ef18cc9cb5c9acb21",
           "readbackLocator": {
@@ -78302,7 +78302,7 @@
             "expectedBehaviorSha256": "898c55f40e04dee60c4157dca4b99d560c298537a91b8af15d2e8239c44219c4",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#cee573b492bbaad35e26985e6a9a055be4eeebb3ede9da9ef18cc9cb5c9acb21",
-              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c",
+              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
               "expectedBehaviorSha256": "898c55f40e04dee60c4157dca4b99d560c298537a91b8af15d2e8239c44219c4",
               "allowedObservationSources": [
                 "browser-dom",
@@ -78315,7 +78315,7 @@
             "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#cee573b492bbaad35e26985e6a9a055be4eeebb3ede9da9ef18cc9cb5c9acb21",
             "readbackExpectation": {
               "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#cee573b492bbaad35e26985e6a9a055be4eeebb3ede9da9ef18cc9cb5c9acb21",
-              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c",
+              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
               "expectedBehaviorSha256": "898c55f40e04dee60c4157dca4b99d560c298537a91b8af15d2e8239c44219c4",
               "runtimeEvidenceRequired": true
             },
@@ -78409,15 +78409,15 @@
           "localAction": null
         },
         "expectedProductState": {
-          "identity": "product-state:src/ingress/http_auth.cpp#UsersJson#f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c",
+          "identity": "product-state:src/ingress/http_auth.cpp#UsersJson#e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
           "expectedBehavior": "API 응답과 admin/user UI에 hash가 보이지 않음",
           "expectedBehaviorSha256": "898c55f40e04dee60c4157dca4b99d560c298537a91b8af15d2e8239c44219c4",
           "locator": {
             "file": "src/ingress/http_auth.cpp",
             "symbol": "UsersJson",
-            "anchor": "AppendPublicUserJson(out, users[i]);",
-            "anchorSha256": "93c235d011e8cee0db0de5e21f48c929f414aaaeda282b81be99c789f7c40e38",
-            "contextSha256": "f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c"
+            "anchor": "AppendPublicUserJson(out, users[i], true);",
+            "anchorSha256": "e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
+            "contextSha256": "e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1"
           }
         },
         "independentReadback": {
@@ -78545,7 +78545,7 @@
               "expectedBehaviorSha256": "898c55f40e04dee60c4157dca4b99d560c298537a91b8af15d2e8239c44219c4",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#cee573b492bbaad35e26985e6a9a055be4eeebb3ede9da9ef18cc9cb5c9acb21",
-                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c",
+                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
                 "expectedBehaviorSha256": "898c55f40e04dee60c4157dca4b99d560c298537a91b8af15d2e8239c44219c4",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -78571,7 +78571,7 @@
             "kind": "verify-independent-readback",
             "dispatch": "playwright-native",
             "actionId": "AUTH-012:verify-independent-readback",
-            "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c",
+            "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
             "expectedBehaviorSha256": "898c55f40e04dee60c4157dca4b99d560c298537a91b8af15d2e8239c44219c4",
             "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#cee573b492bbaad35e26985e6a9a055be4eeebb3ede9da9ef18cc9cb5c9acb21",
             "readbackLocator": {
@@ -78598,7 +78598,7 @@
               "expectedBehaviorSha256": "898c55f40e04dee60c4157dca4b99d560c298537a91b8af15d2e8239c44219c4",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#cee573b492bbaad35e26985e6a9a055be4eeebb3ede9da9ef18cc9cb5c9acb21",
-                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c",
+                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
                 "expectedBehaviorSha256": "898c55f40e04dee60c4157dca4b99d560c298537a91b8af15d2e8239c44219c4",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -78611,7 +78611,7 @@
               "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#cee573b492bbaad35e26985e6a9a055be4eeebb3ede9da9ef18cc9cb5c9acb21",
               "readbackExpectation": {
                 "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#cee573b492bbaad35e26985e6a9a055be4eeebb3ede9da9ef18cc9cb5c9acb21",
-                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c",
+                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
                 "expectedBehaviorSha256": "898c55f40e04dee60c4157dca4b99d560c298537a91b8af15d2e8239c44219c4",
                 "runtimeEvidenceRequired": true
               },
@@ -78633,7 +78633,7 @@
             "stateLocator": {
               "file": "src/ingress/http_auth.cpp",
               "symbol": "UsersJson",
-              "contextSha256": "f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c"
+              "contextSha256": "e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1"
             },
             "readbackLocator": {
               "file": "scripts/internal/verify_auth_workflow.sh",
@@ -78669,7 +78669,7 @@
               "expectedBehaviorSha256": "898c55f40e04dee60c4157dca4b99d560c298537a91b8af15d2e8239c44219c4",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#cee573b492bbaad35e26985e6a9a055be4eeebb3ede9da9ef18cc9cb5c9acb21",
-                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c",
+                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
                 "expectedBehaviorSha256": "898c55f40e04dee60c4157dca4b99d560c298537a91b8af15d2e8239c44219c4",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -78884,7 +78884,7 @@
             "expectedBehaviorSha256": "e0b10118aaed4198f78aa5a5c2818b5ea2dee31d7e4e297a7eb7e47197911cd5",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#dde8da9b3ab13f08517f2652851a100ca4f724ff9ef52fe4181607c03ad16811",
-              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c",
+              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
               "expectedBehaviorSha256": "e0b10118aaed4198f78aa5a5c2818b5ea2dee31d7e4e297a7eb7e47197911cd5",
               "allowedObservationSources": [
                 "browser-dom",
@@ -78910,7 +78910,7 @@
           "kind": "verify-independent-readback",
           "dispatch": "playwright-native",
           "actionId": "AUTH-013:verify-independent-readback",
-          "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c",
+          "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
           "expectedBehaviorSha256": "e0b10118aaed4198f78aa5a5c2818b5ea2dee31d7e4e297a7eb7e47197911cd5",
           "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#dde8da9b3ab13f08517f2652851a100ca4f724ff9ef52fe4181607c03ad16811",
           "readbackLocator": {
@@ -78937,7 +78937,7 @@
             "expectedBehaviorSha256": "e0b10118aaed4198f78aa5a5c2818b5ea2dee31d7e4e297a7eb7e47197911cd5",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#dde8da9b3ab13f08517f2652851a100ca4f724ff9ef52fe4181607c03ad16811",
-              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c",
+              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
               "expectedBehaviorSha256": "e0b10118aaed4198f78aa5a5c2818b5ea2dee31d7e4e297a7eb7e47197911cd5",
               "allowedObservationSources": [
                 "browser-dom",
@@ -78950,7 +78950,7 @@
             "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#dde8da9b3ab13f08517f2652851a100ca4f724ff9ef52fe4181607c03ad16811",
             "readbackExpectation": {
               "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#dde8da9b3ab13f08517f2652851a100ca4f724ff9ef52fe4181607c03ad16811",
-              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c",
+              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
               "expectedBehaviorSha256": "e0b10118aaed4198f78aa5a5c2818b5ea2dee31d7e4e297a7eb7e47197911cd5",
               "runtimeEvidenceRequired": true
             },
@@ -79044,15 +79044,15 @@
           "localAction": null
         },
         "expectedProductState": {
-          "identity": "product-state:src/ingress/http_auth.cpp#UsersJson#f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c",
+          "identity": "product-state:src/ingress/http_auth.cpp#UsersJson#e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
           "expectedBehavior": "API 응답과 admin/user UI에 history가 보이지 않음",
           "expectedBehaviorSha256": "e0b10118aaed4198f78aa5a5c2818b5ea2dee31d7e4e297a7eb7e47197911cd5",
           "locator": {
             "file": "src/ingress/http_auth.cpp",
             "symbol": "UsersJson",
-            "anchor": "AppendPublicUserJson(out, users[i]);",
-            "anchorSha256": "93c235d011e8cee0db0de5e21f48c929f414aaaeda282b81be99c789f7c40e38",
-            "contextSha256": "f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c"
+            "anchor": "AppendPublicUserJson(out, users[i], true);",
+            "anchorSha256": "e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
+            "contextSha256": "e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1"
           }
         },
         "independentReadback": {
@@ -79180,7 +79180,7 @@
               "expectedBehaviorSha256": "e0b10118aaed4198f78aa5a5c2818b5ea2dee31d7e4e297a7eb7e47197911cd5",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#dde8da9b3ab13f08517f2652851a100ca4f724ff9ef52fe4181607c03ad16811",
-                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c",
+                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
                 "expectedBehaviorSha256": "e0b10118aaed4198f78aa5a5c2818b5ea2dee31d7e4e297a7eb7e47197911cd5",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -79206,7 +79206,7 @@
             "kind": "verify-independent-readback",
             "dispatch": "playwright-native",
             "actionId": "AUTH-013:verify-independent-readback",
-            "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c",
+            "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
             "expectedBehaviorSha256": "e0b10118aaed4198f78aa5a5c2818b5ea2dee31d7e4e297a7eb7e47197911cd5",
             "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#dde8da9b3ab13f08517f2652851a100ca4f724ff9ef52fe4181607c03ad16811",
             "readbackLocator": {
@@ -79233,7 +79233,7 @@
               "expectedBehaviorSha256": "e0b10118aaed4198f78aa5a5c2818b5ea2dee31d7e4e297a7eb7e47197911cd5",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#dde8da9b3ab13f08517f2652851a100ca4f724ff9ef52fe4181607c03ad16811",
-                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c",
+                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
                 "expectedBehaviorSha256": "e0b10118aaed4198f78aa5a5c2818b5ea2dee31d7e4e297a7eb7e47197911cd5",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -79246,7 +79246,7 @@
               "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#dde8da9b3ab13f08517f2652851a100ca4f724ff9ef52fe4181607c03ad16811",
               "readbackExpectation": {
                 "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#dde8da9b3ab13f08517f2652851a100ca4f724ff9ef52fe4181607c03ad16811",
-                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c",
+                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
                 "expectedBehaviorSha256": "e0b10118aaed4198f78aa5a5c2818b5ea2dee31d7e4e297a7eb7e47197911cd5",
                 "runtimeEvidenceRequired": true
               },
@@ -79268,7 +79268,7 @@
             "stateLocator": {
               "file": "src/ingress/http_auth.cpp",
               "symbol": "UsersJson",
-              "contextSha256": "f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c"
+              "contextSha256": "e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1"
             },
             "readbackLocator": {
               "file": "scripts/internal/verify_auth_workflow.sh",
@@ -79304,7 +79304,7 @@
               "expectedBehaviorSha256": "e0b10118aaed4198f78aa5a5c2818b5ea2dee31d7e4e297a7eb7e47197911cd5",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#dde8da9b3ab13f08517f2652851a100ca4f724ff9ef52fe4181607c03ad16811",
-                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c",
+                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
                 "expectedBehaviorSha256": "e0b10118aaed4198f78aa5a5c2818b5ea2dee31d7e4e297a7eb7e47197911cd5",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -79641,7 +79641,7 @@
             "expectedBehaviorSha256": "57700666ee7e9d6abf223416c8399df6b5a226d025ba9a6b61d1121a7cbe0aa3",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#92fc53eff91baf39e60519f15c27e515881ec3dc504525a404b6a5d83de0ae5c",
-              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c",
+              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
               "expectedBehaviorSha256": "57700666ee7e9d6abf223416c8399df6b5a226d025ba9a6b61d1121a7cbe0aa3",
               "allowedObservationSources": [
                 "browser-dom",
@@ -79676,7 +79676,7 @@
           "kind": "verify-independent-readback",
           "dispatch": "playwright-native",
           "actionId": "AUTH-014:verify-independent-readback",
-          "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c",
+          "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
           "expectedBehaviorSha256": "57700666ee7e9d6abf223416c8399df6b5a226d025ba9a6b61d1121a7cbe0aa3",
           "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#92fc53eff91baf39e60519f15c27e515881ec3dc504525a404b6a5d83de0ae5c",
           "readbackLocator": {
@@ -79703,7 +79703,7 @@
             "expectedBehaviorSha256": "57700666ee7e9d6abf223416c8399df6b5a226d025ba9a6b61d1121a7cbe0aa3",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#92fc53eff91baf39e60519f15c27e515881ec3dc504525a404b6a5d83de0ae5c",
-              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c",
+              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
               "expectedBehaviorSha256": "57700666ee7e9d6abf223416c8399df6b5a226d025ba9a6b61d1121a7cbe0aa3",
               "allowedObservationSources": [
                 "browser-dom",
@@ -79716,7 +79716,7 @@
             "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#92fc53eff91baf39e60519f15c27e515881ec3dc504525a404b6a5d83de0ae5c",
             "readbackExpectation": {
               "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#92fc53eff91baf39e60519f15c27e515881ec3dc504525a404b6a5d83de0ae5c",
-              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c",
+              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
               "expectedBehaviorSha256": "57700666ee7e9d6abf223416c8399df6b5a226d025ba9a6b61d1121a7cbe0aa3",
               "runtimeEvidenceRequired": true
             },
@@ -79834,15 +79834,15 @@
           "localAction": null
         },
         "expectedProductState": {
-          "identity": "product-state:src/ingress/http_auth.cpp#UsersJson#f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c",
+          "identity": "product-state:src/ingress/http_auth.cpp#UsersJson#e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
           "expectedBehavior": "API 응답과 UI에 tokenHash가 보이지 않음",
           "expectedBehaviorSha256": "57700666ee7e9d6abf223416c8399df6b5a226d025ba9a6b61d1121a7cbe0aa3",
           "locator": {
             "file": "src/ingress/http_auth.cpp",
             "symbol": "UsersJson",
-            "anchor": "AppendPublicUserJson(out, users[i]);",
-            "anchorSha256": "93c235d011e8cee0db0de5e21f48c929f414aaaeda282b81be99c789f7c40e38",
-            "contextSha256": "f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c"
+            "anchor": "AppendPublicUserJson(out, users[i], true);",
+            "anchorSha256": "e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
+            "contextSha256": "e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1"
           }
         },
         "independentReadback": {
@@ -80092,7 +80092,7 @@
               "expectedBehaviorSha256": "57700666ee7e9d6abf223416c8399df6b5a226d025ba9a6b61d1121a7cbe0aa3",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#92fc53eff91baf39e60519f15c27e515881ec3dc504525a404b6a5d83de0ae5c",
-                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c",
+                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
                 "expectedBehaviorSha256": "57700666ee7e9d6abf223416c8399df6b5a226d025ba9a6b61d1121a7cbe0aa3",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -80127,7 +80127,7 @@
             "kind": "verify-independent-readback",
             "dispatch": "playwright-native",
             "actionId": "AUTH-014:verify-independent-readback",
-            "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c",
+            "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
             "expectedBehaviorSha256": "57700666ee7e9d6abf223416c8399df6b5a226d025ba9a6b61d1121a7cbe0aa3",
             "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#92fc53eff91baf39e60519f15c27e515881ec3dc504525a404b6a5d83de0ae5c",
             "readbackLocator": {
@@ -80154,7 +80154,7 @@
               "expectedBehaviorSha256": "57700666ee7e9d6abf223416c8399df6b5a226d025ba9a6b61d1121a7cbe0aa3",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#92fc53eff91baf39e60519f15c27e515881ec3dc504525a404b6a5d83de0ae5c",
-                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c",
+                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
                 "expectedBehaviorSha256": "57700666ee7e9d6abf223416c8399df6b5a226d025ba9a6b61d1121a7cbe0aa3",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -80167,7 +80167,7 @@
               "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#92fc53eff91baf39e60519f15c27e515881ec3dc504525a404b6a5d83de0ae5c",
               "readbackExpectation": {
                 "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#92fc53eff91baf39e60519f15c27e515881ec3dc504525a404b6a5d83de0ae5c",
-                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c",
+                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
                 "expectedBehaviorSha256": "57700666ee7e9d6abf223416c8399df6b5a226d025ba9a6b61d1121a7cbe0aa3",
                 "runtimeEvidenceRequired": true
               },
@@ -80189,7 +80189,7 @@
             "stateLocator": {
               "file": "src/ingress/http_auth.cpp",
               "symbol": "UsersJson",
-              "contextSha256": "f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c"
+              "contextSha256": "e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1"
             },
             "readbackLocator": {
               "file": "scripts/internal/verify_auth_workflow.sh",
@@ -80225,7 +80225,7 @@
               "expectedBehaviorSha256": "57700666ee7e9d6abf223416c8399df6b5a226d025ba9a6b61d1121a7cbe0aa3",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#92fc53eff91baf39e60519f15c27e515881ec3dc504525a404b6a5d83de0ae5c",
-                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#f1ee5948b2925db840557236955287046f1880f57e3bdae7613b558b3582bc2c",
+                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UsersJson#e95d6921656cd7f860fcadeb6f9421ded0648645e1c87a2ceaa64cb3cbac78f1",
                 "expectedBehaviorSha256": "57700666ee7e9d6abf223416c8399df6b5a226d025ba9a6b61d1121a7cbe0aa3",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -82088,7 +82088,7 @@
             "expectedBehaviorSha256": "74c8a86ef79bb54c18b1de47c0ccf1b999229baac2e0e60f6419b30fbe96c154",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#f1e86cfd8337bd3326549f7fa6a8639332e66270ddaea5ec70adb4097b5ac8e7",
-              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CreateAuthUser#a37fcb90bfd784301d5da49f1e9ab0859f0fad57e2ba37de3e72ec46423f264a",
+              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CreateAuthUser#c81d230065bdc617eb44fdbbb18408b7e8325832d47cda085d83b33e0e2faca0",
               "expectedBehaviorSha256": "74c8a86ef79bb54c18b1de47c0ccf1b999229baac2e0e60f6419b30fbe96c154",
               "allowedObservationSources": [
                 "browser-dom",
@@ -82113,7 +82113,7 @@
           "kind": "verify-independent-readback",
           "dispatch": "playwright-native",
           "actionId": "AUTH-018:verify-independent-readback",
-          "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CreateAuthUser#a37fcb90bfd784301d5da49f1e9ab0859f0fad57e2ba37de3e72ec46423f264a",
+          "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CreateAuthUser#c81d230065bdc617eb44fdbbb18408b7e8325832d47cda085d83b33e0e2faca0",
           "expectedBehaviorSha256": "74c8a86ef79bb54c18b1de47c0ccf1b999229baac2e0e60f6419b30fbe96c154",
           "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#f1e86cfd8337bd3326549f7fa6a8639332e66270ddaea5ec70adb4097b5ac8e7",
           "readbackLocator": {
@@ -82140,7 +82140,7 @@
             "expectedBehaviorSha256": "74c8a86ef79bb54c18b1de47c0ccf1b999229baac2e0e60f6419b30fbe96c154",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#f1e86cfd8337bd3326549f7fa6a8639332e66270ddaea5ec70adb4097b5ac8e7",
-              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CreateAuthUser#a37fcb90bfd784301d5da49f1e9ab0859f0fad57e2ba37de3e72ec46423f264a",
+              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CreateAuthUser#c81d230065bdc617eb44fdbbb18408b7e8325832d47cda085d83b33e0e2faca0",
               "expectedBehaviorSha256": "74c8a86ef79bb54c18b1de47c0ccf1b999229baac2e0e60f6419b30fbe96c154",
               "allowedObservationSources": [
                 "browser-dom",
@@ -82153,7 +82153,7 @@
             "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#f1e86cfd8337bd3326549f7fa6a8639332e66270ddaea5ec70adb4097b5ac8e7",
             "readbackExpectation": {
               "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#f1e86cfd8337bd3326549f7fa6a8639332e66270ddaea5ec70adb4097b5ac8e7",
-              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CreateAuthUser#a37fcb90bfd784301d5da49f1e9ab0859f0fad57e2ba37de3e72ec46423f264a",
+              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CreateAuthUser#c81d230065bdc617eb44fdbbb18408b7e8325832d47cda085d83b33e0e2faca0",
               "expectedBehaviorSha256": "74c8a86ef79bb54c18b1de47c0ccf1b999229baac2e0e60f6419b30fbe96c154",
               "runtimeEvidenceRequired": true
             },
@@ -82244,15 +82244,15 @@
           "localAction": null
         },
         "expectedProductState": {
-          "identity": "product-state:src/ingress/http_auth.cpp#CreateAuthUser#a37fcb90bfd784301d5da49f1e9ab0859f0fad57e2ba37de3e72ec46423f264a",
+          "identity": "product-state:src/ingress/http_auth.cpp#CreateAuthUser#c81d230065bdc617eb44fdbbb18408b7e8325832d47cda085d83b33e0e2faca0",
           "expectedBehavior": "`/ops/users`에서 create 성공과 validation 확인",
           "expectedBehaviorSha256": "74c8a86ef79bb54c18b1de47c0ccf1b999229baac2e0e60f6419b30fbe96c154",
           "locator": {
             "file": "src/ingress/http_auth.cpp",
             "symbol": "CreateAuthUser",
-            "anchor": "users->push_back(candidate);",
-            "anchorSha256": "638dfdf84b39113beca9144df880e66e619ef814815beec64b084ed427122fdd",
-            "contextSha256": "a37fcb90bfd784301d5da49f1e9ab0859f0fad57e2ba37de3e72ec46423f264a"
+            "anchor": "write.store->users.push_back(candidate);",
+            "anchorSha256": "c81d230065bdc617eb44fdbbb18408b7e8325832d47cda085d83b33e0e2faca0",
+            "contextSha256": "c81d230065bdc617eb44fdbbb18408b7e8325832d47cda085d83b33e0e2faca0"
           }
         },
         "independentReadback": {
@@ -82413,7 +82413,7 @@
               "expectedBehaviorSha256": "74c8a86ef79bb54c18b1de47c0ccf1b999229baac2e0e60f6419b30fbe96c154",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#f1e86cfd8337bd3326549f7fa6a8639332e66270ddaea5ec70adb4097b5ac8e7",
-                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CreateAuthUser#a37fcb90bfd784301d5da49f1e9ab0859f0fad57e2ba37de3e72ec46423f264a",
+                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CreateAuthUser#c81d230065bdc617eb44fdbbb18408b7e8325832d47cda085d83b33e0e2faca0",
                 "expectedBehaviorSha256": "74c8a86ef79bb54c18b1de47c0ccf1b999229baac2e0e60f6419b30fbe96c154",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -82438,7 +82438,7 @@
             "kind": "verify-independent-readback",
             "dispatch": "playwright-native",
             "actionId": "AUTH-018:verify-independent-readback",
-            "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CreateAuthUser#a37fcb90bfd784301d5da49f1e9ab0859f0fad57e2ba37de3e72ec46423f264a",
+            "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CreateAuthUser#c81d230065bdc617eb44fdbbb18408b7e8325832d47cda085d83b33e0e2faca0",
             "expectedBehaviorSha256": "74c8a86ef79bb54c18b1de47c0ccf1b999229baac2e0e60f6419b30fbe96c154",
             "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#f1e86cfd8337bd3326549f7fa6a8639332e66270ddaea5ec70adb4097b5ac8e7",
             "readbackLocator": {
@@ -82465,7 +82465,7 @@
               "expectedBehaviorSha256": "74c8a86ef79bb54c18b1de47c0ccf1b999229baac2e0e60f6419b30fbe96c154",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#f1e86cfd8337bd3326549f7fa6a8639332e66270ddaea5ec70adb4097b5ac8e7",
-                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CreateAuthUser#a37fcb90bfd784301d5da49f1e9ab0859f0fad57e2ba37de3e72ec46423f264a",
+                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CreateAuthUser#c81d230065bdc617eb44fdbbb18408b7e8325832d47cda085d83b33e0e2faca0",
                 "expectedBehaviorSha256": "74c8a86ef79bb54c18b1de47c0ccf1b999229baac2e0e60f6419b30fbe96c154",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -82478,7 +82478,7 @@
               "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#f1e86cfd8337bd3326549f7fa6a8639332e66270ddaea5ec70adb4097b5ac8e7",
               "readbackExpectation": {
                 "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#f1e86cfd8337bd3326549f7fa6a8639332e66270ddaea5ec70adb4097b5ac8e7",
-                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CreateAuthUser#a37fcb90bfd784301d5da49f1e9ab0859f0fad57e2ba37de3e72ec46423f264a",
+                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CreateAuthUser#c81d230065bdc617eb44fdbbb18408b7e8325832d47cda085d83b33e0e2faca0",
                 "expectedBehaviorSha256": "74c8a86ef79bb54c18b1de47c0ccf1b999229baac2e0e60f6419b30fbe96c154",
                 "runtimeEvidenceRequired": true
               },
@@ -82500,7 +82500,7 @@
             "stateLocator": {
               "file": "src/ingress/http_auth.cpp",
               "symbol": "CreateAuthUser",
-              "contextSha256": "a37fcb90bfd784301d5da49f1e9ab0859f0fad57e2ba37de3e72ec46423f264a"
+              "contextSha256": "c81d230065bdc617eb44fdbbb18408b7e8325832d47cda085d83b33e0e2faca0"
             },
             "readbackLocator": {
               "file": "scripts/internal/verify_auth_workflow.sh",
@@ -82536,7 +82536,7 @@
               "expectedBehaviorSha256": "74c8a86ef79bb54c18b1de47c0ccf1b999229baac2e0e60f6419b30fbe96c154",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_creation_authoritative_runtime#f1e86cfd8337bd3326549f7fa6a8639332e66270ddaea5ec70adb4097b5ac8e7",
-                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CreateAuthUser#a37fcb90bfd784301d5da49f1e9ab0859f0fad57e2ba37de3e72ec46423f264a",
+                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CreateAuthUser#c81d230065bdc617eb44fdbbb18408b7e8325832d47cda085d83b33e0e2faca0",
                 "expectedBehaviorSha256": "74c8a86ef79bb54c18b1de47c0ccf1b999229baac2e0e60f6419b30fbe96c154",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -82819,7 +82819,7 @@
             "expectedBehaviorSha256": "7f3a1faced3fdc263cd14516a963a0279079647ae2378d7412888c95603e9a55",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_update_authoritative_runtime#d26cdee377bded03fa1c2447f1746431f41b5bc3f244a33b62ebc4149cb7fa54",
-              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UpdateAuthUser#668961b38bf3df7aef64bc678220912954cbde7812b9cf273487fb291ce260a9",
+              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UpdateAuthUser#7755b2a28bb030c3f41e0b338d92b7b63d3fd37ce5df2652b4fb046333797e85",
               "expectedBehaviorSha256": "7f3a1faced3fdc263cd14516a963a0279079647ae2378d7412888c95603e9a55",
               "allowedObservationSources": [
                 "browser-dom",
@@ -82844,7 +82844,7 @@
           "kind": "verify-independent-readback",
           "dispatch": "playwright-native",
           "actionId": "AUTH-019:verify-independent-readback",
-          "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UpdateAuthUser#668961b38bf3df7aef64bc678220912954cbde7812b9cf273487fb291ce260a9",
+          "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UpdateAuthUser#7755b2a28bb030c3f41e0b338d92b7b63d3fd37ce5df2652b4fb046333797e85",
           "expectedBehaviorSha256": "7f3a1faced3fdc263cd14516a963a0279079647ae2378d7412888c95603e9a55",
           "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_update_authoritative_runtime#d26cdee377bded03fa1c2447f1746431f41b5bc3f244a33b62ebc4149cb7fa54",
           "readbackLocator": {
@@ -82871,7 +82871,7 @@
             "expectedBehaviorSha256": "7f3a1faced3fdc263cd14516a963a0279079647ae2378d7412888c95603e9a55",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_update_authoritative_runtime#d26cdee377bded03fa1c2447f1746431f41b5bc3f244a33b62ebc4149cb7fa54",
-              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UpdateAuthUser#668961b38bf3df7aef64bc678220912954cbde7812b9cf273487fb291ce260a9",
+              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UpdateAuthUser#7755b2a28bb030c3f41e0b338d92b7b63d3fd37ce5df2652b4fb046333797e85",
               "expectedBehaviorSha256": "7f3a1faced3fdc263cd14516a963a0279079647ae2378d7412888c95603e9a55",
               "allowedObservationSources": [
                 "browser-dom",
@@ -82884,7 +82884,7 @@
             "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_update_authoritative_runtime#d26cdee377bded03fa1c2447f1746431f41b5bc3f244a33b62ebc4149cb7fa54",
             "readbackExpectation": {
               "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_update_authoritative_runtime#d26cdee377bded03fa1c2447f1746431f41b5bc3f244a33b62ebc4149cb7fa54",
-              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UpdateAuthUser#668961b38bf3df7aef64bc678220912954cbde7812b9cf273487fb291ce260a9",
+              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UpdateAuthUser#7755b2a28bb030c3f41e0b338d92b7b63d3fd37ce5df2652b4fb046333797e85",
               "expectedBehaviorSha256": "7f3a1faced3fdc263cd14516a963a0279079647ae2378d7412888c95603e9a55",
               "runtimeEvidenceRequired": true
             },
@@ -82976,15 +82976,15 @@
           "localAction": null
         },
         "expectedProductState": {
-          "identity": "product-state:src/ingress/http_auth.cpp#UpdateAuthUser#668961b38bf3df7aef64bc678220912954cbde7812b9cf273487fb291ce260a9",
+          "identity": "product-state:src/ingress/http_auth.cpp#UpdateAuthUser#7755b2a28bb030c3f41e0b338d92b7b63d3fd37ce5df2652b4fb046333797e85",
           "expectedBehavior": "role/scope/status 수정 후 목록/detail 반영",
           "expectedBehaviorSha256": "7f3a1faced3fdc263cd14516a963a0279079647ae2378d7412888c95603e9a55",
           "locator": {
             "file": "src/ingress/http_auth.cpp",
             "symbol": "UpdateAuthUser",
-            "anchor": "if (!SaveUsersFile(config.auth_users_file, *users, &save_error)) {",
-            "anchorSha256": "7095fdfd016cf124430e42240e682852cec1a1d4cb4777413b70ee1a00d90e89",
-            "contextSha256": "668961b38bf3df7aef64bc678220912954cbde7812b9cf273487fb291ce260a9"
+            "anchor": "if (!write.save(&save_error)) {\n        return UserError(500, \"Internal Server Error\", save_error);\n    }\n    std::ostringstream body;\n    body << \"{\\\"status\\\":\\\"updated\\\",\\\"user\\\":\";",
+            "anchorSha256": "7755b2a28bb030c3f41e0b338d92b7b63d3fd37ce5df2652b4fb046333797e85",
+            "contextSha256": "7755b2a28bb030c3f41e0b338d92b7b63d3fd37ce5df2652b4fb046333797e85"
           }
         },
         "independentReadback": {
@@ -83149,7 +83149,7 @@
               "expectedBehaviorSha256": "7f3a1faced3fdc263cd14516a963a0279079647ae2378d7412888c95603e9a55",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_update_authoritative_runtime#d26cdee377bded03fa1c2447f1746431f41b5bc3f244a33b62ebc4149cb7fa54",
-                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UpdateAuthUser#668961b38bf3df7aef64bc678220912954cbde7812b9cf273487fb291ce260a9",
+                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UpdateAuthUser#7755b2a28bb030c3f41e0b338d92b7b63d3fd37ce5df2652b4fb046333797e85",
                 "expectedBehaviorSha256": "7f3a1faced3fdc263cd14516a963a0279079647ae2378d7412888c95603e9a55",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -83174,7 +83174,7 @@
             "kind": "verify-independent-readback",
             "dispatch": "playwright-native",
             "actionId": "AUTH-019:verify-independent-readback",
-            "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UpdateAuthUser#668961b38bf3df7aef64bc678220912954cbde7812b9cf273487fb291ce260a9",
+            "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UpdateAuthUser#7755b2a28bb030c3f41e0b338d92b7b63d3fd37ce5df2652b4fb046333797e85",
             "expectedBehaviorSha256": "7f3a1faced3fdc263cd14516a963a0279079647ae2378d7412888c95603e9a55",
             "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_update_authoritative_runtime#d26cdee377bded03fa1c2447f1746431f41b5bc3f244a33b62ebc4149cb7fa54",
             "readbackLocator": {
@@ -83201,7 +83201,7 @@
               "expectedBehaviorSha256": "7f3a1faced3fdc263cd14516a963a0279079647ae2378d7412888c95603e9a55",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_update_authoritative_runtime#d26cdee377bded03fa1c2447f1746431f41b5bc3f244a33b62ebc4149cb7fa54",
-                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UpdateAuthUser#668961b38bf3df7aef64bc678220912954cbde7812b9cf273487fb291ce260a9",
+                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UpdateAuthUser#7755b2a28bb030c3f41e0b338d92b7b63d3fd37ce5df2652b4fb046333797e85",
                 "expectedBehaviorSha256": "7f3a1faced3fdc263cd14516a963a0279079647ae2378d7412888c95603e9a55",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -83214,7 +83214,7 @@
               "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_update_authoritative_runtime#d26cdee377bded03fa1c2447f1746431f41b5bc3f244a33b62ebc4149cb7fa54",
               "readbackExpectation": {
                 "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_update_authoritative_runtime#d26cdee377bded03fa1c2447f1746431f41b5bc3f244a33b62ebc4149cb7fa54",
-                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UpdateAuthUser#668961b38bf3df7aef64bc678220912954cbde7812b9cf273487fb291ce260a9",
+                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UpdateAuthUser#7755b2a28bb030c3f41e0b338d92b7b63d3fd37ce5df2652b4fb046333797e85",
                 "expectedBehaviorSha256": "7f3a1faced3fdc263cd14516a963a0279079647ae2378d7412888c95603e9a55",
                 "runtimeEvidenceRequired": true
               },
@@ -83236,7 +83236,7 @@
             "stateLocator": {
               "file": "src/ingress/http_auth.cpp",
               "symbol": "UpdateAuthUser",
-              "contextSha256": "668961b38bf3df7aef64bc678220912954cbde7812b9cf273487fb291ce260a9"
+              "contextSha256": "7755b2a28bb030c3f41e0b338d92b7b63d3fd37ce5df2652b4fb046333797e85"
             },
             "readbackLocator": {
               "file": "scripts/internal/verify_auth_workflow.sh",
@@ -83275,7 +83275,7 @@
               "expectedBehaviorSha256": "7f3a1faced3fdc263cd14516a963a0279079647ae2378d7412888c95603e9a55",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_user_update_authoritative_runtime#d26cdee377bded03fa1c2447f1746431f41b5bc3f244a33b62ebc4149cb7fa54",
-                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UpdateAuthUser#668961b38bf3df7aef64bc678220912954cbde7812b9cf273487fb291ce260a9",
+                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#UpdateAuthUser#7755b2a28bb030c3f41e0b338d92b7b63d3fd37ce5df2652b4fb046333797e85",
                 "expectedBehaviorSha256": "7f3a1faced3fdc263cd14516a963a0279079647ae2378d7412888c95603e9a55",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -85503,7 +85503,7 @@
             "expectedBehaviorSha256": "2d2ab9613612f758e3b6549c7fffabdbf1459e30a5890e30469fab0319a8096b",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_last_admin_authoritative_runtime#85ce6de477a9a4f43029236f8b961bc74eb310a25b19927710e13efbe9a502c1",
-              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#SetAuthUserEnabled#093dd2ed1d3222356eb1f153a25aa5883b8e5c7fc8715d8de84c20434ff1fd90",
+              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#SetAuthUserEnabled#87201513437bd225561016c2c3b895ef735aab55f0645c890e230d6e43ac9877",
               "expectedBehaviorSha256": "2d2ab9613612f758e3b6549c7fffabdbf1459e30a5890e30469fab0319a8096b",
               "allowedObservationSources": [
                 "browser-dom",
@@ -85529,7 +85529,7 @@
           "kind": "verify-independent-readback",
           "dispatch": "playwright-native",
           "actionId": "AUTH-023:verify-independent-readback",
-          "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#SetAuthUserEnabled#093dd2ed1d3222356eb1f153a25aa5883b8e5c7fc8715d8de84c20434ff1fd90",
+          "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#SetAuthUserEnabled#87201513437bd225561016c2c3b895ef735aab55f0645c890e230d6e43ac9877",
           "expectedBehaviorSha256": "2d2ab9613612f758e3b6549c7fffabdbf1459e30a5890e30469fab0319a8096b",
           "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_last_admin_authoritative_runtime#85ce6de477a9a4f43029236f8b961bc74eb310a25b19927710e13efbe9a502c1",
           "readbackLocator": {
@@ -85556,7 +85556,7 @@
             "expectedBehaviorSha256": "2d2ab9613612f758e3b6549c7fffabdbf1459e30a5890e30469fab0319a8096b",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_last_admin_authoritative_runtime#85ce6de477a9a4f43029236f8b961bc74eb310a25b19927710e13efbe9a502c1",
-              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#SetAuthUserEnabled#093dd2ed1d3222356eb1f153a25aa5883b8e5c7fc8715d8de84c20434ff1fd90",
+              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#SetAuthUserEnabled#87201513437bd225561016c2c3b895ef735aab55f0645c890e230d6e43ac9877",
               "expectedBehaviorSha256": "2d2ab9613612f758e3b6549c7fffabdbf1459e30a5890e30469fab0319a8096b",
               "allowedObservationSources": [
                 "browser-dom",
@@ -85569,7 +85569,7 @@
             "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_last_admin_authoritative_runtime#85ce6de477a9a4f43029236f8b961bc74eb310a25b19927710e13efbe9a502c1",
             "readbackExpectation": {
               "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_last_admin_authoritative_runtime#85ce6de477a9a4f43029236f8b961bc74eb310a25b19927710e13efbe9a502c1",
-              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#SetAuthUserEnabled#093dd2ed1d3222356eb1f153a25aa5883b8e5c7fc8715d8de84c20434ff1fd90",
+              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#SetAuthUserEnabled#87201513437bd225561016c2c3b895ef735aab55f0645c890e230d6e43ac9877",
               "expectedBehaviorSha256": "2d2ab9613612f758e3b6549c7fffabdbf1459e30a5890e30469fab0319a8096b",
               "runtimeEvidenceRequired": true
             },
@@ -85663,15 +85663,15 @@
           "localAction": null
         },
         "expectedProductState": {
-          "identity": "product-state:src/ingress/http_auth.cpp#SetAuthUserEnabled#093dd2ed1d3222356eb1f153a25aa5883b8e5c7fc8715d8de84c20434ff1fd90",
+          "identity": "product-state:src/ingress/http_auth.cpp#SetAuthUserEnabled#87201513437bd225561016c2c3b895ef735aab55f0645c890e230d6e43ac9877",
           "expectedBehavior": "마지막 admin disable/role change가 거부 copy를 표시",
           "expectedBehaviorSha256": "2d2ab9613612f758e3b6549c7fffabdbf1459e30a5890e30469fab0319a8096b",
           "locator": {
             "file": "src/ingress/http_auth.cpp",
             "symbol": "SetAuthUserEnabled",
-            "anchor": "!HasAnotherEnabledAdmin(*users, user.username)) {",
-            "anchorSha256": "f8a15f473b4cad293260aff3f54c05658a91f22abfe6f2dcc318aa21da26bd8c",
-            "contextSha256": "093dd2ed1d3222356eb1f153a25aa5883b8e5c7fc8715d8de84c20434ff1fd90"
+            "anchor": "if (!enabled && user.enabled && user.role == \"admin\" &&\n        !HasAnotherEnabledAdmin(write.store->users, user.username)) {",
+            "anchorSha256": "87201513437bd225561016c2c3b895ef735aab55f0645c890e230d6e43ac9877",
+            "contextSha256": "87201513437bd225561016c2c3b895ef735aab55f0645c890e230d6e43ac9877"
           }
         },
         "independentReadback": {
@@ -85799,7 +85799,7 @@
               "expectedBehaviorSha256": "2d2ab9613612f758e3b6549c7fffabdbf1459e30a5890e30469fab0319a8096b",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_last_admin_authoritative_runtime#85ce6de477a9a4f43029236f8b961bc74eb310a25b19927710e13efbe9a502c1",
-                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#SetAuthUserEnabled#093dd2ed1d3222356eb1f153a25aa5883b8e5c7fc8715d8de84c20434ff1fd90",
+                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#SetAuthUserEnabled#87201513437bd225561016c2c3b895ef735aab55f0645c890e230d6e43ac9877",
                 "expectedBehaviorSha256": "2d2ab9613612f758e3b6549c7fffabdbf1459e30a5890e30469fab0319a8096b",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -85825,7 +85825,7 @@
             "kind": "verify-independent-readback",
             "dispatch": "playwright-native",
             "actionId": "AUTH-023:verify-independent-readback",
-            "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#SetAuthUserEnabled#093dd2ed1d3222356eb1f153a25aa5883b8e5c7fc8715d8de84c20434ff1fd90",
+            "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#SetAuthUserEnabled#87201513437bd225561016c2c3b895ef735aab55f0645c890e230d6e43ac9877",
             "expectedBehaviorSha256": "2d2ab9613612f758e3b6549c7fffabdbf1459e30a5890e30469fab0319a8096b",
             "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_last_admin_authoritative_runtime#85ce6de477a9a4f43029236f8b961bc74eb310a25b19927710e13efbe9a502c1",
             "readbackLocator": {
@@ -85852,7 +85852,7 @@
               "expectedBehaviorSha256": "2d2ab9613612f758e3b6549c7fffabdbf1459e30a5890e30469fab0319a8096b",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_last_admin_authoritative_runtime#85ce6de477a9a4f43029236f8b961bc74eb310a25b19927710e13efbe9a502c1",
-                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#SetAuthUserEnabled#093dd2ed1d3222356eb1f153a25aa5883b8e5c7fc8715d8de84c20434ff1fd90",
+                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#SetAuthUserEnabled#87201513437bd225561016c2c3b895ef735aab55f0645c890e230d6e43ac9877",
                 "expectedBehaviorSha256": "2d2ab9613612f758e3b6549c7fffabdbf1459e30a5890e30469fab0319a8096b",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -85865,7 +85865,7 @@
               "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_last_admin_authoritative_runtime#85ce6de477a9a4f43029236f8b961bc74eb310a25b19927710e13efbe9a502c1",
               "readbackExpectation": {
                 "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_last_admin_authoritative_runtime#85ce6de477a9a4f43029236f8b961bc74eb310a25b19927710e13efbe9a502c1",
-                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#SetAuthUserEnabled#093dd2ed1d3222356eb1f153a25aa5883b8e5c7fc8715d8de84c20434ff1fd90",
+                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#SetAuthUserEnabled#87201513437bd225561016c2c3b895ef735aab55f0645c890e230d6e43ac9877",
                 "expectedBehaviorSha256": "2d2ab9613612f758e3b6549c7fffabdbf1459e30a5890e30469fab0319a8096b",
                 "runtimeEvidenceRequired": true
               },
@@ -85887,7 +85887,7 @@
             "stateLocator": {
               "file": "src/ingress/http_auth.cpp",
               "symbol": "SetAuthUserEnabled",
-              "contextSha256": "093dd2ed1d3222356eb1f153a25aa5883b8e5c7fc8715d8de84c20434ff1fd90"
+              "contextSha256": "87201513437bd225561016c2c3b895ef735aab55f0645c890e230d6e43ac9877"
             },
             "readbackLocator": {
               "file": "scripts/internal/verify_auth_workflow.sh",
@@ -85923,7 +85923,7 @@
               "expectedBehaviorSha256": "2d2ab9613612f758e3b6549c7fffabdbf1459e30a5890e30469fab0319a8096b",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_last_admin_authoritative_runtime#85ce6de477a9a4f43029236f8b961bc74eb310a25b19927710e13efbe9a502c1",
-                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#SetAuthUserEnabled#093dd2ed1d3222356eb1f153a25aa5883b8e5c7fc8715d8de84c20434ff1fd90",
+                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#SetAuthUserEnabled#87201513437bd225561016c2c3b895ef735aab55f0645c890e230d6e43ac9877",
                 "expectedBehaviorSha256": "2d2ab9613612f758e3b6549c7fffabdbf1459e30a5890e30469fab0319a8096b",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -92352,7 +92352,7 @@
             "expectedBehaviorSha256": "3a88390b3e88ba317b05828c430e92ae5230f2f194137eb4c3ae6be2a273ad81",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_invite_invalid_authoritative_runtime#8beec8a94760b15265101460c70fab4debb81b092e57d78d520ddfcdc50fca95",
-              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CompleteInvitePasswordSetup#9d507f66d0f0a4ece5513900fb84f2ac3231104e5ddd7588416b281fc4d40992",
+              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CompleteInvitePasswordSetup#62838ea9daba496fc390210c63a767911a8bccc3d4bdf7d8bb6e5d0ef88dda73",
               "expectedBehaviorSha256": "3a88390b3e88ba317b05828c430e92ae5230f2f194137eb4c3ae6be2a273ad81",
               "allowedObservationSources": [
                 "browser-dom",
@@ -92384,7 +92384,7 @@
           "kind": "verify-independent-readback",
           "dispatch": "playwright-native",
           "actionId": "AUTH-035:verify-independent-readback",
-          "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CompleteInvitePasswordSetup#9d507f66d0f0a4ece5513900fb84f2ac3231104e5ddd7588416b281fc4d40992",
+          "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CompleteInvitePasswordSetup#62838ea9daba496fc390210c63a767911a8bccc3d4bdf7d8bb6e5d0ef88dda73",
           "expectedBehaviorSha256": "3a88390b3e88ba317b05828c430e92ae5230f2f194137eb4c3ae6be2a273ad81",
           "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_invite_invalid_authoritative_runtime#8beec8a94760b15265101460c70fab4debb81b092e57d78d520ddfcdc50fca95",
           "readbackLocator": {
@@ -92411,7 +92411,7 @@
             "expectedBehaviorSha256": "3a88390b3e88ba317b05828c430e92ae5230f2f194137eb4c3ae6be2a273ad81",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_invite_invalid_authoritative_runtime#8beec8a94760b15265101460c70fab4debb81b092e57d78d520ddfcdc50fca95",
-              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CompleteInvitePasswordSetup#9d507f66d0f0a4ece5513900fb84f2ac3231104e5ddd7588416b281fc4d40992",
+              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CompleteInvitePasswordSetup#62838ea9daba496fc390210c63a767911a8bccc3d4bdf7d8bb6e5d0ef88dda73",
               "expectedBehaviorSha256": "3a88390b3e88ba317b05828c430e92ae5230f2f194137eb4c3ae6be2a273ad81",
               "allowedObservationSources": [
                 "browser-dom",
@@ -92424,7 +92424,7 @@
             "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_invite_invalid_authoritative_runtime#8beec8a94760b15265101460c70fab4debb81b092e57d78d520ddfcdc50fca95",
             "readbackExpectation": {
               "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_invite_invalid_authoritative_runtime#8beec8a94760b15265101460c70fab4debb81b092e57d78d520ddfcdc50fca95",
-              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CompleteInvitePasswordSetup#9d507f66d0f0a4ece5513900fb84f2ac3231104e5ddd7588416b281fc4d40992",
+              "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CompleteInvitePasswordSetup#62838ea9daba496fc390210c63a767911a8bccc3d4bdf7d8bb6e5d0ef88dda73",
               "expectedBehaviorSha256": "3a88390b3e88ba317b05828c430e92ae5230f2f194137eb4c3ae6be2a273ad81",
               "runtimeEvidenceRequired": true
             },
@@ -92531,15 +92531,15 @@
           "localAction": null
         },
         "expectedProductState": {
-          "identity": "product-state:src/ingress/http_auth.cpp#CompleteInvitePasswordSetup#9d507f66d0f0a4ece5513900fb84f2ac3231104e5ddd7588416b281fc4d40992",
+          "identity": "product-state:src/ingress/http_auth.cpp#CompleteInvitePasswordSetup#62838ea9daba496fc390210c63a767911a8bccc3d4bdf7d8bb6e5d0ef88dda73",
           "expectedBehavior": "expired/consumed token이 거부됨",
           "expectedBehaviorSha256": "3a88390b3e88ba317b05828c430e92ae5230f2f194137eb4c3ae6be2a273ad81",
           "locator": {
             "file": "src/ingress/http_auth.cpp",
             "symbol": "CompleteInvitePasswordSetup",
-            "anchor": "if (invite.used || invite.token_hash.empty() ||",
-            "anchorSha256": "a5e61a018523bc82aa93df8f6ce0342a8acbc71450e6f634534839f71ed68672",
-            "contextSha256": "9d507f66d0f0a4ece5513900fb84f2ac3231104e5ddd7588416b281fc4d40992"
+            "anchor": "if (checked.used || checked.token_hash.empty() ||",
+            "anchorSha256": "62838ea9daba496fc390210c63a767911a8bccc3d4bdf7d8bb6e5d0ef88dda73",
+            "contextSha256": "62838ea9daba496fc390210c63a767911a8bccc3d4bdf7d8bb6e5d0ef88dda73"
           }
         },
         "independentReadback": {
@@ -92711,7 +92711,7 @@
               "expectedBehaviorSha256": "3a88390b3e88ba317b05828c430e92ae5230f2f194137eb4c3ae6be2a273ad81",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_invite_invalid_authoritative_runtime#8beec8a94760b15265101460c70fab4debb81b092e57d78d520ddfcdc50fca95",
-                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CompleteInvitePasswordSetup#9d507f66d0f0a4ece5513900fb84f2ac3231104e5ddd7588416b281fc4d40992",
+                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CompleteInvitePasswordSetup#62838ea9daba496fc390210c63a767911a8bccc3d4bdf7d8bb6e5d0ef88dda73",
                 "expectedBehaviorSha256": "3a88390b3e88ba317b05828c430e92ae5230f2f194137eb4c3ae6be2a273ad81",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -92743,7 +92743,7 @@
             "kind": "verify-independent-readback",
             "dispatch": "playwright-native",
             "actionId": "AUTH-035:verify-independent-readback",
-            "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CompleteInvitePasswordSetup#9d507f66d0f0a4ece5513900fb84f2ac3231104e5ddd7588416b281fc4d40992",
+            "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CompleteInvitePasswordSetup#62838ea9daba496fc390210c63a767911a8bccc3d4bdf7d8bb6e5d0ef88dda73",
             "expectedBehaviorSha256": "3a88390b3e88ba317b05828c430e92ae5230f2f194137eb4c3ae6be2a273ad81",
             "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_invite_invalid_authoritative_runtime#8beec8a94760b15265101460c70fab4debb81b092e57d78d520ddfcdc50fca95",
             "readbackLocator": {
@@ -92770,7 +92770,7 @@
               "expectedBehaviorSha256": "3a88390b3e88ba317b05828c430e92ae5230f2f194137eb4c3ae6be2a273ad81",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_invite_invalid_authoritative_runtime#8beec8a94760b15265101460c70fab4debb81b092e57d78d520ddfcdc50fca95",
-                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CompleteInvitePasswordSetup#9d507f66d0f0a4ece5513900fb84f2ac3231104e5ddd7588416b281fc4d40992",
+                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CompleteInvitePasswordSetup#62838ea9daba496fc390210c63a767911a8bccc3d4bdf7d8bb6e5d0ef88dda73",
                 "expectedBehaviorSha256": "3a88390b3e88ba317b05828c430e92ae5230f2f194137eb4c3ae6be2a273ad81",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -92783,7 +92783,7 @@
               "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_invite_invalid_authoritative_runtime#8beec8a94760b15265101460c70fab4debb81b092e57d78d520ddfcdc50fca95",
               "readbackExpectation": {
                 "readbackIdentity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_invite_invalid_authoritative_runtime#8beec8a94760b15265101460c70fab4debb81b092e57d78d520ddfcdc50fca95",
-                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CompleteInvitePasswordSetup#9d507f66d0f0a4ece5513900fb84f2ac3231104e5ddd7588416b281fc4d40992",
+                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CompleteInvitePasswordSetup#62838ea9daba496fc390210c63a767911a8bccc3d4bdf7d8bb6e5d0ef88dda73",
                 "expectedBehaviorSha256": "3a88390b3e88ba317b05828c430e92ae5230f2f194137eb4c3ae6be2a273ad81",
                 "runtimeEvidenceRequired": true
               },
@@ -92805,7 +92805,7 @@
             "stateLocator": {
               "file": "src/ingress/http_auth.cpp",
               "symbol": "CompleteInvitePasswordSetup",
-              "contextSha256": "9d507f66d0f0a4ece5513900fb84f2ac3231104e5ddd7588416b281fc4d40992"
+              "contextSha256": "62838ea9daba496fc390210c63a767911a8bccc3d4bdf7d8bb6e5d0ef88dda73"
             },
             "readbackLocator": {
               "file": "scripts/internal/verify_auth_workflow.sh",
@@ -92841,7 +92841,7 @@
               "expectedBehaviorSha256": "3a88390b3e88ba317b05828c430e92ae5230f2f194137eb4c3ae6be2a273ad81",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_auth_workflow.sh#assert_invite_invalid_authoritative_runtime#8beec8a94760b15265101460c70fab4debb81b092e57d78d520ddfcdc50fca95",
-                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CompleteInvitePasswordSetup#9d507f66d0f0a4ece5513900fb84f2ac3231104e5ddd7588416b281fc4d40992",
+                "expectedStateIdentity": "product-state:src/ingress/http_auth.cpp#CompleteInvitePasswordSetup#62838ea9daba496fc390210c63a767911a8bccc3d4bdf7d8bb6e5d0ef88dda73",
                 "expectedBehaviorSha256": "3a88390b3e88ba317b05828c430e92ae5230f2f194137eb4c3ae6be2a273ad81",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -97449,9 +97449,9 @@
           "sourceLocator": {
             "file": "src/ingress/webrtc_http_server.cpp",
             "symbol": "review4-primary-control:SRC-001",
-            "anchor": "<button id=\"channel-save-selected\" class=\"button-primary\" type=\"submit\" form=\"channel-form\">저장</button>",
-            "anchorSha256": "58ca0fcc21fdecaa09fd2940dc6c97e3f6ef56dd2ea79ea749523385ca60f484",
-            "contextSha256": "58ca0fcc21fdecaa09fd2940dc6c97e3f6ef56dd2ea79ea749523385ca60f484"
+            "anchor": "<button id=\"channel-save-selected\" class=\"push button-primary\" type=\"submit\" form=\"channel-form\">저장</button>",
+            "anchorSha256": "d7bde21826337731039eef41ebcb621f830d5fbc2c532740968b61165d9344d3",
+            "contextSha256": "d7bde21826337731039eef41ebcb621f830d5fbc2c532740968b61165d9344d3"
           }
         },
         "productAction": {
@@ -98202,9 +98202,9 @@
           "sourceLocator": {
             "file": "src/ingress/webrtc_http_server.cpp",
             "symbol": "review4-primary-control:SRC-002",
-            "anchor": "<button id=\"channel-save-selected\" class=\"button-primary\" type=\"submit\" form=\"channel-form\">저장</button>",
-            "anchorSha256": "58ca0fcc21fdecaa09fd2940dc6c97e3f6ef56dd2ea79ea749523385ca60f484",
-            "contextSha256": "58ca0fcc21fdecaa09fd2940dc6c97e3f6ef56dd2ea79ea749523385ca60f484"
+            "anchor": "<button id=\"channel-save-selected\" class=\"push button-primary\" type=\"submit\" form=\"channel-form\">저장</button>",
+            "anchorSha256": "d7bde21826337731039eef41ebcb621f830d5fbc2c532740968b61165d9344d3",
+            "contextSha256": "d7bde21826337731039eef41ebcb621f830d5fbc2c532740968b61165d9344d3"
           }
         },
         "productAction": {
@@ -98955,9 +98955,9 @@
           "sourceLocator": {
             "file": "src/ingress/webrtc_http_server.cpp",
             "symbol": "review4-primary-control:SRC-003",
-            "anchor": "<button id=\"channel-save-selected\" class=\"button-primary\" type=\"submit\" form=\"channel-form\">저장</button>",
-            "anchorSha256": "58ca0fcc21fdecaa09fd2940dc6c97e3f6ef56dd2ea79ea749523385ca60f484",
-            "contextSha256": "58ca0fcc21fdecaa09fd2940dc6c97e3f6ef56dd2ea79ea749523385ca60f484"
+            "anchor": "<button id=\"channel-save-selected\" class=\"push button-primary\" type=\"submit\" form=\"channel-form\">저장</button>",
+            "anchorSha256": "d7bde21826337731039eef41ebcb621f830d5fbc2c532740968b61165d9344d3",
+            "contextSha256": "d7bde21826337731039eef41ebcb621f830d5fbc2c532740968b61165d9344d3"
           }
         },
         "productAction": {
@@ -99708,9 +99708,9 @@
           "sourceLocator": {
             "file": "src/ingress/webrtc_http_server.cpp",
             "symbol": "review4-primary-control:SRC-004",
-            "anchor": "<button id=\"channel-save-selected\" class=\"button-primary\" type=\"submit\" form=\"channel-form\">저장</button>",
-            "anchorSha256": "58ca0fcc21fdecaa09fd2940dc6c97e3f6ef56dd2ea79ea749523385ca60f484",
-            "contextSha256": "58ca0fcc21fdecaa09fd2940dc6c97e3f6ef56dd2ea79ea749523385ca60f484"
+            "anchor": "<button id=\"channel-save-selected\" class=\"push button-primary\" type=\"submit\" form=\"channel-form\">저장</button>",
+            "anchorSha256": "d7bde21826337731039eef41ebcb621f830d5fbc2c532740968b61165d9344d3",
+            "contextSha256": "d7bde21826337731039eef41ebcb621f830d5fbc2c532740968b61165d9344d3"
           }
         },
         "productAction": {
@@ -100461,9 +100461,9 @@
           "sourceLocator": {
             "file": "src/ingress/webrtc_http_server.cpp",
             "symbol": "review4-primary-control:SRC-005",
-            "anchor": "<button id=\"channel-save-selected\" class=\"button-primary\" type=\"submit\" form=\"channel-form\">저장</button>",
-            "anchorSha256": "58ca0fcc21fdecaa09fd2940dc6c97e3f6ef56dd2ea79ea749523385ca60f484",
-            "contextSha256": "58ca0fcc21fdecaa09fd2940dc6c97e3f6ef56dd2ea79ea749523385ca60f484"
+            "anchor": "<button id=\"channel-save-selected\" class=\"push button-primary\" type=\"submit\" form=\"channel-form\">저장</button>",
+            "anchorSha256": "d7bde21826337731039eef41ebcb621f830d5fbc2c532740968b61165d9344d3",
+            "contextSha256": "d7bde21826337731039eef41ebcb621f830d5fbc2c532740968b61165d9344d3"
           }
         },
         "productAction": {
@@ -103201,9 +103201,9 @@
           "sourceLocator": {
             "file": "src/ingress/webrtc_http_server.cpp",
             "symbol": "review4-primary-control:SRC-009",
-            "anchor": "<button id=\"channel-save-selected\" class=\"button-primary\" type=\"submit\" form=\"channel-form\">저장</button>",
-            "anchorSha256": "58ca0fcc21fdecaa09fd2940dc6c97e3f6ef56dd2ea79ea749523385ca60f484",
-            "contextSha256": "58ca0fcc21fdecaa09fd2940dc6c97e3f6ef56dd2ea79ea749523385ca60f484"
+            "anchor": "<button id=\"channel-save-selected\" class=\"push button-primary\" type=\"submit\" form=\"channel-form\">저장</button>",
+            "anchorSha256": "d7bde21826337731039eef41ebcb621f830d5fbc2c532740968b61165d9344d3",
+            "contextSha256": "d7bde21826337731039eef41ebcb621f830d5fbc2c532740968b61165d9344d3"
           }
         },
         "productAction": {
@@ -107238,9 +107238,9 @@
           "sourceLocator": {
             "file": "src/ingress/webrtc_http_server.cpp",
             "symbol": "review4-primary-control:SRC-017",
-            "anchor": "<button id=\"channel-save-selected\" class=\"button-primary\" type=\"submit\" form=\"channel-form\">저장</button>",
-            "anchorSha256": "58ca0fcc21fdecaa09fd2940dc6c97e3f6ef56dd2ea79ea749523385ca60f484",
-            "contextSha256": "58ca0fcc21fdecaa09fd2940dc6c97e3f6ef56dd2ea79ea749523385ca60f484"
+            "anchor": "<button id=\"channel-save-selected\" class=\"push button-primary\" type=\"submit\" form=\"channel-form\">저장</button>",
+            "anchorSha256": "d7bde21826337731039eef41ebcb621f830d5fbc2c532740968b61165d9344d3",
+            "contextSha256": "d7bde21826337731039eef41ebcb621f830d5fbc2c532740968b61165d9344d3"
           }
         },
         "productAction": {
@@ -107999,9 +107999,9 @@
           "sourceLocator": {
             "file": "src/ingress/webrtc_http_server.cpp",
             "symbol": "review4-primary-control:SRC-018",
-            "anchor": "<button id=\"channel-save-selected\" class=\"button-primary\" type=\"submit\" form=\"channel-form\">저장</button>",
-            "anchorSha256": "58ca0fcc21fdecaa09fd2940dc6c97e3f6ef56dd2ea79ea749523385ca60f484",
-            "contextSha256": "58ca0fcc21fdecaa09fd2940dc6c97e3f6ef56dd2ea79ea749523385ca60f484"
+            "anchor": "<button id=\"channel-save-selected\" class=\"push button-primary\" type=\"submit\" form=\"channel-form\">저장</button>",
+            "anchorSha256": "d7bde21826337731039eef41ebcb621f830d5fbc2c532740968b61165d9344d3",
+            "contextSha256": "d7bde21826337731039eef41ebcb621f830d5fbc2c532740968b61165d9344d3"
           }
         },
         "productAction": {
@@ -122545,9 +122545,9 @@
           "sourceLocator": {
             "file": "src/ingress/webrtc_http_server.cpp",
             "symbol": "review4-primary-control:SRC-066",
-            "anchor": "<button id=\"channel-save-selected\" class=\"button-primary\" type=\"submit\" form=\"channel-form\">저장</button>",
-            "anchorSha256": "58ca0fcc21fdecaa09fd2940dc6c97e3f6ef56dd2ea79ea749523385ca60f484",
-            "contextSha256": "58ca0fcc21fdecaa09fd2940dc6c97e3f6ef56dd2ea79ea749523385ca60f484"
+            "anchor": "<button id=\"channel-save-selected\" class=\"push button-primary\" type=\"submit\" form=\"channel-form\">저장</button>",
+            "anchorSha256": "d7bde21826337731039eef41ebcb621f830d5fbc2c532740968b61165d9344d3",
+            "contextSha256": "d7bde21826337731039eef41ebcb621f830d5fbc2c532740968b61165d9344d3"
           }
         },
         "productAction": {
@@ -202676,7 +202676,7 @@
           "route": "/ops/dashboard",
           "role": "operator",
           "featureMeaning": "diagnostic log tail is rendered on dashboard and sensitive authentication material is redacted",
-          "specSha256": "5de6eca20243fe46ee3dde7ad5545e2614dec33da966e9bd72178eb8a3113ba3",
+          "specSha256": "ddc32d0a6965d511b5c2db0f6b68fcdb74053b9f6f23492d9d8df8b77b3e2877",
           "requestCount": 1,
           "domAssertionCount": 2,
           "stateSnapshotCount": 10,

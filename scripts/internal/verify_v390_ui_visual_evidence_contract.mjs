@@ -46,8 +46,15 @@ check("light info chip token keeps WCAG small-text contrast above 4.5", () => {
 });
 
 check("light danger and disabled action tokens keep small-text contrast above 4.5", () => {
-  assert(productCss.includes("--color-danger: #b91c1c;"),
-    "light danger foreground is below the qualified contrast token");
+  const light = productCss.slice(0, productCss.indexOf('[data-theme="dark"]'));
+  const token = name => light.match(new RegExp(`--${name}: (#[0-9a-f]{6});`, "i"))?.[1];
+  const danger = token("color-danger");
+  for (const background of ["#ffffff", token("color-danger-bg"), token("color-danger-weak-bg")]) {
+    assert(danger && background && contrastRatio(danger, background) > 4.5,
+      `light danger foreground is below the qualified contrast token: ${danger} on ${background}`);
+  }
+  // 기준 미달 색이 통과하지 않는지 같은 계산으로 확인한다.
+  assert(contrastRatio("#e05a45", "#ffffff") < 4.5, "contrast calculation must reject a weak danger token");
   assert(productCss.includes("opacity: 1;") &&
     productCss.includes("background: var(--color-input-disabled-bg);") &&
     productCss.includes("color: var(--color-text-muted);"),
@@ -433,6 +440,15 @@ function crc32(bytes) {
     for (let bit = 0; bit < 8; bit += 1) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
   }
   return (crc ^ 0xffffffff) >>> 0;
+}
+
+// sRGB 불투명 색 두 개의 WCAG 명암비를 계산한다.
+function contrastRatio(left, right) {
+  const luminance = color => [1, 3, 5].map(at => parseInt(color.slice(at, at + 2), 16) / 255)
+    .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+    .reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
+  const [high, low] = [luminance(left), luminance(right)].sort((a, b) => b - a);
+  return (high + 0.05) / (low + 0.05);
 }
 
 function readJson(relativePath) {

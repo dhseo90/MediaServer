@@ -2457,7 +2457,7 @@ for iteration in (1,2):
       /wrong registry readback/);
   });
 
-  test('API windows bind refusal, cleanup and retrieval to the observed target',()=>{
+  test('API windows bind refusal and retrieval to the observed target',()=>{
     const defs=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features;
     const gateId='v390-review4-lab-core-api',file='feature-gates-55-'+gateId+'.log';
     const gate={id:gateId,logPath:file,command:fixtureCommand('verify-'+gateId),status:'PASS',exitCode:0,actualExitCode:0};
@@ -2476,14 +2476,7 @@ for iteration in (1,2):
       compareChecks(()=>data,new Map([[file,sha256]]),{featureId:id,area:'stabilization',checks},
         {area:'stabilization',raw:JSON.stringify({stages:[{id:'feature-gates',checks:[gate]}]})},def);
     };
-    const root='/lab/analysis/',tap=root+'taps/tap-1',gone=api('GET',tap,404,{});
-    const granted=[api('DELETE',tap,200,{ok:true,activeTaps:0}),api('GET',root+'taps',200,{activeTaps:0,taps:[]})];
-    const cleanup=['va-rules','rules','profiles'].flatMap(prefix=>[
-      api('DELETE',root+prefix+'/123',200,{ok:true}),api('GET',root+prefix+'/123',404,{})]);
-    verify('LAB-019',[granted,[gone],cleanup]);
-    for(const patch of [{role:'admin'},{status:200},{route:root+'taps/tap-2'}])
-      assert.throws(()=>verify('LAB-019',[granted,[{...gone,...patch}],cleanup]),/same-target refusal/);
-    assert.throws(()=>verify('LAB-019',[granted,[gone],cleanup.slice(0,-1)]),/separate deletion: profiles/);
+    const root='/lab/analysis/';
     const unrelated=['event-storage/status','events/records/compact','events/records/compactions']
       .map((suffix,i)=>[api(i===1?'POST':'GET',root+suffix,200,{ok:true})]);
     assert.throws(()=>verify('SRC-009',unrelated),/missing source registry assertion/);
@@ -3524,7 +3517,7 @@ function offlineProduct(source) {
     'opsVlmSlug opsVlmControlValue opsVlmRuntimeForOption buildOpsVlmProfilePayload buildOpsVlmRuntimeContract '+
     'renderOpsVlmPrivacyTransferGuard renderOpsVlmEvaluationResults opsVlmEvaluationDimensionText').split(' '),
     {document,opsVlmLastPayload:payload,opsVlmEvaluationPayload:{profileCandidates,catalogRevision:data.catalogRevision},
-      opsVlmSelectedOptionId:'',opsVlmSelectedEvaluationCandidateId:'',opsVlmPendingDelete:'',opsVlmWritable:true,
+      opsVlmProfiles:[],opsVlmSelectedOptionId:'',opsVlmSelectedEvaluationCandidateId:'',opsVlmPendingDelete:'',opsVlmWritable:true,
       opsVlmProfileStatus(){},setText:(id,v)=>node(id).innerText=v,renderBadges(){},badge:v=>'<span>'+v+'</span>',
       renderOpsVlmEvaluationPromotionGuard(){},opsVlmResourceText:()=>'',escapeHtml:String});
   node('opsVlmActivationStatus').value='pending-evaluation';
@@ -5234,7 +5227,7 @@ test('LAB-018 선택 탭의 생성과 실제 반환을 모두 발급하고 부�
   }
   assert.throws(()=>run(rows,s=>s.pop()),/wrong operator source/);
   assert.throws(()=>run(rows,s=>s[1]=s[0]),/wrong operator source/);
-  const cleanup=wrong=>{
+  const cleanup=(wrong,edit=()=>{})=>{
     const resources=[['va-rules','vaRule','801','LAB-013 vaRule'],['rules','rule','701','LAB-009 rule'],
       ['profiles','profile','601','LAB-005 profile']];
     const records=[...resources.map(([name,key,id])=>reply('POST','/lab/analysis/'+name,201,{[key]:{id}})),
@@ -5243,6 +5236,7 @@ test('LAB-018 선택 탭의 생성과 실제 반환을 모두 발급하고 부�
         return [reply('DELETE',deleted,200,{ok:true}),reply('GET',deleted,404),get(list,{[key+'s']:[]}),
           ok(label+' delete/cleanup readback failed')];
       })];
+    edit(records);
     const data=Buffer.from(records.map(r=>JSON.stringify(r)).join('\n')),read=()=>data,files=new Map([[file,digest(data)]]);
     const other=JSON.parse(fs.readFileSync(path.join(projectRoot,definitionsFile))).features.find(d=>d.id==='LAB-019');
     const checks=Object.fromEntries(Object.entries(other.expect).map(([kind,expected])=>[kind,{expected}]));
@@ -5251,4 +5245,12 @@ test('LAB-018 선택 탭의 생성과 실제 반환을 모두 발급하고 부�
   };
   cleanup();
   for(const key of ['vaRule','rule','profile'])assert.throws(()=>cleanup(key),/wrong selected cleanup/);
+  // 반환한 탭의 거부는 같은 역할·상태·대상이어야 하고 마지막 자원의 삭제 재조회도 필요하다.
+  const refused=records=>records.findIndex(r=>r.method==='GET' && r.route===old && r.status===404);
+  for(const patch of [{role:'admin'},{status:200},{route:base+'/analysis-tap-2'}])
+    assert.throws(()=>cleanup(undefined,records=>{const at=refused(records);records[at]={...records[at],...patch};}),/missing tap return/);
+  for(const patch of [{role:'admin'},{status:200}])
+    assert.throws(()=>cleanup(undefined,records=>{records[records.length-3]={...records.at(-3),...patch};}),/wrong selected cleanup: profiles/);
+  assert.throws(()=>cleanup(undefined,records=>records.splice(-3,1)),/wrong selected cleanup: profiles/);
+  assert.throws(()=>cleanup(undefined,records=>records.splice(-4)),/missing or ambiguous tap assertion LAB-005/);
 });

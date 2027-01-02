@@ -1364,11 +1364,14 @@ check("native exact manifest contract is a unique early feature gate in the comp
   const explicit = required.filter(name=>!nested.includes(name));
   const fromRunners = stabilizationCommands(registered.map(f=>({...f,stabilizationCommands:[]})));
   const extra = fromRunners.filter(name=>!explicit.includes(name));
-  assert(extra.length === 32 && extra.every(name=>registered.some(f=>f.areas.includes("stabilization") &&
+  // 저장된 보기는 정적 runner에서 명시 명령으로 옮겼고, 재디자인 때 화면 smoke를 명시 명령에 더했다.
+  for(const name of ["verify-client-saved-views-layout-presets","verify-ops-client-ui-smoke"])
+    assert(explicit.includes(name),`missing explicit runner ${name}`);
+  assert(extra.length === 31 && extra.every(name=>registered.some(f=>f.areas.includes("stabilization") &&
     f.runners.includes("scripts/internal/"+name.replaceAll("-","_")+".mjs"))),"missing registered static runner");
   const planned = [...explicit,...extra].sort();
   const added = planned.filter(name=>!names.includes(name));
-  assert(planned.length === 105 && added.length === 97 && nested.every(name=>required.includes(name)),
+  assert(planned.length === 106 && added.length === 98 && nested.every(name=>required.includes(name)),
     "registered stabilization command ownership differs");
   assert(required.includes("verify-auth-users") && required.includes("verify-v320-source-reliability-runtime-sample") &&
     required.includes("verify-v230-vlm-opt-in-operational-evidence"),"missing registered functional checks");

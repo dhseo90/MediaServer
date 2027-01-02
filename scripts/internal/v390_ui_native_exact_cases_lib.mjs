@@ -1802,7 +1802,7 @@ const overrideControlSourceCatalog = new Map([
   }],
   ["#opsVlmSaveProfile", {
     file: "src/ingress/product_ui_server_pages.cpp",
-    anchor: '<button id="opsVlmSaveProfile" class="button-primary" type="button">profile 저장</button>',
+    anchor: '<button id="opsVlmSaveProfile" type="button" class="button-primary" data-vlm-text="저장|Save" disabled></button>',
   }],
   ['[data-vlm-option-id="local-qwen3-vl-4b"]', {
     file: "src/ingress/product_ui_page_scripts.cpp",
@@ -1814,7 +1814,7 @@ const overrideControlSourceCatalog = new Map([
   }],
   ["#channel-save-selected", {
     file: "src/ingress/webrtc_http_server.cpp",
-    anchor: '<button id="channel-save-selected" class="button-primary" type="submit" form="channel-form">저장</button>',
+    anchor: '<button id="channel-save-selected" class="push button-primary" type="submit" form="channel-form">저장</button>',
   }],
   ["#user-save-selected", {
     file: "src/ingress/webrtc_http_server.cpp",
@@ -4561,7 +4561,8 @@ function distinctExpectedStateLocator(caseId, proof, readbackLocator) {
   // 이관한 화면은 이전 함수 선언 대신 현재 표시 요소와 실제 요청 위치에 결속한다.
   let anchor;
   if (["UI-009", "UI-010", "UI-011", "UI-012", "UI-013", "SRC-030", "SAFE-015"].includes(caseId)) {
-    anchor = stateLocator.anchor.replace("<section class=", '<section id="vms-main-content" tabindex="-1" class=');
+    anchor = stateLocator.anchor.replace("<section class=", '<section id="vms-main-content" tabindex="-1" class=')
+      .replace(/class="panel (ops-channels-workspace|ops-users-access-workspace)"/, 'class="panel $1 management"');
   } else if (caseId === "SRC-028") {
     anchor = '<body class="product-shell client-shell sketch-shell" data-client-preview=")" << (preview_mode ? "true" : "false") << R"(" data-client-preview-boundary="admin-preview-viewer-safe" data-client-active=")" << HtmlEscape(active) << R"(")" << (active == "live" ? R"( data-vms-react-live="true")" : "") << R"(>';
   } else if (caseId === "CLIENT-018") {
@@ -4613,8 +4614,56 @@ function sourceLocatorFromAnchor(caseId, source) {
   };
 }
 
+// 승인 당시 원문은 그대로 두고, 같은 함수 안에서 옮겨진 구현만 현재 위치에 정확히 대응시킨다.
+const channelSection = id => '<section class="section-card ops-workspace-wide" data-channel-task="' + id + '" data-testid="' + id + '">';
+const movedSourceAnchors = new Map([
+  ...["source-reliability-search-metrics", "source-backup-recovery-handoff", "ops-continuity-drill-workspace"]
+    .map(id => ["src/ingress/webrtc_http_server.cpp#BuildOpsSourcesPageHtml#" + channelSection(id),
+      channelSection(id).replace("<section ", "<section hidden ")]),
+  ["src/ingress/http_auth.cpp#ChangeUserPassword#return SaveUsersFile(config.auth_users_file, *users, error_message);",
+    "ReplacePassword(config, *current, *password_hash, false);\n        return write.save(error_message);"],
+  ["src/ingress/http_auth.cpp#UsersJson#AppendPublicUserJson(out, users[i]);",
+    "AppendPublicUserJson(out, users[i], true);"],
+  ["src/ingress/http_auth.cpp#CreateAuthUser#users->push_back(candidate);",
+    "write.store->users.push_back(candidate);"],
+  ["src/ingress/http_auth.cpp#UpdateAuthUser#if (!SaveUsersFile(config.auth_users_file, *users, &save_error)) {",
+    `if (!write.save(&save_error)) {
+        return UserError(500, "Internal Server Error", save_error);
+    }
+    std::ostringstream body;
+    body << "{\\"status\\":\\"updated\\",\\"user\\":";`],
+  ["src/ingress/http_auth.cpp#SetAuthUserEnabled#!HasAnotherEnabledAdmin(*users, user.username)) {",
+    `if (!enabled && user.enabled && user.role == "admin" &&
+        !HasAnotherEnabledAdmin(write.store->users, user.username)) {`],
+  ["src/ingress/http_auth.cpp#CompleteInvitePasswordSetup#if (invite.used || invite.token_hash.empty() ||",
+    "if (checked.used || checked.token_hash.empty() ||"],
+]);
+
+function movedSourceLocator(value) {
+  const anchor = movedSourceAnchors.get(`${value.file}#${value.symbol}#${value.anchor}`) ??
+    (value.symbol === "PasswordPolicyHintHtml" && value.anchor?.startsWith('return R"(<div class="auth-helper-panel auth-policy-hint" data-testid="auth-password-policy">')
+      ? String.raw`out << R"(<div class="auth-helper-panel auth-policy-hint" data-testid="auth-password-policy"><ul>)";
+    const auto line = [&](const char* label, int minimum) {
+        out << "<li><span>" << label << "</span> " << std::max(minimum, hints.minimum)
+            << "<span>바이트 이상</span></li>";
+    };
+    if (policy == "custom") {
+        line("최소 길이", 8);
+    } else {
+        out << "<li>영문 대문자·소문자·숫자·특수문자를 조합하세요.</li>";
+        line("3종류 이상을 섞으면", policy == "strict" ? 12 : 8);
+        if (policy != "strict") line("2종류를 섞으면", 10);
+    }
+    out << "<li>계정명, 반복 문자, 연속 숫자, 키보드 배열과 흔한 비밀번호는 피하세요.</li>";
+    if (hints.history) out << "<li>이전 비밀번호를 다시 쓸 수 없습니다.</li>";` : undefined);
+  if (!anchor) return null;
+  return { ...sourceLocatorFromAnchor(value.symbol, { file: value.file, anchor }), symbol: value.symbol };
+}
+
 function compactSourceLocator(value) {
   if (!value || typeof value !== "object") return null;
+  const moved = movedSourceLocator(value);
+  if (moved) return moved;
   return {
     file: value.file || "",
     symbol: value.symbol || "",
