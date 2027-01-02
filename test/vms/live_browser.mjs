@@ -840,12 +840,22 @@ async function viewer(page, context, admin, base, test, cameras) {
   const detailRelease = await releasedLive(context,base,detailSession);
   const current = page.locator('[data-client-event][aria-current="true"]');
   await current.waitFor();
-  assert.equal(await current.getAttribute('data-client-event'),first.event.eventId);
+  // 내부 번호는 주소의 대상과 일치하고, DOM은 시각·카메라·종류로 선택을 대조한다.
+  const verifyDetail=async()=>{
+    assert.equal(await current.getAttribute('data-client-event'),'');
+    assert.equal(await current.locator('time').getAttribute('datetime'),new Date(first.event.updateTime).toISOString());
+    const text=await current.innerText();
+    assert(text.includes(first.name)&&/감지|Detection/.test(text));
+    assert(!text.includes(first.event.scenarioName)&&!text.includes(first.event.eventId));
+  };
+  await verifyDetail();
   assert.equal(await current.evaluate(el => document.activeElement === el),true);
-  assert((await current.innerText()).includes(first.event.scenarioName));
+  await current.evaluate(el=>el.dataset.clientEvent='unexpected-id');
+  try{await assert.rejects(verifyDetail,{code:'ERR_ASSERTION',actual:'unexpected-id',expected:''});}
+  finally{await current.evaluate(el=>el.dataset.clientEvent='');}
   const back = '/client/live#view=' + first.view;
-  const backLink = page.locator('.client-events-head a[href^="/client/live"]');
-  assert.equal(await backLink.getAttribute('href'),back);
+  const backLink = page.locator('.client-events-head button[data-open-live]');
+  assert.equal(await backLink.getAttribute('href'),null);
   await backLink.press('Enter');
   await page.waitForURL(base + back);
   await page.locator('[data-source-view="' + first.view + '"][aria-selected="true"]').waitFor();

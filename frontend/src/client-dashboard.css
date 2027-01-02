@@ -1,82 +1,86 @@
-/* 파일 용도: 채널 상태·이벤트와 브라우저 프리셋을 공통 테마와 좁은 화면에 맞춘다. */
-body.client-shell:is([data-client-active="dashboard"], [data-client-active="events"]) {
-  .client-workspace-shell:not(.live-workspace) {
-    grid-template-columns: clamp(240px, 23vw, 320px) minmax(0, 1fr);
-    align-items: start;
-    overflow-wrap: anywhere;
+/* 파일 용도: 시청자 목록, 선택한 항목과 비교 도구를 같은 작업 공간에 배치한다. */
+body.client-shell #vms-main-content.viewer-workspace {
+  display:block;min-width:0;max-width:100%;padding:0;margin:0;background:var(--vms-bg);overflow:auto;
+  .viewer-page {font-size:.875rem;line-height:1.5;overflow-wrap:anywhere}
+  :is(h2,h3,p,ul){margin:0}
+  h2 {font-size:1rem;font-weight:650}
+  h3 {font-size:.9rem;font-weight:600;padding:14px 0 8px}
+  p {padding:14px 0}
+  :is(button,select,input,summary,a) {min-width:0;max-width:100%;font:inherit;line-height:1.4;overflow-wrap:anywhere;white-space:normal}
+  :is(button,select,input) {padding:7px 10px;border:1px solid var(--vms-border);border-radius:5px;background:var(--color-surface);color:var(--vms-text);box-shadow:none}
+  :is(summary,button,a){cursor:pointer}
+  :is(button,summary,a):hover {color:var(--vms-accent)}
+  :focus-visible {outline:2px solid var(--vms-accent);outline-offset:-2px}
+  :is(.viewer-tools,.viewer-actions,.client-compare-card) {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .viewer-tools {padding:9px 16px;border-bottom:1px solid var(--vms-border);min-height:52px}
+  .viewer-tools a {margin-left:auto}
+  .viewer-tools.client-events-head {background:none;box-shadow:none;border:0;border-bottom:1px solid var(--vms-border);border-radius:0}
+  .viewer-tools select {width:auto;flex:0 1 auto}
+  #detail {scroll-margin-top:60px}
+  .viewer-tools button {width:auto}
+  .viewer-content {display:grid;grid-template-columns:minmax(0,1fr)}
+  .viewer-page[data-selected=true] .viewer-content {grid-template-columns:minmax(0,1fr) minmax(390px,40%)}
+  #views,#detail {min-width:0;display:block;padding:0;max-height:none;overflow:visible}
+  #views>p,#detail>[role=alert]{padding:16px}
+  #detail:not(:empty) {border-left:1px solid var(--vms-border)}
+  .viewer-detail {padding:16px}
+  .viewer-actions h2 {margin-right:auto}
+  .camera-row,.event-row {
+    display:grid;align-items:center;gap:10px 16px;min-width:0;width:100%;border:0;border-bottom:1px solid var(--vms-border);
+    background:none;padding:12px 16px;text-align:left;border-radius:0;
   }
-  #views .view, #views .meta, #detail :is(section, article, .toolbar, .meta, .summary, .metric, .actions) {
-    min-width: 0;
+  .camera-row {grid-template-columns:minmax(0,1fr) minmax(84px,.5fr) minmax(0,1.4fr) auto}
+  .camera-row .view {display:block;text-align:left;background:none;border:0;padding:6px 0;font-weight:600}
+  .camera-row:has([aria-pressed=true]),.event-row[aria-current=true],.event-row:hover {background:color-mix(in srgb,var(--vms-accent) 8%,transparent)}
+  .camera-row>span:nth-child(3),time {font-size:.81rem;font-variant-numeric:tabular-nums;color:var(--vms-text-muted)}
+  .viewer-condition {white-space:nowrap}
+  [data-tone=live] {color:var(--vms-status-live)}
+  [data-tone=warn] {color:var(--vms-status-warn)}
+  [data-tone=bad],[role=alert] {color:var(--vms-status-danger)}
+  .viewer-compare {border-bottom:1px solid var(--vms-border);padding:12px 16px}
+  .client-compare-card {border:0;border-radius:0;box-shadow:none;background:none;padding:6px 0}
+  .client-compare-card button {margin-right:auto}
+  .client-digests {margin-top:16px;padding:0 0 12px;display:block;border-block:1px solid var(--vms-border)}
+  .client-digests ul {display:grid;gap:5px;padding-left:18px}
+  .event-row {grid-template-columns:1.25fr 1fr 1fr .65fr}
+  .event-focus {padding:0 0 16px}
+  #detail .event-row {grid-template-columns:1fr 1fr;padding-inline:0;gap:4px}
+  .viewer-tools details[open] {flex-basis:100%;order:3}
+  #clientDashboardPresetConfigInput {padding:10px 0}
+  #clientDashboardPresetConfigInput fieldset {min-width:0;border:none;padding:10px 0;margin:0}
+  .client-preset-row,#clientDashboardPresetConfigInput .actions {display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+  .client-preset-row {margin-bottom:10px}
+  .client-preset-row label {flex:1 1 120px;min-width:0}
+  .client-preset-row input {width:100%}
+  @media(max-width:950px){
+    .viewer-page[data-selected=true] .viewer-content {grid-template-columns:minmax(0,1fr)}
+    .viewer-page[data-selected=true] #detail {order:-1;border:0;border-bottom:1px solid var(--vms-border)}
   }
-  #views .view.active {
-    background: color-mix(in srgb, var(--accent) 9%, var(--panel));
+  @media(max-width:680px){
+    .viewer-tools,.viewer-detail,.camera-row,.event-row,.viewer-compare {padding:10px}
+    .camera-row,.event-row {grid-template-columns:1fr auto;gap:5px 10px}
+    .camera-row>span:nth-child(2),.event-row>:nth-child(even) {text-align:right}
+    .viewer-tools {gap:5px}
+    .viewer-tools a {padding-inline:0}
   }
-  .client-access-link {
-    display: block;
-    padding: 12px 4px;
-    border-top: 1px solid var(--line);
+}
+
+body.client-shell #console-toolbar-host .viewer-top {
+  display:flex;align-items:center;justify-content:flex-end;gap:8px;font-size:.85rem;padding-inline:4px;
+  h2 {margin:0;font-size:1rem;white-space:nowrap}
+  span {color:var(--vms-text-muted);margin-inline-end:auto}
+  a {color:var(--vms-text);text-decoration:none}
+  button {min-height:32px;padding:5px 9px;white-space:nowrap}
+}
+@media(max-width:860px){
+  body.client-shell header[data-console^="/client/"]:has(.viewer-top)[data-vms-shell="compact"] .app-header-top {
+    grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"tools toggle" "navigation navigation" "account account";
   }
-  #detail :is(a, button, input, select, summary):focus-visible, #views :focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-  #detail :is(.toolbar, .meta, .actions, .client-copy-actions) {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  #detail :is(.chip, .ghost, button, strong, a) {
-    max-width: 100%;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-  #detail .client-dashboard-head, #detail .client-events-head {
-    border-top: 3px solid var(--accent);
-  }
-  #detail .client-copy-actions { align-items: center; }
-  #detail .client-digests {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
-    gap: 12px;
-  }
-  #detail .client-digests > section, #detail .event {
-    padding: 14px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--panel);
-  }
-  #detail .event[aria-current] {
-    scroll-margin-top: 100px;
-    border-color: var(--accent);
-    box-shadow: inset 4px 0 var(--accent);
-  }
-  #detail .client-preset-config form { display: grid; gap: 12px; margin-top: 12px; }
-  #detail .client-preset-config fieldset {
-    display: grid;
-    gap: 10px;
-    min-width: 0;
-    margin: 0;
-    padding: 10px;
-    border: 1px solid var(--line);
-  }
-  #detail .client-preset-config fieldset > button { justify-self: start; }
-  .client-preset-row {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(128px, 100%), 1fr));
-    align-items: end;
-    gap: 8px;
-  }
-  .client-preset-row label { display: grid; gap: 4px; min-width: 0; }
-  .client-preset-row input { width: 100%; min-width: 0; box-sizing: border-box; }
-  @media (max-width: 900px) {
-    .client-workspace-shell:not(.live-workspace) { grid-template-columns: minmax(0, 1fr); }
-    .client-channel-dock { position: static; max-height: none; }
-    #views { max-height: 40vh; overflow: auto; padding: 3px; }
-    #detail .client-copy-actions { justify-content: flex-start; }
-  }
-  @media (max-width: 560px) {
-    #detail .client-compare-grid { grid-template-columns: minmax(0, 1fr); }
-    #detail .client-compare-toolbar label { width: 100%; min-width: 0; }
-    #detail .client-incident-banner { display: grid; grid-template-columns: minmax(0, 1fr); }
-  }
+  body.client-shell header:has(.viewer-top)[data-vms-shell="compact"] .app-brand {display:none}
+}
+
+body.client-shell #console-toolbar-host .viewer-top button {padding:5px 8px;background:none;color:inherit;border:1px solid var(--vms-border);border-radius:4px}
+@media(max-width:400px),(min-width:861px) and (max-width:1100px) {
+  body.client-shell #console-toolbar-host .viewer-top {padding:0;gap:6px;font-size:13px}
+  body.client-shell #console-toolbar-host .viewer-top h2 {font-size:14px}
 }

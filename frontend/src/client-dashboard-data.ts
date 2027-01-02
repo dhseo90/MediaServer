@@ -56,7 +56,8 @@ function eventSummary(raw: unknown, allowed: boolean) {
   const counts = Array.isArray(data.countsByType) && data.countsByType.every(record) ? data.countsByType : null;
   const provided = allowed && data.provided === true && !!recent && !!counts && !data.error;
   const warning = provided && data.warning === true;
-  const digests: Fields = {};
+  const digests: Record<string,Fields[]> = {};
+  const summaries: Fields = {};
   // 영상 상태와 정비 공지는 이벤트 저장소가 비어 있어도 독립적으로 제공된다.
   const keys = ['sourceStatusDigest', 'maintenanceDigest', 'clientOperationsNotice', 'clientActionNoticePreview', 'clientImpactForecast'];
   if (provided) keys.push('eventDigest', 'resolutionDigest', 'incidentDigest', 'followUpDigest');
@@ -66,13 +67,14 @@ function eventSummary(raw: unknown, allowed: boolean) {
         digest.sourceLocatorIncluded === true || digest.encodedClipPathIncluded === true) continue;
     const collection = key === 'clientOperationsNotice' || key === 'clientActionNoticePreview' ? 'noticeItems' : 'digestItems';
     const items = digest[collection];
-    digests[key] = {
-      ...fields(digest, ['viewerSafe', 'publishedViewScoped', 'previewOnly', 'rawEvidenceIncluded', 'sourceLocatorIncluded', 'encodedClipPathIncluded']),
-      [collection]: Array.isArray(items) ? items.filter(record).map(item => fields(item, digestFields)) : [],
+    digests[key] = Array.isArray(items) ? items.filter(record).map(item => fields(item, digestFields)) : [];
+    summaries[key] = {
+      ...fields(digest, ['viewerSafe','publishedViewScoped','previewOnly','rawEvidenceIncluded','sourceLocatorIncluded','encodedClipPathIncluded']),
+      [collection]: digests[key],
     };
   }
   return {
-    ...digests, provided, warning, warningBadge: provided ? (warning ? 'warning' : 'normal') : 'unavailable',
+    ...summaries, digests, provided, warning, warningBadge: provided ? (warning ? 'warning' : 'normal') : 'unavailable',
     latestEventTime: provided ? fields(data, ['latestEventTime']).latestEventTime : null,
     recent: provided ? recent.map(item => fields(item, ['eventId', 'eventType', 'status', 'scenarioName', 'className', 'updateTime', 'startTime'])) : [],
     countsByType: provided ? counts.map(item => fields(item, ['eventType', 'count'])) : [],
@@ -85,13 +87,13 @@ export function projectSummary(raw: unknown, assigned: View, page: Page) {
   view.showDashboard &&= assigned.showDashboard;
   view.showEvents &&= assigned.showEvents;
   view.showMetadataSummary &&= assigned.showMetadataSummary;
-  const health = fields(raw.health, ['status', 'connectionStatus', 'videoFrameStatus', 'warningLevel', 'summary', 'lastFrameAgeMs']);
+  const health = fields(raw.health, ['status', 'reason', 'connectionStatus', 'videoFrameStatus', 'warningLevel', 'summary', 'lastFrameAgeMs']);
   if (page === 'dashboard' ? !view.showDashboard || !viewerText(health.status) : !view.showEvents || !record(raw.events)) throw new Error('Unavailable');
   const events = eventSummary(raw.events, view.showEvents);
   if (view.showMetadataSummary) Object.assign(health, fields(raw.health, ['metadataAgeMs', 'metadataStatus']));
   const analysis = view.showMetadataSummary ? fields(raw.analysis, ['trackCount', 'activeEventCount', 'scenarioCount']) : {};
   // 서버의 analysis.latestEventTime은 이벤트가 없을 때 분석 프레임 시각일 수 있다.
-  return {view, health, events, analysis: {...analysis, latestEventTime: events.latestEventTime},
+  return {view, health, events, analysis: {...analysis, activeEventCount:analysis.activeEventCount, latestEventTime: events.latestEventTime},
     connection: fields(raw.connection, ['lastFrameAgeMs'])};
 }
 export type Summary = ReturnType<typeof projectSummary>;

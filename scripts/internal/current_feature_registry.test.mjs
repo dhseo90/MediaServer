@@ -3013,6 +3013,7 @@ test('assigned viewer selects the newly saved pair and recovers the owned store 
     const shown=field=>change==='all'||change===field?wrong:name;
     const get=path=>({method:'GET',path,status:200});
     const calls=[get(list),get(dashboard(base)),get(dashboard(target))];
+    const button='#views .camera-row button.view';
     let active=base;
     return observeAssignedDashboard({file,target,assigned,username,
       assign:ids=>fs.writeFileSync(file,JSON.stringify({scopes:ids.flatMap(fixtureViewerScopes)})),
@@ -3021,24 +3022,31 @@ test('assigned viewer selects the newly saved pair and recovers the owned store 
         assert.equal(state,username);assert.equal(route,'/client/dashboard#view='+base);
         return read({calls,reply:async(path,after=0)=>{
           assert(calls.slice(after).some(c=>c.path===path),'missing post-click response');
-          const response=path===list?{views:[views[0],{...views[1],displayName:shown('list')}]}:
+          const response=path===list?{views:after?[views[0],{...views[1],displayName:shown('list')}]:views}:
             {view:active===target?{...views[1],displayName:shown('detail')}:views[0]};
           return JSON.parse(JSON.stringify(response));
         },page:{
           url:()=> 'http://fixture.invalid/client/dashboard#view='+active,
           waitForFunction:async(_,data)=>assert.equal(data.name,shown('detail')),
           evaluate:async fn=>String(fn).includes('whoami')?{username,role:'viewer',scopes}:'public',
+          getByRole:(_role,options)=>options.name,
           locator:s=>({
-            waitFor:async()=>{},innerText:async()=>shown('title'),
-            getAttribute:async()=>s.includes('data-view-id="')?target:active,
-            evaluateAll:async fn=>fn(s.startsWith('#views')?views.map(dataset=>({dataset})):[]),
-            click:async()=>{
-              assert.equal(s,'#views button[data-view-id="'+target+'"]');
-              if(interrupt)throw Error('before selection');
-              active=target;
-              if(change!=='missing-list')calls.push(get(list));
-              if(change!=='prefetch')calls.push(get(dashboard(target)));
-            },
+            waitFor:async()=>{},
+            and:name=>({
+              and:()=>({waitFor:async()=>{}}),
+              innerText:async()=>name,
+              click:async()=>{
+                assert.equal(s,button);
+                assert.equal(name,views[1].displayName);
+                if(interrupt)throw Error('before selection');
+                active=target;
+                if(change!=='missing-list')calls.push(get(list));
+                if(change!=='prefetch')calls.push(get(dashboard(target)));
+              },
+            }),
+            innerText:async()=>s.startsWith(button)?views.find(view=>view.viewId===active).displayName:shown('title'),
+            allInnerTexts:async()=>views.map(view=>view.displayName),
+            evaluateAll:async fn=>fn([]),
           }),
         }});
       }});
@@ -3070,6 +3078,28 @@ test('assigned viewer selects the newly saved pair and recovers the owned store 
     assert.throws(()=>check({...r,viewer:{...viewer,[field]:field==='before'?target:base}}),/viewer|dashboard|new view/);
   }
   assert.throws(()=>check({...r,unassigned:{path:dashboard(target),status:200}}),/unassigned/);
+});
+
+test('viewer source-status readback matches the selected camera and the displayed condition',async()=>{
+  const {verifyScopeReadback}=await import('./feature_observations.mjs');
+  const item=registeredExactCase('UI-072'),primary=item.workflow.primaryControl,target='9001',action='source-status';
+  const items=[['offline','disconnected','unavailable','unavailable','summary','attention','source unavailable'].map(digest)];
+  const read=page=>({page,target,path:'/client/api/views/'+target+'/'+(page==='dashboard'?'dashboard':'events'),
+    status:200,safe:true,controls:0,forbidden:0,items});
+  const pages=[
+    {...read('live'),displayed:items},
+    {...read('dashboard'),presentation:{language:'ko',status:'offline',reason:null,label:'대기',internal:false}},
+    {...read('events'),presentation:{language:'en',status:'offline',reason:'no-subscriber',label:'Standby',internal:false}},
+  ];
+  const verify=pages=>verifyScopeReadback(item,{scopeReadback:{id:item.caseId,route:primary.route,role:primary.accountRole,
+    action,target,forbidden:0,closed:true,pages},action:{correlationId:action},semanticReadback:{observation:{}}});
+  verify(pages);
+  for(const mutate of [p=>p[0].displayed=[],p=>p[1].presentation.label='온라인',
+    p=>p[2].presentation.internal=true,p=>p[2].safe=false,p=>p[2].path='/client/api/views/9002/events']){
+    const copy=structuredClone(pages);
+    mutate(copy);
+    assert.throws(()=>verify(copy),/wrong client/);
+  }
 });
 
 // 표시 문구와 개수가 같아도 감사 버튼이 다른 채널로 안내하면 같은 이력이 아니다.

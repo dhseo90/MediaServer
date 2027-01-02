@@ -20,7 +20,7 @@ import {checkSearch,prepareRecordingInput as prepareTimelineInput} from './searc
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const [suite,binaryArg]=process.argv.slice(2);
-assert(['late-preview','users','users-save','rule-operator','rule-review','scenarios','rules','rule-save','channel-read','channel-save','channels','event-time','home','overview','ops-dashboard','live','search','timeline','events','event-order','recording-detail','event-lookup','event-lookup-clean','event-scale'].includes(suite),'home, overview, ops-dashboard, live, search, timeline 또는 events, event-order, recording-detail, event-lookup, event-lookup-clean, event-scale과 네이티브 바이너리 경로가 필요합니다.');
+assert(['viewer-navigation','supplement','client-dashboard','viewer-list','late-preview','users','users-save','rule-operator','rule-review','scenarios','rules','rule-save','channel-read','channel-save','channels','event-time','home','overview','ops-dashboard','live','search','timeline','events','event-order','recording-detail','event-lookup','event-lookup-clean','event-scale'].includes(suite),'home, overview, ops-dashboard, live, search, timeline 또는 events, event-order, recording-detail, event-lookup, event-lookup-clean, event-scale과 네이티브 바이너리 경로가 필요합니다.');
 const buildPath=fs.realpathSync(binaryArg);
 const [prefix]=fs.readFileSync(buildPath+'.native-sdk','utf8').split('\n');
 assert(fs.statSync(prefix).isDirectory());
@@ -49,19 +49,22 @@ const scale=suite==='event-scale',lookup=suite==='event-lookup' || suite==='even
 const management=suite==='late-preview'||suite==='users'||suite==='channels'||suite==='rules';
 const {prepareManagement}=await import('./management_browser.mjs');
 const detail=suite==='recording-detail';
-const order=suite==='event-order',live=management || suite==='users-save' || suite==='scenarios' || suite.startsWith('rule-') || suite.startsWith("channel-") || eventTime || suite==='live' || order || lookup || home || overview || dashboard,events=suite==='events';
+const order=suite==='event-order',live=suite==='supplement'||suite==='client-dashboard'||suite==='viewer-list'||management || suite==='users-save' || suite==='scenarios' || suite.startsWith('rule-') || suite.startsWith("channel-") || eventTime || suite==='live' || order || lookup || home || overview || dashboard,events=suite==='events';
 const captureEvidence=live && Boolean(process.env.VMS_CONSOLE_CAPTURES);
 const directory=fs.mkdtempSync(path.join(os.tmpdir(),'vms-live-search-'));
 process.env.MEDIA_SERVER_GST_CACHE_DIR=fs.mkdtempSync(path.join(directory,'gst-'));
-process.env.MEDIA_SERVER_RECORDING_ENABLED=live && !captureEvidence?'0':'1';
-let localIce,handle,browser,input;
+process.env.MEDIA_SERVER_RECORDING_ENABLED=live && !captureEvidence && suite!=='supplement'?'0':'1';
+const supplement=['viewer-navigation','supplement'].includes(suite)?await import('./review_supplement_browser.mjs'):null;
+let localIce,handle,browser,input,receiver;
 try{
+  if(suite==='supplement')receiver=await (await import('./events_browser.mjs')).openReviewEventPostReceiver(directory);
   if(live)localIce=await openLocalIce();
   handle=await startSelfContainedUiEnvironment({
     rootDir:root,runId:'focus'+randomUUID().replaceAll('-',''),buildPath,maxPortAttempts:1,
     observeShutdown:true,preserveShutdown:()=>{},observeEventDrain:live,localIcePort:localIce?.port,
     localSceneIndex:suite==='search',localEvidence:captureEvidence || events || detail || scale,durationRecording:management,
-    prepareRecordingInput:management?prepareManagement:eventTime?
+    localEventPost:!!receiver,
+    prepareRecordingInput:supplement?async(dir,sources)=>{input=await supplement.prepareSupplement(dir,sources,buildPath);}:management?prepareManagement:eventTime?
       (dir,sources)=>{input=prepareEventTime(dir,sources,buildPath);}:captureEvidence?
       (dir,sources)=>{ input=prepareEventInput(dir,sources,buildPath,{viewerStream:true}); }:live?undefined:(dir,sources)=>{
       input=scale?prepareEventScale(dir,sources,buildPath):detail?prepareRecordingDetail(dir,sources,buildPath):events?prepareEventInput(dir,sources,buildPath,{viewerStream:true,mismatch:true}):
@@ -73,7 +76,27 @@ try{
   const args=ownedUiChromeArgs(runtime.httpPort);
   browser=await playwright.chromium.launch({headless:true,chromiumSandbox:true,
     args:live?liveChromeArgs(args):args,executablePath:dependency.browserExecutable,env:secretStrippedProcessEnv()});
-  if(suite==='late-preview'){
+  if(suite==='viewer-navigation'){
+    const {roles}=JSON.parse(fs.readFileSync(runtime.roleStateMapPath));
+    const context=await browser.newContext({storageState:roles.viewer,locale:'ko-KR',serviceWorkers:'block',timezoneId:'UTC',viewport:{width:1600,height:1000}});
+    try{
+      const rejected=await isolate(context,runtime.httpBase);
+      const viewer=await context.newPage();
+      const seed=JSON.parse(fs.readFileSync(runtime.registrySeedPayloadPaths.sources)).sources.find(s=>s.sourceId==='9001');
+      await supplement.verifyViewerNavigation(viewer,runtime,seed,input,(name,sample)=>{
+        assert.equal(sample.status,200);console.log(name,sample.examinedNodes);
+      },async(page,name,selector)=>{await page.locator(selector).screenshot({path:path.join(directory,name+'.png')});});
+      assert.deepEqual(rejected,[]);
+    }finally{await context.close();}
+  }else if(suite==='supplement'){
+    await supplement.observeSupplement(browser,handle,isolate,directory,input,receiver,localIce.port);
+  }else if(suite==='client-dashboard'){
+    const {checkClient}=await import('./client_dashboard_browser.mjs');
+    await checkClient(browser,handle,feature('VMS-CLIENT-DASHBOARD'),isolate,directory);
+  }else if(suite==='viewer-list'){
+    const {checkViewer}=await import('./viewer_list_browser.mjs');
+    await checkViewer(browser,handle,isolate);
+  }else if(suite==='late-preview'){
     const {checkLatePreview}=await import('./late_preview_browser.mjs');
     await checkLatePreview(browser,handle,isolate,localIce.port,directory);
   }else if(suite==='users-save'){
@@ -155,7 +178,7 @@ try{
   finally{
     try{if(handle)assert.equal((await stopSelfContainedUiEnvironment(handle)).status,'PASS');}
     finally{
-      try{await localIce?.close();}
+      try{try{await receiver?.close();}finally{await localIce?.close();}}
       finally{fs.rmSync(directory,{recursive:true,force:true});}
     }
   }

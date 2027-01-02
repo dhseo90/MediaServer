@@ -1081,6 +1081,14 @@ function oneTarget(rows,key,id){
   assert.equal(matches.length,1,'missing or duplicate '+key);
   return matches[0];
 }
+function viewerConditionLabel(status,reason,language){
+  const standby=['no-subscriber','no-egress-session'].includes(reason)||status==='standby';
+  const labels={
+    offline:['대기','Standby'],stale:['지연','Delayed'],error:['오류','Error'],failed:['오류','Error'],
+    standby:['대기','Standby'],connecting:['연결 중','Connecting'],live:['활성','Active'],
+  };
+  return (labels[standby?'standby':status]??['확인 필요','Check status'])[language==='en'?1:0];
+}
 function visibleViewer(id,viewer,target){
   const {assigned,visible,buttons,selected,title,username,principal,route,detail,role}=viewer;
   assert(role==='viewer' && username && username===principal && route==='/client/dashboard' &&
@@ -1238,7 +1246,7 @@ function verifySourceDisplay(id,r){
       assert.equal(r.ops.caption,shown?'소스 #'+r.source+' '+label:
         '영상 수신 '+population.filter(([,s])=>s==='live').length+'/'+population.length,'wrong dashboard status');
       assert(r.kind==='file' && r.viewSource===r.source && r.ops.id===r.source && r.ops.status===h.status && r.ops.dashboard &&
-        r.ops.visibleStatus===r.ops.status && v.health===r.ops.status && v.healthDisplayed.includes(({offline:'오프라인',stale:'지연',connecting:'연결 중',live:'라이브'})[v.health]) &&
+        r.ops.visibleStatus===r.ops.status && v.health===r.ops.status && v.healthDisplayed.includes(viewerConditionLabel(v.health,v.healthReason,'ko')) &&
         r.ops.sampled===r.ops.confirmed,'wrong source health projection');
     }
   }else if(owner==='SRC-039'){
@@ -1776,7 +1784,13 @@ export function verifyScopeReadback(item,observed){
       assert(p.target===r.target && p.target && p.path==='/client/api/views/'+p.target+'/'+(p.page==='dashboard'?'dashboard':'events') &&
         p.status===200 && p.safe && p.controls===0 && p.forbidden===0 && p.items.length && p.items.every(x=>x.length===7 && x.every(Boolean)),
       'wrong client digest');
-      assert.deepEqual(p.displayed,p.items,'wrong client status fields');
+      if(p.page==='live')assert.deepEqual(p.displayed,p.items,'wrong client status fields');
+      else {
+        const state=p.presentation;
+        assert(state && ['ko','en'].includes(state.language) && typeof state.status==='string' && state.internal===false,
+          'wrong client presentation or internal wording exposed');
+        assert.equal(state.label,viewerConditionLabel(state.status,state.reason,state.language),'wrong client camera condition');
+      }
     }
   }
   if(group==='provider'){

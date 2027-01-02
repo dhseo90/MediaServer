@@ -1804,7 +1804,11 @@ async function operatorHistory(browser,{runtime},isolate,input,dir,contexts,role
     assert.equal(response.status(),200);
     const data=await response.json();
     const event=unique(data.events.recent,e=>e.eventId===subject);
-    await viewerPage.locator('[data-client-event="desk-both"]').waitFor();
+    const card=viewerPage.locator('button[data-client-event]').nth(data.events.recent.indexOf(event));
+    await card.waitFor();
+    assert.equal(await card.getAttribute('data-client-event'),'');
+    assert.equal(await card.locator('time').getAttribute('datetime'),new Date(event.updateTime).toISOString());
+    assert(!((await viewerPage.locator('main').innerHTML()).includes(subject)));
     const surface=await viewerPage.locator('body').evaluate(el=>[el,...el.querySelectorAll('*')]
       .filter(e=>!e.matches('style,script')).map(e=>[...Array.from(e.attributes,a=>a.value),
         ...Array.from(e.childNodes).filter(n=>n.nodeType===3).map(n=>n.textContent),e.value]));

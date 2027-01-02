@@ -4025,7 +4025,7 @@ std::string ClientShellPageHtml(const auth::Principal& principal, const std::str
       </div>
     </section>
   </main>
-  <script type="application/json" id="views-data">)" << JsonScriptContent(views_json) << R"(</script>
+  <script type="application/json" id="views-data">)" << JsonScriptContent(active == "live" ? views_json : "{}") << R"(</script>
 )";
     AppendClientShellScript(out);
     AppendProductThemeScript(out);

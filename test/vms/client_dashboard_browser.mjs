@@ -8,6 +8,7 @@ import path from 'node:path';
 import {exactRuntimeOracleFor} from '../../scripts/internal/v390_ui_exact_oracle_catalog.mjs';
 import {measureExactDomText,containsForbiddenResponseMaterial} from '../../scripts/internal/v390_ui_exact_oracle_runtime.mjs';
 import {roleContext} from './live_browser.mjs';
+import {consoleAppearance} from './ui_observation.mjs';
 import {seedEventRecordFixture} from '../../scripts/internal/v390_ui_case_runtime.mjs';
 
 const read=file=>JSON.parse(fs.readFileSync(file));
@@ -15,11 +16,13 @@ const cases=read(new URL('client_dashboard_cases.json',import.meta.url));
 const hash=data=>createHash('sha256').update(data).digest('hex');
 const list='/client/api/views',home='/client/dashboard',events='/client/events',access='/client/request-access';
 const detail='#detail',panel='[data-testid="client-dashboard-shell"]',cards='.client-compare-card';
+const eventButton='button[data-client-event]',rowButton='#views .camera-row button.view';
+const eventRows='#views '+eventButton;
 const presetKey='mediaServerClientDashboardPresetConfig.v1';
 const route=(id,leaf='dashboard')=>list+'/'+encodeURIComponent(id)+'/'+leaf;
 const link=(page,view,event)=>page+'#'+new URLSearchParams({view,...(event && {event})});
 const match=(base,pathname)=>url=>url.origin===base && url.pathname===pathname;
-const byView=id=>'#views .view[data-view-id="'+id+'"]';
+const byView=(page,name)=>page.locator(rowButton).and(page.getByRole('button',{name,exact:true,includeHidden:true}));
 export function validateClientCases(feature){assert.deepEqual(feature.definition.uiCases,cases);}
 
 function owned(runtime){
@@ -35,7 +38,7 @@ function owned(runtime){
   const event=seedEventRecordFixture(runtime.eventStoragePath,{eventId:'client-summary-'+runtime.runId,
     sourceId:source.sourceId,streamId:source.canonicalSourceKey,scenarioName:'Dashboard observation'});
   return {...(runtime.durationIteration && {requestUsername:"summary_"+hash(runtime.runId).slice(0,12)}),time:event.updateTime,id:first.viewId,name:first.displayName,second:other.viewId,other:other.displayName,event:event.eventId,
-    files:sources.filter(s=>s.file).map(s=>s.file)};
+    files:sources.filter(s=>s.file).map(s=>s.file),privateIds:[source.sourceId,source.canonicalSourceKey]};
 }
 async function get(context,base,url,status=200){
   const response=await context.request.get(base+url,{maxRedirects:0});
@@ -46,9 +49,15 @@ async function observe(page,base,path,action,status=200,raw=false){
   const [response]=await Promise.all([page.waitForResponse(r=>match(base,path)(new URL(r.url())) && r.status()===status),action()]);
   return raw?response:response.json();
 }
-async function selected(page,id){
-  await page.locator(byView(id)+'[aria-pressed="true"]').waitFor();
+async function selected(page,name){
+  await byView(page,name).and(page.locator('[aria-pressed="true"]')).waitFor({state:'attached'});
   await page.locator(panel).waitFor();
+}
+
+async function openCompare(page){
+  const filter=page.locator('#clientDashboardCompareFilter');
+  if(!await filter.isVisible())await page.click('#compare-open');
+  await filter.waitFor();
 }
 async function failure(page){
   await page.locator(detail+' [role=alert]').waitFor();
@@ -82,6 +91,7 @@ async function copy(page,f){
     await page.waitForFunction(()=>typeof window.copied==='string');
     const text=await page.evaluate(()=>window.copied);
     safeText(text,f);
+    verifyViewerWords(text,f);
     assert.match(text,kind==='status'?/상태 요약|Status summary/i:/이벤트 요약|Event summary/i);
     result[kind]=hash(text);
   }
@@ -89,9 +99,7 @@ async function copy(page,f){
 }
 async function capture(page,dir,name,selector,width,lang,theme){
   await page.setViewportSize({width,height:1000});
-  const header=page.locator('header.app-chrome');
-  await header.locator('.language-select').selectOption(lang);
-  if(await page.locator('html').getAttribute('data-theme')!==theme)await header.locator('#themeToggleBtn').click();
+  await consoleAppearance(page,lang,theme);
   await page.locator('html[lang="'+lang+'"][data-theme="'+theme+'"]').waitFor();
   const target=page.locator(selector).first();
   await target.waitFor();
@@ -115,7 +123,7 @@ async function presets(page,f,dir){
   const group='[data-preset-group="placePresets"]',input=name=>group+' input[name="'+name+'"]';
   const prior={key:'hall',label:'Hall',weight:81,terms:['hall','lobby']};
   await page.evaluate(({key,prior})=>localStorage.setItem(key,JSON.stringify({placePresets:[prior],eventPresets:[]})),{key,prior});
-  await page.reload();await selected(page,f.id);
+  await page.reload();await selected(page,f.name);
   await page.click(open);
   assert.equal(await page.inputValue(input('label')),prior.label);
   await page.fill(input('label'),'North hall');
@@ -125,16 +133,17 @@ async function presets(page,f,dir){
   const stored=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
   assert.deepEqual(stored.placePresets,[{...prior,label:'North hall',terms:['north','lobby']}]);
   const image=await capture(page,dir,'preset',input('label'),320,'en','dark');
-  await page.reload();await selected(page,f.id);await page.click(open);
+  await page.reload();await selected(page,f.name);await page.click(open);
   assert.equal(await page.inputValue(input('label')),'North hall');
   await page.click('#clientDashboardPresetReset');
   assert.match(await page.locator('#clientDashboardPresetStatus').innerText(),/초기화됨|Reset/);
   assert.equal(await page.evaluate(key=>localStorage.getItem(key),key),null);
+  await openCompare(page);
   await page.selectOption('#clientDashboardCompareFilter','live');
   assert.equal(await page.locator(cards).count(),0);
   await page.selectOption('#clientDashboardCompareFilter','all');
   await page.selectOption('#clientDashboardCompareSort','events');
-  await page.reload();await selected(page,f.id);
+  await page.reload();await selected(page,f.name);await openCompare(page);
   assert.equal(await page.inputValue('#clientDashboardCompareSort'),'events');
   assert.equal(await page.locator(cards).count(),1);
   return {prior,stored,reset:true,sort:'events',image};
@@ -146,8 +155,8 @@ async function recover(page,base,f){
   try{
     await observe(page,base,route(f.id),refresh,503);await failure(page);await safe(page,f);
   }finally{await page.unroute(target);}
-  await observe(page,base,route(f.id),refresh);await selected(page,f.id);
-  const row='[data-client-event="'+f.event+'"]';
+  await observe(page,base,route(f.id),refresh);await selected(page,f.name);
+  const row=eventButton;
   await page.locator(row).waitFor();
   await page.route(target,async r=>{
     const original=await r.fetch({maxRedirects:0}),json=await original.json();
@@ -155,15 +164,15 @@ async function recover(page,base,f){
     await r.fulfill({response:original,json});
   });
   try{
-    await observe(page,base,route(f.id),refresh);await selected(page,f.id);
+    await observe(page,base,route(f.id),refresh);await selected(page,f.name);
     await page.locator(detail).getByText(/현재 이벤트 기록을 제공할 수 없습니다|Event records are unavailable/i).first().waitFor();
     assert.equal(await page.locator(row).count(),0);
   }finally{await page.unroute(target);}
   await observe(page,base,route(f.id),refresh);await page.locator(row).waitFor();
   await page.goto(base+link(home,f.second));await failure(page);
-  assert.equal(await page.locator(byView(f.second)).count(),0);
+  assert.equal(await byView(page,f.other).count(),0);
   await safe(page,f);
-  await page.click(byView(f.id));await selected(page,f.id);
+  await observe(page,base,route(f.id),()=>byView(page,f.name).click());await selected(page,f.name);
   return {injected503:true,injectedUnavailable:true,restored:f.event,unassignedHashRejected:true};
 }
 // 격리된 단일 사건과 offline 파일 소스를 기준으로 세 화면을 각각 대조한다.
@@ -223,7 +232,7 @@ const forecast=neutral+' commandPlanDetailsIncluded actionControlsIncluded';
 const provenance=hidden+' featureProvenanceIncluded internalEvidenceIncluded';
 const summary='Dashboard observation';
 const severity='attention';
-function offlineView(time,formatted){
+function offlineView(time){
   const signal={sourceStatus:'offline',connectionStatus:'disconnected',videoFrameStatus:'unavailable',
     metadataStatus:'unavailable',summaryText:'source offline / disconnected',severity,timelineHint:'source unavailable',
     lastFrameAgeMs:null,metadataAgeMs:null};
@@ -237,28 +246,21 @@ function offlineView(time,formatted){
   const event={eventType:'presence',status:'recorded',severity,time};
   return {
     incidentDigest:['incident-digest','incident','sourceLocatorIncluded rawEvidenceIncluded debugMaterialIncluded providerMaterialIncluded eventPostPayloadChanged',
-      {...event,summaryText:summary+' / recorded'},[summary+' / recorded','presence · recorded · '+formatted,severity]],
-    followUpDigest:['follow-up-digest','follow-up',hidden,{followUpStatus:'recorded',severity,time},['recorded',formatted,severity]],
+      {...event,summaryText:summary+' / recorded'}],
+    followUpDigest:['follow-up-digest','follow-up',hidden,{followUpStatus:'recorded',severity,time}],
     eventDigest:['event-digest','event',provenance+' encodedClipPathIncluded',
-      {...event,summaryText:summary+' / presence / recorded',timelineHint:'active event'},
-      [summary+' / presence / recorded','presence · recorded · active event · '+formatted,severity]],
+      {...event,summaryText:summary+' / presence / recorded',timelineHint:'active event'}],
     resolutionDigest:['resolution-digest','resolution',provenance+' operatorNotesIncluded resolutionStateWritePerformed',
       {resolutionStatus:'review-needed',resolutionLabel:'review needed',summaryText:summary+' / review needed',
-        timelineHint:'updated resolution',severity,time},
-      [summary+' / review needed','review-needed · review needed · updated resolution · '+formatted,severity]],
-    sourceStatusDigest:['source-status-digest','source-status',neutral+' ruleEditorIncluded actionControlsIncluded',signal,
-      [signal.summaryText,'offline · disconnected · video unavailable · metadata unavailable · source unavailable',severity]],
+        timelineHint:'updated resolution',severity,time}],
+    sourceStatusDigest:['source-status-digest','source-status',neutral+' ruleEditorIncluded actionControlsIncluded',signal],
     maintenanceDigest:['v340-maintenance-digest','maintenance',neutral+' opsAuditLinkageIncluded dryRunResultIncluded approvalChecklistIncluded recoveryActionIncluded',
-      {maintenanceState:'unavailable',summaryText:'service unavailable summary',severity,timelineHint:'unavailable'},
-      ['service unavailable summary','unavailable · unavailable',severity]],
-    clientImpactForecast:['v350-impact-forecast','impact-forecast',forecast,forecastItem,
-      [forecastItem.summaryText,[forecastItem.sourceImpact,forecastItem.viewImpact,forecastItem.commandPlanImpact].join(' · '),
-        [forecastItem.liveImpact,forecastItem.dashboardImpact,forecastItem.eventDigestImpact,'unavailable'].join(' · '),severity]],
+      {maintenanceState:'unavailable',summaryText:'service unavailable summary',severity,timelineHint:'unavailable'}],
+    clientImpactForecast:['v350-impact-forecast','impact-forecast',forecast,forecastItem],
     clientOperationsNotice:['v350-operations-notice','operations-notice',forecast+' incidentDetailsIncluded',
-      {operationsStatus:'degraded',timelineHint:'degraded'},['degraded','degraded']],
+      {operationsStatus:'degraded',timelineHint:'degraded'}],
     clientActionNoticePreview:['v380-action-notice-preview','action-notice-preview',
-      audit+' operatorOnlyBlockerDetailIncluded approvalDecisionDetailIncluded readinessBlockerDetailIncluded actionControlsIncluded actionExecutionPerformed clientNoticeSent noticeDraftPersisted noticeQueueWritePerformed',notice,
-      [notice.viewerSafeTitle,notice.viewerSafeBody,'degraded · degraded']]
+      audit+' operatorOnlyBlockerDetailIncluded approvalDecisionDetailIncluded readinessBlockerDetailIncluded actionControlsIncluded actionExecutionPerformed clientNoticeSent noticeDraftPersisted noticeQueueWritePerformed',notice]
   };
 }
 
@@ -266,10 +268,75 @@ function normalized(value){
   return value.replace(/\s+/gu,' ').trim();
 }
 
+const presentationWords={
+  ko:{condition:'대기',event:'감지',status:'기록됨',notices:[
+    '이벤트 검토가 필요합니다.','이벤트가 기록되었습니다.']},
+  en:{condition:'Standby',event:'Detection',status:'Recorded',notices:[
+    'An event needs review.','An event was recorded.']},
+};
+const internalWords=/viewer[- ]safe|client[- ]safe|Dashboard observation|\bpresence\b|\breview-needed\b|\bactive event(?!s\b)\b|updated resolution|source offline \/ disconnected|video unavailable|metadata unavailable|source unavailable|service unavailable summary|source may affect live view|published view available|command plan|event digest|degraded notice|operators review service status|클라이언트 범위|\bclient scope\b|\bVA 룰\b|\bVA rule\b|photoPath|clipPath/i;
+
+export function verifyViewerWords(text,f){
+  assert(!internalWords.test(text),'internal viewer wording exposed');
+  for(const value of [f.id,f.second,f.event,...(f.privateIds??[])].filter(Boolean)){
+    const literal=String(value).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+    assert(!new RegExp('(?<![\\p{L}\\p{N}_])'+literal+'(?![\\p{L}\\p{N}_])','u').test(text),
+      'internal viewer identifier exposed');
+  }
+}
+
+export function verifyViewerPresentation(dom,{time,language,zone,name,dashboard}){
+  const words=presentationWords[language];
+  assert(words,'wrong viewer language');
+  assert.equal(dom.noticeCount,1,'wrong viewer notice area count');
+  assert.equal(dom.noticeVisible,true,'viewer notices hidden');
+  assert.equal(dom.listCount,1,'wrong viewer notice list count');
+  assert.equal(dom.noticeTitle,language==='en'?'Notices':'안내','wrong viewer notice title');
+  assert.equal(dom.controls,0,'viewer notice controls exposed');
+  assert.deepEqual(dom.notices,words.notices,'wrong or repeated viewer notices');
+  if(dashboard)assert.equal(dom.condition,words.condition,'wrong camera condition');
+  assert.equal(dom.eventCount,1,'wrong viewer event row count');
+  assert.equal(dom.eventAttribute,'','internal event number exposed');
+  assert.equal(dom.iso,new Date(time).toISOString(),'wrong viewer event instant');
+  assert.equal(dom.time,viewerClock(time,language==='en'?'en-US':'ko-KR',zone,dom.time),'wrong displayed event time');
+  for(const value of [words.event,words.status,name])assert(dom.eventText.includes(value),'wrong viewer event wording');
+}
+
+async function recordViewerPresentation(page,f){
+  const rows=new URL(page.url()).pathname===home?detail+' '+eventButton:eventRows;
+  await page.locator(rows).first().waitFor();
+  const observation=await page.evaluate(({detail,rows})=>{
+    const getText=node=>node?.textContent?.replace(/\s+/gu,' ').trim()??null;
+    const visible=el=>el?.getClientRects().length>0 && getComputedStyle(el).visibility==='visible' &&
+      !el.closest('[aria-hidden="true"],[hidden]') && getComputedStyle(el).opacity!=='0';
+    const panels=document.querySelectorAll(detail+' .client-digests'),notice=panels[0];
+    const items=Array.from(notice?.querySelectorAll('li')??[]);
+    const events=document.querySelectorAll(rows),event=events[0],time=event.querySelector('time');
+    const hosts=Array.from(document.querySelectorAll('#views,#detail'));
+    const {timeZone:zone}=Intl.DateTimeFormat().resolvedOptions();
+    return {language:document.documentElement.lang.split('-')[0],zone,
+      dom:{noticeCount:panels.length,noticeVisible:visible(notice)&&items.every(visible),notices:items.map(getText),
+        noticeTitle:getText(notice?.querySelector('h3')),listCount:notice?.querySelectorAll('ul').length??0,
+        controls:notice?.querySelectorAll('button,input,select,textarea,a,[role=button]').length??0,
+        condition:getText(document.querySelector(detail+' .viewer-condition')),eventCount:events.length,
+        eventAttribute:event.getAttribute('data-client-event'),iso:time?.getAttribute('datetime'),
+        time:getText(time),eventText:getText(event)},
+      text:hosts.map(node=>node.textContent).join('\n'),
+      attributes:hosts.flatMap(host=>[host,...host.querySelectorAll('*')].flatMap(el=>
+        Array.from(el.attributes,attr=>attr.value))).join('\n')};
+  },{detail,rows});
+  safeText(observation.text,f);
+  safeText(observation.attributes,f);
+  verifyViewerWords(observation.text,f);
+  verifyViewerWords(observation.attributes,f);
+  return {dom:observation.dom,zone:observation.zone,language:observation.language};
+}
+
 // 브라우저와 Node의 ICU가 한국어 오전·오후 표기를 다르게 제공할 수 있다.
 // 날짜, 시분초, 시간대와 해당 위치의 오전/오후 의미는 모두 같은 경우만 허용한다.
-export function viewerClock(time,locale,zone,rows){
+export function viewerClock(time,locale,zone,observed){
   const options={timeZone:zone};
+  const clock=new Intl.DateTimeFormat(locale,options);
   const value=normalized(new Date(time).toLocaleString(locale,options));
   if(!/^ko(?:-|$)/i.test(locale))return value;
   const labels={오전:'AM',오후:'PM',AM:'오전',PM:'오후'};
@@ -278,7 +345,7 @@ export function viewerClock(time,locale,zone,rows){
   const period=parts.find(p=>p.type==='dayPeriod')?.value;
   if(!Object.hasOwn(labels,period)||normalized(parts.map(p=>p.value).join(''))!==value)return value;
   const alternate=normalized(parts.map(p=>p.type==='dayPeriod'?labels[period]:p.value).join(''));
-  return rows?.[0]?.[1]==='presence · recorded · '+alternate?alternate:value;
+  return observed===alternate?alternate:value;
 }
 
 // React 라이브의 상태 패널은 서버의 원문과 독립된 한영 문구를 판독한다.
@@ -313,23 +380,23 @@ function livePanelWords(time,language,zone,observedTime){
 }
 
 export function verifyViewerDigests(samples,seed){
-  const {time,event,view}=seed;
+  const {time,event,view,name}=seed;
   assert(Number.isSafeInteger(time) && time>1e12 && view==='9001' && event.startsWith('client-summary-'),'wrong event seed');
   assert.deepEqual(samples.map(s=>s.route),[home,events,'/client/live'],'missing viewer screen');
   for(const sample of samples){
-    const {api,dom,route:path,locale,zone,language}=sample;
+    const {api,dom,route:path,zone,language}=sample;
     const live=path==='/client/live',leaf=path===home?'dashboard':live?'events?limit=6':'events?limit=20';
     assert(sample.role==='viewer' && sample.view===view && sample.event===event && sample.status===200 &&
       sample.method==='GET' && sample.endpoint===route(view,leaf) && Array.isArray(sample.writes) && sample.writes.length===0,'wrong viewer request or write');
     assert.deepEqual(api.recent,[{eventId:event,eventType:'presence',status:'recorded',className:'person',trackId:1,
       startTime:time,updateTime:time,endTime:time,zoneId:'',lineId:'',scenarioName:summary,scenarioPhase:''}],'wrong scoped event');
     verifyViewerScope(sample.scope);
-    const value=viewerClock(time,locale,zone,dom.incidentDigest?.rows);
-    const expected=offlineView(time,value);
+    const expected=offlineView(time);
     const liveWords=live?livePanelWords(time,language,zone,dom.followUpDigest?.rows?.[0]?.at(-1)):null;
     assert.deepEqual(Object.keys(api).sort(),['recent',...Object.keys(expected)].sort(),'wrong scoped client fields');
-    assert.deepEqual(Object.keys(dom).sort(),Object.keys(expected).sort(),'missing client panel');
-    for(const [key,[schema,id,denied,fields,words]] of Object.entries(expected)){
+    if(live)assert.deepEqual(Object.keys(dom).sort(),Object.keys(expected).sort(),'missing client panel');
+    else verifyViewerPresentation(dom,{time,language,zone,name,dashboard:path===home});
+    for(const [key,[schema,id,denied,fields]] of Object.entries(expected)){
       const isNotice=key.includes('Notice'),preview=key==='clientActionNoticePreview';
       const item={...fields,[isNotice?'noticeId':'digestId']:'client-'+id+'-1'};
       const model={schema:'media-server.client.'+schema+'.v1',provided:true,viewerSafe:true,
@@ -339,7 +406,7 @@ export function verifyViewerDigests(samples,seed){
         ...Object.fromEntries(denied.split(' ').map(k=>[k,false])),
         itemCount:1,[isNotice?'noticeItems':'digestItems']:[item]};
       assert.deepEqual(api[key],model,'wrong scoped client model: '+key);
-      assert.deepEqual(dom[key],{id:surfaces[key],visible:true,controls:0,rows:[liveWords?.[key]??words]},'wrong viewer display: '+key);
+      if(live)assert.deepEqual(dom[key],{id:surfaces[key],visible:true,controls:0,rows:[liveWords[key]]},'wrong viewer display: '+key);
     }
   }
 }
@@ -349,26 +416,28 @@ export async function recordViewerPanel(page,response,f,writes){
   const url=new URL(response.url()),payload=await response.json(),path=new URL(page.url()).pathname;
   assert.equal(url.origin,new URL(page.url()).origin);
   const live=path==='/client/live';
-  if(live)await openLiveStatusPanel(page);
-  const panel=page.locator(live?'#liveSelectedDetail':'.client-digests');
-  const itemSelector=live?'.live-summary-item':'article';
-  await panel.locator('[data-testid="client-safe-event-digest"] '+itemSelector+' strong').first().waitFor();
-  const {dom,locale,zone,language}=await panel.evaluate((host,{markers,itemSelector})=>{
-    const visible=el=>el.getClientRects().length>0 && getComputedStyle(el).visibility==='visible' &&
-      !el.closest('[aria-hidden="true"],[hidden]') && getComputedStyle(el).opacity!=='0';
-    const dom={};
-    for(const [name,id] of Object.entries(markers)){
-      const nodes=host.querySelectorAll('[data-testid="'+id+'"]');
-      if(nodes.length!==1)continue;
-      const node=nodes[0];
-      const leaves=Array.from(node.querySelectorAll(itemSelector),item=>Array.from(item.querySelectorAll('strong,span,small')));
-      dom[name]={id:node.dataset.testid,visible:visible(node)&&leaves.every(row=>row.every(visible)),
-        controls:node.querySelectorAll('button,input,select,textarea,a,[role=button]').length,
-        rows:leaves.map(row=>row.map(el=>el.textContent.replace(/\s+/gu,' ').trim()))};
-    }
-    const {locale,timeZone}=Intl.DateTimeFormat().resolvedOptions();
-    return {dom,locale,zone:timeZone,language:document.documentElement.lang.split('-')[0]};
-  },{markers:surfaces,itemSelector});
+  const readLive=async()=>{
+    await openLiveStatusPanel(page);
+    const panel=page.locator('#liveSelectedDetail');
+    await panel.locator('[data-testid="client-safe-event-digest"] .live-summary-item strong').first().waitFor();
+    return panel.evaluate((host,markers)=>{
+      const visible=el=>el.getClientRects().length>0 && getComputedStyle(el).visibility==='visible' &&
+        !el.closest('[aria-hidden="true"],[hidden]') && getComputedStyle(el).opacity!=='0';
+      const dom={};
+      for(const [name,id] of Object.entries(markers)){
+        const nodes=host.querySelectorAll('[data-testid="'+id+'"]');
+        if(nodes.length!==1)continue;
+        const node=nodes[0];
+        const leaves=Array.from(node.querySelectorAll('.live-summary-item'),item=>Array.from(item.querySelectorAll('strong,span,small')));
+        dom[name]={id:node.dataset.testid,visible:visible(node)&&leaves.every(row=>row.every(visible)),
+          controls:node.querySelectorAll('button,input,select,textarea,a,[role=button]').length,
+          rows:leaves.map(row=>row.map(el=>el.textContent.replace(/\s+/gu,' ').trim()))};
+      }
+      const {locale,timeZone}=Intl.DateTimeFormat().resolvedOptions();
+      return {dom,locale,zone:timeZone,language:document.documentElement.lang.split('-')[0]};
+    },surfaces);
+  };
+  const evidence=live?await readLive():await recordViewerPresentation(page,f);
   const who=await get(page.context(),url.origin,'/auth/whoami');
   assert(who.authenticated);
   assert(payload.events.provided===true && payload.view.showEvents===true);
@@ -376,10 +445,10 @@ export async function recordViewerPanel(page,response,f,writes){
   for(const record of Object.values(api)){
     assert(!/(?:rtsp|https?|wss?):\/\/|passwordHash|tokenHash|sessionId/i.test(JSON.stringify(record)));
   }
-  const locator=path==='/client/live'?'#liveDockEvents .live-dock-event a[href*="event='+f.event+'"]':'[data-client-event="'+f.event+'"]';
+  const locator=live?'#liveDockEvents .live-dock-event a[href*="event='+f.event+'"]':path===home?detail+' '+eventButton:eventRows;
   await page.locator(locator).first().waitFor();
   const scope=await observeViewerScope(page,payload,f);
-  return {scope,role:who.role,view:payload.view.viewId,event:f.event,route:path,api,dom,locale,zone,language,
+  return {scope,role:who.role,view:payload.view.viewId,event:f.event,route:path,api,...evidence,
     status:response.status(),method:response.request().method(),endpoint:url.pathname+url.search,writes:[...writes]};
 }
 
@@ -409,7 +478,7 @@ async function isolatedViewer(browser,runtime,admin,isolate,f){
     }
     const page=await context.newPage();
     const next=await observe(page,base,route(f.second),()=>page.goto(base+link(home,f.second)));
-    await selected(page,f.second);
+    await selected(page,f.other);
     assert.equal(next.view.viewId,f.second);
     assert(!JSON.stringify(next).includes(f.event) && !JSON.stringify(next).includes(summary));
     const text=await page.locator('body').innerText();
@@ -417,7 +486,7 @@ async function isolatedViewer(browser,runtime,admin,isolate,f){
     assert(!text.includes(summary) && !text.includes(f.event));
     assert.deepEqual(role.blocked,[]);
     result={role:role.role,assigned,denied,view:next.view.viewId,events:next.events.recent.map(r=>r.eventId),
-      cards:await page.locator('[data-client-event]').evaluateAll(nodes=>nodes.map(n=>n.dataset.clientEvent)),pageSha256:hash(text)};
+      cards:await page.locator(eventButton).evaluateAll(nodes=>nodes.map(n=>n.dataset.clientEvent)),pageSha256:hash(text)};
   }finally{
     try{await role?.context.close();}
     finally{
@@ -473,7 +542,7 @@ export function verifyDashboardEvidence(rows,invocation,http){
   assert(one.role==='viewer' && one.route===home && one.id===cases[0].id &&
     n.assigned.length===1 && n.assigned[0]===view && n.event===event && n.health==='offline' &&
     n.digestRows===1 && n.disclosure?.exposed===false && /^[a-f0-9]{64}$/.test(n.disclosure.sha256),'wrong viewer or view');
-  verifyViewerDigests(n.samples,{time:n.seedTime,event,view});
+  verifyViewerDigests(n.samples,{time:n.seedTime,event,view,name:n.camera});
   assert(e.otherDashboard===403 && e.otherEvents===403 && e.recovery?.injected503===true && e.recovery.injectedUnavailable===true &&
     e.recovery.restored===event && e.recovery.unassignedHashRejected===true && b.focusedEvent===true &&
     b.liveReturn===link('/client/live',view) && b.returned===true,'missing dashboard refusal or return');
@@ -502,57 +571,82 @@ async function viewer(page,base,f,dir){
   const context=page.context();
   const assigned=(await get(context,base,list)).views.map(v=>v.viewId);
   assert.deepEqual(assigned,[f.id]);
-  const initial=await observe(page,base,route(f.id),()=>page.goto(base+home),200,true);
+  await observe(page,base,list,()=>page.goto(base+home));
+  const first=byView(page,f.name);
+  await first.waitFor();
+  assert.equal(await first.getAttribute('aria-pressed'),'false');
+  assert.equal(await page.locator(panel).count(),0);
+  assert.deepEqual(await page.locator(rowButton).allInnerTexts(),[f.name]);
+  assert(await page.locator('#views .camera-row button[data-open-live]').isVisible());
+  const captureNative=async name=>{
+    if(process.env.W9_OUTPUT&&collect)await (await import('./workspace_frames.mjs')).frames(page,'native-'+name);
+  };
+  await captureNative('list');
+  const initial=await observe(page,base,route(f.id),()=>first.click(),200,true);
+  await page.waitForURL(base+link(home,f.id));
   const data=await initial.json();
-  await selected(page,f.id);
+  await selected(page,f.name);
   assert.equal(data.view.viewId,f.id);assert.equal(data.health.status,'offline');
   assert.equal(data.events.provided,true);
   assert(data.events.recent.some(row=>row.eventId===f.event));
   const digest=data.events.eventDigest;
   assert(digest.viewerSafe && digest.digestItems.length>0);
-  assert.deepEqual(await page.locator('[data-testid="client-safe-event-digest"] article strong').allInnerTexts(),
-    digest.digestItems.map(item=>item.summaryText));
   assert.equal(await page.locator(panel+' h2').first().innerText(),f.name);
-  assert.match(await page.locator(panel).innerText(),/오프라인|offline/i);
-  assert.deepEqual(await page.locator('#views .view').evaluateAll(nodes=>nodes.map(n=>n.dataset.viewId)),assigned);
-  const row='[data-client-event="'+f.event+'"]',href=link(events,f.id,f.event);
+  const row=detail+' '+eventButton,href=link(events,f.id,f.event);
   await page.locator(row).waitFor();
-  assert(await page.locator(panel+' a[href="'+link('/client/live',f.id)+'"]').isVisible());
+  assert(await page.locator(panel+' button[data-open-live]').isVisible());
   const disclosure=await safe(page,f);
   if(collect)samples.push(await recordViewerPanel(page,initial,f,writes));
+  await captureNative('notices');
   const copies=await copy(page,f),files=[];
   const settings=await presets(page,f,dir);
   const recovery=await recover(page,base,f);
+  await openCompare(page);
   for(const layout of layouts){
-    for(const [name,selector] of [['summary',panel+' h2'],['compare','#clientDashboardCompareFilter'],['event',row+' a']])
+    for(const [name,selector] of [['summary',panel+' h2'],['compare','#clientDashboardCompareFilter'],['event',row]])
       files.push(await capture(page,dir,name,selector,...layout));
     // 저장 이력이 있어도 현재 분석 건수는 미제공일 수 있다. 두 표시를 같은 화면에서 대조한다.
     const english=layout[1]==='en';
     assert.equal(data.analysis.activeEventCount,null);
-    const labels=await page.locator('[data-active-event-count] bdi').allInnerTexts();
-    assert.deepEqual(labels,english?['Active events','Not provided']:['활성 이벤트 수','미제공']);
+    assert.equal(await page.locator('[data-active-event-count]').count(),0);
+    assert.match(await page.locator(cards).innerText(),english?/\bStandby\b/:/대기/);
     assert.equal(await page.locator('#clientDashboardCompareFilter option[value=events]').textContent(),english?'Has active events':'활성 이벤트 있음');
     assert.equal(await page.locator('#clientDashboardCompareSort option[value=events]').textContent(),english?'Most active events':'활성 이벤트 많은 순');
     assert(await page.locator(row).isVisible());
-    files.push(await capture(page,dir,'active','[data-active-event-count]',...layout));
+    files.push(await capture(page,dir,'active',cards,...layout));
     await safe(page,f);
+    const presentation=await recordViewerPresentation(page,f);
+    verifyViewerPresentation(presentation.dom,{...presentation,name:f.name,time:f.time,dashboard:true});
   }
-  const target=page.locator(row+' a[href="'+href+'"]');
+  const target=page.locator(row);
   const detailResponse=await observe(page,base,route(f.id,'events'),()=>target.click(),200,true);
   const dataEvents=await detailResponse.json();
   await page.waitForURL(base+href);
   assert(dataEvents.events.recent.some(item=>item.eventId===f.event));
-  const active=page.locator(row+'[aria-current=true]');
+  const active=page.locator(eventRows+'[aria-current=true]');
   await active.waitFor();
   assert(await active.evaluate(el=>document.activeElement===el));
-  assert.deepEqual(await page.locator('[data-client-event]').evaluateAll(nodes=>nodes.map(n=>n.dataset.clientEvent)),
-    dataEvents.events.recent.map(item=>item.eventId));
+  assert.deepEqual(await page.locator(eventRows).evaluateAll(nodes=>nodes.map(n=>[
+    n.getAttribute('data-client-event'),n.querySelector('time')?.getAttribute('datetime')
+  ])),dataEvents.events.recent.map(item=>['',new Date(item.updateTime).toISOString()]));
   await safe(page,f);
+  await captureNative('event-detail');
+  if(process.env.W9_OUTPUT&&collect){
+    const listing=await context.newPage();
+    try{
+      await listing.goto(base+events);
+      await listing.locator(eventRows).first().waitFor();
+      await (await import('./workspace_frames.mjs')).frames(listing,'native-events');
+    }finally{await listing.close();}
+  }
   if(collect)samples.push(await recordViewerPanel(page,detailResponse,f,writes));
-  for(const layout of layouts)files.push(await capture(page,dir,'detail',row,...layout));
+  for(const layout of layouts){
+    files.push(await capture(page,dir,'detail',eventRows,...layout));
+    const presentation=await recordViewerPresentation(page,f);
+    verifyViewerPresentation(presentation.dom,{...presentation,name:f.name,time:f.time,dashboard:false});
+  }
   const back=link('/client/live',f.id);
-  const live=page.locator('.client-events-head a[href^="/client/live"]');
-  assert.equal(await live.getAttribute('href'),back);
+  const live=page.locator('#views .client-events-head button[data-open-live]');
   const dock=collect?await observe(page,base,route(f.id,'events'),()=>live.press('Enter'),200,true):await live.press('Enter');
   await page.waitForURL(base+back);
   await page.locator('[data-source-view="'+f.id+'"][aria-selected="true"]').waitFor();
@@ -560,16 +654,17 @@ async function viewer(page,base,f,dir){
     samples.push(await recordViewerPanel(page,dock,f,writes));
   }
   await page.goto(base+href);await active.waitFor();
-  await page.locator(detail+' a[href="'+link(home,f.id)+'"]').click();
-  await selected(page,f.id);
+  await page.locator(detail+' button[data-open-dashboard]').click();
+  await page.waitForURL(base+link(home,f.id));
+  await selected(page,f.name);
   await get(context,base,route(f.second),403);
   await get(context,base,route(f.second,'events?limit=20'),403);
   if(collect){
     page.off('request',monitor);
     assert.deepEqual(writes,[],'viewer write before dashboard return');
-    verifyViewerDigests(samples,{view:f.id,time:f.time,event:f.event});
+    verifyViewerDigests(samples,{view:f.id,time:f.time,event:f.event,name:f.name});
   }
-  return {normal:{assigned,disclosure,...(collect && {samples,seedTime:f.time}),health:data.health.status,event:f.event,digestRows:digest.digestItems.length,copies,settings},
+  return {normal:{assigned,disclosure,...(collect && {samples,seedTime:f.time,camera:f.name}),health:data.health.status,event:f.event,digestRows:digest.digestItems.length,copies,settings},
     error:{recovery,otherDashboard:403,otherEvents:403},boundary:{files,focusedEvent:true,liveReturn:back,returned:true}};
 }
 
@@ -578,9 +673,11 @@ async function requestAccess(page,admin,base,f){
   await page.route(target,r=>r.fulfill({json:{ok:true,views:[]}}));
   try{
     await observe(page,base,list,()=>page.click('#refresh'));
-    await page.locator('#detail [role=status]').waitFor();
+    const empty=page.locator('#detail [role=alert]');
+    await empty.waitFor();
+    assert.match(await empty.innerText(),/볼 수 있는 카메라가 없습니다|No cameras available/);
     assert.equal(await page.locator('#views .view,'+panel).count(),0);
-    await page.locator('.client-access-link[href="'+access+'"]').click();
+    await page.locator('#views a[href="'+access+'"]').click();
     await page.waitForURL(base+access);
   }finally{await page.unroute(target);}
   const username=f.requestUsername ?? 'summary_request',submit=()=>page.click('#request-form button[type=submit]');
@@ -616,14 +713,17 @@ async function preview(page,base,f){
   await page.route(target,r=>r.fulfill({status:503,json:{error:'private-error-marker'}}));
   try{
     await observe(page,base,route(f.second),()=>page.goto(base+link(home,f.id)),503);
-    await selected(page,f.id);
+    await selected(page,f.name);
+    assert.equal(await page.locator('#vms-main-content a.client-access-link').getAttribute('href'),'/client/request-access');
+    await openCompare(page);
     assert.equal(await page.locator('body').getAttribute('data-client-preview'),'true');
+    assert.equal(await page.locator('#vms-main-content a[href^="/ops/"]').count(),0);
     assert.match(await page.locator('.brand-copy').innerText(),/관리자 클라이언트 미리보기|Client Preview as admin/i);
     const partial=page.locator(cards).filter({hasText:f.other});
     await partial.waitFor();
     assert.match(await partial.innerText(),/조회 실패|failed|unavailable/i);
     assert(!(await page.innerText(detail)).includes('private-error-marker'));
-    assert(await page.locator('[data-client-event="'+f.event+'"]').isVisible());
+    assert(await page.locator(detail+' '+eventButton).isVisible());
   }finally{await page.unroute(target);}
   const first=match(base,route(f.id)),seen=Promise.withResolvers(),release=Promise.withResolvers(),done=Promise.withResolvers();
   let hold=true;
@@ -642,17 +742,18 @@ async function preview(page,base,f){
   try{
     await page.click('#refresh');await bounded(seen.promise);
     assert.equal(await page.locator(panel).count(),0);
-    const second=await observe(page,base,route(f.second),()=>page.click(byView(f.second)));
+    const second=await observe(page,base,route(f.second),()=>byView(page,f.other).click());
     assert.equal(second.view.viewId,f.second);
-    await selected(page,f.second);
+    await selected(page,f.other);
     release.resolve();settled=await bounded(done.promise);
     assert.match(settled,/^released$|request is already canceled/i);
+    await openCompare(page);
     await page.locator(cards).filter({hasText:f.name}).waitFor();
     assert.equal(await page.locator(panel+' h2').first().innerText(),f.other);
-    assert.equal(await page.locator('[data-client-event="'+f.event+'"]').count(),0);
+    assert.equal(await page.locator(eventButton).count(),0);
   }finally{release.resolve();await page.unroute(first);}
   await page.click('.account-menu .account-shortcut[href="/ops/home"]');await page.waitForURL(base+'/ops/home');
-  await page.goto(base+link(home,f.id));await selected(page,f.id);
+  await page.goto(base+link(home,f.id));await selected(page,f.name);
   const logout=await context.request.post(base+'/logout',{headers:{Origin:base},maxRedirects:0});
   assert.equal(logout.status(),302);
   await observe(page,base,list,()=>page.click('#refresh'),401);

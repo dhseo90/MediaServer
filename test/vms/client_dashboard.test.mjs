@@ -153,10 +153,38 @@ test('viewer clock permits only an equivalent Korean day period for the seeded i
   const time=Date.UTC(2026,11,24,9,45,41);
   for(const [at,token,wrong] of [[time,'PM','AM'],[time-43200000,'AM','PM']]){
     const stamp='2026. 12. 24. '+token+' 6:45:41';
-    const format=(s,z='Asia/Seoul')=>viewerClock(at,'ko-KR',z,[['','presence · recorded · '+s]]);
+    const format=(s,z='Asia/Seoul')=>viewerClock(at,'ko-KR',z,s);
     assert.equal(format(stamp),stamp);
     for(const altered of [stamp.replace(token,wrong),stamp.replace('24.','23.'),stamp.replace('41','42'),stamp+' UTC'])
       assert.notEqual(format(altered),altered);
     assert.notEqual(format(stamp,'UTC'),stamp);
+  }
+});
+
+test('viewer notices reject duplicates, old internal prose, hidden controls and altered timestamps',async()=>{
+  const {verifyViewerPresentation,verifyViewerWords}=await import('./client_dashboard_browser.mjs');
+  const time=Date.UTC(2026,11,24,9,45,41),zone='Asia/Seoul',name='North camera';
+  const owner={id:'9001',second:'9002',event:'client-summary-example',privateIds:['owned-source-id']};
+  const variants=[
+    ['ko','대기','안내','감지','기록됨','2026. 12. 24. 오후 6:45:41',
+      ['이벤트 검토가 필요합니다.','이벤트가 기록되었습니다.']],
+    ['en','Standby','Notices','Detection','Recorded','12/24/2026, 6:45:41 PM',
+      ['An event needs review.','An event was recorded.']],
+  ];
+  for(const [language,condition,noticeTitle,event,status,stamp,notices] of variants){
+    const dom={noticeCount:1,noticeVisible:true,noticeTitle,listCount:1,controls:0,notices,condition,
+      eventCount:1,eventAttribute:'',iso:'2026-12-24T09:45:41.000Z',time:stamp,eventText:[event,name,status].join(' ')};
+    const verify=input=>verifyViewerPresentation(input,{time,language,zone,name,dashboard:true});
+    verify(dom);
+    verifyViewerWords([condition,...notices,dom.eventText].join('\n'),owner);
+    for(const change of [{noticeCount:2},{noticeVisible:false},{controls:1},{notices:[...notices,notices[0]]},
+      {notices:[]},{condition:'Live'},{iso:'2026-12-24T09:45:42.000Z'},{time:stamp.replace(':41',':42')},
+      {eventAttribute:'client-summary-example'},{eventText:[event,'Other camera',status].join(' ')}]){
+      assert.throws(()=>verify({...dom,...change}));
+    }
+    for(const text of ['viewer-safe','클라이언트 범위','presence','updated resolution','Dashboard observation',
+      'data-view-id="9001"','/client/events#view=9002','client-summary-example','owned-source-id']){
+      assert.throws(()=>verifyViewerWords(text,owner),/internal viewer/);
+    }
   }
 });

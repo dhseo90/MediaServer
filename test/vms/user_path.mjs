@@ -4521,11 +4521,50 @@ async function liveSelection(ctx,a,env){
     await ctx.go('/client/live');await snap('로그아웃 후 접근');
   });
 }
-// 같은 뷰의 원문과 실제 열린 항목을 함께 남긴다. 준비 완료 여부와 충족 판정은 구분한다.
+// 미구독 상태에서 경고와 사건이 없으면 안내 영역을 별도로 만들지 않는다.
+export function verifyQuietSummary(data,view,condition,history){
+  assert(view&&data.view.viewId===view&&data.health.status==='offline');
+  assert.equal(data.events.provided,true);
+  assert.deepEqual(data.events.recent,[]);
+  assert.match(condition,/^(대기|Standby)$/);
+  assert.match(history,/^(최근 이벤트가 없습니다\.|No events yet\.)$/);
+}
+
+async function openViewerSummary(ctx,route){
+  const dashboard=route==='/client/dashboard';
+  const control=dashboard?'#views .camera-row button.view':'#views button[data-client-event]';
+  if(!dashboard&&!await ctx.loc(control).count())return '#views .viewer-history';
+  const responses=new Map();
+  const observe=res=>{
+    const path=new URL(res.url());
+    if(path.origin===ctx.base&&path.pathname.endsWith('/dashboard')&&res.request().method()==='GET')
+      responses.set(path.pathname,res);
+  };
+  ctx.page.on('response',observe);
+  try{
+    await ctx.see(control);await ctx.click(control);
+    await ctx.see('#detail .viewer-condition');
+    await finishReads(ctx);
+    const notices='#detail .client-digests';
+    if(dashboard&&!await ctx.loc(notices).count()){
+      const view=new URLSearchParams(new URL(ctx.page.url()).hash.slice(1)).get('view');
+      const response=responses.get('/client/api/views/'+encodeURIComponent(view)+'/dashboard');
+      assert.equal(response?.status(),200);
+      const history='#detail .viewer-history';
+      verifyQuietSummary(await response.json(),view,await ctx.loc('#detail .viewer-condition').innerText(),
+        await ctx.loc(history).innerText());
+      return history;
+    }
+    await ctx.see(notices);
+    return notices;
+  }finally{ctx.page.off('response',observe);}
+}
+
+// 같은 뷰의 응답과 실제로 열어 본 안내를 함께 남긴다.
 async function digestScreens(ctx,a){
   const {page,log,loc,click,snap}=ctx;
-  const control=a.control?.split(' ')[0]||'[data-testid="client-safe-followup-digest"]';
-  assert(/^\[data-testid="client-[\w-]+"\]$/.test(control));
+  const liveControl=a.control?.split(' ')[0]||'[data-testid="client-safe-followup-digest"]';
+  assert(/^\[data-testid="client-[\w-]+"\]$/.test(liveControl));
   const routes=[...new Set([a.route,'/client/dashboard','/client/events','/client/live'])];
   log.presentations=[];
   for(const route of routes){
@@ -4537,6 +4576,8 @@ async function digestScreens(ctx,a){
       assert(document?.top&&document.status===200&&new URL(document.url,ctx.base).pathname===route);
       const before=document.n;
       await finishReads(ctx);
+      const live=route==='/client/live';
+      const control=live?liveControl:await openViewerSummary(ctx,route);
       // 접힌 패널만 펼친다. 메뉴에 없는 화면을 메뉴 조작으로 기록하지 않는다.
       const boxes=page.locator(control);
       const collapsed=boxes.first().locator('xpath=ancestor::details[not(@open)][1]');
@@ -4549,12 +4590,14 @@ async function digestScreens(ctx,a){
       }
       const visible=loc(control+':visible');
       if(await visible.isVisible())await visible.scrollIntoViewIfNeeded();
-      const observed=await boxes.evaluateAll(nodes=>nodes.map(node=>{
+      const observed=await boxes.evaluateAll((nodes,live)=>nodes.map(node=>{
         const b=node.getBoundingClientRect();
         return {visible:!!(b.width&&b.height&&getComputedStyle(node).visibility==='visible'),
           inFrame:b.left<innerWidth&&b.top<innerHeight&&b.right>0&&b.bottom>0,
-          heading:node.getAttribute('data-testid'),lines:node.innerText,rows:[...node.querySelectorAll('[data-view-id]')].map(x=>x.dataset.viewId)};
-      }));
+          heading:live?node.getAttribute('data-testid'):node.querySelector('h3')?.innerText??null,
+          lines:node.innerText,rows:live?[...node.querySelectorAll('[data-view-id]')].map(x=>x.dataset.viewId):
+            [...node.querySelectorAll('li')].map(item=>item.innerText)};
+      }),live);
       const ids=trim().filter(q=>q.finished&&q.body?.sha256&&new URL(q.url,ctx.base).pathname.startsWith('/client/api/views')).map(q=>q.n);
       const record={route,document:document.n,observed,control,at:now(),ids};
       log.presentations.push(record);
@@ -4935,7 +4978,7 @@ async function channelEvidence(ctx,a,roleTab){
     await viewer.snap('시청자 표시 범위','body');
     await viewer.go('/client/events');
     await finishReads(viewer);
-    await viewer.snap('시청자에게 허용된 사건과 요약','.client-viewer-events');
+    await viewer.snap('시청자에게 허용된 사건과 요약',await openViewerSummary(viewer,'/client/events'));
   });
 }
 
@@ -6590,9 +6633,10 @@ async function actorVisit(ctx,a,env,roleTab){
     await capturePanel(viewer,'header.app-chrome','시청자 메뉴');
     await menuExposure(viewer);
     if(digestKind||where==='events'){
-      if(digestKind)await capturePanel(viewer,'[data-testid="client-safe-'+digestKind+'-digest"]','시청 대시보드 요약');
+      if(digestKind)await capturePanel(viewer,await openViewerSummary(viewer,'/client/dashboard'),'시청 대시보드 요약');
       await viewer.go('/client/events');
-      await capturePanel(viewer,digestKind?'[data-testid="client-safe-'+digestKind+'-digest"]':'body','시청자 공개 상태');
+      await finishReads(viewer);
+      await capturePanel(viewer,digestKind?await openViewerSummary(viewer,'/client/events'):'body','시청자 공개 상태');
     }
     if(digestKind||['SAFE-015','SAFE-019','SAFE-020','SAFE-033','SAFE-028','SAFE-024'].includes(a.id)){
       await viewer.go('/client/dashboard');

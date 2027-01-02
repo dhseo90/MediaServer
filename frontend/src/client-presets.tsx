@@ -8,7 +8,7 @@ type Group = 'placePresets' | 'eventPresets';
 export type PresetConfig = Record<Group, Preset[]>;
 const groups: Group[] = ['placePresets', 'eventPresets'];
 
-export function Presets({initial, save}: {initial: PresetConfig; save: (config: PresetConfig | null) => void}) {
+export function Presets({initial, save, onDirty}: {onDirty: (dirty:boolean)=>void; initial: PresetConfig; save: (config: PresetConfig | null) => void}) {
   const english = useEnglish();
   const t = (ko: string, en: string) => english ? en : ko;
   const [rows, setRows] = useState(() => groups.flatMap(group => initial[group].map((item, index) => ({
@@ -56,14 +56,14 @@ export function Presets({initial, save}: {initial: PresetConfig; save: (config: 
           <input required name={name} type={name === 'weight' ? 'number' : 'text'} step={name === 'weight' ? 'any' : undefined}
             value={row[name]} onChange={event => {
               setRows(rows.map(item => item === row ? {...item, [name]: event.target.value} : item));
-              setStatus('');
+              onDirty(true); setStatus('');
             }} />
         </label>)}
-        <button type="button" onClick={() => { setRows(rows.filter(item => item !== row)); setStatus(''); }}>{t('삭제', 'Remove')}</button>
+        <button type="button" onClick={() => { setRows(rows.filter(item => item !== row)); onDirty(true); setStatus(''); }}>{t('삭제', 'Remove')}</button>
       </div>)}
       <button type="button" data-add-preset={group} onClick={() => {
         setRows([...rows, {group, id: group + '-' + Date.now(), key: '', label: '', weight: '0', terms: ''}]);
-        setStatus('');
+        onDirty(true); setStatus('');
       }}>{group === 'placePresets' ? t('현장 추가', 'Add site') : t('이벤트 추가', 'Add event')}</button>
     </fieldset>)}
     <div className="actions">

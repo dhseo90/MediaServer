@@ -1452,24 +1452,33 @@ export async function observeAssignedDashboard({file,assign,login,visit,username
     const state=await login(assigned,inactive?blocked:undefined);
     return visit(state,"/client/dashboard#view="+assigned[0],async screen=>{
       const {page,calls}=screen;
-      const button=id=>'#views button[data-view-id="'+id+'"]';
+      const buttonSelector="#views .camera-row button.view";
       const title='[data-testid="client-dashboard-shell"] h2';
       const dashboard=id=>"/client/api/views/"+id+"/dashboard";
-      const active=()=>page.locator('#views button[aria-pressed="true"]').getAttribute("data-view-id");
+      const initial=await screen.reply("/client/api/views");
+      const names=new Map(initial.views.map(view=>[view.displayName,view.viewId]));
+      assert(names.size===initial.views.length,"ambiguous assigned camera names");
+      const button=id=>{
+        const name=initial.views.find(view=>view.viewId===id)?.displayName;
+        assert(name,"assigned camera is unnamed");
+        return page.locator(buttonSelector).and(page.getByRole("button",{name,exact:true}));
+      };
+      const active=async()=>names.get((await page.locator(buttonSelector+'[aria-pressed="true"]').innerText()).trim());
       const first=await screen.reply(dashboard(assigned[0]));
       await page.locator(title).waitFor();
       const before=await active(),start=calls.length;
       let clicked;
       if(target!==assigned[0]){
-        const control=page.locator(button(target));
-        clicked=await control.getAttribute("data-view-id");
+        const control=button(target);
+        clicked=names.get((await control.innerText()).trim());
+        assert(clicked===target,"wrong assigned camera control");
         await control.click();
       }
       // 비교 카드도 다른 View의 dashboard를 미리 요청한다. 새 목록 요청 뒤의 선택 응답만 쓴다.
       const list=await screen.reply("/client/api/views",clicked?start:0);
       const since=clicked?calls.findLastIndex(c=>c.path==="/client/api/views")+1:0;
       const data=await screen.reply(dashboard(target),since);
-      await page.locator(button(target)+'[aria-pressed="true"]').waitFor();
+      await button(target).and(page.locator('[aria-pressed="true"]')).waitFor();
       await page.waitForFunction(({title,name})=>document.querySelector(title)?.innerText.trim()===name,
         {title,name:data.view.displayName||target});
       const who=await page.evaluate(async()=>await (await fetch("/auth/whoami")).json());
@@ -1477,12 +1486,12 @@ export async function observeAssignedDashboard({file,assign,login,visit,username
       const info={assigned,role:who.role,username:mutationTextDigest(username),principal:mutationTextDigest(who.username),
         scopes:[...who.scopes].sort(),route:new URL(page.url()).pathname,before,beforeDetail:first.view.viewId,
         selected:await active(),hash:new URLSearchParams(new URL(page.url()).hash.slice(1)).get("view"),
-        visible:list.views.map(v=>v.viewId),buttons:await page.locator("#views button[data-view-id]").evaluateAll(
-          buttons=>buttons.map(b=>b.dataset.viewId)),title:mutationTextDigest((await page.locator(title).innerText()).trim()),
+        visible:list.views.map(v=>v.viewId),buttons:(await page.locator(buttonSelector).allInnerTexts()).map(name=>names.get(name.trim())),
+        title:mutationTextDigest((await page.locator(title).innerText()).trim()),
         detail:{viewId:data.view.viewId,name:mutationTextDigest(data.view.displayName||data.view.viewId)},
         listName:mutationTextDigest(list.views.find(v=>v.viewId===target)?.displayName||target),
         method:request.method,path:request.path,read:request.status,
-        health:data.health?.status,healthDisplayed:await page.locator(".client-dashboard-head .chip").evaluateAll(
+        health:data.health?.status,healthReason:data.health?.reason??null,healthDisplayed:await page.locator("#detail .viewer-condition").evaluateAll(
           nodes=>nodes.map(n=>n.innerText.trim())),forbidden:await restrictedScreen(page),
         writes:calls.filter(c=>c.method!=="GET").length};
       if(clicked)info.clicked=clicked;
@@ -1680,31 +1689,39 @@ export async function clientStatus(screen,page,target,privateValues,assignedView
   const path="/client/api/views/"+target+(page==="dashboard"?"/dashboard":"/events");
   const data=await screen.reply(path),d=data.events.sourceStatusDigest;
   const selector='[data-testid="client-safe-source-status-digest"]';
-  let displayed, items;
+  let displayed,items,presentation,controls;
   if(page==="live"){
     const read=await readLiveDigestDisplay(screen,selector,"sourceStatusDigest",target,data,privateValues,assignedViews);
     displayed=read.rows.map(row=>[row.states.sourceStatus,row.states.connectionStatus,row.states.videoFrameStatus,
       row.states.metadataStatus,row.headline,row.states.severity,row.meta[4]]);
     items=d.digestItems.map(x=>[x.sourceStatus,x.connectionStatus,x.videoFrameStatus,x.metadataStatus,
       liveDigestLabel(x.summaryText,read.lang),x.severity,liveDigestLabel(x.timelineHint,read.lang)]);
+    controls=await screen.page.locator(selector+" :is(input,textarea,button,a,select)").count();
   }else{
-    const rows=screen.page.locator(selector+" .client-safe-digest-item");
-    await rows.first().waitFor({state:"attached"});
-    displayed=await rows.evaluateAll(nodes=>nodes.map(n=>{
-      const [status,connection,video,metadata,...hint]=n.querySelector("div span").textContent.split(" · ");
-      return [status,connection,video,metadata,n.querySelector("strong").textContent,n.querySelector(".chip").textContent,hint.join(" · ")];
-    }));
+    const badge=screen.page.locator(page==="dashboard"?"#detail .viewer-condition":".client-events-head .viewer-condition");
+    await badge.waitFor({state:"visible"});
+    const {language,label,internal}=await badge.evaluate(node=>{
+      const hosts=[...document.querySelectorAll("#views,#detail")];
+      const material=hosts.flatMap(host=>[host.textContent,...Array.from(host.querySelectorAll("*"),el=>
+        Array.from(el.attributes,attr=>attr.value).join(" "))]).join("\n");
+      const internal=/viewer[- ]safe|client[- ]safe|sourceStatus|connectionStatus|videoFrameStatus|metadataStatus|source unavailable|video unavailable|metadata unavailable|source offline \/ disconnected/i;
+      return {language:document.documentElement.lang.split("-")[0],label:node.innerText.trim(),internal:internal.test(material)};
+    });
+    presentation={language,label,internal,status:data.health?.status??d.digestItems[0]?.sourceStatus,
+      reason:data.health?.reason??null};
+    controls=await screen.page.locator(page==="dashboard"?"#detail .client-digests :is(input,textarea,button,a,select)":
+      ".client-events-head .viewer-condition :is(input,textarea,button,a,select)").count();
     items=d.digestItems.map(x=>[x.sourceStatus,x.connectionStatus,"video "+x.videoFrameStatus,"metadata "+x.metadataStatus,
       x.summaryText,x.severity,x.timelineHint]);
   }
   const project=row=>row.map(mutationTextDigest);
   return {page,path,target:data.view.viewId,status:200,forbidden:await restrictedScreen(screen.page,
     ["opsVlmRaw","vlmReview","/lab/analysis/","debugCounters","rawResponse",...privateValues]),
-    controls:await screen.page.locator(selector+" :is(input,textarea,button,a,select)").count(),
+    controls,
     safe:d.schema==="media-server.client.source-status-digest.v1" && d.viewerSafe && d.publishedViewScoped &&
       ["sourceUrl","rawLocator","rawJson","debugMaterial","credentialMaterial","operatorMaterial","ruleEditor","actionControls"]
         .every(k=>d[k+"Included"]===false),
-    displayed:displayed.map(project),items:items.map(project)};
+    ...(presentation?{presentation}:{displayed:displayed.map(project)}),items:items.map(project)};
 }
 
 function reviewCardValues(e){
@@ -2751,9 +2768,11 @@ export async function observeScope(item,context,browser,observed,{descriptor,req
             fingerprint(expectedLiveDigestRow("resolutionDigest",item,read.lang,read.zone)))};
       }else{
         r.target=base;
-        r.pages=[await clientStatus(main,id==="UI-072"?"live":"events",base,privateValues,assignedViews)];
+        const readClient=(screen,name)=>clientStatus(screen,name,base,privateValues,assignedViews);
+        const visitClient=name=>visit(context.primaryRoleStatePath,"/client/"+name+"#view="+base,screen=>readClient(screen,name));
+        r.pages=[id==="UI-072"?await readClient(main,"live"):await visitClient("events")];
         for(const name of id==="UI-072"?["dashboard","events"]:["dashboard"]){
-          r.pages.push(await visit(context.primaryRoleStatePath,"/client/"+name+"#view="+base,p=>clientStatus(p,name,base,privateValues,assignedViews)));
+          r.pages.push(await visitClient(name));
         }
       }
     }

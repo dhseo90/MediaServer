@@ -2760,7 +2760,7 @@ void AppendClientShellScript(std::ostringstream& out) {
       }
     } else {
       window.clientSummary = {
-        renderDashboard, renderEventPage,
+        renderDashboard, renderEventPage, priority: clientDashboardComparePriority,
         loadPresets: displayText => { clientDashboardPresetConfig = loadClientDashboardPresetConfig(displayText); },
         presets: () => clientDashboardPresetConfig,
         save: saveClientDashboardPresetConfig

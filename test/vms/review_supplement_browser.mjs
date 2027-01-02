@@ -637,6 +637,36 @@ export function denialReadback(bytes,contentType,source) {
   return {contentType,reason,bytes:bytes.length,bodySha256:digest(bytes),privateMaterialFound:false};
 }
 
+
+// 운영 검토와 독립적으로도 같은 시청자 화면과 이동을 검사할 수 있다.
+export async function verifyViewerNavigation(viewer,runtime,seed,input,record,capture) {
+    const base=runtime.httpBase;
+    const viewId = runtime.auth.defaultViewId;
+    assert.equal(viewId,'9001');
+    const api = base+'/client/api/views/'+encodeURIComponent(viewId);
+    const [dashboard,document] = await Promise.all([
+      viewer.waitForResponse(r => r.url() === api+'/dashboard' && r.request().method() === 'GET'),
+      viewer.goto(base+'/client/dashboard#view='+encodeURIComponent(viewId)),
+    ]);
+    assert.equal(document.status(),200);
+    assert.equal(new URL(viewer.url()).pathname,'/client/dashboard');
+    await viewer.getByTestId('client-dashboard-shell').waitFor();
+    // 같은 시각과 종류가 세 건이다. 응답에서 확인한 ID의 실제 행 순서도 결속한다.
+    const index=(await dashboard.json()).events.recent.findIndex(event=>event.eventId===id);
+    assert(index>=0);
+    const card='button[data-client-event]:nth-child('+(index+1)+'):has(time[datetime="'+new Date(input.anchor+1000).toISOString()+'"])';
+    record('viewer-dashboard',await viewerReadback(viewer,dashboard,seed,input,false));
+    await capture(viewer,'viewer-dashboard',card);
+    const href = '/client/events#'+new URLSearchParams({view:viewId,event:id});
+    const [detail] = await Promise.all([
+      viewer.waitForResponse(r => r.url() === api+'/events?limit=20' && r.request().method() === 'GET'),
+      viewer.locator(card).click(),
+    ]);
+    await viewer.waitForURL(base+href);
+    record('viewer-events',await viewerReadback(viewer,detail,seed,input,true));
+    await capture(viewer,'viewer-events','button[data-client-event][aria-current=true]');
+}
+
 async function viewerReadback(page,response,source,input,selected) {
   assert.equal(response.status(),200);
   const bytes = await response.body();
@@ -644,17 +674,22 @@ async function viewerReadback(page,response,source,input,selected) {
   const viewerData = JSON.parse(bytes);
   verifyViewerText(JSON.stringify(viewerData),source);
   const event = verifyViewerEvent(viewerData,input.anchor);
-  const card = page.locator('[data-client-event="desk-both"]');
+  const card = page.locator('button[data-client-event]').nth(viewerData.events.recent.indexOf(event));
   await card.waitFor();
   assert.equal(await card.count(),1);
-  const type = await card.locator('.meta .chip').first().innerText();
-  assert.equal(type,event.eventType);
-  const time = await card.locator('p').innerText();
+  assert.equal(await card.getAttribute('data-client-event'),'');
+  assert(!((await page.locator('main').innerHTML()).includes(id)));
+  const type = await card.locator('strong').innerText();
+  assert.equal(type,'구역 침입');
+  assert.equal(await card.locator('time').getAttribute('datetime'),new Date(event.updateTime).toISOString());
+  const time = await card.locator('time').innerText();
   const expectedTime = await page.evaluate(ms => new Intl.DateTimeFormat('ko-KR',{
     timeZone:'UTC',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit',
   }).format(ms),input.anchor+1000);
   assert.equal(time,expectedTime);
-  const current = await page.locator('[data-client-event][aria-current=true]').evaluateAll(nodes => nodes.map(n => n.dataset.clientEvent));
+  const indexes = await page.locator('button[data-client-event]').evaluateAll(nodes =>
+    nodes.flatMap((n,i)=>n.getAttribute('aria-current')==='true'?[i]:[]));
+  const current = indexes.map(i=>viewerData.events.recent[i].eventId);
   assert.deepEqual(current,selected ? [id] : []);
   const focused = await card.evaluate(node => document.activeElement === node);
   if (selected) assert(focused);
@@ -966,27 +1001,7 @@ export async function observeSupplement(browser,handle,isolate,dir,input,eventPo
     const media = await mediaReadback(admin,input);
     record('admin-media',media);
     const viewer = await role('viewer');
-    const viewId = runtime.auth.defaultViewId;
-    assert.equal(viewId,'9001');
-    const api = base+'/client/api/views/'+encodeURIComponent(viewId);
-    const [dashboard,document] = await Promise.all([
-      viewer.waitForResponse(r => r.url() === api+'/dashboard' && r.request().method() === 'GET'),
-      viewer.goto(base+'/client/dashboard#view='+encodeURIComponent(viewId)),
-    ]);
-    assert.equal(document.status(),200);
-    assert.equal(new URL(viewer.url()).pathname,'/client/dashboard');
-    await viewer.getByTestId('client-dashboard-shell').waitFor();
-    const card = '[data-client-event="desk-both"]';
-    record('viewer-dashboard',await viewerReadback(viewer,dashboard,seed,input,false));
-    await capture(viewer,'viewer-dashboard',card);
-    const href = '/client/events#'+new URLSearchParams({view:viewId,event:id});
-    const [detail] = await Promise.all([
-      viewer.waitForResponse(r => r.url() === api+'/events?limit=20' && r.request().method() === 'GET'),
-      viewer.locator(card+' a[href="'+href+'"]').click(),
-    ]);
-    await viewer.waitForURL(base+href);
-    record('viewer-events',await viewerReadback(viewer,detail,seed,input,true));
-    await capture(viewer,'viewer-events',card+'[aria-current=true]');
+    await verifyViewerNavigation(viewer,runtime,seed,input,record,capture);
     const denied = [];
     for (const route of [reviews,audit,'/ops/events',media.files,...media.assets.map(asset => asset.route)]) {
       const response = await request(viewer,route,403);
