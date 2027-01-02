@@ -86,7 +86,7 @@ try {
     assert(uiSeedEnvironment(1789084800000,{}).MEDIA_SERVER_VERIFY_RECORDING_UI_ANCHOR_UTC_MS==='1789084800000');
   });
   check('UA02 random temporary passwords are distinct with sufficient length',()=>assert(passwords.length===5&&new Set(passwords).size===5&&passwords.every(x=>x.length>=12)));
-  check('B08-H01 temporary passwords avoid product policy pattern rejection',()=>assert(passwords.every(x=>/^A!(?:[a-f0-9]{2}-){15}[a-f0-9]{2}-b7$/.test(x))));
+  check('B08-H01 temporary passwords avoid product policy pattern rejection',()=>assert(passwords.every(x=>/^(?:[A-Z][a-z][0-9][!%~^]){12}$/.test(x))));
   const calls=[];
   const usersFile=path.join(root, 'users.json');
   fs.writeFileSync(usersFile+'.setup-code', 'fixture-code', {mode:0o600});

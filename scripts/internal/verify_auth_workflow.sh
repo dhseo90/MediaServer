@@ -1630,7 +1630,7 @@ login_admin() {
 verify_password_change_lifecycle() {
   local temporary_change_code original_reuse_code history_rotation_code final_restore_code
   expect_cookie_page_contains "password change auth shell selectors" "${VIEWER_COOKIE}" "${BASE}/password/change" \
-    'class="auth-shell auth-responsive-shell"' 'data-testid="auth-password-change-form"' 'id="themeToggleBtn"' 'name="currentPassword"' 'name="password"' 'name="confirm"' 'data-testid="auth-password-policy"' '<span>3종류 이상</span> 8' '<span>2종류</span> 10' '바이트 이상'
+    'class="auth-shell auth-responsive-shell"' 'data-testid="auth-password-change-form"' 'id="themeToggleBtn"' 'name="currentPassword"' 'name="password"' 'name="confirm"' 'data-testid="auth-password-policy"' '<span>3종류 이상을 섞으면</span> 8' '<span>2종류를 섞으면</span> 10' '바이트 이상'
   auth_ui_smoke "password-change" "/password/change" "form.auth-form" "${VIEWER_COOKIE}" 'name="currentPassword"'
   temporary_change_code="$(http_code -b "${VIEWER_COOKIE}" -c "${VIEWER_COOKIE}" \
     -X POST \
@@ -1689,7 +1689,7 @@ run_bootstrap() {
   setup_html="$(curl -fsS "${BASE}/setup")"
   case "${setup_html}" in *'name="username"'*'admin'*) setup_ui_policy=1 ;; esac
   expect_page_contains "setup auth shell selectors" "${BASE}/setup" \
-    'class="auth-shell auth-responsive-shell"' 'data-testid="auth-setup-form"' 'id="themeToggleBtn"' 'name="username"' 'name="password"' 'name="confirm"' 'data-testid="auth-password-policy"' '<span>3종류 이상</span> 8' '<span>2종류</span> 10' '바이트 이상'
+    'class="auth-shell auth-responsive-shell"' 'data-testid="auth-setup-form"' 'id="themeToggleBtn"' 'name="username"' 'name="password"' 'name="confirm"' 'data-testid="auth-password-policy"' '<span>3종류 이상을 섞으면</span> 8' '<span>2종류를 섞으면</span> 10' '바이트 이상'
   auth_ui_smoke "setup" "/setup" "form.auth-form" "" 'name="confirm"'
   stop_server
   node - "${USERS_FILE}" <<'NODE'
@@ -1915,7 +1915,7 @@ run_users() {
     *) fail "invite setup HTTP response missing required form: ${invite_setup_html}" ;;
   esac
   expect_page_contains "invite setup auth shell selectors" "${BASE}/invite/setup?token=${invite_token}" \
-    'class="auth-shell auth-responsive-shell"' 'data-testid="auth-invite-setup-form"' 'id="themeToggleBtn"' 'name="token"' 'name="password"' 'name="confirm"' 'data-testid="auth-password-policy"' '<span>3종류 이상</span> 8' '<span>2종류</span> 10' '바이트 이상'
+    'class="auth-shell auth-responsive-shell"' 'data-testid="auth-invite-setup-form"' 'id="themeToggleBtn"' 'name="token"' 'name="password"' 'name="confirm"' 'data-testid="auth-password-policy"' '<span>3종류 이상을 섞으면</span> 8' '<span>2종류를 섞으면</span> 10' '바이트 이상'
   auth_ui_smoke "invite-setup" "/invite/setup?token=${invite_token}" "form.auth-form" "" 'name="token"'
   invite_setup="$(http_code -X POST --data-urlencode "token=${invite_token}" \
     --data-urlencode "password=${TEST_PASSWORD}" --data-urlencode "confirm=${TEST_PASSWORD}" "${BASE}/invite/setup")"

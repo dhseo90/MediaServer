@@ -208,14 +208,14 @@ static std::string PasswordPolicyHintHtml(const AuthFormHints& hints) {
     out << R"(<div class="auth-helper-panel auth-policy-hint" data-testid="auth-password-policy"><ul>)";
     const auto line = [&](const char* label, int minimum) {
         out << "<li><span>" << label << "</span> " << std::max(minimum, hints.minimum)
-            << " <span>바이트 이상</span></li>";
+            << "<span>바이트 이상</span></li>";
     };
     if (policy == "custom") {
         line("최소 길이", 8);
     } else {
         out << "<li>영문 대문자·소문자·숫자·특수문자를 조합하세요.</li>";
-        line("3종류 이상", policy == "strict" ? 12 : 8);
-        if (policy != "strict") line("2종류", 10);
+        line("3종류 이상을 섞으면", policy == "strict" ? 12 : 8);
+        if (policy != "strict") line("2종류를 섞으면", 10);
     }
     out << "<li>계정명, 반복 문자, 연속 숫자, 키보드 배열과 흔한 비밀번호는 피하세요.</li>";
     if (hints.history) out << "<li>이전 비밀번호를 다시 쓸 수 없습니다.</li>";

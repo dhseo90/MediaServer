@@ -35,7 +35,10 @@ export async function checkVlm(browser,handle,isolate){
     await select('PrivacyMode','cloud-allowed');
     await select('CloudOptIn','acknowledged');
     await p.click('[data-vlm-option-id=cloud-gemini-2-5-flash]');
-    assert.match(await p.locator('[data-vlm-option-row=cloud-gemini-2-5-flash]').innerText(),/0 GB.*0 GB.*네트워크/);
+    assert.match(await p.locator('[data-vlm-option-row=cloud-gemini-2-5-flash]').innerText(),/이 장비의 .*사용하지 않습니다.*네트워크/);
+    const estimate=await p.locator('[data-vlm-option-row=local-qwen3-vl-8b]').innerText();
+    assert.match(estimate,/보통 [0-9.]+초, 느리면 [0-9.]+초/);
+    assert(!/P50|P95/.test(estimate));
     console.log('example',example,'save blocked',await save.isDisabled(),'activation blocked',await enable.isDisabled());
     assert(await save.isDisabled());
     assert(example&&await enable.isDisabled());

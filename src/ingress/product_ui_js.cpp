@@ -214,9 +214,9 @@ std::string ProductAuthUiScript() {
         '요청을 제출하지 못했습니다. 입력을 확인하고 다시 시도하세요.': 'The request could not be submitted. Check your entries and try again.',
         '승인 대기 중입니다. 승인 전에는 로그인/채널 접근이 열리지 않습니다. 관리자가 승인하면 초대 링크로 비밀번호를 설정하세요.': 'Your request is pending approval. You cannot sign in or view channels until approval. Use the invitation link you receive to set your password.',
         '모르면 비워 두세요.': 'Leave this blank if you do not know it.',
-        '최소 길이': 'Minimum length', '바이트 이상': 'bytes or more',
+        '최소 길이': 'Minimum length', '바이트 이상': ' bytes or more',
         '영문 대문자·소문자·숫자·특수문자를 조합하세요.': 'Combine uppercase and lowercase letters, numbers and symbols.',
-        '3종류 이상': 'Three or more types', '2종류': 'Two types',
+        '3종류 이상을 섞으면': 'With three or more types, use', '2종류를 섞으면': 'With two types, use',
         '계정명, 반복 문자, 연속 숫자, 키보드 배열과 흔한 비밀번호는 피하세요.': 'Avoid your account name, repetitions, number sequences, keyboard patterns and common passwords.',
         '이전 비밀번호를 다시 쓸 수 없습니다.': 'Do not reuse a previous password.'
       }));

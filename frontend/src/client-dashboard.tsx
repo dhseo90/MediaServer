@@ -235,7 +235,7 @@ function Workspace({settings,page}:{settings:Settings;page:Page}){
   const bar=document.getElementById('console-toolbar-host')!;
   return <div className="viewer-page" data-i18n-skip="" data-selected={!!selected&&!!data}>
     {createPortal(<div data-i18n-skip="" className="viewer-top"><h2>{dashboard?t('대시보드','Dashboard'):t('이벤트','Events')}</h2>
-      <span>{items.length}</span>
+      {dashboard&&<span>{items.length}</span>}
       {dashboard&&hasEvents&&<a href="/client/events">{t('이벤트','Events')}</a>}
       {!dashboard&&<a href="/client/dashboard">{t('대시보드','Dashboard')}</a>}
       <button id="refresh" onClick={()=>{if(discard()){setDirty(false);copied('');refresh(v=>v+1);}}}>{t('새로고침','Refresh')}</button>

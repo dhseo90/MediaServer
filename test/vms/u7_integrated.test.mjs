@@ -326,7 +326,7 @@ print(json.dumps({k:v for k,v in os.environ.items() if k in allowed}))`],
     },closeLog:()=>{}};
   const spawnOwnedServer=load(section(stage,'function spawnOwnedServer(','export function secretStrippedProcessEnv('),'spawnOwnedServer',scope);
   const cleanupState=load(section(stage,'async function cleanupState(','const shutdownStages')+
-    section(stage,'function isAllowedTemporaryRoot(','function generatePassword('),'cleanupState',scope);
+    section(stage,'function isAllowedTemporaryRoot(','function writeSecureJson('),'cleanupState',scope);
   const start=load(section(stage,'export async function startSelfContainedUiEnvironment(','export async function stopSelfContainedUiEnvironment(')
     +section(stage,'function createState(','export function clientLiveLayoutPreferenceStoragePath('),'startSelfContainedUiEnvironment',
     {...scope,cleanupState,fs:{...fs,mkdtempSync(prefix){const result=fs.mkdtempSync(prefix);

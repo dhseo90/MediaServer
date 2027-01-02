@@ -1,6 +1,6 @@
 /* 파일 용도: 시청자 목록, 선택한 항목과 비교 도구를 같은 작업 공간에 배치한다. */
 body.client-shell #vms-main-content.viewer-workspace {
-  display:block;min-width:0;max-width:100%;padding:0;margin:0;background:var(--vms-bg);overflow:auto;
+  display:block;min-width:0;width:100%;max-width:100%;padding:0;margin:0;background:var(--vms-bg);overflow:auto;
   .viewer-page {font-size:.875rem;line-height:1.5;overflow-wrap:anywhere}
   :is(h2,h3,p,ul){margin:0}
   h2 {font-size:1rem;font-weight:650}
@@ -21,7 +21,7 @@ body.client-shell #vms-main-content.viewer-workspace {
   .viewer-content {display:grid;grid-template-columns:minmax(0,1fr)}
   .viewer-page[data-selected=true] .viewer-content {grid-template-columns:minmax(0,1fr) minmax(390px,40%)}
   #views,#detail {min-width:0;display:block;padding:0;max-height:none;overflow:visible}
-  #views>p,#detail>[role=alert]{padding:16px}
+  #views>p,#views .viewer-history>p,#detail>[role=alert]{padding:16px}
   #detail:not(:empty) {border-left:1px solid var(--vms-border)}
   .viewer-detail {padding:16px}
   .viewer-actions h2 {margin-right:auto}
@@ -57,7 +57,7 @@ body.client-shell #vms-main-content.viewer-workspace {
     .viewer-page[data-selected=true] #detail {order:-1;border:0;border-bottom:1px solid var(--vms-border)}
   }
   @media(max-width:680px){
-    .viewer-tools,.viewer-detail,.camera-row,.event-row,.viewer-compare {padding:10px}
+    .viewer-tools,.viewer-detail,.camera-row,.event-row,.viewer-compare,#views>p,#views .viewer-history>p,#detail>[role=alert] {padding:10px}
     .camera-row,.event-row {grid-template-columns:1fr auto;gap:5px 10px}
     .camera-row>span:nth-child(2),.event-row>:nth-child(even) {text-align:right}
     .viewer-tools {gap:5px}

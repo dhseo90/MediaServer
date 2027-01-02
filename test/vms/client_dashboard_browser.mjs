@@ -1,7 +1,8 @@
 // 파일 용도: 허용 뷰 응답, 저장 이벤트, 접근 요청과 관리자 미리보기를 실제 브라우저에서 대조한다.
 import {openLiveStatusPanel} from '../../scripts/internal/v460_client_live_digest_oracle.mjs';
 import assert from 'node:assert/strict';
-import {createHash,randomBytes} from 'node:crypto';
+import {createHash} from 'node:crypto';
+import {generateTestPassword} from '../../scripts/internal/test_password.mjs';
 import {fixtureViewerScopes} from '../../scripts/internal/feature_observations.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -455,7 +456,7 @@ export async function recordViewerPanel(page,response,f,writes){
 // 다른 한 뷰에만 범위를 가진 별도 로그인으로 첫 계정의 사건이 넘어오지 않는지 확인한다.
 async function isolatedViewer(browser,runtime,admin,isolate,f){
   const base=runtime.httpBase,name='dashboard-peer',users='/ops/api/users';
-  const password='Vw7!'+randomBytes(20).toString('hex');
+  const password=generateTestPassword(name);
   const fields={username:name,role:'viewer',displayName:'Dashboard peer',viewId:f.second,
     scopes:fixtureViewerScopes(f.second),enabled:true,mustChangePassword:false};
   const getUser=async()=>(await get(admin,base,users)).users.find(u=>u.username===name);

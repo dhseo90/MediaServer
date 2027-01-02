@@ -62,15 +62,17 @@ function showModels({selected,payload}:Snapshot){
     const estimate=model.impact?.resourceEstimate;
     const memory=estimate?.memory?.localWorkingSetGb,disk=estimate?.disk?.modelArtifactGb;
     const low=estimate?.latency?.p50Seconds,high=estimate?.latency?.p95Seconds;
-    const values=[memory!=null?t('메모리 ','Memory ')+memory+' GB':'',disk!=null?t('저장 공간 ','Disk ')+disk+' GB':'',
-      low!=null&&high!=null?'P50 '+low+' s / P95 '+high+' s':
-      estimate?.latency?.label==='provider/API/network dependent'?
-        t('시간은 제공자와 네트워크에 따라 달라집니다.','Time depends on the provider and network.'):''].filter(Boolean);
+    const values=external(model)&&memory===0&&disk===0?
+      [t('이 장비의 메모리와 저장 공간을 사용하지 않습니다.','Uses no local model memory or storage.')]:
+      [memory!=null?t('메모리 ','Memory ')+memory+' GB':'',disk!=null?t('저장 공간 ','Disk ')+disk+' GB':''].filter(Boolean);
+    if(low!=null&&high!=null)values.push(t('보통 '+low+'초, 느리면 '+high+'초','Usually '+low+' s, slower responses '+high+' s'));
+    if(estimate?.latency?.label==='provider/API/network dependent')
+      values.push(t('시간은 제공자와 네트워크에 따라 달라집니다.','Time depends on the provider and network.'));
     row.cells[1].querySelector('strong')!.textContent=model.model;
     row.cells[1].querySelector('br')?.remove();
     row.cells[1].querySelector('span')?.remove();
     row.cells[2].textContent=external(model)?t('클라우드','Cloud'):t('이 장비','Local');
-    row.cells[3].textContent=values.length?t('추정 ','Estimated ')+values.join(' · '):t('추정값 없음','No estimate');
+    row.cells[3].textContent=values.length?(external(model)?'':t('추정 ','Estimated '))+values.join(' · '):t('추정값 없음','No estimate');
     row.cells[4].textContent=button.disabled?(external(model)?t('외부 전송 동의 필요','Transfer consent required'):t('장비 조건 확인','Check device requirements')):'';
   }
   for(const item of payload.disabledOptions??[])reason(item.model||t('로컬 모델','Local model'),choiceText(item.disabledReason));

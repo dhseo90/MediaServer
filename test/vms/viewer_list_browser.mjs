@@ -18,18 +18,29 @@ export async function checkViewer(browser,handle,isolate){
     const names=['중앙 현관','지하 주차장','서문 보행로','물류 출입구'];
     let count=4,mode='many';
     const views=()=>Array.from({length:count},(_,i)=>({...source,viewId:'cam-'+i,displayName:names[i]||'동쪽 통로 '+(i+1)}));
+    const geometry=async()=>{
+      const layout=await p.evaluate(()=>{
+        const main=document.querySelector('#vms-main-content').getBoundingClientRect();
+        const node=document.querySelector('#views .viewer-history>p,#views .camera-row,#views .event-row');
+        const style=node&&getComputedStyle(node);
+        return [main.left,innerWidth-main.right,style?.paddingLeft,style?.paddingRight];
+      });
+      check('symmetric '+p.viewportSize().width+' '+layout.join('/'),
+        Math.abs(layout[0])<1&&Math.abs(layout[1])<1&&layout[2]===(p.viewportSize().width<=680?'10px':'16px')&&layout[3]===layout[2]);
+    };
     const actual=async()=>{
       console.log('native',source.displayName,response.health?.status,response.events?.recent?.length);
       await p.goto(base+'/client/dashboard');
       await p.locator('.camera-row .viewer-condition').first().waitFor();
       await p.waitForLoadState('networkidle');
-      await frames(p,'native-list');
+      await frames(p,'native-list',geometry);
       await p.locator('.camera-row button.view').first().click();
       await p.locator('#detail .viewer-condition').waitFor();
       await frames(p,'native-detail');
       await p.goto(base+'/client/events');
       await p.waitForLoadState('networkidle');
-      await frames(p,'native-events');
+      await frames(p,'native-events',geometry);
+      check('no camera total on events',await p.locator('.viewer-top>span').count()===0);
       if(await p.locator('.event-row').count()){
         await p.locator('.event-row').first().click();
         await p.locator('[data-event-detail]').waitFor();
@@ -64,6 +75,21 @@ export async function checkViewer(browser,handle,isolate){
       assert(!/hidden-event-|cam-\d|private-marker|<img\b|<video\b/.test(content),'material in client content');
       assert(!forbidden.test(await p.locator('body').innerText()));
     };
+    let release;
+    const pending=new Promise(done=>{release=done;});
+    await p.route(base+root,async route=>{await pending;await route.fulfill({status:503,json:{error:'private-marker'}});},{times:1});
+    await p.goto(base+'/client/events');
+    const messageGeometry=async selector=>{
+      const hint=p.locator(selector).first();
+      await hint.waitFor();
+      for(const width of [320,390,760,1180,1440]){
+        await p.setViewportSize({width,height:width<500?844:900});
+        const gap=width<=680?'10px':'16px';
+        assert.deepEqual(await hint.evaluate(node=>[getComputedStyle(node).paddingLeft,getComputedStyle(node).paddingRight]),[gap,gap]);
+      }
+    };
+    try{await messageGeometry('#views>p[role=status]');}finally{release();}
+    await messageGeometry('#detail>[role=alert]');
     await go('dashboard#view=cam-0');
     check('healthy',!/점검 중|Maintenance is in/.test(await p.locator('main').innerText()));
     mode='mixed-empty';

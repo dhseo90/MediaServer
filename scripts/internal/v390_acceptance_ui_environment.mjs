@@ -3,6 +3,7 @@ import {sdkChildEnvironment} from "./official_sdk_child.mjs";
 import {stopServer} from "./verify_v410_recording_ui_contract.mjs";
 import { isolatedChromeArgs } from "./official_test_browser.mjs";
 import { assertLocalIceEnvironment } from "./verify_local_ice_guard.mjs";
+import { generateTestPassword } from "./test_password.mjs";
 // 파일 용도: v3.9.0 acceptance가 throwaway UI server/auth/browser/storage-state/cleanup을 자체 소유하게 한다.
 
 import fs from "node:fs";
@@ -187,7 +188,7 @@ export async function stopSelfContainedUiEnvironment(handle) {
   return handle.cleanup();
 }
 
-export function resolveAcceptanceRoleSecrets(generator = generatePassword) {
+export function resolveAcceptanceRoleSecrets(generator = generateTestPassword) {
   assert(typeof generator === "function", "acceptance role secret generator is required");
   const generated = Object.fromEntries(roles.map(role => [role, generator(usernames[role])]));
   for (const role of roles) {
@@ -592,7 +593,7 @@ async function bootstrapAuthAndStorageStates(state, performLocalSetup) {
   const secrets = resolveAcceptanceRoleSecrets();
   state.secretValues = [...Object.values(secrets)];
   state.roleSecretsGenerated = true;
-  const fixturePassword = generatePassword();
+  const fixturePassword = generateTestPassword();
   state.secretValues.push(fixturePassword);
   state.roleSecretsJson = JSON.stringify({ roles: secrets, refs: { fixturePassword } });
 
@@ -1320,31 +1321,6 @@ function listFiles(root) {
     else if (entry.isFile()) files.push(entryPath);
   }
   return files;
-}
-
-function generatePassword(username = "") {
-  for (let attempt = 0; attempt < 64; attempt += 1) {
-    const candidate = `V390-${randomBytes(24).toString("base64url")}-aA9!`;
-    const lower = candidate.toLowerCase();
-    if (username && lower.includes(username.toLowerCase())) continue;
-    if (/(.)\1\1/.test(candidate)) continue;
-    if (containsSequentialDigits(candidate)) continue;
-    if (["qwertyuiop", "poiuytrewq", "asdfghjkl", "lkjhgfdsa", "zxcvbnm", "mnbvcxz"]
-      .some(row => [...Array(row.length - 3).keys()].some(index => lower.includes(row.slice(index, index + 4))))) continue;
-    return candidate;
-  }
-  throw new Error("failed to generate a password satisfying the runtime policy");
-}
-
-function containsSequentialDigits(value) {
-  for (let index = 0; index + 3 < value.length; index += 1) {
-    const chunk = value.slice(index, index + 4);
-    if (!/^\d{4}$/.test(chunk)) continue;
-    const digits = [...chunk].map(Number);
-    if (digits.every((digit, offset) => offset === 0 || digit === digits[0] + offset)) return true;
-    if (digits.every((digit, offset) => offset === 0 || digit === digits[0] - offset)) return true;
-  }
-  return false;
 }
 
 function writeSecureJson(filePath, payload) {

@@ -129,7 +129,7 @@ export function verifyReviewLedger(ledger) {
 }
 
 // 같은 갱신의 전송 순서, 제품의 공개 렌더 완료 상태, 실제 두 표를 원장과 대조한다.
-export function verifyReviewPage(page,ledgerIds) {
+export function verifyReviewPage(page,ledgerRows) {
   const {offset,route,dom,exchanges,puts} = page;
   assert(Number.isSafeInteger(offset) && offset>=0 && offset%pageLimit===0);
   assert.equal(route,eventPage);
@@ -145,32 +145,36 @@ export function verifyReviewPage(page,ledgerIds) {
     const url = new URL(response.route,'http://localhost');
     assert.equal(url.origin,'http://localhost');
     assert.equal(url.pathname,index===0?eventStatus:reviews);
-    assert.deepEqual([...url.searchParams],[['limit',String(pageLimit)],['offset',String(offset)]]);
+    const expectedParams=[['limit',String(pageLimit)],['offset',String(offset)]];
+    if(index===0)expectedParams.push(['order','newest']);
+    assert.deepEqual([...url.searchParams],expectedParams);
     fields(response,{method:'GET',status:200,terminal:'finished'});
     return JSON.parse(originalBytes(response));
   });
   assert(!status.error && !status.records.error && !inbox.error);
   const {records} = status;
   const ids = records.records.map(item=>item.eventId);
+  // 목록은 역순이고 검토는 원장 순이다. 페이지 경계가 달라도 두 원본을 각각 대조한다.
+  if(!ledgerRows)assert(offset===0&&!records.hasMore,'multi-page review requires the ledger');
+  const ordered=ledgerRows??[...records.records].reverse();
+  const expectedReviews=ordered.slice(offset,offset+pageLimit);
+  assert.deepEqual(records.records,[...ordered].reverse().slice(offset,offset+pageLimit));
   const reviewIds = inbox.records.map((item,index)=>{
     assert.equal(item.event.eventId,item.review.eventId);
-    assert.deepEqual(item.event,records.records[index]);
+    assert.deepEqual(item.event,expectedReviews[index]);
     return item.event.eventId;
   });
   assert(ids.length<=pageLimit && ids.every(id=>typeof id==='string' && id.length>0) && new Set(ids).size===ids.length);
-  assert.deepEqual(reviewIds,ids);
+  assert.deepEqual(reviewIds,expectedReviews.map(item=>item.eventId));
   fields(records,{offset,limit:pageLimit,hasMore:dom.more,nextOffset:dom.more?offset+pageLimit:offset});
-  if (ledgerIds) {
-    assert.deepEqual(ids,ledgerIds.slice(offset,offset+pageLimit),'EventRecord page differs from ledger order');
-    assert.equal(records.hasMore,offset+pageLimit<ledgerIds.length);
-  }
+  assert.equal(records.hasMore,offset+pageLimit<ordered.length);
   const correctionIds = inbox.operatorFeatureCorrection.items.map(item=>item.eventId);
-  assert.deepEqual(correctionIds,ids.slice(0,correctionLimit));
+  assert.deepEqual(correctionIds,reviewIds.slice(0,correctionLimit));
   assert(typeof dom.documentId==='string' && dom.documentId.length>0 &&
     Number.isSafeInteger(dom.generation) && dom.generation>0);
   fields(dom,{state:'ready',offset,reviewError:false,eventIds:ids,reviewIds,recordDomIds:ids,reviewDomIds:reviewIds,
     correctionIds,nextDisabled:!records.hasMore,nextOffset:records.nextOffset});
-  return {records,inbox,ids,correctionIds};
+  return {records,inbox,ids,reviewIds,correctionIds};
 }
 
 function installEventPageObservation() {
@@ -200,7 +204,7 @@ function eventPageSnapshot() {
     nextDisabled:next?.disabled,nextOffset:next?.hasAttribute('data-next-offset')?Number(next.getAttribute('data-next-offset')):null};
 }
 
-export async function collectEventPage(page,base,action,offset,trigger,observations) {
+export async function collectEventPage(page,base,action,offset,trigger,observations,ledgerRows) {
   const previous = await page.evaluate(()=>window.reviewPageObservation ?? null);
   const attempt = {action,offset,exchanges:[],puts:[]};
   if (observations) observations.push(attempt);
@@ -259,7 +263,7 @@ export async function collectEventPage(page,base,action,offset,trigger,observati
     await ready.dispose();
     attempt.route = new URL(page.url()).pathname;
     attempt.dom = await page.evaluate(eventPageSnapshot);
-    const data = verifyReviewPage(attempt);
+    const data = verifyReviewPage(attempt,ledgerRows);
     assert.equal(attempt.dom.generation,action==='enter'?1:previous.generation+1);
     return {attempt,result,...data};
   } catch (error) {
@@ -318,18 +322,17 @@ const formValues = Object.fromEntries(Object.entries(postReview).map(([key,value
 const correctionCardTokens = [correction.correctedFeatureLabel,'feature correction set','aliases 2',
   correction.featureAliases.join(', '),'reanalysis request yes',correction.reanalysisReason];
 
-async function selectReviewPage(page,base,eventId,ledgerIds,observations) {
-  let current = await collectEventPage(page,base,'enter',0,()=>open(page,base,eventPage,{timeout:pageTimeout}),observations);
+async function selectReviewPage(page,base,eventId,ledgerRows,observations) {
+  let current = await collectEventPage(page,base,'enter',0,()=>open(page,base,eventPage,{timeout:pageTimeout}),observations,ledgerRows);
   for (;;) {
-    verifyReviewPage(current.attempt,ledgerIds);
-    if (current.ids.includes(eventId)) {
+    if (current.reviewIds.includes(eventId)) {
       await row(page,eventId).waitFor();
       assert.equal(await row(page,eventId).count(),1);
       return current;
     }
     assert(current.records.hasMore,'owned EventRecord absent from the reachable event pages');
     current = await collectEventPage(page,base,'next',current.records.nextOffset,
-      ()=>page.locator('#eventRecordsNext').click({timeout:pageTimeout}),observations);
+      ()=>page.locator('#eventRecordsNext').click({timeout:pageTimeout}),observations,ledgerRows);
   }
 }
 
@@ -383,7 +386,7 @@ export function verifyReviewJourney(review,ledgerRows,target) {
     for (const [index,page] of pages.entries()) {
       fields(page,{action:index===0?'enter':'next',offset:index*pageLimit});
       fields(page.dom,{documentId,generation:index+1});
-      verifyReviewPage(page,ledgerIds);
+      verifyReviewPage(page,ledgerRows);
     }
     return pages.at(-1);
   };
@@ -394,13 +397,13 @@ export function verifyReviewJourney(review,ledgerRows,target) {
   fields(automatic.dom,{documentId:entered.dom.documentId,generation:entered.dom.generation+1});
   assert(automatic.dom.summaryAtLoading.includes(eventId+' review 저장됨'), 'save success did not precede automatic refresh');
   fields(automatic.puts[0],{route:reviewRoute(eventId),method:'PUT',status:200,terminal:'finished'});
-  const initial = verifyReviewPage(entered,ledgerIds);
+  const initial = verifyReviewPage(entered,ledgerRows);
   const previous = one(initial.inbox.records,item=>item.event.eventId===eventId);
   assert.deepEqual(previous.event,stored);
   assert.equal(previous.review.reanalysisRequested,false);
   assert.deepEqual(review.input,formValues);
   for (const [page,visual] of [[automatic,review.automaticForm],[reopened,review.reentryForm]]) {
-    const data = verifyReviewPage(page,ledgerIds);
+    const data = verifyReviewPage(page,ledgerRows);
     const actual = one(data.inbox.records,item=>item.event.eventId===eventId);
     assert.deepEqual(actual.event,stored);
     verifyPostReviewState(actual.review,eventId);
@@ -559,6 +562,9 @@ async function draft(page,base,model) {
   assert.equal(response.status(),200);
   assert.equal(page.url(),base+href);
   await page.getByTestId('ops-rules-page').waitFor();
+  const technical=page.locator('#rule-drafts[open] [data-open-draft="approval"] > details');
+  assert.equal(await technical.count(),1);
+  if(!await technical.evaluate(node=>node.open))await technical.locator(':scope > summary').click();
   const after = await visible(page.locator('#opsApprovalGatedRuleDraftRows [data-approval-state="approval-required"]'),
     id,'validation summary required','manual approval required','noAutoSave true','noAutoApply true','fullReplayEngineExecuted false');
   return {item,blocked,blockedText,before,href,status:response.status(),after};
@@ -1095,18 +1101,18 @@ export async function observeSupplement(browser,handle,isolate,dir,input,eventPo
       };
       try {
         const ledgerRows = verifyReviewLedger(ledger);
-        const entered = await selectReviewPage(operator,base,eventId,ledger.orderedIds,witness.entry);
+        const entered = await selectReviewPage(operator,base,eventId,ledgerRows,witness.entry);
         const beforeWrite = writes.length;
         witness.protectedBefore = await protectedState();
         witness.viewerBefore = await readHttp(viewer,viewerEvents);
         await fillReview(operator,eventId,postReview);
         witness.input = await readReviewForm(operator,eventId);
         const auto = await collectEventPage(operator,base,'automatic',entered.attempt.offset,
-          ()=>save(operator,eventId,postReview,evidence=>{witness.mutation=evidence;}),witness.refresh);
+          ()=>save(operator,eventId,postReview,evidence=>{witness.mutation=evidence;}),witness.refresh,ledgerRows);
         witness.mutation = auto.result;
         witness.automatic = auto.attempt;
         witness.automaticForm = await reviewForm(operator,eventId,auto.correctionIds);
-        const fresh = await selectReviewPage(operator,base,eventId,ledger.orderedIds,witness.reentry);
+        const fresh = await selectReviewPage(operator,base,eventId,ledgerRows,witness.reentry);
         witness.reentryForm = await reviewForm(operator,eventId,fresh.correctionIds);
         witness.independent = await readHttp(operator,filteredReviewRoute(eventId));
         witness.readbackSha256 = witness.independent.sha256;

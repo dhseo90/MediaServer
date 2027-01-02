@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import {generateTestPassword as trialSecret} from '../../scripts/internal/test_password.mjs';
 import {once} from 'node:events';
 import {execFileSync} from 'node:child_process';
 
@@ -815,15 +816,6 @@ async function writing(tab,id,label){
     await tab.reload();await tab.click('#opsAddProfileBtn');await tab.snap('룰 쓰기 재조회','#opsProfileRows');
   });
 }
-// 가입 정책의 동일 문자 반복, 연속 숫자와 자판 문자열을 피한다. 암호는 저장하지 않는다.
-function trialSecret(){
-  const groups=['ACDEFGHJLMNPQRTUVWXYZ','abcdefghjkmnpqrstuvwxyz','23456789','!?@%'];
-  return Array.from({length:32},(_,i)=>{
-    const g=groups[i%groups.length];
-    return g[crypto.randomInt(g.length)];
-  }).join('');
-}
-
 // 비활성화가 확정되면 편집 패널이 닫힌다. 목록의 완료 안내와 같은 채널의 원문을 남긴다.
 async function confirmDisable(ctx,id,button,expected={sources:true,views:true}){
   const start=ctx.log.requests.length;
@@ -7213,7 +7205,7 @@ async function extraVisits(a,ctx,roleTab,creds,bootstrap,env){
         if(i===1){
           assert(loginForm);
           await fill('[name=username]',creds.viewer.username);
-          await fill('[name=password]','Wrong#'+crypto.randomUUID());
+          await fill('[name=password]',trialSecret(creds.viewer.username));
           const submit='form[action="/login"] button[type=submit], [data-testid="auth-login-form"] button[type=submit]';
           const rejected=await tab.response(()=>click(submit),/^\/login$/,'POST');
           item.rejected=rejected.status();await snap('인증 실패 후');

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 파일 용도: 증거 패키지 HTTP의 역할·scope·비활성·입력 경계를 소유 fixture에서 검사한다.
 import {sdkChildEnvironment} from './official_sdk_child.mjs';
+import {generateTestPassword} from './test_password.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -48,7 +49,7 @@ async function verifyEvidenceHttp({cookies,integratorCookie,call,check}){
 }
 
 async function integratorSession(cookies,call){
-  const password='Aa1!'+crypto.randomBytes(24).toString('base64url');
+  const password=generateTestPassword('v440-integrator');
   const created=await call('/ops/api/users',{method:'POST',headers:{Cookie:cookies[0],'Content-Type':'application/json'},
     body:JSON.stringify({username:'v440-integrator',displayName:'isolated fixture',role:'integrator',
       scopes:['event:read:1','metadata:read:1'],password,enabled:true,mustChangePassword:false})});

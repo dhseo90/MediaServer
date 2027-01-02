@@ -1,6 +1,6 @@
 // 파일 용도: 실제 관리자 세션에서 계정의 역할·카메라·직접 입력 보호와 네 보기의 경계를 확인한다.
 import assert from 'node:assert/strict';
-import {randomUUID} from 'node:crypto';
+import {generateTestPassword} from '../../scripts/internal/test_password.mjs';
 import {roleContext} from './live_browser.mjs';
 import {readAccountRow} from '../../scripts/internal/v390_ui_case_runtime.mjs';
 import {compactCells} from './management_display_browser.mjs';
@@ -275,7 +275,7 @@ export async function checkUserWorkspace(browser,{runtime},isolate){
     assert.equal((await record()).mustChangePassword,false);
     await pick(account).click();
     await page.locator('[data-user-reset-password="'+account+'"]').click();
-    const nextPassword=randomUUID()+'Aa1!';
+    const nextPassword=generateTestPassword(account);
     await page.locator('#user-reset-password').fill(nextPassword);
     await page.locator('#user-reset-password-confirm').fill(nextPassword);
     const stale=await context.newPage();

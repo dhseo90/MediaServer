@@ -175,7 +175,7 @@ export async function checkLocalSetup({context, httpBase:base, setupCode, userna
     assert(await panel.isVisible());
     const policy = await panel.innerText();
     publicAuth(policy);
-    assert.match(policy,/3종류.*8.*2종류.*10/s);
+    assert.match(policy,/3종류 이상을 섞으면 8바이트 이상.*2종류를 섞으면 10바이트 이상/s);
     assert(await panel.locator('li').count()>=2);
     const weak = 'lowercaseonly';
     const refusal = await submit(page, base, setup, {setupCode,password:weak,confirm:weak}, 400);

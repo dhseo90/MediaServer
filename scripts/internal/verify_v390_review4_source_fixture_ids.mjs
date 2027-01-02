@@ -3,6 +3,7 @@
 
 import fs from "node:fs";
 import crypto from "node:crypto";
+import { generateTestPassword } from "./test_password.mjs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -52,16 +53,13 @@ let httpBase = "";
 let server = null;
 let adminCookie = "";
 let operatorCookie = "";
-const authPasswords = {
-  admin: generatedPassword(),
-  operator: generatedPassword(),
-  viewer: generatedPassword(),
-};
 const authUsernames = {
   admin: "admin",
   operator: "review4_operator",
   viewer: "review4_viewer",
 };
+const authPasswords = Object.fromEntries(Object.entries(authUsernames).map(([role, username]) =>
+  [role, generateTestPassword(username)]));
 let primaryError = null;
 let cleanupError = null;
 
@@ -537,11 +535,6 @@ function cookieFromResponse(response) {
   const pair = String(response.headers.get("set-cookie") || "").split(";", 1)[0];
   assert(/^[^=]+=.+/.test(pair), "auth login session cookie missing");
   return pair;
-}
-
-function generatedPassword() {
-  const random = crypto.randomBytes(24).toString("base64url");
-  return `V390!aA7-${random}`;
 }
 
 async function waitForServer() {

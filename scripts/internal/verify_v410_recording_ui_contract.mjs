@@ -9,6 +9,7 @@ import dgram from "node:dgram";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
+import {generateTestPassword} from './test_password.mjs';
 import { spawn, execFile, execFileSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {startRecordingUiRangeProxy,finishRecordingUiProxy} from './recording_ui_range_proxy.mjs';
@@ -655,9 +656,7 @@ export function createUiSeekFixture(root) {
 }
 
 export function createUiAuthPasswords() {
-  // 제품 정책의 반복 문자·연속 숫자·키보드 4자 패턴을 구조적으로 피한다.
-  // 구분자 사이 2자리만 배치하고, 각 값의 비밀 엔트로피 128비트는 난수에서 얻는다.
-  const values = Array.from({length: 5}, () => `A!${crypto.randomBytes(16).toString('hex').match(/../g).join('-')}-b7`);
+  const values = Array.from({length: 5}, () => generateTestPassword());
   assert(new Set(values).size === 5, 'temporary credential collision');
   return values;
 }

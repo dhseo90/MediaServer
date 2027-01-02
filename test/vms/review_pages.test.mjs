@@ -16,17 +16,18 @@ function fixture(offset,selected=26) {
   const items = rows.slice(offset,offset+pageSize);
   const more = offset+pageSize<rows.length;
   const eventId = 'event-'+selected;
-  const status = {records:{records:items,offset,limit:pageSize,hasMore:more,nextOffset:more?offset+pageSize:offset}};
+  const newest=[...rows].reverse().slice(offset,offset+pageSize);
+  const status = {records:{records:newest,offset,limit:pageSize,hasMore:more,nextOffset:more?offset+pageSize:offset}};
   const inbox = {records:items.map(event=>({event,review:{eventId:event.eventId}})),
     operatorFeatureCorrection:{items:items.slice(0,12).map(item=>({eventId:item.eventId}))}};
   const ids = items.map(item=>item.eventId);
   const correctionIds = ids.slice(0,12);
   const query = '?limit=25&offset='+offset;
   return {offset,eventId,action:offset?'next':'enter',route:'/ops/events',puts:[],
-    exchanges:[{route:'/ops/api/events/status'+query,method:'GET',status:200,terminal:'finished',requestOrder:1,responseOrder:2,...original(status)},
+    exchanges:[{route:'/ops/api/events/status'+query+'&order=newest',method:'GET',status:200,terminal:'finished',requestOrder:1,responseOrder:2,...original(status)},
       {route:reviews+query,method:'GET',status:200,terminal:'finished',requestOrder:3,responseOrder:4,...original(inbox)}],
     dom:{documentId:'document-a',generation:1+offset/pageSize,state:'ready',offset,more,reviewError:false,
-      eventIds:ids,reviewIds:ids,recordDomIds:ids,reviewDomIds:ids,correctionIds,
+      eventIds:newest.map(x=>x.eventId),reviewIds:ids,recordDomIds:newest.map(x=>x.eventId),reviewDomIds:ids,correctionIds,
       nextDisabled:!more,nextOffset:more?offset+pageSize:offset,summaryAtLoading:''}};
 }
 
@@ -34,15 +35,19 @@ test('ready page and ordered ledger rows distinguish 12/13 and 25/26',()=>{
   assert.equal(typeof review.verifyReviewPage,'function');
   for (const [offset,selected,displayed] of [[0,12,true],[0,13,false],[0,25,false],[25,26,true],[0,26,false]]) {
     const data = fixture(offset,selected);
-    const result = review.verifyReviewPage(data,rows.map(row=>row.eventId));
+    const result = review.verifyReviewPage(data,rows);
     assert.equal(result.correctionIds.includes(data.eventId),displayed);
   }
 });
 
 test('response identity, ready generation DOM, filter and Next pagination are required',()=>{
   assert.equal(typeof review.verifyReviewPage,'function');
-  const ids = rows.map(row=>row.eventId);
   for (const mutate of [
+    data=>{data.exchanges[0].route=data.exchanges[0].route.replace('&order=newest','');},
+    data=>{data.exchanges[0].route=data.exchanges[0].route.replace('newest','oldest');},
+    data=>{data.exchanges[1].route+='&order=newest';},
+    data=>{const body=from(data.exchanges[0]);body.records.records.reverse();Object.assign(data.exchanges[0],original(body));},
+    data=>{const body=from(data.exchanges[1]);body.records[0].event.metadata.ruleId='other';Object.assign(data.exchanges[1],original(body));},
     data=>data.exchanges.pop(),data=>data.exchanges.push(data.exchanges[1]),data=>data.exchanges.reverse(),
     data=>{data.exchanges[0].route+='&eventId=other';},data=>{data.exchanges[1].terminal='failed';},
     data=>{data.exchanges[1].sha256='0'.repeat(64);},data=>{data.dom.state='loading';},
@@ -52,7 +57,7 @@ test('response identity, ready generation DOM, filter and Next pagination are re
   ]) {
     const data = structuredClone(fixture(0));
     mutate(data);
-    assert.throws(()=>review.verifyReviewPage(data,ids));
+    assert.throws(()=>review.verifyReviewPage(data,rows));
   }
 });
 

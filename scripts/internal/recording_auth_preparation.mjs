@@ -1,7 +1,8 @@
 // 파일 용도: 인증 검증 전용: 비밀은 stdin으로만 전달하며 자식 환경을 제한한다.
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import {createHash,randomBytes} from 'node:crypto';
+import {createHash} from 'node:crypto';
+import {generateTestPassword} from './test_password.mjs';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
@@ -11,7 +12,7 @@ import {assertLocalIceConfig} from './verify_local_ice_guard.mjs';
 
 export function createPasswords(){
   const values=new Set();
-  while(values.size<5)values.add('Aa1!'+randomBytes(24).toString('base64url'));
+  while(values.size<5)values.add(generateTestPassword());
   return [...values];
 }
 export function setupRequired(config,status){

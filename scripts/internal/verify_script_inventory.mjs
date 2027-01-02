@@ -200,7 +200,9 @@ check("auth verifier has no hardcoded test password defaults", () => {
   assert(documentationErrors.length === 0, documentationErrors.join('; '));
   assert(authWorkflow.includes('recording_auth_preparation.sh') && authWorkflow.includes('auth_generate_passwords'), 'auth workflow missing isolated credential bootstrap');
   const preparation=readText(path.join(rootDir,'scripts/internal/recording_auth_preparation.mjs'));
-  assert(preparation.includes("randomBytes(24)") && preparation.includes("['-q','--config','-']"), 'auth preparation missing CSPRNG/stdin transport boundary');
+  const passwordGenerator=readText(path.join(rootDir,'scripts/internal/test_password.mjs'));
+  assert(preparation.includes('generateTestPassword()') && passwordGenerator.includes('randomInt(group.length)') &&
+    preparation.includes("['-q','--config','-']"), 'auth preparation missing CSPRNG/stdin transport boundary');
   assert(!authWorkflow.includes('require_auth_secret_env'), 'auth workflow still requires operator secrets');
   assert(fs.existsSync(path.join(rootDir,'scripts/internal/recording_auth_preparation.test.mjs')), 'auth behavioral selftest missing');
 });

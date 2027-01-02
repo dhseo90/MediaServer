@@ -5,6 +5,7 @@ import { expectedLiveDigestRow, liveDigestLabel, readLiveDigestDisplay } from ".
 import { gateCells,operationDetails,decisionCases,decisionCells,decisionEvidence,operationRows,operationPanel,panelCell,providerRoute, scopeScreens, sourceDisplay, pendingEventCases, stageUnpublishedMedia, resolutionScreens, ruleViewBinding, assertRegisteredRuleFields, registeredExactCase, fixtureViewerScopes, expectedChannelInput, mutationFields, mutationSourceWitness, mutationTextDigest, ruleControls, ruleControlFixture, ruleReferenceWarning, numericRuleFields, checkControlObservation, ruleSavedDisplayPlan, verifyRuleSavedDisplay, deliveryFixtureAttempt, integrationMutationSurface, verifyIntegrationMutationSurface, uiWindows, publicFields } from "./feature_observations.mjs";
 import { inspectEvidenceBundle, restrictedSnapshot } from "./managed_api_observations.mjs";
 import crypto from "node:crypto";
+import { generateTestPassword } from "./test_password.mjs";
 import { appendedReview, domSnapshotDigest, profileSelection, reviewFields, validReviewChain } from "./v390_ui_completion_oracle_lib.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { createServer } from "node:http";
@@ -3923,7 +3924,7 @@ export function createV390UiCaseRuntime({
       value = roleSecrets.roles?.[item?.accountRole] || "";
     }
     if (!value && secretRef.endsWith(":fixture-password")) {
-      value = generatedPassword();
+      value = generateTestPassword(caseContext?.fixtureId);
     }
     assert(value, `${item?.caseId || "case"} runtime secret was not produced for ${field || secretRef}`);
     runtimeSecrets.set(secretRef, value);
@@ -7039,7 +7040,7 @@ export function createV390UiCaseRuntime({
     };
     if (item.caseId === "AUTH-020") {
       const passwordRef = `${item.caseId}:endpoint-user-password`;
-      const password = generatedPassword();
+      const password = generateTestPassword(context.fixtureId);
       runtimeSecrets.set(passwordRef, password);
       context.secretRefs.add(passwordRef);
       await createAuthUser(
@@ -10304,20 +10305,6 @@ function parseSecretEnvelope(raw) {
   const value = JSON.parse(raw);
   assert(value && typeof value === "object", "role secret envelope must be an object");
   return { roles: value.roles || {}, refs: value.refs || {} };
-}
-
-function generatedPassword() {
-  const letters = "BDFKMNPRTVXYZ";
-  const digits = "2749";
-  const specials = "!@#$%";
-  const entropy = crypto.randomBytes(36);
-  let value = "V!";
-  for (let index = 0; index < 12; index += 1) {
-    value += letters[entropy[index * 3] % letters.length];
-    value += digits[entropy[index * 3 + 1] % digits.length];
-    value += specials[entropy[index * 3 + 2] % specials.length];
-  }
-  return `${value}aZ`;
 }
 
 async function postForm(url, values, { cookie = "" } = {}) {

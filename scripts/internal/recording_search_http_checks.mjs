@@ -1,4 +1,6 @@
 // 파일 용도: 격리된 기존 인증 HTTP fixture에서 v420 검색 계약을 직접 검사한다.
+import {generateTestPassword} from './test_password.mjs';
+
 export async function verifyRecordingSearchHttp({cookies,call,seed,check}) {
   const params = new URLSearchParams({channelIds:'1',startTimeMs:seed.startTimeMs,endTimeMs:seed.endTimeMs,limit:'1'});
   const route = '/ops/api/recordings/search?';
@@ -44,7 +46,7 @@ export async function verifyRecordingSearchHttp({cookies,call,seed,check}) {
   check(bytes.status===206&&(await bytes.arrayBuffer()).byteLength===32,'V420-P03 selected media uses existing protected range route');
   seek.set('hitId','absent-hit');const absent=await get(seek,cookies[1],seekRoute);
   check(absent.status===410,'V420-P03 snapshot nonmember denied');await absent.arrayBuffer();
-  const password = 'Fixture-Aa1!' + (await import('node:crypto')).randomBytes(16).toString('hex');
+  const password = generateTestPassword('v420-integrator');
   const created=await call('/ops/api/users',{method:'POST',headers:{Cookie:cookies[0],'Content-Type':'application/json'},
     body:JSON.stringify({username:'v420-integrator',displayName:'search fixture',role:'integrator',scopes:['event:read:1','metadata:read:1'],password,enabled:true,mustChangePassword:false})});
   check(created.ok,'V420-A01 integrator fixture created');await created.arrayBuffer();
