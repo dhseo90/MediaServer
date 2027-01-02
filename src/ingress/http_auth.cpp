@@ -15,6 +15,7 @@
 #include <optional>
 #include <sstream>
 #include <utility>
+#include <thread>
 
 #ifndef MEDIA_SERVER_USE_LIBSODIUM
 #define MEDIA_SERVER_USE_LIBSODIUM 0
@@ -29,6 +30,11 @@
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#else
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
 #endif
 
 namespace ingress::auth {
@@ -1441,36 +1447,113 @@ bool SaveAuthStore(const std::string& path, const AuthStore& store, std::string*
     return WriteOwnerOnlyFileAtomically(file_path, body.str(), error_message, create_only);
 }
 
-bool SaveUsersFile(const std::string& path,
-                   const std::vector<UserRecord>& users,
-                   std::string* error_message) {
-    std::error_code exists_ec;
-    const bool exists = std::filesystem::exists(path, exists_ec);
-    if (exists_ec) {
-        if (error_message != nullptr) {
-            *error_message = "failed to inspect auth users file: " + exists_ec.message();
+// 파일은 저장 시 교체된다. 최초 설정과 일반 변경 모두 같은 디렉터리 잠금을 쓴다.
+class BootstrapDirectoryLock {
+public:
+    explicit BootstrapDirectoryLock(const std::filesystem::path& file) {
+        if (file.empty()) return;
+        const auto parent = file.has_parent_path() ? file.parent_path() : std::filesystem::path(".");
+        std::error_code ec;
+        std::filesystem::create_directories(parent, ec);
+        if (ec) return;
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+#ifndef _WIN32
+        fd_ = ::open(parent.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        if (fd_ < 0) return;
+        while (::flock(fd_, LOCK_EX | LOCK_NB) != 0) {
+            if ((errno != EWOULDBLOCK && errno != EINTR) || std::chrono::steady_clock::now() >= deadline) {
+                ::close(fd_);
+                fd_ = -1;
+                return;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
-        return false;
+#else
+        const auto path = parent / L".media-server-accounts.lock";
+        do {
+            handle_ = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS,
+                                  FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (acquired() || GetLastError() != ERROR_SHARING_VIOLATION) return;
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        } while (std::chrono::steady_clock::now() < deadline);
+#endif
     }
-    if (!exists) {
-        if (error_message != nullptr) {
-            *error_message = "auth users file disappeared before preserving invite/request state: " + path;
+    BootstrapDirectoryLock(const BootstrapDirectoryLock&) = delete;
+    BootstrapDirectoryLock& operator=(const BootstrapDirectoryLock&) = delete;
+#ifndef _WIN32
+    ~BootstrapDirectoryLock() { if (acquired()) ::close(fd_); }
+    bool acquired() const { return fd_ >= 0; }
+private:
+    int fd_{-1};
+#else
+    ~BootstrapDirectoryLock() { if (acquired()) CloseHandle(handle_); }
+    bool acquired() const { return handle_ != INVALID_HANDLE_VALUE; }
+private:
+    HANDLE handle_{INVALID_HANDLE_VALUE};
+#endif
+};
+
+// 쓰기 권한을 얻은 뒤 읽은 한 저장본만 수정한다. 해시 계산과 이력 검사는 먼저 마친다.
+class AccountWrite {
+public:
+    explicit AccountWrite(const WebRtcHttpRuntimeConfig& config, bool allow_new = false)
+        : file_(config.auth_users_file), lock_(file_) {
+        if (!lock_.acquired()) {
+            error = "account storage unavailable";
+            return;
         }
-        return false;
-    }
-    std::string load_error;
-    auto loaded = LoadAuthStore(path, &load_error);
-    if (!loaded.has_value()) {
-        if (error_message != nullptr) {
-            *error_message = load_error.empty()
-                                 ? "failed to load auth users file before preserving invite/request state"
-                                 : load_error;
+        if (allow_new) {
+            store = LoadAuthStoreOrEmpty(file_, &error);
+            if (!error.empty()) store.reset();
+        } else {
+            store = LoadAuthStore(file_, &error);
         }
-        return false;
     }
-    AuthStore store = std::move(*loaded);
-    store.users = users;
-    return SaveAuthStore(path, store, error_message);
+
+    AuthUserResult failure() const {
+        if (!lock_.acquired()) return UserError(503, "Service Unavailable", error);
+        return UserError(404, "Not Found", error);
+    }
+
+    UserRecord* find(const std::string& name) {
+        if (!store) return nullptr;
+        const auto index = FindUserIndex(store->users, name);
+        return index ? &store->users[*index] : nullptr;
+    }
+
+    bool save(std::string* message) const {
+        return store && SaveAuthStore(file_, *store, message);
+    }
+
+    std::optional<AuthStore> store;
+    std::string error;
+private:
+    std::string file_;
+    BootstrapDirectoryLock lock_;
+};
+
+bool SamePasswordState(const UserRecord& current, const UserRecord& prior) {
+    return current.password_hash == prior.password_hash && current.password_history == prior.password_history;
+}
+
+void ReplacePassword(const WebRtcHttpRuntimeConfig& config, UserRecord& user,
+                     const std::string& hash, bool must_change) {
+    std::vector<std::string> history{hash};
+    if (!user.password_hash.empty()) history.push_back(user.password_hash);
+    for (const auto& old : user.password_history) {
+        if (std::find(history.begin(), history.end(), old) == history.end()) history.push_back(old);
+    }
+    if (config.auth_password_history_count >= 0 &&
+        static_cast<int>(history.size()) > config.auth_password_history_count) {
+        history.resize(static_cast<std::size_t>(config.auth_password_history_count));
+    }
+    user.password_hash = hash;
+    user.password_history = std::move(history);
+    user.must_change_password = must_change;
+    user.failed_login_count = 0;
+    user.locked_until.clear();
+    user.last_failed_login_at.clear();
+    user.password_updated_at = IsoUtcNow();
 }
 
 #if MEDIA_SERVER_USE_LIBSODIUM
@@ -1772,25 +1855,36 @@ AuthResult AuthenticateUserPassword(const WebRtcHttpRuntimeConfig& config,
 
     std::string load_error;
     auto users = LoadUsers(config.auth_users_file, &load_error);
+#ifdef MEDIA_SERVER_AUTH_SNAPSHOT_TEST
+    // 격리 단위 검사에서만 읽기 완료와 다른 변경의 순서를 맞춘다.
+    AuthSnapshotRead();
+#endif
     if (!users.has_value()) {
         return Unauthorized(load_error);
     }
-    for (UserRecord& user : *users) {
-        if (user.username != username) {
+    for (const UserRecord& prior : *users) {
+        if (prior.username != username) {
             continue;
         }
-        if (!user.enabled || user.password_hash.empty()) {
+        if (!prior.enabled || prior.password_hash.empty()) {
             return Unauthorized("invalid username or password");
         }
-        if (IsoUtcInFuture(user.locked_until)) {
+        if (IsoUtcInFuture(prior.locked_until)) {
             return Unauthorized("account is temporarily locked");
         }
+        const bool valid = VerifySecretHash(password, prior.password_hash, nullptr);
+        AccountWrite write(config);
+        auto* current = write.find(username);
+        if (!current || !current->enabled || current->password_hash != prior.password_hash) {
+            return Unauthorized("invalid username or password");
+        }
+        UserRecord& user = *current;
+        if (IsoUtcInFuture(user.locked_until)) return Unauthorized("account is temporarily locked");
         if (!user.locked_until.empty()) {
             user.locked_until.clear();
             user.failed_login_count = 0;
         }
-        std::string verify_error;
-        if (!VerifySecretHash(password, user.password_hash, &verify_error)) {
+        if (!valid) {
             user.failed_login_count += 1;
             user.last_failed_login_at = IsoUtcNow();
             if (config.auth_login_max_failures > 0 &&
@@ -1799,7 +1893,7 @@ AuthResult AuthenticateUserPassword(const WebRtcHttpRuntimeConfig& config,
                 user.locked_until = IsoUtcAfterSeconds(config.auth_login_lockout_seconds);
             }
             std::string save_error;
-            (void)SaveUsersFile(config.auth_users_file, *users, &save_error);
+            if (!write.save(&save_error)) return Unauthorized("account storage unavailable");
             return Unauthorized(user.locked_until.empty()
                                     ? "invalid username or password"
                                     : "account is temporarily locked");
@@ -1816,7 +1910,7 @@ AuthResult AuthenticateUserPassword(const WebRtcHttpRuntimeConfig& config,
             user.must_change_password = true;
         }
         std::string save_error;
-        (void)SaveUsersFile(config.auth_users_file, *users, &save_error);
+        if (!write.save(&save_error)) return Unauthorized("account storage unavailable");
         return Authenticated(MakePrincipalForRole(user.role,
                                                   user.scopes,
                                                   user.display_name,
@@ -1876,28 +1970,13 @@ bool ChangeUserPassword(const WebRtcHttpRuntimeConfig& config,
         if (!password_hash.has_value()) {
             return false;
         }
-        std::vector<std::string> history;
-        history.push_back(*password_hash);
-        if (!user.password_hash.empty()) {
-            history.push_back(user.password_hash);
+        AccountWrite write(config);
+        auto* current = write.find(username);
+        if (!current || !current->enabled || !SamePasswordState(*current, user)) {
+            return SetError(error_message, "account changed or unavailable");
         }
-        for (const std::string& hash : user.password_history) {
-            if (std::find(history.begin(), history.end(), hash) == history.end()) {
-                history.push_back(hash);
-            }
-        }
-        if (config.auth_password_history_count >= 0 &&
-            static_cast<int>(history.size()) > config.auth_password_history_count) {
-            history.resize(static_cast<std::size_t>(config.auth_password_history_count));
-        }
-        user.password_hash = *password_hash;
-        user.password_history = std::move(history);
-        user.must_change_password = false;
-        user.failed_login_count = 0;
-        user.locked_until.clear();
-        user.last_failed_login_at.clear();
-        user.password_updated_at = IsoUtcNow();
-        return SaveUsersFile(config.auth_users_file, *users, error_message);
+        ReplacePassword(config, *current, *password_hash, false);
+        return write.save(error_message);
     }
     if (error_message != nullptr) {
         *error_message = "invalid username or password";
@@ -1957,14 +2036,11 @@ AuthUserResult CreateAuthUser(const WebRtcHttpRuntimeConfig& config,
     if (const auto validation = ValidateUserMutation(normalized, true); validation.has_value()) {
         return UserError(400, "Bad Request", *validation);
     }
+    // 기존 오류 우선순위를 보존하고 저장 직전에는 최신 목록에서 중복을 다시 확인한다.
     std::string load_error;
-    auto users = LoadUsers(config.auth_users_file, &load_error);
-    if (!users.has_value()) {
-        return UserError(404, "Not Found", load_error);
-    }
-    if (FindUserIndex(*users, normalized.username).has_value()) {
-        return UserError(409, "Conflict", "user already exists");
-    }
+    const auto snapshot = LoadUsers(config.auth_users_file, &load_error);
+    if (!snapshot) return UserError(404, "Not Found", load_error);
+    if (FindUserIndex(*snapshot, normalized.username)) return UserError(409, "Conflict", "user already exists");
     UserRecord candidate;
     candidate.username = normalized.username;
     candidate.display_name =
@@ -1988,6 +2064,9 @@ AuthUserResult CreateAuthUser(const WebRtcHttpRuntimeConfig& config,
     if (!password_hash.has_value()) {
         return UserError(500, "Internal Server Error", hash_error);
     }
+    AccountWrite write(config);
+    if (!write.store) return write.failure();
+    if (write.find(normalized.username)) return UserError(409, "Conflict", "user already exists");
     const std::string now = IsoUtcNow();
     candidate.password_hash = *password_hash;
     candidate.password_history = {*password_hash};
@@ -1996,9 +2075,9 @@ AuthUserResult CreateAuthUser(const WebRtcHttpRuntimeConfig& config,
     if (!candidate.enabled) {
         candidate.disabled_at = now;
     }
-    users->push_back(candidate);
+    write.store->users.push_back(candidate);
     std::string save_error;
-    if (!SaveUsersFile(config.auth_users_file, *users, &save_error)) {
+    if (!write.save(&save_error)) {
         return UserError(500, "Internal Server Error", save_error);
     }
     std::ostringstream body;
@@ -2011,16 +2090,11 @@ AuthUserResult CreateAuthUser(const WebRtcHttpRuntimeConfig& config,
 AuthUserResult UpdateAuthUser(const WebRtcHttpRuntimeConfig& config,
                               const std::string& username,
                               const UserMutation& mutation) {
-    std::string load_error;
-    auto users = LoadUsers(config.auth_users_file, &load_error);
-    if (!users.has_value()) {
-        return UserError(404, "Not Found", load_error);
-    }
-    const auto index = FindUserIndex(*users, username);
-    if (!index.has_value()) {
-        return UserError(404, "Not Found", "user not found");
-    }
-    UserRecord& user = (*users)[*index];
+    AccountWrite write(config);
+    if (!write.store) return write.failure();
+    auto* current = write.find(username);
+    if (!current) return UserError(404, "Not Found", "user not found");
+    UserRecord& user = *current;
     const std::string next_role = mutation.role.empty() ? user.role : mutation.role;
     if (!IsKnownRole(next_role)) {
         return UserError(400, "Bad Request", "role은 admin/operator/viewer/integrator 중 하나여야 합니다.");
@@ -2028,7 +2102,7 @@ AuthUserResult UpdateAuthUser(const WebRtcHttpRuntimeConfig& config,
     const bool next_enabled = mutation.has_enabled ? mutation.enabled : user.enabled;
     if (user.enabled && user.role == "admin" &&
         (!next_enabled || next_role != "admin") &&
-        !HasAnotherEnabledAdmin(*users, user.username)) {
+        !HasAnotherEnabledAdmin(write.store->users, user.username)) {
         return UserError(409, "Conflict", "마지막 활성 admin 계정은 비활성화하거나 role을 변경할 수 없습니다.");
     }
     if (!mutation.display_name.empty()) {
@@ -2056,7 +2130,7 @@ AuthUserResult UpdateAuthUser(const WebRtcHttpRuntimeConfig& config,
         }
     }
     std::string save_error;
-    if (!SaveUsersFile(config.auth_users_file, *users, &save_error)) {
+    if (!write.save(&save_error)) {
         return UserError(500, "Internal Server Error", save_error);
     }
     std::ostringstream body;
@@ -2084,9 +2158,9 @@ AuthUserResult ResetAuthUserPassword(const WebRtcHttpRuntimeConfig& config,
     if (!index.has_value()) {
         return UserError(404, "Not Found", "user not found");
     }
-    UserRecord& user = (*users)[*index];
+    const UserRecord& prior = (*users)[*index];
     const PasswordPolicyResult policy =
-        ValidatePasswordPolicy(config, user.username, password, password, &user);
+        ValidatePasswordPolicy(config, prior.username, password, password, &prior);
     if (!policy.ok) {
         return UserError(400, "Bad Request", policy.message);
     }
@@ -2095,29 +2169,16 @@ AuthUserResult ResetAuthUserPassword(const WebRtcHttpRuntimeConfig& config,
     if (!password_hash.has_value()) {
         return UserError(500, "Internal Server Error", hash_error);
     }
-    std::vector<std::string> history;
-    history.push_back(*password_hash);
-    if (!user.password_hash.empty()) {
-        history.push_back(user.password_hash);
+    AccountWrite write(config);
+    if (!write.store) return write.failure();
+    auto* current = write.find(username);
+    if (!current || !SamePasswordState(*current, prior)) {
+        return UserError(409, "Conflict", "account changed");
     }
-    for (const std::string& hash : user.password_history) {
-        if (std::find(history.begin(), history.end(), hash) == history.end()) {
-            history.push_back(hash);
-        }
-    }
-    if (config.auth_password_history_count >= 0 &&
-        static_cast<int>(history.size()) > config.auth_password_history_count) {
-        history.resize(static_cast<std::size_t>(config.auth_password_history_count));
-    }
-    user.password_hash = *password_hash;
-    user.password_history = std::move(history);
-    user.password_updated_at = IsoUtcNow();
-    user.must_change_password = true;
-    user.failed_login_count = 0;
-    user.locked_until.clear();
-    user.last_failed_login_at.clear();
+    UserRecord& user = *current;
+    ReplacePassword(config, user, *password_hash, true);
     std::string save_error;
-    if (!SaveUsersFile(config.auth_users_file, *users, &save_error)) {
+    if (!write.save(&save_error)) {
         return UserError(500, "Internal Server Error", save_error);
     }
     std::ostringstream body;
@@ -2130,18 +2191,13 @@ AuthUserResult ResetAuthUserPassword(const WebRtcHttpRuntimeConfig& config,
 AuthUserResult SetAuthUserEnabled(const WebRtcHttpRuntimeConfig& config,
                                   const std::string& username,
                                   bool enabled) {
-    std::string load_error;
-    auto users = LoadUsers(config.auth_users_file, &load_error);
-    if (!users.has_value()) {
-        return UserError(404, "Not Found", load_error);
-    }
-    const auto index = FindUserIndex(*users, username);
-    if (!index.has_value()) {
-        return UserError(404, "Not Found", "user not found");
-    }
-    UserRecord& user = (*users)[*index];
+    AccountWrite write(config);
+    if (!write.store) return write.failure();
+    auto* current = write.find(username);
+    if (!current) return UserError(404, "Not Found", "user not found");
+    UserRecord& user = *current;
     if (!enabled && user.enabled && user.role == "admin" &&
-        !HasAnotherEnabledAdmin(*users, user.username)) {
+        !HasAnotherEnabledAdmin(write.store->users, user.username)) {
         return UserError(409, "Conflict", "마지막 활성 admin 계정은 비활성화할 수 없습니다.");
     }
     user.enabled = enabled;
@@ -2154,7 +2210,7 @@ AuthUserResult SetAuthUserEnabled(const WebRtcHttpRuntimeConfig& config,
         user.disabled_at = IsoUtcNow();
     }
     std::string save_error;
-    if (!SaveUsersFile(config.auth_users_file, *users, &save_error)) {
+    if (!write.save(&save_error)) {
         return UserError(500, "Internal Server Error", save_error);
     }
     std::ostringstream body;
@@ -2204,11 +2260,18 @@ AuthUserResult CreateInviteFromJson(const WebRtcHttpRuntimeConfig& config,
         return UserError(400, "Bad Request", *scope_error);
     }
 
-    std::string load_error;
-    AuthStore store = LoadAuthStoreOrEmpty(config.auth_users_file, &load_error);
-    if (!load_error.empty()) {
-        return UserError(500, "Internal Server Error", load_error);
+    std::string token_error;
+    const auto raw_token = GenerateSessionId(&token_error);
+    if (!raw_token.has_value()) {
+        return UserError(503, "Service Unavailable", token_error);
     }
+    const auto token_hash = GeneratePasswordHash(*raw_token, &token_error);
+    if (!token_hash.has_value()) {
+        return UserError(500, "Internal Server Error", token_error);
+    }
+    AccountWrite write(config, true);
+    if (!write.store) return UserError(500, "Internal Server Error", write.error);
+    auto& store = *write.store;
     const std::string now = IsoUtcNow();
     const auto user_index = FindUserIndex(store.users, mutation.username);
     UserRecord user_preview;
@@ -2231,15 +2294,6 @@ AuthUserResult CreateInviteFromJson(const WebRtcHttpRuntimeConfig& config,
         user_preview.disabled_at = now;
     }
 
-    std::string token_error;
-    const auto raw_token = GenerateSessionId(&token_error);
-    if (!raw_token.has_value()) {
-        return UserError(503, "Service Unavailable", token_error);
-    }
-    const auto token_hash = GeneratePasswordHash(*raw_token, &token_error);
-    if (!token_hash.has_value()) {
-        return UserError(500, "Internal Server Error", token_error);
-    }
     const int ttl_seconds = std::max(60, ParseIntField(body, "ttlSeconds").value_or(86400));
     InviteRecord invite;
     invite.invite_id = "invite-" + raw_token->substr(0, 16);
@@ -2256,7 +2310,7 @@ AuthUserResult CreateInviteFromJson(const WebRtcHttpRuntimeConfig& config,
     store.invites.push_back(invite);
 
     std::string save_error;
-    if (!SaveAuthStore(config.auth_users_file, store, &save_error)) {
+    if (!write.save(&save_error)) {
         return UserError(500, "Internal Server Error", save_error);
     }
     std::ostringstream out;
@@ -2293,20 +2347,46 @@ AuthUserResult CompleteInvitePasswordSetup(const WebRtcHttpRuntimeConfig& config
         return UserError(404, "Not Found", load_error);
     }
 
-    for (InviteRecord& invite : store->invites) {
-        if (invite.used || invite.token_hash.empty() ||
-            !VerifySecretHash(token, invite.token_hash, nullptr)) {
+    for (const InviteRecord& checked : store->invites) {
+        if (checked.used || checked.token_hash.empty() ||
+            !VerifySecretHash(token, checked.token_hash, nullptr)) {
             continue;
         }
-        if (!IsoUtcInFuture(invite.expires_at)) {
+        if (!IsoUtcInFuture(checked.expires_at)) {
             return UserError(410, "Gone", "invite token expired");
         }
-        const auto index = FindUserIndex(store->users, invite.username);
+        const auto before = FindUserIndex(store->users, checked.username);
+        const UserRecord* prior = before ? &store->users[*before] : nullptr;
+        const PasswordPolicyResult policy =
+            ValidatePasswordPolicy(config, checked.username, password, confirm, prior);
+        if (!policy.ok) {
+            return UserError(400, "Bad Request", policy.message);
+        }
+        std::string hash_error;
+        const auto password_hash = GeneratePasswordHash(password, &hash_error);
+        if (!password_hash.has_value()) {
+            return UserError(500, "Internal Server Error", hash_error);
+        }
+        AccountWrite write(config);
+        if (!write.store) return write.failure();
+        auto& latest = *write.store;
+        const auto found = std::find_if(latest.invites.begin(), latest.invites.end(), [&](const auto& row) {
+            return row.invite_id == checked.invite_id && row.username == checked.username &&
+                   !row.used && row.token_hash == checked.token_hash;
+        });
+        if (found == latest.invites.end()) return UserError(401, "Unauthorized", "invalid invite token");
+        auto& invite = *found;
+        if (!IsoUtcInFuture(invite.expires_at)) return UserError(410, "Gone", "invite token expired");
+        auto* current = write.find(invite.username);
+        if ((prior == nullptr) != (current == nullptr) || (prior && !SamePasswordState(*current, *prior))) {
+            return UserError(409, "Conflict", "account changed");
+        }
+        const auto index = FindUserIndex(latest.users, invite.username);
         UserRecord* user = nullptr;
         if (index.has_value()) {
-            user = &store->users[*index];
+            user = &latest.users[*index];
             if (user->enabled && user->role == "admin" && invite.role != "admin" &&
-                !HasAnotherEnabledAdmin(store->users, user->username)) {
+                !HasAnotherEnabledAdmin(latest.users, user->username)) {
                 return UserError(409, "Conflict", "마지막 활성 admin 계정은 invite로 role을 변경할 수 없습니다.");
             }
         } else {
@@ -2321,8 +2401,8 @@ AuthUserResult CompleteInvitePasswordSetup(const WebRtcHttpRuntimeConfig& config
             candidate.enabled = false;
             candidate.must_change_password = true;
             candidate.created_at = IsoUtcNow();
-            store->users.push_back(candidate);
-            user = &store->users.back();
+            latest.users.push_back(candidate);
+            user = &latest.users.back();
         }
 
         user->display_name = invite.display_name.empty() ? user->display_name : invite.display_name;
@@ -2334,40 +2414,10 @@ AuthUserResult CompleteInvitePasswordSetup(const WebRtcHttpRuntimeConfig& config
             scope_error.has_value()) {
             return UserError(400, "Bad Request", *scope_error);
         }
-        const PasswordPolicyResult policy =
-            ValidatePasswordPolicy(config, user->username, password, confirm, user);
-        if (!policy.ok) {
-            return UserError(400, "Bad Request", policy.message);
-        }
-        std::string hash_error;
-        const auto password_hash = GeneratePasswordHash(password, &hash_error);
-        if (!password_hash.has_value()) {
-            return UserError(500, "Internal Server Error", hash_error);
-        }
-        std::vector<std::string> history;
-        history.push_back(*password_hash);
-        if (!user->password_hash.empty()) {
-            history.push_back(user->password_hash);
-        }
-        for (const std::string& hash : user->password_history) {
-            if (std::find(history.begin(), history.end(), hash) == history.end()) {
-                history.push_back(hash);
-            }
-        }
-        if (config.auth_password_history_count >= 0 &&
-            static_cast<int>(history.size()) > config.auth_password_history_count) {
-            history.resize(static_cast<std::size_t>(config.auth_password_history_count));
-        }
         const std::string now = IsoUtcNow();
-        user->password_hash = *password_hash;
-        user->password_history = std::move(history);
-        user->password_updated_at = now;
-        user->must_change_password = false;
+        ReplacePassword(config, *user, *password_hash, false);
         user->enabled = true;
         user->disabled_at.clear();
-        user->failed_login_count = 0;
-        user->locked_until.clear();
-        user->last_failed_login_at.clear();
         if (user->created_at.empty()) {
             user->created_at = now;
         }
@@ -2376,7 +2426,7 @@ AuthUserResult CompleteInvitePasswordSetup(const WebRtcHttpRuntimeConfig& config
         invite.token_hash.clear();
 
         std::string save_error;
-        if (!SaveAuthStore(config.auth_users_file, *store, &save_error)) {
+        if (!write.save(&save_error)) {
             return UserError(500, "Internal Server Error", save_error);
         }
         std::ostringstream out;
@@ -2413,11 +2463,9 @@ AuthUserResult CreateAccessRequestFromJson(const WebRtcHttpRuntimeConfig& config
                          *validation_error);
     }
 
-    std::string load_error;
-    AuthStore store = LoadAuthStoreOrEmpty(config.auth_users_file, &load_error);
-    if (!load_error.empty()) {
-        return UserError(500, "Internal Server Error", load_error);
-    }
+    AccountWrite write(config, true);
+    if (!write.store) return UserError(500, "Internal Server Error", write.error);
+    auto& store = *write.store;
     if (std::any_of(store.users.begin(), store.users.end(), [&](const UserRecord& user) {
             return EqualsCaseInsensitive(user.username, request.username);
         })) {
@@ -2452,7 +2500,7 @@ AuthUserResult CreateAccessRequestFromJson(const WebRtcHttpRuntimeConfig& config
 
     store.access_requests.push_back(request);
     std::string save_error;
-    if (!SaveAuthStore(config.auth_users_file, store, &save_error)) {
+    if (!write.save(&save_error)) {
         return UserError(500, "Internal Server Error", save_error);
     }
     std::ostringstream out;
@@ -2468,11 +2516,18 @@ AuthUserResult ApproveAccessRequestFromJson(const WebRtcHttpRuntimeConfig& confi
     if (!PasswordHashingAvailable()) {
         return UserError(503, "Service Unavailable", "safe password hashing is unavailable; build with libsodium");
     }
-    std::string load_error;
-    auto store = LoadAuthStore(config.auth_users_file, &load_error);
-    if (!store.has_value()) {
-        return UserError(404, "Not Found", load_error);
+    std::string token_error;
+    const auto raw_token = GenerateSessionId(&token_error);
+    if (!raw_token.has_value()) {
+        return UserError(503, "Service Unavailable", token_error);
     }
+    const auto token_hash = GeneratePasswordHash(*raw_token, &token_error);
+    if (!token_hash.has_value()) {
+        return UserError(500, "Internal Server Error", token_error);
+    }
+    AccountWrite write(config);
+    if (!write.store) return write.failure();
+    auto& store = write.store;
     const auto request_index = FindAccessRequestIndex(store->access_requests, request_id);
     if (!request_index.has_value()) {
         return UserError(404, "Not Found", "access request not found");
@@ -2515,15 +2570,6 @@ AuthUserResult ApproveAccessRequestFromJson(const WebRtcHttpRuntimeConfig& confi
         user_preview.disabled_at = now;
     }
 
-    std::string token_error;
-    const auto raw_token = GenerateSessionId(&token_error);
-    if (!raw_token.has_value()) {
-        return UserError(503, "Service Unavailable", token_error);
-    }
-    const auto token_hash = GeneratePasswordHash(*raw_token, &token_error);
-    if (!token_hash.has_value()) {
-        return UserError(500, "Internal Server Error", token_error);
-    }
     const int ttl_seconds = std::max(60, ParseIntField(body, "ttlSeconds").value_or(86400));
     InviteRecord invite;
     invite.invite_id = "invite-" + raw_token->substr(0, 16);
@@ -2544,7 +2590,7 @@ AuthUserResult ApproveAccessRequestFromJson(const WebRtcHttpRuntimeConfig& confi
     request.decided_by = "admin";
     request.invite_id = invite.invite_id;
     std::string save_error;
-    if (!SaveAuthStore(config.auth_users_file, *store, &save_error)) {
+    if (!write.save(&save_error)) {
         return UserError(500, "Internal Server Error", save_error);
     }
     std::ostringstream out;
@@ -2560,11 +2606,9 @@ AuthUserResult ApproveAccessRequestFromJson(const WebRtcHttpRuntimeConfig& confi
 
 AuthUserResult RejectAccessRequest(const WebRtcHttpRuntimeConfig& config,
                                    const std::string& request_id) {
-    std::string load_error;
-    auto store = LoadAuthStore(config.auth_users_file, &load_error);
-    if (!store.has_value()) {
-        return UserError(404, "Not Found", load_error);
-    }
+    AccountWrite write(config);
+    if (!write.store) return write.failure();
+    auto& store = write.store;
     const auto request_index = FindAccessRequestIndex(store->access_requests, request_id);
     if (!request_index.has_value()) {
         return UserError(404, "Not Found", "access request not found");
@@ -2577,7 +2621,7 @@ AuthUserResult RejectAccessRequest(const WebRtcHttpRuntimeConfig& config,
     request.decided_at = IsoUtcNow();
     request.decided_by = "admin";
     std::string save_error;
-    if (!SaveAuthStore(config.auth_users_file, *store, &save_error)) {
+    if (!write.save(&save_error)) {
         return UserError(500, "Internal Server Error", save_error);
     }
     std::ostringstream out;
@@ -2679,35 +2723,6 @@ BootstrapState InspectBootstrapState(const WebRtcHttpRuntimeConfig& config) {
 }
 
 namespace {
-// 설치 소유자만 읽을 수 있는 별도 파일로 최초 설정 권한을 확인한다.
-// 같은 저장소를 여는 여러 서버에서도 설정 코드 발급과 관리자 확정 순서를 보장한다.
-class BootstrapDirectoryLock {
-public:
-    explicit BootstrapDirectoryLock(const std::filesystem::path& file) {
-#ifndef _WIN32
-        const auto parent = file.has_parent_path() ? file.parent_path() : std::filesystem::path(".");
-        std::error_code ec;
-        std::filesystem::create_directories(parent, ec);
-        if (ec) return;
-        fd_ = ::open(parent.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-        if (fd_ >= 0 && ::flock(fd_, LOCK_EX) != 0) {
-            ::close(fd_);
-            fd_ = -1;
-        }
-#endif
-    }
-    ~BootstrapDirectoryLock() {
-#ifndef _WIN32
-        if (fd_ >= 0) ::close(fd_);
-#endif
-    }
-    BootstrapDirectoryLock(const BootstrapDirectoryLock&) = delete;
-    BootstrapDirectoryLock& operator=(const BootstrapDirectoryLock&) = delete;
-    bool acquired() const { return fd_ >= 0; }
-private:
-    int fd_{-1};
-};
-
 std::string ReadSetupCode(const std::filesystem::path& file) {
 #ifndef _WIN32
     const int fd = ::open(file.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);

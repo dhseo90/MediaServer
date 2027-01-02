@@ -67606,6 +67606,67 @@
         "test/vms/user_path.mjs",
         "test/vms/user_workspace_browser.mjs"
       ]
+    },
+    {
+      "id": "VMS-ACCOUNT-TRANSACTIONS",
+      "version": "v4.6.0",
+      "owner": "VMS-INTEGRATIONS",
+      "implemented": true,
+      "sources": [
+        "src/ingress/http_auth.cpp",
+        "include/ingress/http_auth.h"
+      ],
+      "consumers": [
+        "src/ingress/webrtc_http_server.cpp"
+      ],
+      "runners": [
+        "test/vms/live_search_focus.mjs",
+        "test/vms/account_checks.py"
+      ],
+      "stabilizationCommands": [
+        "verify-ops-client-ui-smoke"
+      ],
+      "fixtures": [
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json"
+      ],
+      "oracles": [
+        "test/vms/auth_transactions.cpp",
+        "scripts/internal/verify_auth_workflow.sh",
+        "test/vms/user_workspace_browser.mjs",
+        "test/vms/auth_login_state.cpp"
+      ],
+      "action": "계정 파일을 갱신하고 로그인 상태를 재확인한다.",
+      "expect": {
+        "normal": "관리 변경과 로그인 이력 및 접근 요청을 원자적으로 보존한다.",
+        "error": "쓰기 실패, 잠금과 유효하지 않은 로그인은 성공할 수 없다.",
+        "boundary": "별도 프로세스, 동시 갱신과 실패 집계, 일회용 처리 및 마지막 관리자 조건을 대조한다."
+      },
+      "areas": [
+        "stabilization"
+      ],
+      "levels": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "impacts": [
+        "ui",
+        "contract"
+      ],
+      "uiCases": [],
+      "changedPaths": [
+        "src/ingress/http_auth.cpp",
+        "include/ingress/http_auth.h",
+        "test/vms/live_search_focus.mjs",
+        "src/ingress/webrtc_http_server.cpp",
+        "test/fixtures/manual_ui_fulltest_va_seed_matrix.json",
+        "test/vms/auth_transactions.cpp",
+        "scripts/internal/verify_auth_workflow.sh",
+        "test/vms/user_workspace_browser.mjs",
+        "test/vms/auth_login_state.cpp",
+        "test/vms/account_checks.py"
+      ]
     }
   ]
 }
