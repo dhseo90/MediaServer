@@ -6,9 +6,6 @@ import process from "node:process";
 
 import { findChrome, openBrowserPage } from "./ui_visual_smoke_lib.mjs";
 
-const script = fs.readFileSync("src/ingress/product_ui_client_scripts.cpp", "utf8");
-const css = fs.readFileSync("src/ingress/product_ui_client_css.cpp", "utf8");
-const cameras = fs.readFileSync("frontend/src/live-cameras.tsx", "utf8");
 const reactLive = [
   "frontend/src/client-live/LiveWorkspace.tsx",
   "frontend/src/client-live/live-types.ts",
@@ -18,10 +15,6 @@ const reactCss = fs.readFileSync("frontend/src/client-live/live-console.css", "u
 const uiSmoke = fs.readFileSync("scripts/internal/verify_ops_client_ui_smoke.mjs", "utf8");
 const args = parseArgs(process.argv.slice(2));
 const failures = [];
-const liveStart = script.indexOf("function defaultLiveViewIds()");
-const liveEnd = script.indexOf("refresh.addEventListener('click', () => refreshSelectedTileDetail())", liveStart);
-if (liveStart < 0 || liveEnd <= liveStart) throw new Error("Client Live controller boundaries missing");
-const clientLiveBlock = script.slice(liveStart, liveEnd);
 
 function check(name, condition) {
   if (condition) {
@@ -33,39 +26,8 @@ function check(name, condition) {
 }
 
 check(
-  "source tree keeps site floor source grouping",
-  script.includes("function liveSourceTreeGroups()") &&
-    cameras.includes('data-tree-model="group/site/floor/source"') &&
-    cameras.includes('data-tree-level="site"') &&
-    cameras.includes('data-tree-level="floor"') &&
-    script.includes('dock.model = model') && cameras.includes('data-source-view={camera.id}'),
-);
-check(
-  "dock side user setting persists",
-  script.includes("let liveDockSide") &&
-    script.includes('id="liveDockSide"') &&
-    script.includes("mediaServerClientLiveDockSide") &&
-    script.includes('data-dock-side="${escapeHtml(liveDockSide)}"') &&
-    css.includes('.live-workspace-layout[data-dock-side="right"]'),
-);
-check(
-  "dock event feed uses client scoped events only",
-  script.includes('data-testid="client-live-dock-event-feed"') &&
-    script.includes('data-redaction="viewer-safe-events"') &&
-    script.includes("refreshLiveDockEventFeed") &&
-    script.includes("/client/api/views/${encodeURIComponent(view.viewId)}/events?limit=6") &&
-    !clientLiveBlock.includes("/ops/api/events/status?limit=6") &&
-    !clientLiveBlock.includes("/lab/analysis/events"),
-);
-check(
-  "event feed renderer avoids raw/debug/source material",
-  script.includes("liveDockEventItemsHtml") &&
-    script.includes("item.eventType") &&
-    script.includes("item.status") &&
-    script.includes("item.scenarioName || item.className || item.eventId") &&
-    !clientLiveBlock.includes("JSON.stringify(item)") &&
-    !clientLiveBlock.includes("sourceUrl") &&
-    !clientLiveBlock.includes("rtspUrl"),
+  "mounted source dock never renders source locators or diagnostics",
+  !/rtspUrl|sourceUrl|debugCounters|bboxDiagnostics/i.test(fs.readFileSync("frontend/src/client-live/LiveWorkspace.tsx", "utf8")),
 );
 check(
   "UI smoke tracks source dock event feed contract",

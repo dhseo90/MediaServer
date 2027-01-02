@@ -15,10 +15,9 @@ test('클라이언트 진입점이 React 라이브 관제 앱을 마운트하고
   assert(fs.existsSync(path.join(root, 'frontend/src/client-live/webrtc-session.ts')),
     'frontend/src/client-live/webrtc-session.ts가 필요합니다');
   const legacy = read('src/ingress/product_ui_client_scripts.cpp');
-  assert(legacy.includes("if (activePage === 'live') {"),
-    '레거시 스크립트의 activePage === live 블록 경계가 보존되어야 합니다');
-  assert(legacy.includes('vmsReactLive'),
-    '레거시 스크립트는 React 라이브 소유 경로에서 중복 부트스트랩을 건너뛰어야 합니다');
+  assert.doesNotMatch(legacy, /activePage === 'live'\) \{|vmsReactLive|\bliveTiles\b|defaultLiveViewIds/);
+  assert.match(legacy, /if \(activePage !== 'live'\) \{\s*window.clientSummary =/);
+  assert.match(read('src/ingress/webrtc_http_server.cpp'), /active == "live" \? R"\( data-vms-react-live="true"/);
 });
 
 test('라이브 관제 스타일은 관제실 토큰만 사용하고 상세 패널 가시성과 320px 메뉴 폭을 보장한다', () => {
@@ -156,9 +155,12 @@ test('Ops Rules 해시 링크(#view=...&mode=va-rule&rule=...)로 진입하면 �
   assert.equal(typesMod.resolveTileRuleId(view, 'forbidden-rule'), 'default-rule');
 
   const postedBodies = [];
+  const config = {iceServers:[{urls:'stun:fixture.invalid'}],iceTransportPolicy:'relay'};
+  const received = [];
   const origFetch = globalThis.fetch;
   const origPc = globalThis.RTCPeerConnection;
   globalThis.RTCPeerConnection = class MockPc {
+    constructor(options) { received.push(options); }
     connectionState = 'connected';
     iceConnectionState = 'connected';
     async setRemoteDescription() {}
@@ -169,7 +171,7 @@ test('Ops Rules 해시 링크(#view=...&mode=va-rule&rule=...)로 진입하면 �
   globalThis.fetch = async (url, init) => {
     const pathStr = String(url);
     if (pathStr === '/webrtc/config') {
-      return new Response(JSON.stringify({ peerConnectionConfig: {} }), { status: 200 });
+      return new Response(JSON.stringify({ peerConnectionConfig: config }), { status: 200 });
     }
     if (pathStr.endsWith('/webrtc/session') && init?.method === 'POST') {
       postedBodies.push(JSON.parse(String(init.body)));
@@ -189,6 +191,7 @@ test('Ops Rules 해시 링크(#view=...&mode=va-rule&rule=...)로 진입하면 �
     });
     typesMod.applyDeepLinkToTile(controller.tiles[0], view, link);
     await controller.startTile(0, view, 4);
+    assert.deepEqual(received, [config]);
     assert.equal(postedBodies.length, 1);
     assert.deepEqual(postedBodies[0], {
       overlayMode: 'va-rule',
@@ -480,4 +483,56 @@ test('복원 대기 중 새 레이아웃 조작은 프리셋의 적용을 취소
   deletion.resolve(new Response('{}'));
   assert.equal(await pending,null);
   assert.equal(controller.tiles[0].viewId,'A');
+});
+
+test('시청자 표시·저장 자료에서 신호·주소·내부 상태가 하나라도 노출되면 거부한다', async () => {
+  const {assertViewerProjection} = await import('./live_browser.mjs');
+  const clean = {viewId:'A',overlayMode:'va-overlay',label:'Gate',status:'live'};
+  assertViewerProjection(clean);
+  for (const value of ['rtsp://private','https://host','sourceUrl','Developer URL','raw JSON','SDP',
+    'ICE','candidate:1','debugCounters','BBox diagnostics','passwordHash','tokenHash','reasonCode',
+    'no-subscriber','source-unreachable','internalReason','/private/test.mp4']) {
+    assert.throws(() => assertViewerProjection({...clean,items:[{value}]},['/private/test.mp4']),/private/);
+  }
+});
+
+test('사이트·층의 모든 별칭을 뷰별로 묶고 주소를 그룹 제목으로 표시하지 않는다', async () => {
+  const {groupViewsBySite} = await import('../../frontend/src/client-live/live-types.ts');
+  for (const site of ['site','siteName','group','groupName','locationName']) {
+    for (const floor of ['floor','floorName','zone','zoneName']) {
+      const a = {viewId:'A',[site]:'Gate',[floor]:'Lobby'};
+      const b = {...a,viewId:'B',[floor]:'Office'};
+      assert.deepEqual(groupViewsBySite([a,b],true),[
+        {site:'Gate',floors:[{floor:'Lobby',items:[a]},{floor:'Office',items:[b]}]},
+      ]);
+    }
+  }
+  const [hidden] = groupViewsBySite([{viewId:'A',site:'rtsp://private',floor:'https://private'}],true);
+  assert.equal(hidden.site,'Default site');
+  assert.doesNotMatch(hidden.floors[0].floor,/private/);
+});
+
+test('영상 정보는 현재 수신 영상 통계만 쓰고 교체한 피어의 늦은 결과를 버린다', async () => {
+  const {LiveSessionController}=await import('../../frontend/src/client-live/webrtc-session.ts');
+  const controller=new LiveSessionController(1,['A'],{
+    onChange(){},onMetadata(){},getVideo:()=>null,isEnglish:()=>false,
+  });
+  const tile=controller.tiles[0];
+  const video={type:'inbound-rtp',kind:'video',timestamp:1000,bytesReceived:500,framesDecoded:25};
+  const report=[{...video,kind:'audio',framesPerSecond:99},{...video,type:'outbound-rtp',framesPerSecond:98},video];
+  tile.sessionId='fixture';
+  tile.pc={getStats:async()=>report};
+  await controller.refreshStats(1);
+  Object.assign(video,{timestamp:2000,bytesReceived:100500,framesDecoded:54,framesDropped:2});
+  await controller.refreshStats(1);
+  const stats=tile.playbackStats;
+  assert.deepEqual([stats.fps,stats.bitrateKbps,stats.droppedFrames],[29,800,2]);
+  const pending=Promise.withResolvers();
+  tile.pc={getStats:()=>pending.promise};
+  const old=controller.refreshStats(1);
+  tile.pc={getStats:async()=>[{...video,framesPerSecond:24}]};
+  await controller.refreshStats(1);
+  pending.resolve([{...video,framesPerSecond:99,framesDropped:999}]);
+  await old;
+  assert.deepEqual([stats.fps,stats.droppedFrames],[24,2]);
 });

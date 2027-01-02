@@ -1741,8 +1741,8 @@ const overrideControlSourceCatalog = new Map([
     anchor: '<div class="client-preview-redaction-strip" data-client-review="admin-preview" data-admin-preview-state="',
   }],
   ['[data-testid="client-live-workspace"]', {
-    file: "src/ingress/product_ui_client_scripts.cpp",
-    anchor: '<div class="live-workspace-layout live-sketch-layout client-live-layout" data-testid="client-live-workspace"',
+    file: "frontend/src/client-live/LiveWorkspace.tsx",
+    anchor: 'data-testid="client-live-workspace"',
   }],
   ["#opsRulesRefresh", {
     file: "src/ingress/product_ui_server_pages.cpp",
@@ -1777,8 +1777,8 @@ const overrideControlSourceCatalog = new Map([
     anchor: '<p id="opsEventRuleDetailSummary" class="form-note">조건, geometry, cooldown을 불러오는 중입니다.</p>',
   }],
   ['[data-testid="client-live-source-tree"]', {
-    file: "src/ingress/product_ui_client_scripts.cpp",
-    anchor: '<aside class="live-source-dock client-live-dock" data-testid="client-live-source-tree"',
+    file: "frontend/src/client-live/LiveWorkspace.tsx",
+    anchor: 'data-testid="client-live-source-tree"',
   }],
   ["#opsRulesValidationList", {
     file: "src/ingress/product_ui_server_pages.cpp",
@@ -1865,28 +1865,28 @@ const overrideControlSourceCatalog = new Map([
     anchor: 'button type="button" class="button button-secondary button-compact" data-event-review-save',
   }],
   ['[data-action="toggle-playback"]', {
-    file: "src/ingress/product_ui_client_scripts.cpp",
-    anchor: 'data-action="toggle-playback" title="타일 ${tile.index + 1} 재생"',
+    file: "frontend/src/client-live/LiveWorkspace.tsx",
+    anchor: 'data-action="toggle-playback"',
   }],
   ['[data-tile="0"] [data-action="toggle-playback"]', {
-    file: "src/ingress/product_ui_client_scripts.cpp",
-    anchor: 'data-action="toggle-playback" title="타일 ${tile.index + 1} 재생"',
+    file: "frontend/src/client-live/LiveWorkspace.tsx",
+    anchor: 'data-action="toggle-playback"',
   }],
   ['[data-mode-action="va-overlay"]', {
-    file: "src/ingress/product_ui_client_scripts.cpp",
-    anchor: '<button type="button" class="tile-mode-button" data-mode-action="va-overlay" aria-pressed="false" title="VA 오버레이">VA</button>',
+    file: "frontend/src/client-live/LiveWorkspace.tsx",
+    anchor: 'data-mode-action={mode}',
   }],
   ['[data-tile="0"] [data-mode-action="va-overlay"]', {
-    file: "src/ingress/product_ui_client_scripts.cpp",
-    anchor: '<button type="button" class="tile-mode-button" data-mode-action="va-overlay" aria-pressed="false" title="VA 오버레이">VA</button>',
+    file: "frontend/src/client-live/LiveWorkspace.tsx",
+    anchor: 'data-mode-action={mode}',
   }],
   ["#liveAllStop", {
-    file: "src/ingress/product_ui_client_scripts.cpp",
-    anchor: '<button id="liveAllStop" class="ghost danger" type="button">전체 연결 해제</button>',
+    file: "frontend/src/client-live/LiveWorkspace.tsx",
+    anchor: 'id="liveAllStop"',
   }],
   ["#liveSaveLayoutPreference", {
-    file: "src/ingress/product_ui_client_scripts.cpp",
-    anchor: '<button id="liveSaveLayoutPreference" class="ghost" type="button">레이아웃 저장</button>',
+    file: "frontend/src/client-live/LiveWorkspace.tsx",
+    anchor: 'id="liveSaveLayoutPreference"',
   }],
   ["[data-vlm-rule-draft-index]", {
     file: "src/ingress/product_ui_page_scripts.cpp",
@@ -2705,6 +2705,8 @@ export function buildNativeExactManifest({ canonical, implementation }) {
       screenRoute,
       workflowClass,
     });
+    const liveControl = liveControlAnchors.get(canonicalCase.testId);
+    if (liveControl) primaryControl.sourceLocator = liveWorkspaceLocator(canonicalCase.testId, liveControl);
     const targetSelector = primaryControl.applicability === "required" ? primaryControl.selector : null;
     const sourceKind = implementationItem.semanticEvidence?.stateOracle?.oracleKind || "";
     const expectedBehavior = implementationItem.semanticEvidence?.stateOracle?.expectedBehavior || "";
@@ -3355,7 +3357,7 @@ function buildNotApplicablePrimaryControl({
 }) {
   const proof = implementationItem.semanticEvidence?.review4Proof || {};
   const sourceLocator = compactSourceLocator(proof.roles?.action || proof.roles?.state);
-  const readbackLocator = compactSourceLocator(proof.roles?.readback);
+  const readbackLocator = currentReadbackLocator(caseId, proof.roles?.readback);
   assert(sourceLocator?.file && readbackLocator?.file, `${caseId} control not-applicable source/readback proof missing`);
   return {
     applicability: "not-applicable",
@@ -3395,7 +3397,7 @@ function buildCaseNativeWorkflow({
     expectation: proof.requirement?.expectation || "",
     surface: proof.requirement?.surface || "",
   };
-  const readbackLocator = compactSourceLocator(proof.roles?.readback || semantic.callChain?.roles?.readback);
+  const readbackLocator = currentReadbackLocator(caseId, proof.roles?.readback || semantic.callChain?.roles?.readback);
   const stateLocator = distinctExpectedStateLocator(caseId, proof, readbackLocator);
   const expectedProductState = {
     identity: sourceIdentity("product-state", stateLocator),
@@ -4507,7 +4509,50 @@ function localActionType(selector) {
   return "activate";
 }
 
+// 선택자 재지정 없이 표시 영역과 세션 정리의 실제 소유 위치만 옮긴다.
+const liveControlAnchors = new Map([
+  ["UI-015", 'className="live-console-shell client-live-workspace"'],
+  ["CLIENT-012", "controllerRef.current = new LiveSessionController(MAX_LIVE_TILES, initialSlots, {"],
+  ["MEDIA-017", 'data-tile={String(tile.index)}'],
+  ["SAFE-021", "window.addEventListener('beforeunload', onBeforeUnload);"],
+]);
+const liveStateAnchors = new Map([
+  ["UI-015", 'data-testid="client-live-workspace"'],
+  ["CLIENT-012", 'data-testid="client-live-workspace"'],
+  ["CLIENT-015", 'data-viewer-redaction="source-url-hidden"'],
+  ["CLIENT-016", 'data-testid="client-live-dock-event-feed"'],
+  ["CLIENT-017", 'data-action-model="source-drag,tile-selection,icon-actions,keyboard-shortcuts"'],
+  ["CLIENT-019", "playsInline\n                      muted\n                      autoPlay"],
+  ["CLIENT-020", 'data-action="toggle-playback"'],
+  ["CLIENT-021", 'aria-pressed={tile.overlayMode === mode}'],
+  ["CLIENT-022", 'data-role="a11y-status" aria-live="polite" aria-atomic="true"'],
+  ["MEDIA-017", 'data-testid="client-live-workspace"'],
+]);
+
+function liveWorkspaceLocator(caseId, anchor) {
+  const locator = sourceLocatorFromAnchor(caseId, { file: "frontend/src/client-live/LiveWorkspace.tsx", anchor });
+  return { ...locator, symbol: "LiveWorkspace" };
+}
+
+function currentReadbackLocator(caseId, evidence) {
+  const anchor = {
+    "CLIENT-012": `if (check.path === "/client/live" && (!html.includes('data-vms-react-live="true"')`,
+    "SAFE-021": `assertIncludes(deletion, ["method: 'DELETE'", "keepalive: true"], "non-blocking session DELETE");`,
+  }[caseId];
+  if (!anchor) return compactSourceLocator(evidence);
+  const locator = sourceLocatorFromAnchor(caseId, { file: evidence.file, anchor });
+  return { ...locator, symbol: evidence.symbol };
+}
+
 function distinctExpectedStateLocator(caseId, proof, readbackLocator) {
+  if (liveStateAnchors.has(caseId)) return liveWorkspaceLocator(caseId, liveStateAnchors.get(caseId));
+  if (caseId === "SAFE-021") {
+    const deletion = sourceLocatorFromAnchor(caseId, {
+      file: "frontend/src/client-live/webrtc-session.ts",
+      anchor: "await fetch(sessionUrl(viewId, sessionId), {\n    method: 'DELETE',",
+    });
+    return { ...deletion, symbol: "deleteLiveSession" };
+  }
   const stateLocator = compactSourceLocator(proof.roles?.state);
   if (isIndependentSourceLocator(stateLocator, readbackLocator) && sourceLocatorAnchorExists(stateLocator)) {
     return stateLocator;
@@ -4523,8 +4568,6 @@ function distinctExpectedStateLocator(caseId, proof, readbackLocator) {
     anchor = '<div class="client-preview-redaction-strip" data-client-review="admin-preview" data-admin-preview-state=")" << (preview_mode ? "true" : "false") << R"(")" << (preview_mode ? "" : " hidden") << R"(>';
   } else if (caseId === "UI-109") {
     anchor = '? `/ops/api/onvif/channels/${encodeURIComponent(channelId)}` : undefined';
-  } else if (caseId === "SAFE-021") {
-    anchor = "fetch(clientSessionUrl(tile), {method: 'DELETE', keepalive: true}).catch(() => {});";
   }
   if (anchor) {
     const current = sourceLocatorFromAnchor(caseId, { file:stateLocator.file, anchor });

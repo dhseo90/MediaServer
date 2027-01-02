@@ -56,15 +56,16 @@ check("client empty loading error copy remains wired", () => {
                          "최근 이벤트가 없습니다.", "현재 이벤트 기록을 제공할 수 없습니다.", "/client/request-access"]) {
     assert(dashboard.includes(snippet), "missing client dashboard copy " + snippet);
   }
+  const live = readText("frontend/src/client-live/LiveWorkspace.tsx");
+  for (const snippet of ["시청 가능한 채널이 없습니다", "라이브를 시청하려면 관리자에게 채널 접근 권한을 요청하세요.", "/client/request-access"]) {
+    assert(live.includes(snippet), "missing client live copy " + snippet);
+  }
   const required = [
     "emptyState",
-    "Live view가 없습니다",
-    "라이브를 보려면 관리자에게 채널 접근 권한을 받아야 합니다.",
     "비교할 채널이 없습니다",
     "필터에 맞는 채널이 없습니다",
     "최근 이벤트 없음",
     "현재 이벤트 기록을 제공할 수 없습니다",
-    "/client/request-access",
   ];
   for (const snippet of required) {
     assert(script.includes(snippet), `client copy snippet is missing: ${snippet}`);

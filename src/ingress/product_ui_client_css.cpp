@@ -285,7 +285,6 @@ std::string ClientShellCss() {
     .toolbar { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
     .client-copy-actions { display: flex; gap: 8px; flex-wrap: wrap; }
     .client-copy-actions button { min-height: 32px; padding: 0 10px; font-size: 12px; }
-    :where(html:has(body:not([data-vms-react-live]))) .live-monitor { display: grid; gap: 12px; }
     :where(html:has(body:not([data-vms-react-live]))) .live-toolbar {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto auto auto auto auto;
@@ -458,8 +457,7 @@ std::string ClientShellCss() {
       padding: 10px;
       background: var(--panel);
     }
-    :where(html:has(body:not([data-vms-react-live]))) .live-dock-event-head,
-    :where(html:has(body:not([data-vms-react-live]))) .live-dock-event-summary {
+    :where(html:has(body:not([data-vms-react-live]))) .live-dock-event-head {
       display: flex;
       gap: 8px;
       align-items: center;
@@ -467,17 +465,6 @@ std::string ClientShellCss() {
       min-width: 0;
     }
     :where(html:has(body:not([data-vms-react-live]))) .live-dock-event-head h3 { margin: 0; font-size: 16px; }
-    :where(html:has(body:not([data-vms-react-live]))) .live-dock-event-summary strong,
-    :where(html:has(body:not([data-vms-react-live]))) .live-dock-event-summary span {
-      min-width: 0;
-      overflow-wrap: anywhere;
-    }
-    :where(html:has(body:not([data-vms-react-live]))) .live-dock-event-summary span {
-      color: var(--muted);
-      font-size: 12px;
-      font-weight: 800;
-    }
-    :where(html:has(body:not([data-vms-react-live]))) .live-dock-events { display: grid; gap: 8px; }
     :where(html:has(body:not([data-vms-react-live]))) .live-dock-event {
       display: grid;
       gap: 5px;
@@ -508,37 +495,9 @@ std::string ClientShellCss() {
     :where(html:has(body:not([data-vms-react-live]))) .tile:focus-visible { outline: 3px solid var(--color-focus-ring); outline-offset: 2px; border-color: var(--accent); }
     :where(html:has(body:not([data-vms-react-live]))) .tile-head { display: grid; gap: 8px; }
     :where(html:has(body:not([data-vms-react-live]))) .tile-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    :where(html:has(body:not([data-vms-react-live]))) .tile-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(110px, 150px); gap: 8px; }
-    :where(html:has(body:not([data-vms-react-live]))) .tile-controls label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; font-weight: 800; }
-    :where(html:has(body:not([data-vms-react-live]))) .tile-assignment {
-      min-width: 0;
-      display: grid;
-      gap: 3px;
-      border: 1px dashed var(--line);
-      border-radius: 6px;
-      padding: 8px;
-      background: var(--panel-soft);
-    }
-    :where(html:has(body:not([data-vms-react-live]))) .tile-assignment span,
-    :where(html:has(body:not([data-vms-react-live]))) .tile-assignment small {
-      min-width: 0;
-      color: var(--muted);
-      font-size: 12px;
-      font-weight: 800;
-      overflow-wrap: anywhere;
-    }
-    :where(html:has(body:not([data-vms-react-live]))) .tile-assignment strong {
-      min-width: 0;
-      font-size: 14px;
-      overflow-wrap: anywhere;
-    }
     :where(html:has(body:not([data-vms-react-live]))) .live-drop-tile[data-drop-state="over"] {
       border-color: var(--accent);
       box-shadow: 0 0 0 3px var(--color-selection-ring);
-    }
-    :where(html:has(body:not([data-vms-react-live]))) .live-drop-tile[data-drop-state="over"] .tile-assignment {
-      border-color: var(--accent);
-      background: var(--accent-soft);
     }
     :where(html:has(body:not([data-vms-react-live]))) .tile-actions {
       display: flex;
@@ -633,7 +592,6 @@ std::string ClientShellCss() {
     :where(html:has(body:not([data-vms-react-live]))) .tile-status .metric { min-height: 54px; padding: 8px; }
     :where(html:has(body:not([data-vms-react-live]))) .live-grid[data-density="compact"] .tile-status .metric { min-height: 44px; padding: 6px; }
     :where(html:has(body:not([data-vms-react-live]))) .tile-status .metric strong { font-size: 15px; }
-    .detail-box { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
     select { width: 100%; min-height: 36px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--text); padding: 0 8px; font: inherit; font-weight: 700; }
     :root[data-theme="dark"] {
       --bg: var(--color-bg);
@@ -866,12 +824,6 @@ std::string ClientShellCss() {
       border-radius: 8px;
       background: var(--panel);
     }
-    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-monitor {
-      position: relative;
-      min-height: calc(100vh - 60px);
-      gap: 0;
-      background: var(--bg);
-    }
     :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-toolbar {
       position: absolute;
       top: 14px;
@@ -883,9 +835,6 @@ std::string ClientShellCss() {
       gap: 10px;
       padding: 0;
       pointer-events: auto;
-    }
-    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-toolbar > .live-workspace-title {
-      display: none;
     }
     :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-toolbar label {
       min-width: 78px;
@@ -1021,7 +970,6 @@ std::string ClientShellCss() {
       color: var(--color-danger);
       box-shadow: var(--shadow-md);
     }
-    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-summary-rail,
     :where(html:has(body:not([data-vms-react-live]))) body.client-shell .live-selected-detail {
       display: none;
     }
@@ -1235,14 +1183,6 @@ std::string ClientShellCss() {
       position: static;
       inset: auto;
     }
-    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-presence-dot {
-      width: 7px;
-      height: 7px;
-      flex: 0 0 auto;
-      border-radius: 999px;
-      background: var(--overlay-point-fill);
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--overlay-point-fill) 18%, transparent);
-    }
     :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-title h3 {
       min-width: 0;
       max-width: 100%;
@@ -1252,31 +1192,6 @@ std::string ClientShellCss() {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-    }
-    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-status-pill {
-      flex: 0 0 auto;
-      width: auto;
-      min-width: 66px;
-      max-width: 84px;
-      min-height: 28px;
-      padding: 3px 9px;
-      border: 1px solid color-mix(in srgb, var(--color-primary) 28%, var(--line));
-      background: var(--accent-soft);
-      color: var(--color-primary-weak-text);
-      justify-content: center;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-status-pill.warn {
-      border-color: color-mix(in srgb, var(--warn) 30%, var(--line));
-      background: var(--warn-soft);
-      color: var(--warn);
-    }
-    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-status-pill.bad {
-      border-color: color-mix(in srgb, var(--bad) 30%, var(--line));
-      background: var(--bad-soft);
-      color: var(--bad);
     }
     :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-mode-controls {
       max-width: 100%;
@@ -1316,9 +1231,6 @@ std::string ClientShellCss() {
     :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-mode-button:focus-visible {
       outline: 2px solid var(--overlay-label-text);
       outline-offset: 2px;
-    }
-    :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-controls {
-      display: none;
     }
     :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-actions {
       position: static;
@@ -1587,7 +1499,6 @@ std::string ClientShellCss() {
     }
     @media (max-width: 560px) {
       :where(html:has(body:not([data-vms-react-live]))) .live-grid, :where(html:has(body:not([data-vms-react-live]))) .live-grid[data-grid-size] { grid-template-columns: 1fr; }
-      :where(html:has(body:not([data-vms-react-live]))) .tile-controls { grid-template-columns: 1fr; }
       :where(html:has(body:not([data-vms-react-live]))) .tile-actions { opacity: 1; pointer-events: auto; }
       :where(html:has(body:not([data-vms-react-live]))) .tile-actions .icon-button { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
       :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-head {
@@ -1605,11 +1516,6 @@ std::string ClientShellCss() {
         min-width: 0;
         flex-wrap: wrap;
         justify-content: flex-start;
-      }
-      :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-status-pill {
-        flex: 0 1 auto;
-        min-height: 44px;
-        max-width: 90px;
       }
       :where(html:has(body:not([data-vms-react-live]))) body.client-shell .tile-mode-controls {
         flex: 0 1 auto;

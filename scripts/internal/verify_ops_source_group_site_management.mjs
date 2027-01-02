@@ -17,8 +17,9 @@ const registry = readText("src/ingress/source_view_registry.cpp");
 const server = readWebRtcHttpServerBundle(readText);
 const sources = readText("src/ingress/product_ui_ops_sources_script.cpp");
 const users = readText("src/ingress/product_ui_ops_users_script.cpp");
-const client = readText("src/ingress/product_ui_client_scripts.cpp");
-const pageScript = [readText("src/ingress/product_ui_page_scripts.cpp"), sources, users, client].join("\n");
+const client = readText("frontend/src/client-live/live-types.ts") + readText("frontend/src/client-live/LiveWorkspace.tsx");
+const pageScript = [readText("src/ingress/product_ui_page_scripts.cpp"), sources, users, client,
+  readText("src/ingress/product_ui_client_scripts.cpp")].join("\n");
 const uiSmoke = readText("scripts/internal/verify_ops_client_ui_smoke.mjs");
 const auth = readText("src/ingress/http_auth.cpp");
 const serverSh = readText("server.sh");
@@ -66,19 +67,20 @@ check("ops sources UI manages grouping metadata", () => {
 });
 
 check("client source tree consumes location group metadata", () => {
-  assertIncludes(client, "liveSourceTreeGroups", "client grouping consumers");
+  assertIncludes(client, "groupViewsBySite", "client grouping consumers");
 });
 
 check("client source tree consumes site group aliases", () => {
-  assertIncludes(client, "['site', 'siteName', 'group', 'groupName', 'locationName']", "client grouping consumers");
+  assertIncludes(client, "view.site || view.siteName || view.group || view.groupName || view.locationName", "client grouping consumers");
 });
 
 check("client source tree consumes floor zone aliases", () => {
-  assertIncludes(client, "['floor', 'floorName', 'zone', 'zoneName']", "client grouping consumers");
+  assertIncludes(client, "view.floor || view.floorName || view.zone || view.zoneName", "client grouping consumers");
 });
 
 check("client source tree renders location label", () => {
-  assertIncludes(client, "liveTreeLabel(view,", "client tree location");
+  assertIncludes(client, "{site.site}", "client site label");
+  assertIncludes(client, "{floor.floor}", "client floor label");
   assertIncludes(users, "clientViewLocationLabel(view)", "client grouping consumers");
 });
 

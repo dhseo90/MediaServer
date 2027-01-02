@@ -43,19 +43,6 @@ check(
     source.includes('data-client-active=")')
 );
 check(
-  'live renderer exposes video-first viewer classes',
-  [
-    'client-live-workspace',
-    'client-live-layout',
-    'client-live-primary',
-    'client-live-video-grid',
-    'client-live-dock',
-    'client-live-event-dock',
-    'data-viewer-flow="video-first"',
-    'data-viewer-redaction="source-url-hidden"',
-  ].every((needle) => script.includes(needle))
-);
-check(
   'dashboard and event renderers expose viewer-safe classes',
   script.includes('client-viewer-dashboard') &&
     script.includes('data-viewer-flow="status-events"') &&
@@ -75,7 +62,7 @@ check(
     'data-testid="client-live-va-overlay-toggle"',
     'data-client-copy="status"',
     'data-client-copy="events"',
-  ].every((needle) => script.includes(needle))
+  ].every((needle) => reactLive.includes(needle))
 );
 check(
   'CSS defines responsive Client viewer workspace layout',
@@ -95,9 +82,9 @@ check(
 );
 check(
   'viewer redaction markers and existing forbidden-text guard stay connected',
-  script.includes('viewer-safe 이벤트만 표시됩니다') &&
-    script.includes('data-redaction="viewer-safe-events"') &&
-    script.includes('data-viewer-redaction="source-url-hidden"') &&
+  !/(?:rtspUrl|sourceUrl|debugCounters)/.test(read('frontend/src/client-live/LiveWorkspace.tsx')) &&
+    reactLive.includes('data-redaction="viewer-safe-events"') &&
+    read('frontend/src/client-live/LiveWorkspace.tsx').includes('data-viewer-redaction="source-url-hidden"') &&
     !source.includes('client-views-json')
 );
 check(

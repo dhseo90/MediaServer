@@ -1,8 +1,6 @@
 // 파일 용도: 제품 실행 없이 수명 구간, 재생 종료 경쟁, 프레임 세대와 DOM 관측의 반례를 검사한다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import vm from 'node:vm';
 import {intervals} from './soup_lifetime.mjs';
 import {confirmedWhep} from './source_effects_browser.mjs';
 import {bindCrossings,fileLoops} from './rule_effects_browser.mjs';
@@ -50,31 +48,7 @@ test('같은 파일의 EOS, 실제 발생 순서와 버퍼 세대를 모두 요�
   }
 });
 
-test('늦은 세션 생성 중 중복 이탈은 실제 생성 반환을 기다린다',async()=>{
-  const source=fs.readFileSync('src/ingress/product_ui_client_scripts.cpp','utf8');
-  const a=source.indexOf('function leaveLivePage()'), b=source.indexOf('if (embeddedView)',a);
-  const stale=source.indexOf('if (!isLiveTileStartCurrent',source.indexOf("createdSessionId = payload.sessionId"));
-  const end=source.indexOf('tile.sessionId = createdSessionId',stale);
-  assert(a>0 && b>a && stale>0 && end>stale);
-  const pending=Promise.withResolvers(),remote=Promise.withResolvers(),posts=[];
-  const env={liveCleanup:null,liveCreations:new Set([pending.promise]),clearInterval(){},liveStatusTimer:null,
-    liveDashboardTimer:null,liveDockEventsTimer:null,liveDetailRequest:null,liveDockRequest:null,liveEnded:false,
-    stopAllLiveTiles:()=>posts.push('stop'),pc:{close(){}},tile:{},startNonce:1,view:{viewId:'v'},
-    createdSessionId:'late',isLiveTileStartCurrent:()=>!env.liveEnded,
-    cleanupClientLiveSession:(id,s)=>{posts.push([id,s]);return remote.promise;}};
-  vm.createContext(env);
-  const leave=vm.runInContext('('+source.slice(a,b)+')',env);
-  const done=leave();
-  assert.equal(leave(),done);
-  const create=vm.runInContext('(async()=>{'+source.slice(stale,end)+'})()',env);
-  create.then(pending.resolve,pending.reject);
-  assert.deepEqual(posts,['stop',['v','late']]);
-  assert.equal(await Promise.race([done,Promise.resolve('pending')]),'pending');
-  remote.resolve();await done;
-  assert(!env.tile.sessionId);
-});
-
-test('React LiveSessionController도 늦은 세션 생성 중 이탈 시 실제 DELETE 완료까지 대기한다',async()=>{
+test('React LiveSessionController는 늦은 세션 생성 중 이탈 시 실제 DELETE 완료까지 대기한다',async()=>{
   const {LiveSessionController}=await import('../../frontend/src/client-live/webrtc-session.ts');
   const offerStarted=Promise.withResolvers(),offerGate=Promise.withResolvers(),deleteGate=Promise.withResolvers(),deletes=[];
   const origFetch=globalThis.fetch,origPc=globalThis.RTCPeerConnection;
@@ -88,7 +62,7 @@ test('React LiveSessionController도 늦은 세션 생성 중 이탈 시 실제 
       return new Response(JSON.stringify({sessionId:'late-react',offer:'v=0\r\n'}),{status:200});
     }
     if(init?.method==='DELETE'){
-      deletes.push(pathStr);
+      deletes.push([pathStr,init.keepalive]);
       await deleteGate.promise;
       return new Response(JSON.stringify({ok:true}),{status:200});
     }
@@ -104,10 +78,16 @@ test('React LiveSessionController도 늦은 세션 생성 중 이탈 시 실제 
     assert.equal(controller.leaveLivePage(),leaving);
     offerGate.resolve();
     await new Promise(r=>setTimeout(r,10));
-    assert.deepEqual(deletes,['/client/api/views/v-react/webrtc/session/late-react']);
+    const expected=['/client/api/views/v-react/webrtc/session/late-react',true];
+    const check=rows=>assert.deepEqual(rows,[expected]);
+    check(deletes);
+    for(const bad of [[],[expected,expected],[[expected[0],false]],[['/client/api/views/other/webrtc/session/late-react',true]]]){
+      assert.throws(()=>check(bad));
+    }
     assert.equal(await Promise.race([leaving,Promise.resolve('pending')]),'pending');
     deleteGate.resolve();
     await Promise.all([starting,leaving]);
+    check(deletes);
     assert.equal(controller.tiles[0].sessionId,'');
   }finally{
     globalThis.fetch=origFetch;

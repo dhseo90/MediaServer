@@ -690,6 +690,14 @@ async function tileActionLabels(page,current) {
   }
 }
 
+// SDP와 ICE는 신호 교환에만 허용한다. 사용자에게 전달되는 상태·배치 및 표시 계층은 따로 판독한다.
+export function assertViewerProjection(value, privateValues = []) {
+  const text = JSON.stringify(value);
+  assert(text && !/(?:rtsp|rtsps|whep|https?):\/\/|\b(?:(?:source|developer|rtsp|whep) ?url|raw ?json|debugCounters|BBox ?diagnostics|passwordHash|tokenHash)\b|\b(?:sdp|ice|iceCandidates?|iceServers|internalReason|reasonCode|no-subscriber|source-unreachable)\b|candidate:|v=0\\r\\n/i.test(text),
+    'private material in viewer data');
+  for (const forbidden of privateValues) assert(!forbidden || !text.includes(forbidden), 'private locator in viewer data');
+}
+
 async function overlay(surface, camera) {
   const toggle = surface.locator('#liveInfoOverlayToggle');
   const panel = surface.locator(tile + ' [data-role="info-overlay"]');
@@ -706,6 +714,12 @@ async function overlay(surface, camera) {
   });
   assert(bounds.inside && bounds.width > 0 && bounds.height > 0);
   assert.equal(bounds.title, camera.name);
+  const info = await panel.evaluate(node => ({
+    fields: [...node.querySelectorAll('[data-overlay]')].map(n => n.dataset.overlay),
+    text: node.textContent, labels: [...node.querySelectorAll('[title],[aria-label]')].map(n => [n.title,n.ariaLabel]),
+  }));
+  for (const name of ['title','connection','fps','bitrate','dropped','freeze','reconnect']) assert(info.fields.includes(name));
+  assertViewerProjection(info,[camera.file]);
   await openLiveTools(surface);
   await surface.locator('label.live-info-toggle').click();
   await closeTools();
@@ -1430,6 +1444,7 @@ async function checkSelectedDigests(page,base,view,assigned,privateValues) {
   await close();
   assert.equal(response.status(),200);
   const data=await response.json();
+  assertViewerProjection(data, privateValues);
   const screen={page,reply:async route=>{assert.equal(route,path);return data;}};
   const status=await clientStatus(screen,'live',view,privateValues,assigned);
   assert(status.safe && !status.controls && !status.forbidden);
@@ -1437,6 +1452,112 @@ async function checkSelectedDigests(page,base,view,assigned,privateValues) {
   const resolution=await readLiveDigestDisplay(screen,'[data-testid="client-safe-resolution-digest"]',
     'resolutionDigest',view,data,privateValues,assigned);
   return {resolution,data};
+}
+
+// 실제 viewer의 두 번째 칸에 배정하고, 각 조작이 반환한 세션을 서버에서 대조한다.
+async function viewerTileLifecycle(page, context, base, view) {
+  const grid = page.locator('#liveGridSize');
+  await grid.selectOption('2');
+  const second = page.locator('[data-tile="1"]');
+  const panels = page.locator('[data-tile] [data-role="info-overlay"]:visible');
+  const toggle = async () => {
+    const close = await openLiveTools(page);
+    await page.locator('label.live-info-toggle').click();
+    await close();
+  };
+  assert.equal(await panels.count(),0);
+  await toggle();
+  assert.equal(await panels.count(),2);
+  // 영상 위 정보와 겹치는 지점을 실제로 눌러 타일 선택 동작이 막히지 않는지 확인한다.
+  for (const target of [second,page.locator(tile)]) {
+    const rect=await target.locator('[data-role="info-overlay"]').boundingBox();
+    assert(rect && rect.width>0 && rect.height>0);
+    await page.mouse.click(rect.x+rect.width/2,rect.y+rect.height/2);
+    assert.equal(await target.getAttribute('aria-current'),'true');
+  }
+  await toggle();
+  assert.equal(await panels.count(),0);
+  for (const item of [page.locator(tile),second]) {
+    await item.press('Delete');
+    await page.locator('[data-tile="' + await item.getAttribute('data-tile') + '"][data-view-id=""]').waitFor();
+  }
+  const source = page.locator('[data-source-view="' + view + '"]');
+  assert.equal(await source.getAttribute('draggable'),'true');
+  const play = async action => {
+    const path = '/client/api/views/' + encodeURIComponent(view) + '/webrtc/session';
+    const [res] = await Promise.all([
+      page.waitForResponse(r => r.url() === base + path && r.request().method() === 'POST'), action(),
+    ]);
+    assert.equal(res.status(),200);
+    const {sessionId} = await res.json();
+    assert(sessionId);
+    await page.waitForFunction(id => {
+      const node = document.querySelector('[data-tile="1"]');
+      const video = node?.querySelector('video');
+      return node?.dataset.viewId === id && video?.readyState >= 2 && video.videoWidth > 0 && video.currentTime > 0;
+    },view);
+    return path + '/' + encodeURIComponent(sessionId);
+  };
+  const drop = () => play(async () => {
+    // React는 dragstart에서 카메라 ID를 쓰고 타일 drop에서 읽는다. 시험 코드가 ID를 대신 채우지 않는다.
+    const transfer = await page.evaluateHandle(() => new DataTransfer());
+    const drag = {dataTransfer:transfer};
+    try {
+      await source.dispatchEvent('dragstart',drag);
+      assert.equal(await transfer.evaluate(data => data.getData('text/plain')),view);
+      await second.dispatchEvent('dragenter',drag);
+      await second.dispatchEvent('dragover',drag);
+      await page.locator('[data-tile="1"][data-drop-state="over"]').waitFor();
+      await second.dispatchEvent('drop',drag);
+      await source.dispatchEvent('dragend',drag);
+    } finally { await transfer.dispose(); }
+  });
+  await second.press('Enter');
+  const assigned = await play(() => source.press('Enter'));
+  await second.locator('[data-action="stop"]').click();
+  await released(context,base,assigned);
+  assert.equal(await second.getAttribute('data-view-id'),'');
+  const dragged = await drop();
+  await second.press('s');
+  await released(context,base,dragged);
+  assert.equal(await second.getAttribute('data-view-id'),view);
+  const started = await play(() => second.press('s'));
+  const restarted = await play(() => second.press('Shift+r'));
+  assert.notEqual(started,restarted);
+  await released(context,base,started);
+  await second.press('Delete');
+  await released(context,base,restarted);
+  assert.equal(await second.getAttribute('data-view-id'),'');
+  const all = await drop();
+  const close = await openLiveTools(page);
+  await page.locator('#liveAllStop').click();
+  await close();
+  await released(context,base,all);
+  assert.equal(await second.getAttribute('data-view-id'),view);
+  const removed = await play(() => second.press('s'));
+  await grid.selectOption('1');
+  await released(context,base,removed);
+  assert.equal(await second.count(),0);
+  await grid.selectOption('2');
+  const last = await play(() => second.press('s'));
+  const result = await page.evaluate(() => {
+    const send = window.fetch, deletes = [];
+    window.fetch = (url,options) => {
+      if (options?.method === 'DELETE') deletes.push([new URL(url,location.href).pathname,options.keepalive]);
+      return send(url,options);
+    };
+    try {
+      const ev = new Event('beforeunload',{cancelable:true});
+      return {allowed:window.dispatchEvent(ev),deletes};
+    } finally { window.fetch = send; }
+  });
+  assert.deepEqual(result,{allowed:true,deletes:[[last,true]]},'SAFE-021 non-blocking keepalive');
+  await released(context,base,last);
+  assert.equal(await second.getAttribute('data-view-id'),view);
+  const back = await play(() => second.press('s'));
+  await page.goBack({waitUntil:'domcontentloaded'});
+  assert.equal(new URL(page.url()).pathname,'/client/dashboard');
+  await released(context,base,back);
 }
 
 export async function checkLiveLayouts(browser,handle,isolate,ice) {
@@ -1452,6 +1573,7 @@ export async function checkLiveLayouts(browser,handle,isolate,ice) {
       await observeLocalMedia(context,runtime,ice,blocked);
       const page=await context.newPage();
       await page.setViewportSize({width:1440,height:900});
+      if (role==='viewer') await page.goto(base+'/client/dashboard');
       await page.goto(base+'/client/live');
       const workspace=page.locator('[data-testid="client-live-workspace"]');
       await workspace.waitFor();
@@ -1462,6 +1584,11 @@ export async function checkLiveLayouts(browser,handle,isolate,ice) {
         const allowed=(await scope.json()).scopes.filter(s=>s.startsWith('view:read:')).map(s=>s.slice(10));
         const privateValues=read(runtime.registrySeedPayloadPaths.sources).sources.flatMap(s=>
           [s.file,s.httpUrl,s.rtspUrl,s.whepUrl]).filter(Boolean);
+        for (const path of ['/client/api/views', '/client/api/views/' + encodeURIComponent(view) + '/dashboard']) {
+          const response = await context.request.get(base + path);
+          assert.equal(response.status(),200);
+          assertViewerProjection(await response.json(), privateValues);
+        }
         for(const language of ['ko','en']){
           await page.locator('header.app-chrome .language-select').selectOption(language);
           await page.waitForFunction(lang=>document.documentElement.lang===lang,language);
@@ -1475,6 +1602,11 @@ export async function checkLiveLayouts(browser,handle,isolate,ice) {
         observed.detailVisible=await page.locator('#liveSelectedDetail').isVisible();
         observed.visibleCards=await page.locator('#liveSelectedDetail [data-testid="client-live-status-summaries"] > section:visible').count();
         observed.viewerText=await page.locator('body').innerText();
+        await page.locator('#liveSelectedDetail header button').click();
+        const close = await openLiveTools(page);
+        await page.locator('#liveDockSide').selectOption('right');
+        await close();
+        assert.equal(await workspace.getAttribute('data-dock-side'),'right');
         const [saved]=await Promise.all([
           page.waitForResponse(r=>r.url()===base+'/client/api/preferences/live-layout' && r.request().method()==='PUT'),
           page.locator('#liveSaveLayoutPreference').click(),
@@ -1484,6 +1616,13 @@ export async function checkLiveLayouts(browser,handle,isolate,ice) {
         const body=saved.request().postDataJSON();
         assert.equal(body.workspaceLayout.gridSize,4);
         assert(body.filters && body.overlayDefaults);
+        assertViewerProjection(body,privateValues);
+        assertViewerProjection(await saved.json(),privateValues);
+        await page.reload();
+        await page.locator('#liveSaveLayoutPreference[data-layout-loaded="true"]').waitFor();
+        assert.equal(await workspace.getAttribute('data-dock-side'),'right');
+        assert.equal(await page.locator('#liveGridSize').inputValue(),'4');
+        await viewerTileLifecycle(page,context,base,view);
       }else{
         const response=await context.request.get(base+'/client/api/views');
         assert.equal(response.status(),200);

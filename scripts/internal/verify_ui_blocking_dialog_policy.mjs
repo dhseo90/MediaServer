@@ -81,10 +81,20 @@ check("product UI native dialog APIs are forbidden", () => {
 check("beforeunload handlers remain non-blocking cleanup only", () => {
   const findings = scanActualSources().filter(item => item.category === "blocking-beforeunload");
   assert(findings.length === 0, formatFindings(findings));
-  const clientScript = readText("src/ingress/product_ui_client_scripts.cpp");
-  const beforeUnloadBlock = extractBeforeUnloadBlock(clientScript);
-  assert(beforeUnloadBlock.includes("method: 'DELETE'") && beforeUnloadBlock.includes("keepalive: true"), "beforeunload cleanup block must use non-blocking DELETE keepalive");
-  assert(scanText("beforeunload-fixture.js", beforeUnloadBlock).length === 0, "beforeunload cleanup block must not request a blocking dialog");
+  const live = readText("frontend/src/client-live/LiveWorkspace.tsx");
+  const session = readText("frontend/src/client-live/webrtc-session.ts");
+  const handlers = live.match(/addEventListener\(\s*['"]beforeunload['"]/g) || [];
+  assert(handlers.length === 1, "expected one live beforeunload listener");
+  assertIncludes(live, [
+    "const onBeforeUnload = () => controller.sendKeepaliveDeletes();",
+    "window.addEventListener('beforeunload', onBeforeUnload);",
+    "window.removeEventListener('beforeunload', onBeforeUnload);",
+  ], "non-blocking React listener");
+  assertIncludes(session, ["sendKeepaliveDeletes(): void {\n    void this.stopAll();",
+    "deleteLiveSession(ownedView, sessionId)"], "owned session cleanup");
+  const deletion = session.match(/export async function deleteLiveSession\b[^]*?\n\}/)?.[0] || "";
+  assertIncludes(deletion, ["method: 'DELETE'", "keepalive: true"], "non-blocking session DELETE");
+  assert(!/preventDefault|returnValue/.test(deletion), "cleanup must not cancel navigation");
 });
 
 check("product modal usage is allowlisted and non-mutating", () => {
@@ -219,16 +229,6 @@ function check(name, fn) {
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
-}
-
-function extractBeforeUnloadBlock(source) {
-  const marker = "window.addEventListener('beforeunload', () => {";
-  const start = source.indexOf(marker);
-  assert(start >= 0, "beforeunload cleanup block missing");
-  const endMarker = "\n      });";
-  const end = source.indexOf(endMarker, start);
-  assert(end > start, "beforeunload cleanup block end missing");
-  return source.slice(start, end + endMarker.length);
 }
 
 function assertIncludes(text, snippets, label) {

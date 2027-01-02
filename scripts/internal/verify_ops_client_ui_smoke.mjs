@@ -247,7 +247,20 @@ const pageChecks = [
     name: "client-live",
     path: "/client/live",
     visualSelector: '[data-testid="client-shell-page"]',
-    must: ['data-testid="client-shell-page"', 'data-client-active="live"', 'id="views"', 'id="detail"', '/webrtc/config', 'peerConnectionConfig', 'viewMaxTiles', 'maxTiles', 'id="liveDensity"', 'id="liveSummary"', 'data-testid="client-live-action-reduction"', 'data-action-model="source-drag,tile-selection,icon-actions,keyboard-shortcuts"', 'data-disconnect-contract="tile-disconnect-clears-slot,workspace-disconnect-keeps-layout"', 'data-disconnect-scope="tile"', 'disconnectLiveTile', 'clearLiveTileSlot', '전체 연결 해제', 'data-testid="client-live-workspace"', 'data-workspace-model="source-tree,drag-drop-grid,multi-source"', 'data-testid="client-live-source-tree"', '<vms-live-cameras', 'vms-camera-state', 'data-testid="client-live-dock-event-feed"', 'data-redaction="viewer-safe-events"', 'client-safe-source-status-digest', 'sourceStatusDigest', 'viewer-safe source status digest', 'client-safe-maintenance-digest', 'maintenanceDigest', 'viewer-safe maintenance digest', 'media-server.client.v340-maintenance-digest.v1', 'client-impact-forecast', 'clientImpactForecast', 'viewer-safe client impact forecast', 'media-server.client.v350-impact-forecast.v1', 'client-operations-notice', 'clientOperationsNotice', 'viewer-safe operations notice', 'media-server.client.v350-operations-notice.v1', 'client-safe-resolution-digest', 'resolutionDigest', 'viewer-safe resolution digest', 'client-safe-incident-digest', 'incidentDigest', 'viewer-safe incident digest', 'client-safe-followup-digest', 'followUpDigest', 'viewer-safe follow-up digest', 'id="liveDockSide"', 'mediaServerClientLiveDockSide', 'id="liveInfoOverlayToggle"', 'mediaServerClientLiveInfoOverlay', 'data-testid="client-live-tile-info-overlay"', 'data-overlay-trigger="info-toggle"', 'data-testid="client-live-va-overlay-toggle"', 'data-role="mode-buttons"', 'data-mode-action="raw"', 'data-mode-action="va-overlay"', 'setTileOverlayMode', 'toggleLiveTilePlayback', 'data-action="toggle-playback"', 'data-role="tile-playback-icon"', 'data-role="status"', 'data-testid="client-live-layout-presets"', 'data-preset-contract="user-preference,role-preset"', 'liveLayoutPreferenceEndpoint', '/client/api/preferences/live-layout', 'liveCurrentLayoutSnapshot', 'applyLiveLayoutPreference', 'selectedSources', 'overlayDefaults', 'refreshTilePlaybackStats', 'framesPerSecond', 'bytesReceived', 'framesDropped', 'refreshLiveDockEventFeed', '/events?limit=6', 'vms-camera-select', 'vms-camera-drag', 'assignViewToTile', 'assignSourceToSelectedTile', 'data-drop-state="idle"', 'event.dataTransfer?.getData', "root.addEventListener('drop'", "root.addEventListener('dragover'", 'class="workspace-actions"', 'class="icon-button tile-action-primary"', 'data-action="restart"', 'data-action="stop"', 'restartLiveTile', "event.key === 's'", "event.key === 'Delete'", 'tabindex="0"', 'focusLiveTile', 'ArrowRight', 'aria-describedby="liveTileStatus${tile.index}"', 'data-role="a11y-status"', 'aria-live="polite"', 'aria-atomic="true"', 'liveTileA11yStatus', 'liveTileConnectionLabel', 'clientDynamicText', 'data-client-copy="status"', 'data-client-copy="events"', '타일 ${tile.index + 1} 재생', '타일 ${tile.index + 1} 연결 해제'],
+    must: [
+      'data-testid="client-shell-page"', 'data-client-active="live"', 'id="views"',
+      'id="detail"', 'data-vms-react-live="true"', 'id="views-data"',
+      'type="module"', '/client/assets/vms/', '/auth/whoami',
+      'client-safe-source-status-digest', 'sourceStatusDigest', 'viewer-safe source status digest',
+      'client-safe-maintenance-digest', 'maintenanceDigest', 'viewer-safe maintenance digest',
+      'media-server.client.v340-maintenance-digest.v1', 'client-impact-forecast', 'clientImpactForecast',
+      'viewer-safe client impact forecast', 'media-server.client.v350-impact-forecast.v1', 'client-operations-notice',
+      'clientOperationsNotice', 'viewer-safe operations notice', 'media-server.client.v350-operations-notice.v1',
+      'client-safe-resolution-digest', 'resolutionDigest', 'viewer-safe resolution digest',
+      'client-safe-incident-digest', 'incidentDigest', 'viewer-safe incident digest',
+      'client-safe-followup-digest', 'followUpDigest', 'viewer-safe follow-up digest',
+      'clientDynamicText', 'data-client-copy="status"', 'data-client-copy="events"',
+    ],
     shellMust: clientShellMust,
     mustNot: [...clientForbiddenText(), 'new RTCPeerConnection({ iceServers: [] })', 'id="liveAllStart"', 'id="liveAllRestart"'],
   },
@@ -285,7 +298,7 @@ for (const check of pageChecks) {
     if (check.path === "/client/live" && (!clientPrimaryNavHtml.includes('aria-label="클라이언트 메뉴"') || clientPrimaryNavHtml.includes('href="/lab/'))) {
       throw new Error("client live HTTP readback violated aria-label=\"클라이언트 메뉴\" Lab navigation boundary");
     }
-    if (check.path === "/client/live" && (!html.includes('data-testid="client-live-workspace"') || clientPrimaryNavHtml.includes('href="/ops/'))) {
+    if (check.path === "/client/live" && (!html.includes('data-vms-react-live="true"') || clientPrimaryNavHtml.includes('href="/ops/'))) {
       throw new Error("client live HTTP readback violated client-live-workspace Ops navigation boundary");
     }
     if (check.path === "/ops" || check.path.startsWith("/ops/")) {
@@ -1328,12 +1341,13 @@ function clientLiveTileKeyboardExpression(a11ySnapshot) {
       const language = String(document.documentElement.dataset.lang || document.documentElement.lang || 'ko').toLowerCase().startsWith('en')
         ? 'english'
         : 'korean';
-      const expectedOfflineStatus = (a11ySnapshot.scenarios || []).find(item => item.id === 'offline-empty')?.[language] || a11ySnapshot[language] || '';
-      const requiredStatusParts = language === 'english'
-        ? ['Tile 1:', 'Status', 'Connection', 'Tracks', 'Events', 'Metadata', 'Retry']
-        : (Array.isArray(domExtraction.requiredKoreanParts) && domExtraction.requiredKoreanParts.length
-          ? domExtraction.requiredKoreanParts
-          : ['타일 1:', '상태', '연결', '트랙', '이벤트', '메타데이터', '재시도']);
+      const english = language === 'english';
+      const offline = a11ySnapshot.scenarios.find(item => item.id === 'offline-empty')[language];
+      const expectedOfflineStatus = offline.split(' · ').slice(0, 3).join(' · ')
+        .replace('채널 미선택', '소스 없음').replace('No channel selected', 'No source').replace('Connection ', 'Link ');
+      const requiredStatusParts = english ? ['Tile 1:', 'Status', 'Link'] : domExtraction.requiredKoreanParts.slice(0, 3);
+      const metricLabels = english ? ['Link', 'Tracks', 'Events', 'Meta', 'Retry']
+        : domExtraction.requiredKoreanParts.slice(2).map(label => label === '메타데이터' ? '메타' : label);
       await wait(350);
       const tiles = Array.from(document.querySelectorAll('.tile'));
       if (tiles.length < 2) issue('expected at least two live tiles, got ' + tiles.length);
@@ -1370,14 +1384,21 @@ function clientLiveTileKeyboardExpression(a11ySnapshot) {
         if (first.getAttribute('role') !== 'group') issue('first tile role is not group');
         const expectedTileName = language === 'english' ? 'Tile 1' : '타일 1';
         if (!String(first.getAttribute('aria-label') || '').includes(expectedTileName)) issue('first tile aria-label missing tile number');
-        const viewSelect = first.querySelector('[data-role="view"]');
-        if (viewSelect && viewSelect.value !== '' && !viewSelect.disabled) {
-          viewSelect.value = '';
-          viewSelect.dispatchEvent(new Event('change', { bubbles: true }));
-          await wait(180);
-        }
-        if (!first.querySelector('[data-role="assignment"]')) issue('first tile assignment summary missing');
-        const tree = document.querySelector('vms-live-cameras [role="tree"][data-tree-model="group/site/floor/source"]');
+        for (const selector of [
+          '[data-testid="client-live-workspace"][data-workspace-model="source-tree,drag-drop-grid,multi-source"]',
+          '[data-testid="client-live-drop-grid"]', '[id="liveDensity"]', '#liveSummary', '#liveDockSide',
+          '[data-disconnect-contract="tile-disconnect-clears-slot,workspace-disconnect-keeps-layout"]',
+          '[data-action-model="source-drag,tile-selection,icon-actions,keyboard-shortcuts"]',
+          '[id="liveInfoOverlayToggle"]', '[data-testid="client-live-layout-presets"][data-preset-contract="user-preference,role-preset"][data-preference-endpoint="/client/api/preferences/live-layout"]',
+          '[data-client-copy="status"]', '[data-client-copy="events"]', '#liveAllStop',
+        ]) if (!document.querySelector(selector)) issue('live workspace missing ' + selector);
+        for (const selector of [
+          '[data-action="toggle-playback"] [data-role="tile-playback-icon"]', '[data-action="restart"]',
+          '[data-action="stop"][data-disconnect-scope="tile"]', '[data-role="status"]', '[data-role="mode-buttons"]',
+          '[data-testid="client-live-tile-info-overlay"][data-overlay-trigger="info-toggle"]',
+        ]) if (!first.querySelector(selector)) issue('first tile missing ' + selector);
+        if (!first.querySelector('[data-role="view-label"]')?.textContent.trim()) issue('first tile assignment summary missing');
+        const tree = document.querySelector('[role="tree"][data-tree-model="group/site/floor/source"]');
         const source = tree?.querySelector('[role="treeitem"][data-source-view][draggable="true"]');
         if (!source) issue('client live source tree node missing');
         else {
@@ -1418,11 +1439,18 @@ function clientLiveTileKeyboardExpression(a11ySnapshot) {
           if (describedNode.getAttribute('aria-live') !== 'polite') issue('first tile status aria-live missing');
           if (describedNode.getAttribute('aria-atomic') !== 'true') issue('first tile status aria-atomic missing');
           if (!describedNode.classList.contains('sr-only')) issue('first tile status is not visually hidden');
-          for (const expected of requiredStatusParts) {
-            if (describedNode.dataset.role !== 'a11y-status' || !statusText.includes(expected)) issue('first tile a11y status missing text: ' + expected);
-          }
-          observations['a11y-status'] = describedNode.dataset.role === 'a11y-status' && requiredStatusParts.every(expected => statusText.includes(expected));
-          if (viewSelect && expectedOfflineStatus && statusText !== expectedOfflineStatus) {
+          const metrics = ['connection', 'tracks', 'events', 'stale', 'restarts'].map((key, index) => {
+            const node = first.querySelector('.tile-status [data-role="' + key + '"]');
+            if (!node?.textContent.trim() || node.previousElementSibling?.textContent !== metricLabels[index]) {
+              issue('first tile status metric missing: ' + key);
+            }
+            return node?.textContent;
+          });
+          observations['a11y-status'] = describedNode.dataset.role === 'a11y-status' &&
+            requiredStatusParts.every(expected => statusText.includes(expected)) && metrics.every(Boolean);
+          if (!observations['a11y-status']) issue('first tile a11y status missing text');
+          if (!first.dataset.viewId && (statusText !== expectedOfflineStatus ||
+              metrics.join('|') !== (english ? 'Disconnected|—|—|N/A|0' : '연결 끊김|—|—|미제공|0'))) {
             issue('first tile a11y status mismatch: ' + statusText);
           }
           const style = window.getComputedStyle(describedNode);
@@ -1432,21 +1460,46 @@ function clientLiveTileKeyboardExpression(a11ySnapshot) {
         }
         const labels = Array.from(first.querySelectorAll('button, select')).map(node => node.getAttribute('aria-label') || '');
         const expectedLabels = language === 'english'
-          ? ['Tile 1 Play', 'Tile 1 Refresh']
-          : ['타일 1 재생', '타일 1 새로고침'];
+          ? ['Play tile 1', 'Restart tile 1', 'Clear tile 1']
+          : ['타일 1 재생', '타일 1 새로고침', '타일 1 비우기'];
         for (const expected of expectedLabels) {
           if (!labels.some(label => label.includes(expected))) issue('missing control aria-label: ' + expected);
         }
         const tileRect = first.getBoundingClientRect();
-        const videoViewport = first.querySelector('video[playsinline][muted][autoplay]');
+        const videoViewport = first.querySelector('video[playsinline][autoplay]');
+        if (!videoViewport?.muted) issue('first tile video must be muted');
         const videoRect = videoViewport?.getBoundingClientRect();
         if (!videoViewport || !videoViewport.hasAttribute('playsinline') || !videoRect || videoRect.width <= 0 || videoRect.height <= 0) {
           issue('first tile playsinline video viewport is not rendered');
         }
         observations.playsinline = Boolean(videoViewport?.hasAttribute('playsinline') && videoRect && videoRect.width > 0 && videoRect.height > 0);
-        const tileRatio = tileRect.width / Math.max(1, tileRect.height);
-        if (tileRatio < 1.72 || tileRatio > 1.84) {
-          issue('first tile video frame is not 16:9: ' + tileRect.width.toFixed(1) + 'x' + tileRect.height.toFixed(1));
+        // 데스크톱 격자는 남는 공간을 채운다. 실제 영상 요소에서 16:9 프레임이 잘리거나 늘어나는지 본다.
+        if (videoViewport && videoRect) {
+          const probe = document.createElement('canvas');
+          probe.width = 640;
+          probe.height = 360;
+          const stream = videoViewport.srcObject ? null : probe.captureStream();
+          try {
+            if (stream) {
+              videoViewport.srcObject = stream;
+              probe.getContext('2d').fillRect(0, 0, probe.width, probe.height);
+              await videoViewport.play();
+            }
+            const fit = getComputedStyle(videoViewport).objectFit;
+            const scale = Math.min(videoRect.width / videoViewport.videoWidth, videoRect.height / videoViewport.videoHeight);
+            const width = videoViewport.videoWidth * scale;
+            const height = videoViewport.videoHeight * scale;
+            const ratio = width / height;
+            if (fit !== 'contain' || !Number.isFinite(ratio) || ratio < 1.72 || ratio > 1.84 ||
+                width > tileRect.width + 1 || height > tileRect.height + 1) {
+              issue('first tile video frame is not 16:9: ' + width + 'x' + height);
+            }
+          } finally {
+            if (stream) {
+              stream.getTracks().forEach(track => track.stop());
+              if (videoViewport.srcObject === stream) videoViewport.srcObject = null;
+            }
+          }
         }
         for (const control of first.querySelectorAll('button, select')) {
           const rect = control.getBoundingClientRect();

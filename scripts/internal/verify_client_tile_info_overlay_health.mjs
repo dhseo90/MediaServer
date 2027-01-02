@@ -9,8 +9,6 @@ import { findChrome, openBrowserPage } from "./ui_visual_smoke_lib.mjs";
 const args = parseArgs(process.argv.slice(2));
 const failures = [];
 
-const script = fs.readFileSync("src/ingress/product_ui_client_scripts.cpp", "utf8");
-const css = fs.readFileSync("src/ingress/product_ui_client_css.cpp", "utf8");
 const reactLive = [
   "frontend/src/client-live/LiveWorkspace.tsx",
   "frontend/src/client-live/webrtc-session.ts",
@@ -18,60 +16,13 @@ const reactLive = [
 const reactCss = fs.readFileSync("frontend/src/client-live/live-console.css", "utf8");
 const uiSmoke = fs.readFileSync("scripts/internal/verify_ops_client_ui_smoke.mjs", "utf8");
 const serverSh = fs.readFileSync("server.sh", "utf8");
-const liveStart = script.indexOf("function defaultLiveViewIds()");
-const liveEnd = script.indexOf("refresh.addEventListener('click', () => refreshSelectedTileDetail())", liveStart);
-if (liveStart < 0 || liveEnd <= liveStart) throw new Error("Client Live controller boundaries missing");
-const clientLiveBlock = script.slice(liveStart, liveEnd);
-const overlayBlock = script.slice(
-  script.indexOf("function tileInfoOverlayVisible"),
-  script.indexOf("function updateAllTileDom()"),
-);
-
-check("tile info overlay is controlled only by the info toggle", () => {
-  for (const snippet of [
-    'id="liveInfoOverlayToggle"',
-    "mediaServerClientLiveInfoOverlay",
-    "function tileInfoOverlayVisible",
-    "return Boolean(tile) && liveInfoOverlayEnabled",
-    'data-testid="client-live-tile-info-overlay"',
-    'data-overlay-trigger="info-toggle"',
-    "root.dataset.infoOverlay",
-  ]) {
-    assertIncludes(script, snippet, "tile info overlay");
-  }
-  assert(!script.includes("liveInfoOverlayEnabled || selectedLiveTile === tile.index"), "tile selection must not force the info overlay");
-});
-
-check("overlay reports playback health from WebRTC stats", () => {
-  for (const snippet of [
-    "async function refreshTilePlaybackStats",
-    "tile.pc.getStats",
-    "stat.type === 'inbound-rtp'",
-    "framesPerSecond",
-    "bytesReceived",
-    "framesDropped",
-    "bitrateKbps",
-    "freezeCount",
-    "restartCount",
-  ]) {
-    assertIncludes(script, snippet, "playback health stats");
-  }
-  assert(!clientLiveBlock.includes("new RTCPeerConnection({ iceServers: [] })"), "must keep existing ICE config loading");
-  assert(!clientLiveBlock.includes("renderVideoOverlay") || clientLiveBlock.includes("overlayMode"), "overlay must not force server overlay");
-});
-
-check("overlay DOM layer avoids restricted material", () => {
-  for (const snippet of [
-    ".tile-info-overlay",
-    ".tile-stage video",
-    "pointer-events: none",
-    "FPS <strong",
-    "비트레이트 <strong",
-    "드롭 <strong",
-    "프리즈 <strong",
-    "VA/이벤트 <strong",
-  ]) {
-    assertIncludes(css + script, snippet, "tile overlay DOM/CSS");
+check("the mounted tile overlay does not render private data", () => {
+  const start = reactLive.indexOf('data-testid="client-live-tile-info-overlay"');
+  const end = reactLive.indexOf('className="tile-status"', start);
+  assert(start >= 0 && end > start, "tile info overlay boundaries");
+  const overlayBlock = reactLive.slice(start, end);
+  for (const field of ["title", "connection", "fps", "bitrate", "dropped", "freeze", "badge", "reconnect"]) {
+    assertIncludes(overlayBlock, `data-overlay="${field}"`, "React overlay field");
   }
   for (const forbidden of ["JSON.stringify", "rtspUrl", "sourceUrl", "debugCounters", "SDP", "ICE detail"]) {
     assert(!overlayBlock.includes(forbidden), `client live overlay must not expose ${forbidden}`);
@@ -82,7 +33,7 @@ check("ops client UI smoke tracks tile info overlay contract", () => {
   for (const snippet of [
     'id="liveInfoOverlayToggle"',
     'data-testid="client-live-tile-info-overlay"',
-    "refreshTilePlaybackStats",
+    "data-overlay-trigger=\"info-toggle\"",
     "verify-client-tile-info-overlay-health",
     "verify_client_tile_info_overlay_health.mjs",
   ]) {

@@ -117,10 +117,10 @@ check("client dashboard has loading empty error wording", () => {
 });
 
 check("client live empty state is present", () => {
-  const script = readText("src/ingress/product_ui_client_scripts.cpp");
+  const script = readText("frontend/src/client-live/LiveWorkspace.tsx");
   const required = [
-    "Live view가 없습니다",
-    "라이브를 보려면 관리자에게 채널 접근 권한을 받아야 합니다.",
+    "시청 가능한 채널이 없습니다",
+    "라이브를 시청하려면 관리자에게 채널 접근 권한을 요청하세요.",
     "/client/request-access",
   ];
   for (const snippet of required) {
@@ -129,15 +129,15 @@ check("client live empty state is present", () => {
 });
 
 check("client live reduced workspace controls are present", () => {
-  const script = readText("src/ingress/product_ui_client_scripts.cpp");
+  const script = readText("frontend/src/client-live/LiveWorkspace.tsx");
   const required = [
     'data-testid="client-live-action-reduction"',
     "workspace-actions",
     'id="liveAllStop"',
     "전체 연결 해제",
-    'tabindex="0"',
+    'tabIndex={0}',
     'role="group"',
-    "focusLiveTile",
+    "tileRefs.current[clamped]?.focus",
     "ArrowRight",
     "타일 ${tile.index + 1} 재생",
   ];
@@ -166,6 +166,11 @@ check("client dashboard comparison is responsive", () => {
 
 check("client dashboard and live render client-safe event/status summary", () => {
   const script = readText("src/ingress/product_ui_client_scripts.cpp");
+  const live = readText("frontend/src/client-live/LiveWorkspace.tsx");
+  const summaries = readText("frontend/src/client-live/LiveSummaries.tsx");
+  assert(live.includes("<LiveSummaries payload={activeChannelPayload}") &&
+    summaries.includes("buildViewerSummaryCards(payload, en)") && summaries.includes('data-testid="client-live-status-summaries"'),
+    "live selected channel must render viewer safe summaries");
   const css = readText("src/ingress/product_ui_client_css.cpp");
   const requiredScript = [
     "clientIncidentStatusSummary",
@@ -173,7 +178,6 @@ check("client dashboard and live render client-safe event/status summary", () =>
     'data-testid="${escapeHtml(testId)}"',
     "viewer-safe-event-source-health-incident",
     "client-dashboard-safe-summary",
-    "client-live-safe-summary",
     "Viewer-safe event/status summary",
     "인시던트 상태",
     "Source health",

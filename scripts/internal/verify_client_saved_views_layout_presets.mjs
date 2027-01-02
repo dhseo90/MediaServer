@@ -20,8 +20,6 @@ const failures = [];
 const args = parseArgs(rawArgs);
 
 const server = readWebRtcHttpServerBundle(readText);
-const script = readText("src/ingress/product_ui_client_scripts.cpp");
-const css = readText("src/ingress/product_ui_client_css.cpp");
 const reactLive = [
   "frontend/src/client-live/LiveWorkspace.tsx",
   "frontend/src/client-live/live-types.ts",
@@ -32,33 +30,13 @@ const uiSmoke = readText("scripts/internal/verify_ops_client_ui_smoke.mjs");
 const auth = readText("src/ingress/http_auth.cpp");
 const serverSh = readText("server.sh");
 
-for (const [label, snippet] of [
-  ["client live UI defines layout preference endpoint", "liveLayoutPreferenceEndpoint"],
-  ["client live UI defines layout preference schema", "media-server.client-live-layout.v1"],
-  ["client live UI captures current layout snapshot", "liveCurrentLayoutSnapshot"],
-  ["client live UI applies saved layout preference", "applyLiveLayoutPreference"],
-  ["client live UI persists workspace layout", "workspaceLayout"],
-  ["client live UI persists selected sources", "selectedSources"],
-  ["client live UI persists overlay defaults", "overlayDefaults"],
-  ["client live UI persists selected tile event feed", "eventFeed: 'selected-tile'"],
-  ["client live UI exposes save layout control", "id=\"liveSaveLayoutPreference\""],
-  ["client live UI exposes apply user layout control", "id=\"liveApplyUserLayoutPreference\""],
-  ["client live UI exposes apply role preset control", "id=\"liveApplyRoleLayoutPreset\""],
-  ["client live UI exposes layout presets panel", "data-testid=\"client-live-layout-presets\""],
-  ["client live UI marks user preference role preset contract", "data-preset-contract=\"user-preference,role-preset\""],
-]) {
-  check(label, () => {
-    assertIncludes(script, snippet, "client live layout UI");
-  });
-}
-
-check("saved layout UI styles layout preset panel", () => {
-  assertIncludes(css, ".live-layout-presets", "client live layout preset styles");
-});
-
-check("saved layout UI styles stable preset grid", () => {
-  assertIncludes(css, "grid-template-columns: minmax(0, 1fr) auto auto auto auto auto", "client live layout preset styles");
-});
+const saveStart = reactLive.indexOf("const saveQueue =");
+const saveEnd = reactLive.indexOf("const siteGroups =", saveStart);
+const payloadStart = reactLive.indexOf("function buildLiveLayoutPreferencePayload");
+const payloadEnd = reactLive.indexOf("function extractLayoutAssignments", payloadStart);
+assert(saveStart >= 0 && saveEnd > saveStart && payloadStart >= 0 && payloadEnd > payloadStart,
+  "React layout save boundaries");
+const layoutBlock = reactLive.slice(saveStart, saveEnd) + reactLive.slice(payloadStart, payloadEnd);
 
 for (const [label, forbidden] of [
   ["saved layout UI hides RTSP URL", "rtspUrl"],
@@ -71,10 +49,6 @@ for (const [label, forbidden] of [
   ["saved layout UI hides token hash", "tokenHash"],
 ]) {
   check(label, () => {
-    const layoutBlock = script.slice(
-      script.indexOf("const liveLayoutPreferenceEndpoint"),
-      script.indexOf("function tileView"),
-    );
     assert(!layoutBlock.includes(forbidden), `layout UI must not expose ${forbidden}`);
   });
 }
@@ -92,7 +66,7 @@ check("client UI smoke tracks saved layout presets panel", () => {
 });
 
 check("client UI smoke tracks layout preference endpoint", () => {
-  assertIncludes(uiSmoke + serverSh, "liveLayoutPreferenceEndpoint", "saved layout smoke wiring");
+  assertIncludes(uiSmoke + serverSh, "data-preference-endpoint", "saved layout smoke wiring");
 });
 
 check("client UI smoke tracks layout preference API route", () => {

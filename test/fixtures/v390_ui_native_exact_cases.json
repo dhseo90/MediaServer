@@ -5,7 +5,7 @@
     "canonicalSha256": "1e4fa57709157e6f59cfc30525bb2a892236a503cf925b9ee0fc55ae51fa01f5",
     "implementationSchema": "media-server.feature-implementation-evidence.v2",
     "implementationBindingSchema": "media-server.v390-ui-native-generated-case-projection.v1",
-    "implementationProjectionSha256": "90fff3a655ee366e364ee6906aa9fd69a0eaad620779b4f43e8bfd38f0e05085",
+    "implementationProjectionSha256": "591f50479891fd424a344ae59d0635645edfe493f90ccdc8e4338c6d012b5d08",
     "runtimeOracleCatalogSchema": "media-server.v390-ui-exact-runtime-oracle-catalog-validation.v1",
     "runtimeOracleCatalogSha256": "0a445422b8f7b02db31a4300ec9a73bda17394edf70580d08bfcece29e3a9c32",
     "selection": "canonical-exact-ordered-test-id"
@@ -9388,7 +9388,7 @@
             "expectedBehaviorSha256": "48139d66553ec58af9676a5b7c8b6d88cbe5da70773cebea27425ff1dee879b8",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#assertClientLiveBrowserContract#5cee6b6741168355d6f4fa9d8185dcafe2ccf10d678ddbb2aa0dd38669b0aa08",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#liveMonitorHtml#b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
               "expectedBehaviorSha256": "48139d66553ec58af9676a5b7c8b6d88cbe5da70773cebea27425ff1dee879b8",
               "allowedObservationSources": [
                 "browser-dom",
@@ -9414,7 +9414,7 @@
           "kind": "verify-independent-readback",
           "dispatch": "playwright-native",
           "actionId": "UI-015:verify-independent-readback",
-          "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#liveMonitorHtml#b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5",
+          "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
           "expectedBehaviorSha256": "48139d66553ec58af9676a5b7c8b6d88cbe5da70773cebea27425ff1dee879b8",
           "readbackIdentity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#assertClientLiveBrowserContract#5cee6b6741168355d6f4fa9d8185dcafe2ccf10d678ddbb2aa0dd38669b0aa08",
           "readbackLocator": {
@@ -9441,7 +9441,7 @@
             "expectedBehaviorSha256": "48139d66553ec58af9676a5b7c8b6d88cbe5da70773cebea27425ff1dee879b8",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#assertClientLiveBrowserContract#5cee6b6741168355d6f4fa9d8185dcafe2ccf10d678ddbb2aa0dd38669b0aa08",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#liveMonitorHtml#b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
               "expectedBehaviorSha256": "48139d66553ec58af9676a5b7c8b6d88cbe5da70773cebea27425ff1dee879b8",
               "allowedObservationSources": [
                 "browser-dom",
@@ -9454,7 +9454,7 @@
             "readbackIdentity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#assertClientLiveBrowserContract#5cee6b6741168355d6f4fa9d8185dcafe2ccf10d678ddbb2aa0dd38669b0aa08",
             "readbackExpectation": {
               "readbackIdentity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#assertClientLiveBrowserContract#5cee6b6741168355d6f4fa9d8185dcafe2ccf10d678ddbb2aa0dd38669b0aa08",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#liveMonitorHtml#b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
               "expectedBehaviorSha256": "48139d66553ec58af9676a5b7c8b6d88cbe5da70773cebea27425ff1dee879b8",
               "runtimeEvidenceRequired": true
             },
@@ -9521,11 +9521,11 @@
           "expectedVisible": true,
           "expectedEnabled": true,
           "sourceLocator": {
-            "file": "src/ingress/product_ui_client_scripts.cpp",
-            "symbol": "liveMonitorHtml",
-            "anchor": "<div class=\"live-monitor live-sketch-monitor client-live-workspace\" data-testid=\"client-live-action-reduction\" data-viewer-flow=\"video-first\" data-client-redaction-review=\"viewer-safe-no-locator-debug\" data-admin-preview-review=\"preview-aware\" data-action-model=\"source-drag,tile-selection,icon-actions,keyboard-shortcuts\" data-disconnect-contract=\"tile-disconnect-clears-slot,workspace-disconnect-keeps-layout\">",
-            "anchorSha256": "63d6a151a17360e73556a1dc184c219ce66d34df68501d9151b52c20eeaa4633",
-            "contextSha256": "d34f341954e6e0639992be364a687036362d8f077e0943e8a674397e4d8141a0"
+            "file": "frontend/src/client-live/LiveWorkspace.tsx",
+            "symbol": "LiveWorkspace",
+            "anchor": "className=\"live-console-shell client-live-workspace\"",
+            "anchorSha256": "94c5421c0e9fb5f2f7bd5d578da61f816968d23fd07aee530013bc148d99b94f",
+            "contextSha256": "94c5421c0e9fb5f2f7bd5d578da61f816968d23fd07aee530013bc148d99b94f"
           }
         },
         "productAction": {
@@ -9540,15 +9540,15 @@
           "localAction": null
         },
         "expectedProductState": {
-          "identity": "product-state:src/ingress/product_ui_client_scripts.cpp#liveMonitorHtml#b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5",
+          "identity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
           "expectedBehavior": "video viewport/control/status/overlay, S07 `client-live-workspace` video-first grid, viewer redaction, session 지속성 확인",
           "expectedBehaviorSha256": "48139d66553ec58af9676a5b7c8b6d88cbe5da70773cebea27425ff1dee879b8",
           "locator": {
-            "file": "src/ingress/product_ui_client_scripts.cpp",
-            "symbol": "liveMonitorHtml",
-            "anchor": "<div class=\"live-workspace-layout live-sketch-layout client-live-layout\" data-testid=\"client-live-workspace\" data-workspace-model=\"source-tree,drag-drop-grid,multi-source\" data-dock-side=\"${escapeHtml(liveDockSide)}\">",
-            "anchorSha256": "4f07dbc4264ae18f1997d4d9c59200288aa9f7023811ce124e97cd9a6956a89b",
-            "contextSha256": "b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5"
+            "file": "frontend/src/client-live/LiveWorkspace.tsx",
+            "symbol": "LiveWorkspace",
+            "anchor": "data-testid=\"client-live-workspace\"",
+            "anchorSha256": "684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
+            "contextSha256": "684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad"
           }
         },
         "independentReadback": {
@@ -9683,7 +9683,7 @@
               "expectedBehaviorSha256": "48139d66553ec58af9676a5b7c8b6d88cbe5da70773cebea27425ff1dee879b8",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#assertClientLiveBrowserContract#5cee6b6741168355d6f4fa9d8185dcafe2ccf10d678ddbb2aa0dd38669b0aa08",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#liveMonitorHtml#b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
                 "expectedBehaviorSha256": "48139d66553ec58af9676a5b7c8b6d88cbe5da70773cebea27425ff1dee879b8",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -9709,7 +9709,7 @@
             "kind": "verify-independent-readback",
             "dispatch": "playwright-native",
             "actionId": "UI-015:verify-independent-readback",
-            "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#liveMonitorHtml#b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5",
+            "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
             "expectedBehaviorSha256": "48139d66553ec58af9676a5b7c8b6d88cbe5da70773cebea27425ff1dee879b8",
             "readbackIdentity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#assertClientLiveBrowserContract#5cee6b6741168355d6f4fa9d8185dcafe2ccf10d678ddbb2aa0dd38669b0aa08",
             "readbackLocator": {
@@ -9736,7 +9736,7 @@
               "expectedBehaviorSha256": "48139d66553ec58af9676a5b7c8b6d88cbe5da70773cebea27425ff1dee879b8",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#assertClientLiveBrowserContract#5cee6b6741168355d6f4fa9d8185dcafe2ccf10d678ddbb2aa0dd38669b0aa08",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#liveMonitorHtml#b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
                 "expectedBehaviorSha256": "48139d66553ec58af9676a5b7c8b6d88cbe5da70773cebea27425ff1dee879b8",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -9749,7 +9749,7 @@
               "readbackIdentity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#assertClientLiveBrowserContract#5cee6b6741168355d6f4fa9d8185dcafe2ccf10d678ddbb2aa0dd38669b0aa08",
               "readbackExpectation": {
                 "readbackIdentity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#assertClientLiveBrowserContract#5cee6b6741168355d6f4fa9d8185dcafe2ccf10d678ddbb2aa0dd38669b0aa08",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#liveMonitorHtml#b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
                 "expectedBehaviorSha256": "48139d66553ec58af9676a5b7c8b6d88cbe5da70773cebea27425ff1dee879b8",
                 "runtimeEvidenceRequired": true
               },
@@ -9769,9 +9769,9 @@
             "expectedBehaviorSha256": "48139d66553ec58af9676a5b7c8b6d88cbe5da70773cebea27425ff1dee879b8",
             "endpointHints": [],
             "stateLocator": {
-              "file": "src/ingress/product_ui_client_scripts.cpp",
-              "symbol": "liveMonitorHtml",
-              "contextSha256": "b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5"
+              "file": "frontend/src/client-live/LiveWorkspace.tsx",
+              "symbol": "LiveWorkspace",
+              "contextSha256": "684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad"
             },
             "readbackLocator": {
               "file": "scripts/internal/verify_ops_route_boundaries.mjs",
@@ -9807,7 +9807,7 @@
               "expectedBehaviorSha256": "48139d66553ec58af9676a5b7c8b6d88cbe5da70773cebea27425ff1dee879b8",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_route_boundaries.mjs#assertClientLiveBrowserContract#5cee6b6741168355d6f4fa9d8185dcafe2ccf10d678ddbb2aa0dd38669b0aa08",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#liveMonitorHtml#b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
                 "expectedBehaviorSha256": "48139d66553ec58af9676a5b7c8b6d88cbe5da70773cebea27425ff1dee879b8",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -194512,11 +194512,11 @@
           "expectedVisible": true,
           "expectedEnabled": true,
           "sourceLocator": {
-            "file": "src/ingress/product_ui_client_scripts.cpp",
+            "file": "frontend/src/client-live/LiveWorkspace.tsx",
             "symbol": "review4-primary-control:RULE-097",
-            "anchor": "<aside class=\"live-source-dock client-live-dock\" data-testid=\"client-live-source-tree\"",
-            "anchorSha256": "0d0ebace4151beec2dd8156940c430b696b7553c8d0a1a92d18938153e8795bd",
-            "contextSha256": "0d0ebace4151beec2dd8156940c430b696b7553c8d0a1a92d18938153e8795bd"
+            "anchor": "data-testid=\"client-live-source-tree\"",
+            "anchorSha256": "031dc2fb2405332c3470c87690183bd26a923c96be9d81e9d9042df5562e1820",
+            "contextSha256": "031dc2fb2405332c3470c87690183bd26a923c96be9d81e9d9042df5562e1820"
           }
         },
         "productAction": {
@@ -233844,11 +233844,11 @@
           "expectedVisible": true,
           "expectedEnabled": true,
           "sourceLocator": {
-            "file": "src/ingress/product_ui_client_scripts.cpp",
+            "file": "frontend/src/client-live/LiveWorkspace.tsx",
             "symbol": "review4-primary-control:CLIENT-002",
-            "anchor": "data-action=\"toggle-playback\" title=\"타일 ${tile.index + 1} 재생\"",
-            "anchorSha256": "397e399779fd5ec2332f4ce0dd4912beae484ed199cd9d8af1603905310cf043",
-            "contextSha256": "397e399779fd5ec2332f4ce0dd4912beae484ed199cd9d8af1603905310cf043"
+            "anchor": "data-action=\"toggle-playback\"",
+            "anchorSha256": "efaf7b479f9d9152bc4549f56724617099605a748dcbb534c3896a48cf5b49b5",
+            "contextSha256": "efaf7b479f9d9152bc4549f56724617099605a748dcbb534c3896a48cf5b49b5"
           }
         },
         "productAction": {
@@ -234628,11 +234628,11 @@
           "expectedVisible": true,
           "expectedEnabled": true,
           "sourceLocator": {
-            "file": "src/ingress/product_ui_client_scripts.cpp",
+            "file": "frontend/src/client-live/LiveWorkspace.tsx",
             "symbol": "review4-primary-control:CLIENT-005",
-            "anchor": "<button id=\"liveAllStop\" class=\"ghost danger\" type=\"button\">전체 연결 해제</button>",
-            "anchorSha256": "6a5f656cfb302e83b735397fb537af1071eb2b787283e12bc5c3865f6cd17728",
-            "contextSha256": "6a5f656cfb302e83b735397fb537af1071eb2b787283e12bc5c3865f6cd17728"
+            "anchor": "id=\"liveAllStop\"",
+            "anchorSha256": "d2e86ba9da4e2d4fd1a2585a70c03cb46c8e5ca40a291a020512e5dcecbfc528",
+            "contextSha256": "d2e86ba9da4e2d4fd1a2585a70c03cb46c8e5ca40a291a020512e5dcecbfc528"
           }
         },
         "productAction": {
@@ -236678,11 +236678,11 @@
           "expectedVisible": true,
           "expectedEnabled": true,
           "sourceLocator": {
-            "file": "src/ingress/product_ui_client_scripts.cpp",
+            "file": "frontend/src/client-live/LiveWorkspace.tsx",
             "symbol": "review4-primary-control:CLIENT-009",
-            "anchor": "<button id=\"liveSaveLayoutPreference\" class=\"ghost\" type=\"button\">레이아웃 저장</button>",
-            "anchorSha256": "8f4b1a60ec0a657b9aca4ffbf055ba2db063163748c311483088a4ab4120b264",
-            "contextSha256": "8f4b1a60ec0a657b9aca4ffbf055ba2db063163748c311483088a4ab4120b264"
+            "anchor": "id=\"liveSaveLayoutPreference\"",
+            "anchorSha256": "11c26b2168da3f37ed25a22cb1db25199dccfe6f6d61fc0b49bd70d986ee7d22",
+            "contextSha256": "11c26b2168da3f37ed25a22cb1db25199dccfe6f6d61fc0b49bd70d986ee7d22"
           }
         },
         "productAction": {
@@ -238470,7 +238470,7 @@
           "kind": "assert-product-state",
           "dispatch": "playwright-native",
           "actionId": "CLIENT-012:assert-product-state",
-          "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1a0b425a48ebfdbedf59322374b341b4fcb52341ce0980cdda54cd460b5c1553",
+          "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1b0fb0e4ad0f678ad25af21832df15c7359718721a4b19e5a783b246b85f231a",
           "semanticCompletion": {
             "schema": "media-server.v390-ui-action-completion.v2",
             "required": true,
@@ -238499,8 +238499,8 @@
             "localTransition": null,
             "expectedBehaviorSha256": "10e910fe5f6140c33c44cb796862c454e779ee08ea6131ce6db5236824698d71",
             "readback": {
-              "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1a0b425a48ebfdbedf59322374b341b4fcb52341ce0980cdda54cd460b5c1553",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5",
+              "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1b0fb0e4ad0f678ad25af21832df15c7359718721a4b19e5a783b246b85f231a",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
               "expectedBehaviorSha256": "10e910fe5f6140c33c44cb796862c454e779ee08ea6131ce6db5236824698d71",
               "allowedObservationSources": [
                 "browser-dom",
@@ -238510,7 +238510,7 @@
               ],
               "staticLocatorIsNotRuntimePass": true
             },
-            "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1a0b425a48ebfdbedf59322374b341b4fcb52341ce0980cdda54cd460b5c1553",
+            "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1b0fb0e4ad0f678ad25af21832df15c7359718721a4b19e5a783b246b85f231a",
             "readbackExpectation": {
               "exists": true,
               "visible": true
@@ -238526,13 +238526,13 @@
           "kind": "verify-independent-readback",
           "dispatch": "playwright-native",
           "actionId": "CLIENT-012:verify-independent-readback",
-          "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5",
+          "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
           "expectedBehaviorSha256": "10e910fe5f6140c33c44cb796862c454e779ee08ea6131ce6db5236824698d71",
-          "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1a0b425a48ebfdbedf59322374b341b4fcb52341ce0980cdda54cd460b5c1553",
+          "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1b0fb0e4ad0f678ad25af21832df15c7359718721a4b19e5a783b246b85f231a",
           "readbackLocator": {
             "file": "scripts/internal/verify_ops_client_ui_smoke.mjs",
             "symbol": "client-live-ops-navigation-http-oracle",
-            "contextSha256": "1a0b425a48ebfdbedf59322374b341b4fcb52341ce0980cdda54cd460b5c1553"
+            "contextSha256": "1b0fb0e4ad0f678ad25af21832df15c7359718721a4b19e5a783b246b85f231a"
           },
           "verifierCommand": "verify-ops-client-ui",
           "runtimeEvidenceRequired": true,
@@ -238552,8 +238552,8 @@
             "localTransition": null,
             "expectedBehaviorSha256": "10e910fe5f6140c33c44cb796862c454e779ee08ea6131ce6db5236824698d71",
             "readback": {
-              "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1a0b425a48ebfdbedf59322374b341b4fcb52341ce0980cdda54cd460b5c1553",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5",
+              "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1b0fb0e4ad0f678ad25af21832df15c7359718721a4b19e5a783b246b85f231a",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
               "expectedBehaviorSha256": "10e910fe5f6140c33c44cb796862c454e779ee08ea6131ce6db5236824698d71",
               "allowedObservationSources": [
                 "browser-dom",
@@ -238563,10 +238563,10 @@
               ],
               "staticLocatorIsNotRuntimePass": true
             },
-            "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1a0b425a48ebfdbedf59322374b341b4fcb52341ce0980cdda54cd460b5c1553",
+            "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1b0fb0e4ad0f678ad25af21832df15c7359718721a4b19e5a783b246b85f231a",
             "readbackExpectation": {
-              "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1a0b425a48ebfdbedf59322374b341b4fcb52341ce0980cdda54cd460b5c1553",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5",
+              "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1b0fb0e4ad0f678ad25af21832df15c7359718721a4b19e5a783b246b85f231a",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
               "expectedBehaviorSha256": "10e910fe5f6140c33c44cb796862c454e779ee08ea6131ce6db5236824698d71",
               "runtimeEvidenceRequired": true
             },
@@ -238634,18 +238634,18 @@
           "expectedEnabled": false,
           "reason": "reviewed feature is exercised by exact endpoint/readback rather than a direct product control",
           "sourceLocator": {
-            "file": "src/ingress/product_ui_client_scripts.cpp",
-            "symbol": "AppendClientShellScript",
-            "anchor": "const liveTiles = Array.from({ length: maxLiveTiles }, (_, index) => ({",
-            "anchorSha256": "7451702253e417876514eddd1b2c786103e50c92569320cdc1d6131b63ff105b",
-            "contextSha256": "80c31f8e3da7338afeb43480e9c87d7d03d391d4e99ffba46925d734a952bd32"
+            "file": "frontend/src/client-live/LiveWorkspace.tsx",
+            "symbol": "LiveWorkspace",
+            "anchor": "controllerRef.current = new LiveSessionController(MAX_LIVE_TILES, initialSlots, {",
+            "anchorSha256": "3281753dcefa1b6f16aa7cff318562f1802c874091ff565f3956ecd46b57431e",
+            "contextSha256": "3281753dcefa1b6f16aa7cff318562f1802c874091ff565f3956ecd46b57431e"
           },
           "readbackLocator": {
             "file": "scripts/internal/verify_ops_client_ui_smoke.mjs",
             "symbol": "client-live-ops-navigation-http-oracle",
-            "anchor": "if (check.path === \"/client/live\" && (!html.includes('data-testid=\"client-live-workspace\"') || clientPrimaryNavHtml.includes('href=\"/ops/'))) {",
-            "anchorSha256": "55651e8aaf7b75b3c34a884f37a5075235b9084af88ec497735151ea7436d94d",
-            "contextSha256": "1a0b425a48ebfdbedf59322374b341b4fcb52341ce0980cdda54cd460b5c1553"
+            "anchor": "if (check.path === \"/client/live\" && (!html.includes('data-vms-react-live=\"true\"')",
+            "anchorSha256": "1b0fb0e4ad0f678ad25af21832df15c7359718721a4b19e5a783b246b85f231a",
+            "contextSha256": "1b0fb0e4ad0f678ad25af21832df15c7359718721a4b19e5a783b246b85f231a"
           }
         },
         "productAction": {
@@ -238660,26 +238660,26 @@
           "localAction": null
         },
         "expectedProductState": {
-          "identity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5",
+          "identity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
           "expectedBehavior": "client shell에 Ops nav 없음",
           "expectedBehaviorSha256": "10e910fe5f6140c33c44cb796862c454e779ee08ea6131ce6db5236824698d71",
           "locator": {
-            "file": "src/ingress/product_ui_client_scripts.cpp",
-            "symbol": "AppendClientShellScript",
-            "anchor": "<div class=\"live-workspace-layout live-sketch-layout client-live-layout\" data-testid=\"client-live-workspace\" data-workspace-model=\"source-tree,drag-drop-grid,multi-source\" data-dock-side=\"${escapeHtml(liveDockSide)}\">",
-            "anchorSha256": "4f07dbc4264ae18f1997d4d9c59200288aa9f7023811ce124e97cd9a6956a89b",
-            "contextSha256": "b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5"
+            "file": "frontend/src/client-live/LiveWorkspace.tsx",
+            "symbol": "LiveWorkspace",
+            "anchor": "data-testid=\"client-live-workspace\"",
+            "anchorSha256": "684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
+            "contextSha256": "684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad"
           }
         },
         "independentReadback": {
-          "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1a0b425a48ebfdbedf59322374b341b4fcb52341ce0980cdda54cd460b5c1553",
+          "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1b0fb0e4ad0f678ad25af21832df15c7359718721a4b19e5a783b246b85f231a",
           "kind": "reviewed-verifier-readback",
           "locator": {
             "file": "scripts/internal/verify_ops_client_ui_smoke.mjs",
             "symbol": "client-live-ops-navigation-http-oracle",
-            "anchor": "if (check.path === \"/client/live\" && (!html.includes('data-testid=\"client-live-workspace\"') || clientPrimaryNavHtml.includes('href=\"/ops/'))) {",
-            "anchorSha256": "55651e8aaf7b75b3c34a884f37a5075235b9084af88ec497735151ea7436d94d",
-            "contextSha256": "1a0b425a48ebfdbedf59322374b341b4fcb52341ce0980cdda54cd460b5c1553"
+            "anchor": "if (check.path === \"/client/live\" && (!html.includes('data-vms-react-live=\"true\"')",
+            "anchorSha256": "1b0fb0e4ad0f678ad25af21832df15c7359718721a4b19e5a783b246b85f231a",
+            "contextSha256": "1b0fb0e4ad0f678ad25af21832df15c7359718721a4b19e5a783b246b85f231a"
           },
           "verifierCommand": "verify-ops-client-ui",
           "assertedSemanticDigest": "55281902f792528e22bd37af680f9f83c29a09008aa3812a6d815cd5e7d65bf7"
@@ -238763,7 +238763,7 @@
             "kind": "assert-product-state",
             "dispatch": "playwright-native",
             "actionId": "CLIENT-012:assert-product-state",
-            "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1a0b425a48ebfdbedf59322374b341b4fcb52341ce0980cdda54cd460b5c1553",
+            "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1b0fb0e4ad0f678ad25af21832df15c7359718721a4b19e5a783b246b85f231a",
             "semanticCompletion": {
               "schema": "media-server.v390-ui-action-completion.v2",
               "required": true,
@@ -238792,8 +238792,8 @@
               "localTransition": null,
               "expectedBehaviorSha256": "10e910fe5f6140c33c44cb796862c454e779ee08ea6131ce6db5236824698d71",
               "readback": {
-                "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1a0b425a48ebfdbedf59322374b341b4fcb52341ce0980cdda54cd460b5c1553",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5",
+                "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1b0fb0e4ad0f678ad25af21832df15c7359718721a4b19e5a783b246b85f231a",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
                 "expectedBehaviorSha256": "10e910fe5f6140c33c44cb796862c454e779ee08ea6131ce6db5236824698d71",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -238803,7 +238803,7 @@
                 ],
                 "staticLocatorIsNotRuntimePass": true
               },
-              "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1a0b425a48ebfdbedf59322374b341b4fcb52341ce0980cdda54cd460b5c1553",
+              "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1b0fb0e4ad0f678ad25af21832df15c7359718721a4b19e5a783b246b85f231a",
               "readbackExpectation": {
                 "exists": true,
                 "visible": true
@@ -238819,13 +238819,13 @@
             "kind": "verify-independent-readback",
             "dispatch": "playwright-native",
             "actionId": "CLIENT-012:verify-independent-readback",
-            "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5",
+            "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
             "expectedBehaviorSha256": "10e910fe5f6140c33c44cb796862c454e779ee08ea6131ce6db5236824698d71",
-            "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1a0b425a48ebfdbedf59322374b341b4fcb52341ce0980cdda54cd460b5c1553",
+            "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1b0fb0e4ad0f678ad25af21832df15c7359718721a4b19e5a783b246b85f231a",
             "readbackLocator": {
               "file": "scripts/internal/verify_ops_client_ui_smoke.mjs",
               "symbol": "client-live-ops-navigation-http-oracle",
-              "contextSha256": "1a0b425a48ebfdbedf59322374b341b4fcb52341ce0980cdda54cd460b5c1553"
+              "contextSha256": "1b0fb0e4ad0f678ad25af21832df15c7359718721a4b19e5a783b246b85f231a"
             },
             "verifierCommand": "verify-ops-client-ui",
             "runtimeEvidenceRequired": true,
@@ -238845,8 +238845,8 @@
               "localTransition": null,
               "expectedBehaviorSha256": "10e910fe5f6140c33c44cb796862c454e779ee08ea6131ce6db5236824698d71",
               "readback": {
-                "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1a0b425a48ebfdbedf59322374b341b4fcb52341ce0980cdda54cd460b5c1553",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5",
+                "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1b0fb0e4ad0f678ad25af21832df15c7359718721a4b19e5a783b246b85f231a",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
                 "expectedBehaviorSha256": "10e910fe5f6140c33c44cb796862c454e779ee08ea6131ce6db5236824698d71",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -238856,10 +238856,10 @@
                 ],
                 "staticLocatorIsNotRuntimePass": true
               },
-              "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1a0b425a48ebfdbedf59322374b341b4fcb52341ce0980cdda54cd460b5c1553",
+              "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1b0fb0e4ad0f678ad25af21832df15c7359718721a4b19e5a783b246b85f231a",
               "readbackExpectation": {
-                "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1a0b425a48ebfdbedf59322374b341b4fcb52341ce0980cdda54cd460b5c1553",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5",
+                "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1b0fb0e4ad0f678ad25af21832df15c7359718721a4b19e5a783b246b85f231a",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
                 "expectedBehaviorSha256": "10e910fe5f6140c33c44cb796862c454e779ee08ea6131ce6db5236824698d71",
                 "runtimeEvidenceRequired": true
               },
@@ -238879,14 +238879,14 @@
             "expectedBehaviorSha256": "10e910fe5f6140c33c44cb796862c454e779ee08ea6131ce6db5236824698d71",
             "endpointHints": [],
             "stateLocator": {
-              "file": "src/ingress/product_ui_client_scripts.cpp",
-              "symbol": "AppendClientShellScript",
-              "contextSha256": "b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5"
+              "file": "frontend/src/client-live/LiveWorkspace.tsx",
+              "symbol": "LiveWorkspace",
+              "contextSha256": "684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad"
             },
             "readbackLocator": {
               "file": "scripts/internal/verify_ops_client_ui_smoke.mjs",
               "symbol": "client-live-ops-navigation-http-oracle",
-              "contextSha256": "1a0b425a48ebfdbedf59322374b341b4fcb52341ce0980cdda54cd460b5c1553"
+              "contextSha256": "1b0fb0e4ad0f678ad25af21832df15c7359718721a4b19e5a783b246b85f231a"
             },
             "completion": {
               "schema": "media-server.v390-ui-action-completion.v2",
@@ -238916,8 +238916,8 @@
               "localTransition": null,
               "expectedBehaviorSha256": "10e910fe5f6140c33c44cb796862c454e779ee08ea6131ce6db5236824698d71",
               "readback": {
-                "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1a0b425a48ebfdbedf59322374b341b4fcb52341ce0980cdda54cd460b5c1553",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5",
+                "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1b0fb0e4ad0f678ad25af21832df15c7359718721a4b19e5a783b246b85f231a",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
                 "expectedBehaviorSha256": "10e910fe5f6140c33c44cb796862c454e779ee08ea6131ce6db5236824698d71",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -238927,7 +238927,7 @@
                 ],
                 "staticLocatorIsNotRuntimePass": true
               },
-              "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1a0b425a48ebfdbedf59322374b341b4fcb52341ce0980cdda54cd460b5c1553",
+              "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1b0fb0e4ad0f678ad25af21832df15c7359718721a4b19e5a783b246b85f231a",
               "readbackExpectation": {
                 "exists": true,
                 "visible": true
@@ -238968,7 +238968,7 @@
         "primaryActionId": "CLIENT-012:assert-product-state",
         "primaryActionCorrelationId": "CLIENT-012:assert-product-state:completion",
         "primaryControlSelector": null,
-        "independentReadbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1a0b425a48ebfdbedf59322374b341b4fcb52341ce0980cdda54cd460b5c1553"
+        "independentReadbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#client-live-ops-navigation-http-oracle#1b0fb0e4ad0f678ad25af21832df15c7359718721a4b19e5a783b246b85f231a"
       },
       "artifacts": {
         "screenshot": true,
@@ -240396,7 +240396,7 @@
             "expectedBehaviorSha256": "7e88a401d4354c23f0c751b61aa3d92fd8dce6e64267d023d619bc59f42468c9",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-015:canonical-functional-readback#d19c9f0067091b33b2dd718e3f7036110f95095d96900b46a39ab20b6cf91f21",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#34c03d15697a47291be12916100309c87a9d961aaf15c5e95a185dbe445d3215",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#7aef2355d1ce706174ac39d54e22180657423c729b7e64a706b8cee0da975f92",
               "expectedBehaviorSha256": "7e88a401d4354c23f0c751b61aa3d92fd8dce6e64267d023d619bc59f42468c9",
               "allowedObservationSources": [
                 "browser-dom",
@@ -240422,7 +240422,7 @@
           "kind": "verify-independent-readback",
           "dispatch": "playwright-native",
           "actionId": "CLIENT-015:verify-independent-readback",
-          "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#34c03d15697a47291be12916100309c87a9d961aaf15c5e95a185dbe445d3215",
+          "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#7aef2355d1ce706174ac39d54e22180657423c729b7e64a706b8cee0da975f92",
           "expectedBehaviorSha256": "7e88a401d4354c23f0c751b61aa3d92fd8dce6e64267d023d619bc59f42468c9",
           "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-015:canonical-functional-readback#d19c9f0067091b33b2dd718e3f7036110f95095d96900b46a39ab20b6cf91f21",
           "readbackLocator": {
@@ -240449,7 +240449,7 @@
             "expectedBehaviorSha256": "7e88a401d4354c23f0c751b61aa3d92fd8dce6e64267d023d619bc59f42468c9",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-015:canonical-functional-readback#d19c9f0067091b33b2dd718e3f7036110f95095d96900b46a39ab20b6cf91f21",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#34c03d15697a47291be12916100309c87a9d961aaf15c5e95a185dbe445d3215",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#7aef2355d1ce706174ac39d54e22180657423c729b7e64a706b8cee0da975f92",
               "expectedBehaviorSha256": "7e88a401d4354c23f0c751b61aa3d92fd8dce6e64267d023d619bc59f42468c9",
               "allowedObservationSources": [
                 "browser-dom",
@@ -240462,7 +240462,7 @@
             "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-015:canonical-functional-readback#d19c9f0067091b33b2dd718e3f7036110f95095d96900b46a39ab20b6cf91f21",
             "readbackExpectation": {
               "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-015:canonical-functional-readback#d19c9f0067091b33b2dd718e3f7036110f95095d96900b46a39ab20b6cf91f21",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#34c03d15697a47291be12916100309c87a9d961aaf15c5e95a185dbe445d3215",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#7aef2355d1ce706174ac39d54e22180657423c729b7e64a706b8cee0da975f92",
               "expectedBehaviorSha256": "7e88a401d4354c23f0c751b61aa3d92fd8dce6e64267d023d619bc59f42468c9",
               "runtimeEvidenceRequired": true
             },
@@ -240556,15 +240556,15 @@
           "localAction": null
         },
         "expectedProductState": {
-          "identity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#34c03d15697a47291be12916100309c87a9d961aaf15c5e95a185dbe445d3215",
+          "identity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#7aef2355d1ce706174ac39d54e22180657423c729b7e64a706b8cee0da975f92",
           "expectedBehavior": "debug counters가 client에 보이지 않음",
           "expectedBehaviorSha256": "7e88a401d4354c23f0c751b61aa3d92fd8dce6e64267d023d619bc59f42468c9",
           "locator": {
-            "file": "src/ingress/product_ui_client_scripts.cpp",
-            "symbol": "AppendClientShellScript",
-            "anchor": "<aside class=\"live-source-dock client-live-dock\" data-testid=\"client-live-source-tree\" data-viewer-redaction=\"source-url-hidden\" data-client-redaction-review=\"viewer-safe-no-locator-debug\" data-admin-preview-review=\"preview-aware\" aria-label=\"라이브 소스 트리\">",
-            "anchorSha256": "f064fa8f1c57bf026ba0d13da6ce39451eb295696676ea61a263d15d4b100db9",
-            "contextSha256": "34c03d15697a47291be12916100309c87a9d961aaf15c5e95a185dbe445d3215"
+            "file": "frontend/src/client-live/LiveWorkspace.tsx",
+            "symbol": "LiveWorkspace",
+            "anchor": "data-viewer-redaction=\"source-url-hidden\"",
+            "anchorSha256": "7aef2355d1ce706174ac39d54e22180657423c729b7e64a706b8cee0da975f92",
+            "contextSha256": "7aef2355d1ce706174ac39d54e22180657423c729b7e64a706b8cee0da975f92"
           }
         },
         "independentReadback": {
@@ -240689,7 +240689,7 @@
               "expectedBehaviorSha256": "7e88a401d4354c23f0c751b61aa3d92fd8dce6e64267d023d619bc59f42468c9",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-015:canonical-functional-readback#d19c9f0067091b33b2dd718e3f7036110f95095d96900b46a39ab20b6cf91f21",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#34c03d15697a47291be12916100309c87a9d961aaf15c5e95a185dbe445d3215",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#7aef2355d1ce706174ac39d54e22180657423c729b7e64a706b8cee0da975f92",
                 "expectedBehaviorSha256": "7e88a401d4354c23f0c751b61aa3d92fd8dce6e64267d023d619bc59f42468c9",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -240715,7 +240715,7 @@
             "kind": "verify-independent-readback",
             "dispatch": "playwright-native",
             "actionId": "CLIENT-015:verify-independent-readback",
-            "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#34c03d15697a47291be12916100309c87a9d961aaf15c5e95a185dbe445d3215",
+            "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#7aef2355d1ce706174ac39d54e22180657423c729b7e64a706b8cee0da975f92",
             "expectedBehaviorSha256": "7e88a401d4354c23f0c751b61aa3d92fd8dce6e64267d023d619bc59f42468c9",
             "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-015:canonical-functional-readback#d19c9f0067091b33b2dd718e3f7036110f95095d96900b46a39ab20b6cf91f21",
             "readbackLocator": {
@@ -240742,7 +240742,7 @@
               "expectedBehaviorSha256": "7e88a401d4354c23f0c751b61aa3d92fd8dce6e64267d023d619bc59f42468c9",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-015:canonical-functional-readback#d19c9f0067091b33b2dd718e3f7036110f95095d96900b46a39ab20b6cf91f21",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#34c03d15697a47291be12916100309c87a9d961aaf15c5e95a185dbe445d3215",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#7aef2355d1ce706174ac39d54e22180657423c729b7e64a706b8cee0da975f92",
                 "expectedBehaviorSha256": "7e88a401d4354c23f0c751b61aa3d92fd8dce6e64267d023d619bc59f42468c9",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -240755,7 +240755,7 @@
               "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-015:canonical-functional-readback#d19c9f0067091b33b2dd718e3f7036110f95095d96900b46a39ab20b6cf91f21",
               "readbackExpectation": {
                 "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-015:canonical-functional-readback#d19c9f0067091b33b2dd718e3f7036110f95095d96900b46a39ab20b6cf91f21",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#34c03d15697a47291be12916100309c87a9d961aaf15c5e95a185dbe445d3215",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#7aef2355d1ce706174ac39d54e22180657423c729b7e64a706b8cee0da975f92",
                 "expectedBehaviorSha256": "7e88a401d4354c23f0c751b61aa3d92fd8dce6e64267d023d619bc59f42468c9",
                 "runtimeEvidenceRequired": true
               },
@@ -240775,9 +240775,9 @@
             "expectedBehaviorSha256": "7e88a401d4354c23f0c751b61aa3d92fd8dce6e64267d023d619bc59f42468c9",
             "endpointHints": [],
             "stateLocator": {
-              "file": "src/ingress/product_ui_client_scripts.cpp",
-              "symbol": "AppendClientShellScript",
-              "contextSha256": "34c03d15697a47291be12916100309c87a9d961aaf15c5e95a185dbe445d3215"
+              "file": "frontend/src/client-live/LiveWorkspace.tsx",
+              "symbol": "LiveWorkspace",
+              "contextSha256": "7aef2355d1ce706174ac39d54e22180657423c729b7e64a706b8cee0da975f92"
             },
             "readbackLocator": {
               "file": "scripts/internal/verify_ops_client_ui_smoke.mjs",
@@ -240813,7 +240813,7 @@
               "expectedBehaviorSha256": "7e88a401d4354c23f0c751b61aa3d92fd8dce6e64267d023d619bc59f42468c9",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-015:canonical-functional-readback#d19c9f0067091b33b2dd718e3f7036110f95095d96900b46a39ab20b6cf91f21",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#34c03d15697a47291be12916100309c87a9d961aaf15c5e95a185dbe445d3215",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#7aef2355d1ce706174ac39d54e22180657423c729b7e64a706b8cee0da975f92",
                 "expectedBehaviorSha256": "7e88a401d4354c23f0c751b61aa3d92fd8dce6e64267d023d619bc59f42468c9",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -241028,7 +241028,7 @@
             "expectedBehaviorSha256": "17fd2b81ca8b1bec21772cb0933bda90955ea2ac0fc6f3301c7b9ba7fcf9213d",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-016:canonical-functional-readback#e3fc71c5d16118609bf8e0d104dba7dc80a8551ec806bee660feb02292624ef5",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#5383b33e762f811517a54f686bb465b5a03d00dde841b0b42d9f7a6bd142c853",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#b739fdb3854e014ff623bfada025717e0814e9f5a68fe72b155798b67227980d",
               "expectedBehaviorSha256": "17fd2b81ca8b1bec21772cb0933bda90955ea2ac0fc6f3301c7b9ba7fcf9213d",
               "allowedObservationSources": [
                 "browser-dom",
@@ -241054,7 +241054,7 @@
           "kind": "verify-independent-readback",
           "dispatch": "playwright-native",
           "actionId": "CLIENT-016:verify-independent-readback",
-          "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#5383b33e762f811517a54f686bb465b5a03d00dde841b0b42d9f7a6bd142c853",
+          "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#b739fdb3854e014ff623bfada025717e0814e9f5a68fe72b155798b67227980d",
           "expectedBehaviorSha256": "17fd2b81ca8b1bec21772cb0933bda90955ea2ac0fc6f3301c7b9ba7fcf9213d",
           "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-016:canonical-functional-readback#e3fc71c5d16118609bf8e0d104dba7dc80a8551ec806bee660feb02292624ef5",
           "readbackLocator": {
@@ -241081,7 +241081,7 @@
             "expectedBehaviorSha256": "17fd2b81ca8b1bec21772cb0933bda90955ea2ac0fc6f3301c7b9ba7fcf9213d",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-016:canonical-functional-readback#e3fc71c5d16118609bf8e0d104dba7dc80a8551ec806bee660feb02292624ef5",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#5383b33e762f811517a54f686bb465b5a03d00dde841b0b42d9f7a6bd142c853",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#b739fdb3854e014ff623bfada025717e0814e9f5a68fe72b155798b67227980d",
               "expectedBehaviorSha256": "17fd2b81ca8b1bec21772cb0933bda90955ea2ac0fc6f3301c7b9ba7fcf9213d",
               "allowedObservationSources": [
                 "browser-dom",
@@ -241094,7 +241094,7 @@
             "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-016:canonical-functional-readback#e3fc71c5d16118609bf8e0d104dba7dc80a8551ec806bee660feb02292624ef5",
             "readbackExpectation": {
               "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-016:canonical-functional-readback#e3fc71c5d16118609bf8e0d104dba7dc80a8551ec806bee660feb02292624ef5",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#5383b33e762f811517a54f686bb465b5a03d00dde841b0b42d9f7a6bd142c853",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#b739fdb3854e014ff623bfada025717e0814e9f5a68fe72b155798b67227980d",
               "expectedBehaviorSha256": "17fd2b81ca8b1bec21772cb0933bda90955ea2ac0fc6f3301c7b9ba7fcf9213d",
               "runtimeEvidenceRequired": true
             },
@@ -241188,15 +241188,15 @@
           "localAction": null
         },
         "expectedProductState": {
-          "identity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#5383b33e762f811517a54f686bb465b5a03d00dde841b0b42d9f7a6bd142c853",
+          "identity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#b739fdb3854e014ff623bfada025717e0814e9f5a68fe72b155798b67227980d",
           "expectedBehavior": "bbox diagnostics가 client에 보이지 않음",
           "expectedBehaviorSha256": "17fd2b81ca8b1bec21772cb0933bda90955ea2ac0fc6f3301c7b9ba7fcf9213d",
           "locator": {
-            "file": "src/ingress/product_ui_client_scripts.cpp",
-            "symbol": "AppendClientShellScript",
-            "anchor": "<section class=\"live-dock-event-feed client-live-event-dock\" data-testid=\"client-live-dock-event-feed\" data-redaction=\"viewer-safe-events\" data-client-redaction-review=\"viewer-safe-no-locator-debug\" data-admin-preview-review=\"preview-aware\" aria-live=\"polite\">",
-            "anchorSha256": "44e6b8ac47767f1d6fb3801285761b08da285bb130f8465a79a412325846a8f1",
-            "contextSha256": "5383b33e762f811517a54f686bb465b5a03d00dde841b0b42d9f7a6bd142c853"
+            "file": "frontend/src/client-live/LiveWorkspace.tsx",
+            "symbol": "LiveWorkspace",
+            "anchor": "data-testid=\"client-live-dock-event-feed\"",
+            "anchorSha256": "b739fdb3854e014ff623bfada025717e0814e9f5a68fe72b155798b67227980d",
+            "contextSha256": "b739fdb3854e014ff623bfada025717e0814e9f5a68fe72b155798b67227980d"
           }
         },
         "independentReadback": {
@@ -241321,7 +241321,7 @@
               "expectedBehaviorSha256": "17fd2b81ca8b1bec21772cb0933bda90955ea2ac0fc6f3301c7b9ba7fcf9213d",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-016:canonical-functional-readback#e3fc71c5d16118609bf8e0d104dba7dc80a8551ec806bee660feb02292624ef5",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#5383b33e762f811517a54f686bb465b5a03d00dde841b0b42d9f7a6bd142c853",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#b739fdb3854e014ff623bfada025717e0814e9f5a68fe72b155798b67227980d",
                 "expectedBehaviorSha256": "17fd2b81ca8b1bec21772cb0933bda90955ea2ac0fc6f3301c7b9ba7fcf9213d",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -241347,7 +241347,7 @@
             "kind": "verify-independent-readback",
             "dispatch": "playwright-native",
             "actionId": "CLIENT-016:verify-independent-readback",
-            "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#5383b33e762f811517a54f686bb465b5a03d00dde841b0b42d9f7a6bd142c853",
+            "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#b739fdb3854e014ff623bfada025717e0814e9f5a68fe72b155798b67227980d",
             "expectedBehaviorSha256": "17fd2b81ca8b1bec21772cb0933bda90955ea2ac0fc6f3301c7b9ba7fcf9213d",
             "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-016:canonical-functional-readback#e3fc71c5d16118609bf8e0d104dba7dc80a8551ec806bee660feb02292624ef5",
             "readbackLocator": {
@@ -241374,7 +241374,7 @@
               "expectedBehaviorSha256": "17fd2b81ca8b1bec21772cb0933bda90955ea2ac0fc6f3301c7b9ba7fcf9213d",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-016:canonical-functional-readback#e3fc71c5d16118609bf8e0d104dba7dc80a8551ec806bee660feb02292624ef5",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#5383b33e762f811517a54f686bb465b5a03d00dde841b0b42d9f7a6bd142c853",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#b739fdb3854e014ff623bfada025717e0814e9f5a68fe72b155798b67227980d",
                 "expectedBehaviorSha256": "17fd2b81ca8b1bec21772cb0933bda90955ea2ac0fc6f3301c7b9ba7fcf9213d",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -241387,7 +241387,7 @@
               "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-016:canonical-functional-readback#e3fc71c5d16118609bf8e0d104dba7dc80a8551ec806bee660feb02292624ef5",
               "readbackExpectation": {
                 "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-016:canonical-functional-readback#e3fc71c5d16118609bf8e0d104dba7dc80a8551ec806bee660feb02292624ef5",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#5383b33e762f811517a54f686bb465b5a03d00dde841b0b42d9f7a6bd142c853",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#b739fdb3854e014ff623bfada025717e0814e9f5a68fe72b155798b67227980d",
                 "expectedBehaviorSha256": "17fd2b81ca8b1bec21772cb0933bda90955ea2ac0fc6f3301c7b9ba7fcf9213d",
                 "runtimeEvidenceRequired": true
               },
@@ -241407,9 +241407,9 @@
             "expectedBehaviorSha256": "17fd2b81ca8b1bec21772cb0933bda90955ea2ac0fc6f3301c7b9ba7fcf9213d",
             "endpointHints": [],
             "stateLocator": {
-              "file": "src/ingress/product_ui_client_scripts.cpp",
-              "symbol": "AppendClientShellScript",
-              "contextSha256": "5383b33e762f811517a54f686bb465b5a03d00dde841b0b42d9f7a6bd142c853"
+              "file": "frontend/src/client-live/LiveWorkspace.tsx",
+              "symbol": "LiveWorkspace",
+              "contextSha256": "b739fdb3854e014ff623bfada025717e0814e9f5a68fe72b155798b67227980d"
             },
             "readbackLocator": {
               "file": "scripts/internal/verify_ops_client_ui_smoke.mjs",
@@ -241445,7 +241445,7 @@
               "expectedBehaviorSha256": "17fd2b81ca8b1bec21772cb0933bda90955ea2ac0fc6f3301c7b9ba7fcf9213d",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-016:canonical-functional-readback#e3fc71c5d16118609bf8e0d104dba7dc80a8551ec806bee660feb02292624ef5",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#5383b33e762f811517a54f686bb465b5a03d00dde841b0b42d9f7a6bd142c853",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#b739fdb3854e014ff623bfada025717e0814e9f5a68fe72b155798b67227980d",
                 "expectedBehaviorSha256": "17fd2b81ca8b1bec21772cb0933bda90955ea2ac0fc6f3301c7b9ba7fcf9213d",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -241660,7 +241660,7 @@
             "expectedBehaviorSha256": "105cf52813fdbac06ad008937216f78323c439ed6dfcbf4110df48397e39f9e5",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-017:canonical-functional-readback#2a2d38c28e8a31712faa10990f47b987e93e784a07dc7025be2fec08f561d8c3",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#d34f341954e6e0639992be364a687036362d8f077e0943e8a674397e4d8141a0",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#cff97a382b8a1e297c656108715c9f752a3c088a0f29d03d67908c8a6dfc1eea",
               "expectedBehaviorSha256": "105cf52813fdbac06ad008937216f78323c439ed6dfcbf4110df48397e39f9e5",
               "allowedObservationSources": [
                 "browser-dom",
@@ -241686,7 +241686,7 @@
           "kind": "verify-independent-readback",
           "dispatch": "playwright-native",
           "actionId": "CLIENT-017:verify-independent-readback",
-          "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#d34f341954e6e0639992be364a687036362d8f077e0943e8a674397e4d8141a0",
+          "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#cff97a382b8a1e297c656108715c9f752a3c088a0f29d03d67908c8a6dfc1eea",
           "expectedBehaviorSha256": "105cf52813fdbac06ad008937216f78323c439ed6dfcbf4110df48397e39f9e5",
           "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-017:canonical-functional-readback#2a2d38c28e8a31712faa10990f47b987e93e784a07dc7025be2fec08f561d8c3",
           "readbackLocator": {
@@ -241713,7 +241713,7 @@
             "expectedBehaviorSha256": "105cf52813fdbac06ad008937216f78323c439ed6dfcbf4110df48397e39f9e5",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-017:canonical-functional-readback#2a2d38c28e8a31712faa10990f47b987e93e784a07dc7025be2fec08f561d8c3",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#d34f341954e6e0639992be364a687036362d8f077e0943e8a674397e4d8141a0",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#cff97a382b8a1e297c656108715c9f752a3c088a0f29d03d67908c8a6dfc1eea",
               "expectedBehaviorSha256": "105cf52813fdbac06ad008937216f78323c439ed6dfcbf4110df48397e39f9e5",
               "allowedObservationSources": [
                 "browser-dom",
@@ -241726,7 +241726,7 @@
             "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-017:canonical-functional-readback#2a2d38c28e8a31712faa10990f47b987e93e784a07dc7025be2fec08f561d8c3",
             "readbackExpectation": {
               "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-017:canonical-functional-readback#2a2d38c28e8a31712faa10990f47b987e93e784a07dc7025be2fec08f561d8c3",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#d34f341954e6e0639992be364a687036362d8f077e0943e8a674397e4d8141a0",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#cff97a382b8a1e297c656108715c9f752a3c088a0f29d03d67908c8a6dfc1eea",
               "expectedBehaviorSha256": "105cf52813fdbac06ad008937216f78323c439ed6dfcbf4110df48397e39f9e5",
               "runtimeEvidenceRequired": true
             },
@@ -241820,15 +241820,15 @@
           "localAction": null
         },
         "expectedProductState": {
-          "identity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#d34f341954e6e0639992be364a687036362d8f077e0943e8a674397e4d8141a0",
+          "identity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#cff97a382b8a1e297c656108715c9f752a3c088a0f29d03d67908c8a6dfc1eea",
           "expectedBehavior": "editor controls가 client에 보이지 않음",
           "expectedBehaviorSha256": "105cf52813fdbac06ad008937216f78323c439ed6dfcbf4110df48397e39f9e5",
           "locator": {
-            "file": "src/ingress/product_ui_client_scripts.cpp",
-            "symbol": "AppendClientShellScript",
-            "anchor": "<div class=\"live-monitor live-sketch-monitor client-live-workspace\" data-testid=\"client-live-action-reduction\" data-viewer-flow=\"video-first\" data-client-redaction-review=\"viewer-safe-no-locator-debug\" data-admin-preview-review=\"preview-aware\" data-action-model=\"source-drag,tile-selection,icon-actions,keyboard-shortcuts\" data-disconnect-contract=\"tile-disconnect-clears-slot,workspace-disconnect-keeps-layout\">",
-            "anchorSha256": "63d6a151a17360e73556a1dc184c219ce66d34df68501d9151b52c20eeaa4633",
-            "contextSha256": "d34f341954e6e0639992be364a687036362d8f077e0943e8a674397e4d8141a0"
+            "file": "frontend/src/client-live/LiveWorkspace.tsx",
+            "symbol": "LiveWorkspace",
+            "anchor": "data-action-model=\"source-drag,tile-selection,icon-actions,keyboard-shortcuts\"",
+            "anchorSha256": "cff97a382b8a1e297c656108715c9f752a3c088a0f29d03d67908c8a6dfc1eea",
+            "contextSha256": "cff97a382b8a1e297c656108715c9f752a3c088a0f29d03d67908c8a6dfc1eea"
           }
         },
         "independentReadback": {
@@ -241953,7 +241953,7 @@
               "expectedBehaviorSha256": "105cf52813fdbac06ad008937216f78323c439ed6dfcbf4110df48397e39f9e5",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-017:canonical-functional-readback#2a2d38c28e8a31712faa10990f47b987e93e784a07dc7025be2fec08f561d8c3",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#d34f341954e6e0639992be364a687036362d8f077e0943e8a674397e4d8141a0",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#cff97a382b8a1e297c656108715c9f752a3c088a0f29d03d67908c8a6dfc1eea",
                 "expectedBehaviorSha256": "105cf52813fdbac06ad008937216f78323c439ed6dfcbf4110df48397e39f9e5",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -241979,7 +241979,7 @@
             "kind": "verify-independent-readback",
             "dispatch": "playwright-native",
             "actionId": "CLIENT-017:verify-independent-readback",
-            "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#d34f341954e6e0639992be364a687036362d8f077e0943e8a674397e4d8141a0",
+            "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#cff97a382b8a1e297c656108715c9f752a3c088a0f29d03d67908c8a6dfc1eea",
             "expectedBehaviorSha256": "105cf52813fdbac06ad008937216f78323c439ed6dfcbf4110df48397e39f9e5",
             "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-017:canonical-functional-readback#2a2d38c28e8a31712faa10990f47b987e93e784a07dc7025be2fec08f561d8c3",
             "readbackLocator": {
@@ -242006,7 +242006,7 @@
               "expectedBehaviorSha256": "105cf52813fdbac06ad008937216f78323c439ed6dfcbf4110df48397e39f9e5",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-017:canonical-functional-readback#2a2d38c28e8a31712faa10990f47b987e93e784a07dc7025be2fec08f561d8c3",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#d34f341954e6e0639992be364a687036362d8f077e0943e8a674397e4d8141a0",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#cff97a382b8a1e297c656108715c9f752a3c088a0f29d03d67908c8a6dfc1eea",
                 "expectedBehaviorSha256": "105cf52813fdbac06ad008937216f78323c439ed6dfcbf4110df48397e39f9e5",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -242019,7 +242019,7 @@
               "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-017:canonical-functional-readback#2a2d38c28e8a31712faa10990f47b987e93e784a07dc7025be2fec08f561d8c3",
               "readbackExpectation": {
                 "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-017:canonical-functional-readback#2a2d38c28e8a31712faa10990f47b987e93e784a07dc7025be2fec08f561d8c3",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#d34f341954e6e0639992be364a687036362d8f077e0943e8a674397e4d8141a0",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#cff97a382b8a1e297c656108715c9f752a3c088a0f29d03d67908c8a6dfc1eea",
                 "expectedBehaviorSha256": "105cf52813fdbac06ad008937216f78323c439ed6dfcbf4110df48397e39f9e5",
                 "runtimeEvidenceRequired": true
               },
@@ -242039,9 +242039,9 @@
             "expectedBehaviorSha256": "105cf52813fdbac06ad008937216f78323c439ed6dfcbf4110df48397e39f9e5",
             "endpointHints": [],
             "stateLocator": {
-              "file": "src/ingress/product_ui_client_scripts.cpp",
-              "symbol": "AppendClientShellScript",
-              "contextSha256": "d34f341954e6e0639992be364a687036362d8f077e0943e8a674397e4d8141a0"
+              "file": "frontend/src/client-live/LiveWorkspace.tsx",
+              "symbol": "LiveWorkspace",
+              "contextSha256": "cff97a382b8a1e297c656108715c9f752a3c088a0f29d03d67908c8a6dfc1eea"
             },
             "readbackLocator": {
               "file": "scripts/internal/verify_ops_client_ui_smoke.mjs",
@@ -242077,7 +242077,7 @@
               "expectedBehaviorSha256": "105cf52813fdbac06ad008937216f78323c439ed6dfcbf4110df48397e39f9e5",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-017:canonical-functional-readback#2a2d38c28e8a31712faa10990f47b987e93e784a07dc7025be2fec08f561d8c3",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#d34f341954e6e0639992be364a687036362d8f077e0943e8a674397e4d8141a0",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#cff97a382b8a1e297c656108715c9f752a3c088a0f29d03d67908c8a6dfc1eea",
                 "expectedBehaviorSha256": "105cf52813fdbac06ad008937216f78323c439ed6dfcbf4110df48397e39f9e5",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -242930,7 +242930,7 @@
             "expectedBehaviorSha256": "8c0e294256ab6e9621beef54d9d6d87a5045ed1bf85883ef6a857dd9996fd9da",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-019:canonical-functional-readback#58eb67a49902648339da5b53ae13f03dbffd7f258a9c82fa818538e0c5379b73",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#f0286b559a8a22398524f44423522ad1abd921783e7696cf808ca9ba35b1efcc",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#599d837605e800c97ab927d21133cece96cc52cf4580bfe70d50b292e7b7c9e3",
               "expectedBehaviorSha256": "8c0e294256ab6e9621beef54d9d6d87a5045ed1bf85883ef6a857dd9996fd9da",
               "allowedObservationSources": [
                 "browser-dom",
@@ -242956,7 +242956,7 @@
           "kind": "verify-independent-readback",
           "dispatch": "playwright-native",
           "actionId": "CLIENT-019:verify-independent-readback",
-          "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#f0286b559a8a22398524f44423522ad1abd921783e7696cf808ca9ba35b1efcc",
+          "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#599d837605e800c97ab927d21133cece96cc52cf4580bfe70d50b292e7b7c9e3",
           "expectedBehaviorSha256": "8c0e294256ab6e9621beef54d9d6d87a5045ed1bf85883ef6a857dd9996fd9da",
           "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-019:canonical-functional-readback#58eb67a49902648339da5b53ae13f03dbffd7f258a9c82fa818538e0c5379b73",
           "readbackLocator": {
@@ -242983,7 +242983,7 @@
             "expectedBehaviorSha256": "8c0e294256ab6e9621beef54d9d6d87a5045ed1bf85883ef6a857dd9996fd9da",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-019:canonical-functional-readback#58eb67a49902648339da5b53ae13f03dbffd7f258a9c82fa818538e0c5379b73",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#f0286b559a8a22398524f44423522ad1abd921783e7696cf808ca9ba35b1efcc",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#599d837605e800c97ab927d21133cece96cc52cf4580bfe70d50b292e7b7c9e3",
               "expectedBehaviorSha256": "8c0e294256ab6e9621beef54d9d6d87a5045ed1bf85883ef6a857dd9996fd9da",
               "allowedObservationSources": [
                 "browser-dom",
@@ -242996,7 +242996,7 @@
             "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-019:canonical-functional-readback#58eb67a49902648339da5b53ae13f03dbffd7f258a9c82fa818538e0c5379b73",
             "readbackExpectation": {
               "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-019:canonical-functional-readback#58eb67a49902648339da5b53ae13f03dbffd7f258a9c82fa818538e0c5379b73",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#f0286b559a8a22398524f44423522ad1abd921783e7696cf808ca9ba35b1efcc",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#599d837605e800c97ab927d21133cece96cc52cf4580bfe70d50b292e7b7c9e3",
               "expectedBehaviorSha256": "8c0e294256ab6e9621beef54d9d6d87a5045ed1bf85883ef6a857dd9996fd9da",
               "runtimeEvidenceRequired": true
             },
@@ -243090,15 +243090,15 @@
           "localAction": null
         },
         "expectedProductState": {
-          "identity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#f0286b559a8a22398524f44423522ad1abd921783e7696cf808ca9ba35b1efcc",
+          "identity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#599d837605e800c97ab927d21133cece96cc52cf4580bfe70d50b292e7b7c9e3",
           "expectedBehavior": "video viewport가 재생되고 잘리지 않음",
           "expectedBehaviorSha256": "8c0e294256ab6e9621beef54d9d6d87a5045ed1bf85883ef6a857dd9996fd9da",
           "locator": {
-            "file": "src/ingress/product_ui_client_scripts.cpp",
-            "symbol": "AppendClientShellScript",
-            "anchor": "<video playsinline muted autoplay></video>",
-            "anchorSha256": "af507bcfe4d9bccc8a8ba27b88da861d0b75934c7651a2dc4d5149f04ae3a240",
-            "contextSha256": "f0286b559a8a22398524f44423522ad1abd921783e7696cf808ca9ba35b1efcc"
+            "file": "frontend/src/client-live/LiveWorkspace.tsx",
+            "symbol": "LiveWorkspace",
+            "anchor": "playsInline\n                      muted\n                      autoPlay",
+            "anchorSha256": "599d837605e800c97ab927d21133cece96cc52cf4580bfe70d50b292e7b7c9e3",
+            "contextSha256": "599d837605e800c97ab927d21133cece96cc52cf4580bfe70d50b292e7b7c9e3"
           }
         },
         "independentReadback": {
@@ -243223,7 +243223,7 @@
               "expectedBehaviorSha256": "8c0e294256ab6e9621beef54d9d6d87a5045ed1bf85883ef6a857dd9996fd9da",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-019:canonical-functional-readback#58eb67a49902648339da5b53ae13f03dbffd7f258a9c82fa818538e0c5379b73",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#f0286b559a8a22398524f44423522ad1abd921783e7696cf808ca9ba35b1efcc",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#599d837605e800c97ab927d21133cece96cc52cf4580bfe70d50b292e7b7c9e3",
                 "expectedBehaviorSha256": "8c0e294256ab6e9621beef54d9d6d87a5045ed1bf85883ef6a857dd9996fd9da",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -243249,7 +243249,7 @@
             "kind": "verify-independent-readback",
             "dispatch": "playwright-native",
             "actionId": "CLIENT-019:verify-independent-readback",
-            "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#f0286b559a8a22398524f44423522ad1abd921783e7696cf808ca9ba35b1efcc",
+            "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#599d837605e800c97ab927d21133cece96cc52cf4580bfe70d50b292e7b7c9e3",
             "expectedBehaviorSha256": "8c0e294256ab6e9621beef54d9d6d87a5045ed1bf85883ef6a857dd9996fd9da",
             "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-019:canonical-functional-readback#58eb67a49902648339da5b53ae13f03dbffd7f258a9c82fa818538e0c5379b73",
             "readbackLocator": {
@@ -243276,7 +243276,7 @@
               "expectedBehaviorSha256": "8c0e294256ab6e9621beef54d9d6d87a5045ed1bf85883ef6a857dd9996fd9da",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-019:canonical-functional-readback#58eb67a49902648339da5b53ae13f03dbffd7f258a9c82fa818538e0c5379b73",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#f0286b559a8a22398524f44423522ad1abd921783e7696cf808ca9ba35b1efcc",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#599d837605e800c97ab927d21133cece96cc52cf4580bfe70d50b292e7b7c9e3",
                 "expectedBehaviorSha256": "8c0e294256ab6e9621beef54d9d6d87a5045ed1bf85883ef6a857dd9996fd9da",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -243289,7 +243289,7 @@
               "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-019:canonical-functional-readback#58eb67a49902648339da5b53ae13f03dbffd7f258a9c82fa818538e0c5379b73",
               "readbackExpectation": {
                 "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-019:canonical-functional-readback#58eb67a49902648339da5b53ae13f03dbffd7f258a9c82fa818538e0c5379b73",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#f0286b559a8a22398524f44423522ad1abd921783e7696cf808ca9ba35b1efcc",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#599d837605e800c97ab927d21133cece96cc52cf4580bfe70d50b292e7b7c9e3",
                 "expectedBehaviorSha256": "8c0e294256ab6e9621beef54d9d6d87a5045ed1bf85883ef6a857dd9996fd9da",
                 "runtimeEvidenceRequired": true
               },
@@ -243309,9 +243309,9 @@
             "expectedBehaviorSha256": "8c0e294256ab6e9621beef54d9d6d87a5045ed1bf85883ef6a857dd9996fd9da",
             "endpointHints": [],
             "stateLocator": {
-              "file": "src/ingress/product_ui_client_scripts.cpp",
-              "symbol": "AppendClientShellScript",
-              "contextSha256": "f0286b559a8a22398524f44423522ad1abd921783e7696cf808ca9ba35b1efcc"
+              "file": "frontend/src/client-live/LiveWorkspace.tsx",
+              "symbol": "LiveWorkspace",
+              "contextSha256": "599d837605e800c97ab927d21133cece96cc52cf4580bfe70d50b292e7b7c9e3"
             },
             "readbackLocator": {
               "file": "scripts/internal/verify_ops_client_ui_smoke.mjs",
@@ -243347,7 +243347,7 @@
               "expectedBehaviorSha256": "8c0e294256ab6e9621beef54d9d6d87a5045ed1bf85883ef6a857dd9996fd9da",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-019:canonical-functional-readback#58eb67a49902648339da5b53ae13f03dbffd7f258a9c82fa818538e0c5379b73",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#f0286b559a8a22398524f44423522ad1abd921783e7696cf808ca9ba35b1efcc",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#599d837605e800c97ab927d21133cece96cc52cf4580bfe70d50b292e7b7c9e3",
                 "expectedBehaviorSha256": "8c0e294256ab6e9621beef54d9d6d87a5045ed1bf85883ef6a857dd9996fd9da",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -243562,7 +243562,7 @@
             "expectedBehaviorSha256": "414d79d12564df4611e8b5d80d2c2a8cd081d7edc1cbb21f74e1fbd251807ddc",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_ops_ui_click_e2e.mjs#CLIENT-020:canonical-functional-readback#de2e2a6bf9b37c76b522afd873a077b5785c3af28924c07a89bd8b83670f5355",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#8a610c9275a178b9a06b9ec712e3cac223eb3a1b8b9aaef8a08ddfddd9341816",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#efaf7b479f9d9152bc4549f56724617099605a748dcbb534c3896a48cf5b49b5",
               "expectedBehaviorSha256": "414d79d12564df4611e8b5d80d2c2a8cd081d7edc1cbb21f74e1fbd251807ddc",
               "allowedObservationSources": [
                 "browser-dom",
@@ -243588,7 +243588,7 @@
           "kind": "verify-independent-readback",
           "dispatch": "playwright-native",
           "actionId": "CLIENT-020:verify-independent-readback",
-          "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#8a610c9275a178b9a06b9ec712e3cac223eb3a1b8b9aaef8a08ddfddd9341816",
+          "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#efaf7b479f9d9152bc4549f56724617099605a748dcbb534c3896a48cf5b49b5",
           "expectedBehaviorSha256": "414d79d12564df4611e8b5d80d2c2a8cd081d7edc1cbb21f74e1fbd251807ddc",
           "readbackIdentity": "independent-readback:scripts/internal/verify_ops_ui_click_e2e.mjs#CLIENT-020:canonical-functional-readback#de2e2a6bf9b37c76b522afd873a077b5785c3af28924c07a89bd8b83670f5355",
           "readbackLocator": {
@@ -243615,7 +243615,7 @@
             "expectedBehaviorSha256": "414d79d12564df4611e8b5d80d2c2a8cd081d7edc1cbb21f74e1fbd251807ddc",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_ops_ui_click_e2e.mjs#CLIENT-020:canonical-functional-readback#de2e2a6bf9b37c76b522afd873a077b5785c3af28924c07a89bd8b83670f5355",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#8a610c9275a178b9a06b9ec712e3cac223eb3a1b8b9aaef8a08ddfddd9341816",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#efaf7b479f9d9152bc4549f56724617099605a748dcbb534c3896a48cf5b49b5",
               "expectedBehaviorSha256": "414d79d12564df4611e8b5d80d2c2a8cd081d7edc1cbb21f74e1fbd251807ddc",
               "allowedObservationSources": [
                 "browser-dom",
@@ -243628,7 +243628,7 @@
             "readbackIdentity": "independent-readback:scripts/internal/verify_ops_ui_click_e2e.mjs#CLIENT-020:canonical-functional-readback#de2e2a6bf9b37c76b522afd873a077b5785c3af28924c07a89bd8b83670f5355",
             "readbackExpectation": {
               "readbackIdentity": "independent-readback:scripts/internal/verify_ops_ui_click_e2e.mjs#CLIENT-020:canonical-functional-readback#de2e2a6bf9b37c76b522afd873a077b5785c3af28924c07a89bd8b83670f5355",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#8a610c9275a178b9a06b9ec712e3cac223eb3a1b8b9aaef8a08ddfddd9341816",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#efaf7b479f9d9152bc4549f56724617099605a748dcbb534c3896a48cf5b49b5",
               "expectedBehaviorSha256": "414d79d12564df4611e8b5d80d2c2a8cd081d7edc1cbb21f74e1fbd251807ddc",
               "runtimeEvidenceRequired": true
             },
@@ -243722,15 +243722,15 @@
           "localAction": null
         },
         "expectedProductState": {
-          "identity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#8a610c9275a178b9a06b9ec712e3cac223eb3a1b8b9aaef8a08ddfddd9341816",
+          "identity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#efaf7b479f9d9152bc4549f56724617099605a748dcbb534c3896a48cf5b49b5",
           "expectedBehavior": "start/stop/reconnect/control 조작 확인",
           "expectedBehaviorSha256": "414d79d12564df4611e8b5d80d2c2a8cd081d7edc1cbb21f74e1fbd251807ddc",
           "locator": {
-            "file": "src/ingress/product_ui_client_scripts.cpp",
-            "symbol": "AppendClientShellScript",
-            "anchor": "<button type=\"button\" class=\"icon-button tile-action-primary\" data-action=\"toggle-playback\" title=\"타일 ${tile.index + 1} 재생\" aria-label=\"타일 ${tile.index + 1} 재생\"><span data-role=\"tile-playback-icon\" aria-hidden=\"true\">▶</span></button>",
-            "anchorSha256": "7250d1b5ee2c6eb287956d9866ebf1352c83af7e9b1719778dc8ff9c806d2c14",
-            "contextSha256": "8a610c9275a178b9a06b9ec712e3cac223eb3a1b8b9aaef8a08ddfddd9341816"
+            "file": "frontend/src/client-live/LiveWorkspace.tsx",
+            "symbol": "LiveWorkspace",
+            "anchor": "data-action=\"toggle-playback\"",
+            "anchorSha256": "efaf7b479f9d9152bc4549f56724617099605a748dcbb534c3896a48cf5b49b5",
+            "contextSha256": "efaf7b479f9d9152bc4549f56724617099605a748dcbb534c3896a48cf5b49b5"
           }
         },
         "independentReadback": {
@@ -243855,7 +243855,7 @@
               "expectedBehaviorSha256": "414d79d12564df4611e8b5d80d2c2a8cd081d7edc1cbb21f74e1fbd251807ddc",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_ui_click_e2e.mjs#CLIENT-020:canonical-functional-readback#de2e2a6bf9b37c76b522afd873a077b5785c3af28924c07a89bd8b83670f5355",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#8a610c9275a178b9a06b9ec712e3cac223eb3a1b8b9aaef8a08ddfddd9341816",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#efaf7b479f9d9152bc4549f56724617099605a748dcbb534c3896a48cf5b49b5",
                 "expectedBehaviorSha256": "414d79d12564df4611e8b5d80d2c2a8cd081d7edc1cbb21f74e1fbd251807ddc",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -243881,7 +243881,7 @@
             "kind": "verify-independent-readback",
             "dispatch": "playwright-native",
             "actionId": "CLIENT-020:verify-independent-readback",
-            "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#8a610c9275a178b9a06b9ec712e3cac223eb3a1b8b9aaef8a08ddfddd9341816",
+            "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#efaf7b479f9d9152bc4549f56724617099605a748dcbb534c3896a48cf5b49b5",
             "expectedBehaviorSha256": "414d79d12564df4611e8b5d80d2c2a8cd081d7edc1cbb21f74e1fbd251807ddc",
             "readbackIdentity": "independent-readback:scripts/internal/verify_ops_ui_click_e2e.mjs#CLIENT-020:canonical-functional-readback#de2e2a6bf9b37c76b522afd873a077b5785c3af28924c07a89bd8b83670f5355",
             "readbackLocator": {
@@ -243908,7 +243908,7 @@
               "expectedBehaviorSha256": "414d79d12564df4611e8b5d80d2c2a8cd081d7edc1cbb21f74e1fbd251807ddc",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_ui_click_e2e.mjs#CLIENT-020:canonical-functional-readback#de2e2a6bf9b37c76b522afd873a077b5785c3af28924c07a89bd8b83670f5355",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#8a610c9275a178b9a06b9ec712e3cac223eb3a1b8b9aaef8a08ddfddd9341816",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#efaf7b479f9d9152bc4549f56724617099605a748dcbb534c3896a48cf5b49b5",
                 "expectedBehaviorSha256": "414d79d12564df4611e8b5d80d2c2a8cd081d7edc1cbb21f74e1fbd251807ddc",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -243921,7 +243921,7 @@
               "readbackIdentity": "independent-readback:scripts/internal/verify_ops_ui_click_e2e.mjs#CLIENT-020:canonical-functional-readback#de2e2a6bf9b37c76b522afd873a077b5785c3af28924c07a89bd8b83670f5355",
               "readbackExpectation": {
                 "readbackIdentity": "independent-readback:scripts/internal/verify_ops_ui_click_e2e.mjs#CLIENT-020:canonical-functional-readback#de2e2a6bf9b37c76b522afd873a077b5785c3af28924c07a89bd8b83670f5355",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#8a610c9275a178b9a06b9ec712e3cac223eb3a1b8b9aaef8a08ddfddd9341816",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#efaf7b479f9d9152bc4549f56724617099605a748dcbb534c3896a48cf5b49b5",
                 "expectedBehaviorSha256": "414d79d12564df4611e8b5d80d2c2a8cd081d7edc1cbb21f74e1fbd251807ddc",
                 "runtimeEvidenceRequired": true
               },
@@ -243941,9 +243941,9 @@
             "expectedBehaviorSha256": "414d79d12564df4611e8b5d80d2c2a8cd081d7edc1cbb21f74e1fbd251807ddc",
             "endpointHints": [],
             "stateLocator": {
-              "file": "src/ingress/product_ui_client_scripts.cpp",
-              "symbol": "AppendClientShellScript",
-              "contextSha256": "8a610c9275a178b9a06b9ec712e3cac223eb3a1b8b9aaef8a08ddfddd9341816"
+              "file": "frontend/src/client-live/LiveWorkspace.tsx",
+              "symbol": "LiveWorkspace",
+              "contextSha256": "efaf7b479f9d9152bc4549f56724617099605a748dcbb534c3896a48cf5b49b5"
             },
             "readbackLocator": {
               "file": "scripts/internal/verify_ops_ui_click_e2e.mjs",
@@ -243979,7 +243979,7 @@
               "expectedBehaviorSha256": "414d79d12564df4611e8b5d80d2c2a8cd081d7edc1cbb21f74e1fbd251807ddc",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_ui_click_e2e.mjs#CLIENT-020:canonical-functional-readback#de2e2a6bf9b37c76b522afd873a077b5785c3af28924c07a89bd8b83670f5355",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#8a610c9275a178b9a06b9ec712e3cac223eb3a1b8b9aaef8a08ddfddd9341816",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#efaf7b479f9d9152bc4549f56724617099605a748dcbb534c3896a48cf5b49b5",
                 "expectedBehaviorSha256": "414d79d12564df4611e8b5d80d2c2a8cd081d7edc1cbb21f74e1fbd251807ddc",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -244234,7 +244234,7 @@
             "expectedBehaviorSha256": "76311cc49ab094757d66d3feb8097d4eadfc3fcc2f8f7c185cbb2c3d915fe35c",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-021:canonical-functional-readback#16b794c615aae15425ad8a96c9522ef6622c0bc86525fc93679ffc4d9529c8aa",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#4f2954fbf658935ef68491f602df5a97d379839286a99d7b8fcfd29c968b2369",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#799a29716c09bb010fa9ce001bbf11a20e75b15d7edd5e4e3b3510113aaf4a5d",
               "expectedBehaviorSha256": "76311cc49ab094757d66d3feb8097d4eadfc3fcc2f8f7c185cbb2c3d915fe35c",
               "allowedObservationSources": [
                 "browser-dom",
@@ -244273,7 +244273,7 @@
           "kind": "verify-independent-readback",
           "dispatch": "playwright-native",
           "actionId": "CLIENT-021:verify-independent-readback",
-          "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#4f2954fbf658935ef68491f602df5a97d379839286a99d7b8fcfd29c968b2369",
+          "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#799a29716c09bb010fa9ce001bbf11a20e75b15d7edd5e4e3b3510113aaf4a5d",
           "expectedBehaviorSha256": "76311cc49ab094757d66d3feb8097d4eadfc3fcc2f8f7c185cbb2c3d915fe35c",
           "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-021:canonical-functional-readback#16b794c615aae15425ad8a96c9522ef6622c0bc86525fc93679ffc4d9529c8aa",
           "readbackLocator": {
@@ -244300,7 +244300,7 @@
             "expectedBehaviorSha256": "76311cc49ab094757d66d3feb8097d4eadfc3fcc2f8f7c185cbb2c3d915fe35c",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-021:canonical-functional-readback#16b794c615aae15425ad8a96c9522ef6622c0bc86525fc93679ffc4d9529c8aa",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#4f2954fbf658935ef68491f602df5a97d379839286a99d7b8fcfd29c968b2369",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#799a29716c09bb010fa9ce001bbf11a20e75b15d7edd5e4e3b3510113aaf4a5d",
               "expectedBehaviorSha256": "76311cc49ab094757d66d3feb8097d4eadfc3fcc2f8f7c185cbb2c3d915fe35c",
               "allowedObservationSources": [
                 "browser-dom",
@@ -244313,7 +244313,7 @@
             "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-021:canonical-functional-readback#16b794c615aae15425ad8a96c9522ef6622c0bc86525fc93679ffc4d9529c8aa",
             "readbackExpectation": {
               "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-021:canonical-functional-readback#16b794c615aae15425ad8a96c9522ef6622c0bc86525fc93679ffc4d9529c8aa",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#4f2954fbf658935ef68491f602df5a97d379839286a99d7b8fcfd29c968b2369",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#799a29716c09bb010fa9ce001bbf11a20e75b15d7edd5e4e3b3510113aaf4a5d",
               "expectedBehaviorSha256": "76311cc49ab094757d66d3feb8097d4eadfc3fcc2f8f7c185cbb2c3d915fe35c",
               "runtimeEvidenceRequired": true
             },
@@ -244379,11 +244379,11 @@
           "expectedVisible": true,
           "expectedEnabled": true,
           "sourceLocator": {
-            "file": "src/ingress/product_ui_client_scripts.cpp",
+            "file": "frontend/src/client-live/LiveWorkspace.tsx",
             "symbol": "review4-primary-control:CLIENT-021",
-            "anchor": "<button type=\"button\" class=\"tile-mode-button\" data-mode-action=\"va-overlay\" aria-pressed=\"false\" title=\"VA 오버레이\">VA</button>",
-            "anchorSha256": "52faaaeb669da5586fed097185873915fb9cc3c88f22b5a09a40989773d23426",
-            "contextSha256": "52faaaeb669da5586fed097185873915fb9cc3c88f22b5a09a40989773d23426"
+            "anchor": "data-mode-action={mode}",
+            "anchorSha256": "f06565d06eb0ec8443033813e7058d95cf234323e78489d82d511022382671d6",
+            "contextSha256": "f06565d06eb0ec8443033813e7058d95cf234323e78489d82d511022382671d6"
           }
         },
         "productAction": {
@@ -244396,15 +244396,15 @@
           }
         },
         "expectedProductState": {
-          "identity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#4f2954fbf658935ef68491f602df5a97d379839286a99d7b8fcfd29c968b2369",
+          "identity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#799a29716c09bb010fa9ce001bbf11a20e75b15d7edd5e4e3b3510113aaf4a5d",
           "expectedBehavior": "overlay toggle/status/metadata 일치",
           "expectedBehaviorSha256": "76311cc49ab094757d66d3feb8097d4eadfc3fcc2f8f7c185cbb2c3d915fe35c",
           "locator": {
-            "file": "src/ingress/product_ui_client_scripts.cpp",
-            "symbol": "AppendClientShellScript",
-            "anchor": "<button type=\"button\" class=\"tile-mode-button\" data-mode-action=\"va-overlay\" aria-pressed=\"false\" title=\"VA 오버레이\">VA</button>",
-            "anchorSha256": "52faaaeb669da5586fed097185873915fb9cc3c88f22b5a09a40989773d23426",
-            "contextSha256": "4f2954fbf658935ef68491f602df5a97d379839286a99d7b8fcfd29c968b2369"
+            "file": "frontend/src/client-live/LiveWorkspace.tsx",
+            "symbol": "LiveWorkspace",
+            "anchor": "aria-pressed={tile.overlayMode === mode}",
+            "anchorSha256": "799a29716c09bb010fa9ce001bbf11a20e75b15d7edd5e4e3b3510113aaf4a5d",
+            "contextSha256": "799a29716c09bb010fa9ce001bbf11a20e75b15d7edd5e4e3b3510113aaf4a5d"
           }
         },
         "independentReadback": {
@@ -244569,7 +244569,7 @@
               "expectedBehaviorSha256": "76311cc49ab094757d66d3feb8097d4eadfc3fcc2f8f7c185cbb2c3d915fe35c",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-021:canonical-functional-readback#16b794c615aae15425ad8a96c9522ef6622c0bc86525fc93679ffc4d9529c8aa",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#4f2954fbf658935ef68491f602df5a97d379839286a99d7b8fcfd29c968b2369",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#799a29716c09bb010fa9ce001bbf11a20e75b15d7edd5e4e3b3510113aaf4a5d",
                 "expectedBehaviorSha256": "76311cc49ab094757d66d3feb8097d4eadfc3fcc2f8f7c185cbb2c3d915fe35c",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -244608,7 +244608,7 @@
             "kind": "verify-independent-readback",
             "dispatch": "playwright-native",
             "actionId": "CLIENT-021:verify-independent-readback",
-            "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#4f2954fbf658935ef68491f602df5a97d379839286a99d7b8fcfd29c968b2369",
+            "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#799a29716c09bb010fa9ce001bbf11a20e75b15d7edd5e4e3b3510113aaf4a5d",
             "expectedBehaviorSha256": "76311cc49ab094757d66d3feb8097d4eadfc3fcc2f8f7c185cbb2c3d915fe35c",
             "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-021:canonical-functional-readback#16b794c615aae15425ad8a96c9522ef6622c0bc86525fc93679ffc4d9529c8aa",
             "readbackLocator": {
@@ -244635,7 +244635,7 @@
               "expectedBehaviorSha256": "76311cc49ab094757d66d3feb8097d4eadfc3fcc2f8f7c185cbb2c3d915fe35c",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-021:canonical-functional-readback#16b794c615aae15425ad8a96c9522ef6622c0bc86525fc93679ffc4d9529c8aa",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#4f2954fbf658935ef68491f602df5a97d379839286a99d7b8fcfd29c968b2369",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#799a29716c09bb010fa9ce001bbf11a20e75b15d7edd5e4e3b3510113aaf4a5d",
                 "expectedBehaviorSha256": "76311cc49ab094757d66d3feb8097d4eadfc3fcc2f8f7c185cbb2c3d915fe35c",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -244648,7 +244648,7 @@
               "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-021:canonical-functional-readback#16b794c615aae15425ad8a96c9522ef6622c0bc86525fc93679ffc4d9529c8aa",
               "readbackExpectation": {
                 "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-021:canonical-functional-readback#16b794c615aae15425ad8a96c9522ef6622c0bc86525fc93679ffc4d9529c8aa",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#4f2954fbf658935ef68491f602df5a97d379839286a99d7b8fcfd29c968b2369",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#799a29716c09bb010fa9ce001bbf11a20e75b15d7edd5e4e3b3510113aaf4a5d",
                 "expectedBehaviorSha256": "76311cc49ab094757d66d3feb8097d4eadfc3fcc2f8f7c185cbb2c3d915fe35c",
                 "runtimeEvidenceRequired": true
               },
@@ -244668,9 +244668,9 @@
             "expectedBehaviorSha256": "76311cc49ab094757d66d3feb8097d4eadfc3fcc2f8f7c185cbb2c3d915fe35c",
             "endpointHints": [],
             "stateLocator": {
-              "file": "src/ingress/product_ui_client_scripts.cpp",
-              "symbol": "AppendClientShellScript",
-              "contextSha256": "4f2954fbf658935ef68491f602df5a97d379839286a99d7b8fcfd29c968b2369"
+              "file": "frontend/src/client-live/LiveWorkspace.tsx",
+              "symbol": "LiveWorkspace",
+              "contextSha256": "799a29716c09bb010fa9ce001bbf11a20e75b15d7edd5e4e3b3510113aaf4a5d"
             },
             "readbackLocator": {
               "file": "scripts/internal/verify_ops_client_ui_smoke.mjs",
@@ -244739,7 +244739,7 @@
               "expectedBehaviorSha256": "76311cc49ab094757d66d3feb8097d4eadfc3fcc2f8f7c185cbb2c3d915fe35c",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-021:canonical-functional-readback#16b794c615aae15425ad8a96c9522ef6622c0bc86525fc93679ffc4d9529c8aa",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#4f2954fbf658935ef68491f602df5a97d379839286a99d7b8fcfd29c968b2369",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#799a29716c09bb010fa9ce001bbf11a20e75b15d7edd5e4e3b3510113aaf4a5d",
                 "expectedBehaviorSha256": "76311cc49ab094757d66d3feb8097d4eadfc3fcc2f8f7c185cbb2c3d915fe35c",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -244973,7 +244973,7 @@
             "expectedBehaviorSha256": "3ce6f0ed3abb447b3ac30859a38b1604bead68d09d3ff9064485479c0976dda0",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-022:canonical-functional-readback#e3075e57be2881e56dc297be69387ba1dc3fff42b15a9f46298c25f74aa2f5db",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#1137ffba8e8aff6aec44a0337c9ffa25fba8d1bc451daea56a29a4d590e4885e",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#e88e4b68ab79187aab2bb3827832304f9719be40bd40af4a470e97d41bac872d",
               "expectedBehaviorSha256": "3ce6f0ed3abb447b3ac30859a38b1604bead68d09d3ff9064485479c0976dda0",
               "allowedObservationSources": [
                 "browser-dom",
@@ -244999,7 +244999,7 @@
           "kind": "verify-independent-readback",
           "dispatch": "playwright-native",
           "actionId": "CLIENT-022:verify-independent-readback",
-          "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#1137ffba8e8aff6aec44a0337c9ffa25fba8d1bc451daea56a29a4d590e4885e",
+          "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#e88e4b68ab79187aab2bb3827832304f9719be40bd40af4a470e97d41bac872d",
           "expectedBehaviorSha256": "3ce6f0ed3abb447b3ac30859a38b1604bead68d09d3ff9064485479c0976dda0",
           "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-022:canonical-functional-readback#e3075e57be2881e56dc297be69387ba1dc3fff42b15a9f46298c25f74aa2f5db",
           "readbackLocator": {
@@ -245026,7 +245026,7 @@
             "expectedBehaviorSha256": "3ce6f0ed3abb447b3ac30859a38b1604bead68d09d3ff9064485479c0976dda0",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-022:canonical-functional-readback#e3075e57be2881e56dc297be69387ba1dc3fff42b15a9f46298c25f74aa2f5db",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#1137ffba8e8aff6aec44a0337c9ffa25fba8d1bc451daea56a29a4d590e4885e",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#e88e4b68ab79187aab2bb3827832304f9719be40bd40af4a470e97d41bac872d",
               "expectedBehaviorSha256": "3ce6f0ed3abb447b3ac30859a38b1604bead68d09d3ff9064485479c0976dda0",
               "allowedObservationSources": [
                 "browser-dom",
@@ -245039,7 +245039,7 @@
             "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-022:canonical-functional-readback#e3075e57be2881e56dc297be69387ba1dc3fff42b15a9f46298c25f74aa2f5db",
             "readbackExpectation": {
               "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-022:canonical-functional-readback#e3075e57be2881e56dc297be69387ba1dc3fff42b15a9f46298c25f74aa2f5db",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#1137ffba8e8aff6aec44a0337c9ffa25fba8d1bc451daea56a29a4d590e4885e",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#e88e4b68ab79187aab2bb3827832304f9719be40bd40af4a470e97d41bac872d",
               "expectedBehaviorSha256": "3ce6f0ed3abb447b3ac30859a38b1604bead68d09d3ff9064485479c0976dda0",
               "runtimeEvidenceRequired": true
             },
@@ -245133,15 +245133,15 @@
           "localAction": null
         },
         "expectedProductState": {
-          "identity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#1137ffba8e8aff6aec44a0337c9ffa25fba8d1bc451daea56a29a4d590e4885e",
+          "identity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#e88e4b68ab79187aab2bb3827832304f9719be40bd40af4a470e97d41bac872d",
           "expectedBehavior": "caption/status와 V240-S04 live selected-tile client-safe status summary가 viewport를 가리지 않고 표시",
           "expectedBehaviorSha256": "3ce6f0ed3abb447b3ac30859a38b1604bead68d09d3ff9064485479c0976dda0",
           "locator": {
-            "file": "src/ingress/product_ui_client_scripts.cpp",
-            "symbol": "AppendClientShellScript",
-            "anchor": "<p id=\"liveTileStatus${tile.index}\" class=\"sr-only\" data-role=\"a11y-status\" aria-live=\"polite\" aria-atomic=\"true\">타일 ${tile.index + 1}: 라이브</p>",
-            "anchorSha256": "2121e265d59a62b4371ecff9354eb66989e83e0266a291e177f6591f9769da64",
-            "contextSha256": "1137ffba8e8aff6aec44a0337c9ffa25fba8d1bc451daea56a29a4d590e4885e"
+            "file": "frontend/src/client-live/LiveWorkspace.tsx",
+            "symbol": "LiveWorkspace",
+            "anchor": "data-role=\"a11y-status\" aria-live=\"polite\" aria-atomic=\"true\"",
+            "anchorSha256": "e88e4b68ab79187aab2bb3827832304f9719be40bd40af4a470e97d41bac872d",
+            "contextSha256": "e88e4b68ab79187aab2bb3827832304f9719be40bd40af4a470e97d41bac872d"
           }
         },
         "independentReadback": {
@@ -245266,7 +245266,7 @@
               "expectedBehaviorSha256": "3ce6f0ed3abb447b3ac30859a38b1604bead68d09d3ff9064485479c0976dda0",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-022:canonical-functional-readback#e3075e57be2881e56dc297be69387ba1dc3fff42b15a9f46298c25f74aa2f5db",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#1137ffba8e8aff6aec44a0337c9ffa25fba8d1bc451daea56a29a4d590e4885e",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#e88e4b68ab79187aab2bb3827832304f9719be40bd40af4a470e97d41bac872d",
                 "expectedBehaviorSha256": "3ce6f0ed3abb447b3ac30859a38b1604bead68d09d3ff9064485479c0976dda0",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -245292,7 +245292,7 @@
             "kind": "verify-independent-readback",
             "dispatch": "playwright-native",
             "actionId": "CLIENT-022:verify-independent-readback",
-            "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#1137ffba8e8aff6aec44a0337c9ffa25fba8d1bc451daea56a29a4d590e4885e",
+            "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#e88e4b68ab79187aab2bb3827832304f9719be40bd40af4a470e97d41bac872d",
             "expectedBehaviorSha256": "3ce6f0ed3abb447b3ac30859a38b1604bead68d09d3ff9064485479c0976dda0",
             "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-022:canonical-functional-readback#e3075e57be2881e56dc297be69387ba1dc3fff42b15a9f46298c25f74aa2f5db",
             "readbackLocator": {
@@ -245319,7 +245319,7 @@
               "expectedBehaviorSha256": "3ce6f0ed3abb447b3ac30859a38b1604bead68d09d3ff9064485479c0976dda0",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-022:canonical-functional-readback#e3075e57be2881e56dc297be69387ba1dc3fff42b15a9f46298c25f74aa2f5db",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#1137ffba8e8aff6aec44a0337c9ffa25fba8d1bc451daea56a29a4d590e4885e",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#e88e4b68ab79187aab2bb3827832304f9719be40bd40af4a470e97d41bac872d",
                 "expectedBehaviorSha256": "3ce6f0ed3abb447b3ac30859a38b1604bead68d09d3ff9064485479c0976dda0",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -245332,7 +245332,7 @@
               "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-022:canonical-functional-readback#e3075e57be2881e56dc297be69387ba1dc3fff42b15a9f46298c25f74aa2f5db",
               "readbackExpectation": {
                 "readbackIdentity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-022:canonical-functional-readback#e3075e57be2881e56dc297be69387ba1dc3fff42b15a9f46298c25f74aa2f5db",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#1137ffba8e8aff6aec44a0337c9ffa25fba8d1bc451daea56a29a4d590e4885e",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#e88e4b68ab79187aab2bb3827832304f9719be40bd40af4a470e97d41bac872d",
                 "expectedBehaviorSha256": "3ce6f0ed3abb447b3ac30859a38b1604bead68d09d3ff9064485479c0976dda0",
                 "runtimeEvidenceRequired": true
               },
@@ -245352,9 +245352,9 @@
             "expectedBehaviorSha256": "3ce6f0ed3abb447b3ac30859a38b1604bead68d09d3ff9064485479c0976dda0",
             "endpointHints": [],
             "stateLocator": {
-              "file": "src/ingress/product_ui_client_scripts.cpp",
-              "symbol": "AppendClientShellScript",
-              "contextSha256": "1137ffba8e8aff6aec44a0337c9ffa25fba8d1bc451daea56a29a4d590e4885e"
+              "file": "frontend/src/client-live/LiveWorkspace.tsx",
+              "symbol": "LiveWorkspace",
+              "contextSha256": "e88e4b68ab79187aab2bb3827832304f9719be40bd40af4a470e97d41bac872d"
             },
             "readbackLocator": {
               "file": "scripts/internal/verify_ops_client_ui_smoke.mjs",
@@ -245390,7 +245390,7 @@
               "expectedBehaviorSha256": "3ce6f0ed3abb447b3ac30859a38b1604bead68d09d3ff9064485479c0976dda0",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_client_ui_smoke.mjs#CLIENT-022:canonical-functional-readback#e3075e57be2881e56dc297be69387ba1dc3fff42b15a9f46298c25f74aa2f5db",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#1137ffba8e8aff6aec44a0337c9ffa25fba8d1bc451daea56a29a4d590e4885e",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#e88e4b68ab79187aab2bb3827832304f9719be40bd40af4a470e97d41bac872d",
                 "expectedBehaviorSha256": "3ce6f0ed3abb447b3ac30859a38b1604bead68d09d3ff9064485479c0976dda0",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -253277,7 +253277,7 @@
             "expectedBehaviorSha256": "0090ba7a81de9ea60f4452434781491b1f000cfefc3f0d4ba08789620fb8f5a8",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_ops_ui_click_e2e.mjs#MEDIA-017:canonical-readback#34cb881064f62ad2eebe6f9d7195abdb143ffb14398e4eb997627c1192b266c5",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
               "expectedBehaviorSha256": "0090ba7a81de9ea60f4452434781491b1f000cfefc3f0d4ba08789620fb8f5a8",
               "allowedObservationSources": [
                 "browser-dom",
@@ -253303,7 +253303,7 @@
           "kind": "verify-independent-readback",
           "dispatch": "playwright-native",
           "actionId": "MEDIA-017:verify-independent-readback",
-          "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5",
+          "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
           "expectedBehaviorSha256": "0090ba7a81de9ea60f4452434781491b1f000cfefc3f0d4ba08789620fb8f5a8",
           "readbackIdentity": "independent-readback:scripts/internal/verify_ops_ui_click_e2e.mjs#MEDIA-017:canonical-readback#34cb881064f62ad2eebe6f9d7195abdb143ffb14398e4eb997627c1192b266c5",
           "readbackLocator": {
@@ -253330,7 +253330,7 @@
             "expectedBehaviorSha256": "0090ba7a81de9ea60f4452434781491b1f000cfefc3f0d4ba08789620fb8f5a8",
             "readback": {
               "identity": "independent-readback:scripts/internal/verify_ops_ui_click_e2e.mjs#MEDIA-017:canonical-readback#34cb881064f62ad2eebe6f9d7195abdb143ffb14398e4eb997627c1192b266c5",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
               "expectedBehaviorSha256": "0090ba7a81de9ea60f4452434781491b1f000cfefc3f0d4ba08789620fb8f5a8",
               "allowedObservationSources": [
                 "browser-dom",
@@ -253343,7 +253343,7 @@
             "readbackIdentity": "independent-readback:scripts/internal/verify_ops_ui_click_e2e.mjs#MEDIA-017:canonical-readback#34cb881064f62ad2eebe6f9d7195abdb143ffb14398e4eb997627c1192b266c5",
             "readbackExpectation": {
               "readbackIdentity": "independent-readback:scripts/internal/verify_ops_ui_click_e2e.mjs#MEDIA-017:canonical-readback#34cb881064f62ad2eebe6f9d7195abdb143ffb14398e4eb997627c1192b266c5",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
               "expectedBehaviorSha256": "0090ba7a81de9ea60f4452434781491b1f000cfefc3f0d4ba08789620fb8f5a8",
               "runtimeEvidenceRequired": true
             },
@@ -253411,11 +253411,11 @@
           "expectedEnabled": false,
           "reason": "reviewed feature is exercised by exact endpoint/readback rather than a direct product control",
           "sourceLocator": {
-            "file": "src/ingress/product_ui_client_scripts.cpp",
-            "symbol": "AppendClientShellScript",
-            "anchor": "function liveTileHtml(tile) {",
-            "anchorSha256": "220674944dd0fe7ee41391f0a40ba5889dd1a08a2be1a7b24cfe691d69682608",
-            "contextSha256": "d59bb271ff20540e49fe944e17246b79accffb9e3d7311166fff4ae42ec05236"
+            "file": "frontend/src/client-live/LiveWorkspace.tsx",
+            "symbol": "LiveWorkspace",
+            "anchor": "data-tile={String(tile.index)}",
+            "anchorSha256": "f3661a6d35ee41f33777d92fb8fdbd7dfab2e790ebd229e32a989bb84075ca76",
+            "contextSha256": "f3661a6d35ee41f33777d92fb8fdbd7dfab2e790ebd229e32a989bb84075ca76"
           },
           "readbackLocator": {
             "file": "scripts/internal/verify_ops_ui_click_e2e.mjs",
@@ -253437,15 +253437,15 @@
           "localAction": null
         },
         "expectedProductState": {
-          "identity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5",
+          "identity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
           "expectedBehavior": "여러 tile/channel 동시 재생과 layout 안정성 확인",
           "expectedBehaviorSha256": "0090ba7a81de9ea60f4452434781491b1f000cfefc3f0d4ba08789620fb8f5a8",
           "locator": {
-            "file": "src/ingress/product_ui_client_scripts.cpp",
-            "symbol": "AppendClientShellScript",
-            "anchor": "<div class=\"live-workspace-layout live-sketch-layout client-live-layout\" data-testid=\"client-live-workspace\" data-workspace-model=\"source-tree,drag-drop-grid,multi-source\" data-dock-side=\"${escapeHtml(liveDockSide)}\">",
-            "anchorSha256": "4f07dbc4264ae18f1997d4d9c59200288aa9f7023811ce124e97cd9a6956a89b",
-            "contextSha256": "b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5"
+            "file": "frontend/src/client-live/LiveWorkspace.tsx",
+            "symbol": "LiveWorkspace",
+            "anchor": "data-testid=\"client-live-workspace\"",
+            "anchorSha256": "684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
+            "contextSha256": "684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad"
           }
         },
         "independentReadback": {
@@ -253570,7 +253570,7 @@
               "expectedBehaviorSha256": "0090ba7a81de9ea60f4452434781491b1f000cfefc3f0d4ba08789620fb8f5a8",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_ui_click_e2e.mjs#MEDIA-017:canonical-readback#34cb881064f62ad2eebe6f9d7195abdb143ffb14398e4eb997627c1192b266c5",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
                 "expectedBehaviorSha256": "0090ba7a81de9ea60f4452434781491b1f000cfefc3f0d4ba08789620fb8f5a8",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -253596,7 +253596,7 @@
             "kind": "verify-independent-readback",
             "dispatch": "playwright-native",
             "actionId": "MEDIA-017:verify-independent-readback",
-            "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5",
+            "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
             "expectedBehaviorSha256": "0090ba7a81de9ea60f4452434781491b1f000cfefc3f0d4ba08789620fb8f5a8",
             "readbackIdentity": "independent-readback:scripts/internal/verify_ops_ui_click_e2e.mjs#MEDIA-017:canonical-readback#34cb881064f62ad2eebe6f9d7195abdb143ffb14398e4eb997627c1192b266c5",
             "readbackLocator": {
@@ -253623,7 +253623,7 @@
               "expectedBehaviorSha256": "0090ba7a81de9ea60f4452434781491b1f000cfefc3f0d4ba08789620fb8f5a8",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_ui_click_e2e.mjs#MEDIA-017:canonical-readback#34cb881064f62ad2eebe6f9d7195abdb143ffb14398e4eb997627c1192b266c5",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
                 "expectedBehaviorSha256": "0090ba7a81de9ea60f4452434781491b1f000cfefc3f0d4ba08789620fb8f5a8",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -253636,7 +253636,7 @@
               "readbackIdentity": "independent-readback:scripts/internal/verify_ops_ui_click_e2e.mjs#MEDIA-017:canonical-readback#34cb881064f62ad2eebe6f9d7195abdb143ffb14398e4eb997627c1192b266c5",
               "readbackExpectation": {
                 "readbackIdentity": "independent-readback:scripts/internal/verify_ops_ui_click_e2e.mjs#MEDIA-017:canonical-readback#34cb881064f62ad2eebe6f9d7195abdb143ffb14398e4eb997627c1192b266c5",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
                 "expectedBehaviorSha256": "0090ba7a81de9ea60f4452434781491b1f000cfefc3f0d4ba08789620fb8f5a8",
                 "runtimeEvidenceRequired": true
               },
@@ -253656,9 +253656,9 @@
             "expectedBehaviorSha256": "0090ba7a81de9ea60f4452434781491b1f000cfefc3f0d4ba08789620fb8f5a8",
             "endpointHints": [],
             "stateLocator": {
-              "file": "src/ingress/product_ui_client_scripts.cpp",
-              "symbol": "AppendClientShellScript",
-              "contextSha256": "b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5"
+              "file": "frontend/src/client-live/LiveWorkspace.tsx",
+              "symbol": "LiveWorkspace",
+              "contextSha256": "684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad"
             },
             "readbackLocator": {
               "file": "scripts/internal/verify_ops_ui_click_e2e.mjs",
@@ -253694,7 +253694,7 @@
               "expectedBehaviorSha256": "0090ba7a81de9ea60f4452434781491b1f000cfefc3f0d4ba08789620fb8f5a8",
               "readback": {
                 "identity": "independent-readback:scripts/internal/verify_ops_ui_click_e2e.mjs#MEDIA-017:canonical-readback#34cb881064f62ad2eebe6f9d7195abdb143ffb14398e4eb997627c1192b266c5",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#b05e60a480d5252d452ef95b50e4f59de449b7d4ff927f218e99794cc5cb6da5",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/LiveWorkspace.tsx#LiveWorkspace#684a3768d70f8cbd7fd9d9c0d39ae809db40cfcba983f78924f45b76017925ad",
                 "expectedBehaviorSha256": "0090ba7a81de9ea60f4452434781491b1f000cfefc3f0d4ba08789620fb8f5a8",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -257577,7 +257577,7 @@
           "kind": "assert-product-state",
           "dispatch": "playwright-native",
           "actionId": "SAFE-021:assert-product-state",
-          "readbackIdentity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#bd06bd99ffbeb06e22782588f5a63488ead41cae233ebe7b8f5ab91d29c47fc6",
+          "readbackIdentity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#77ecef327b319b4af164c9b31629cb0ed97310ca47a397e36e0e2f27bd6cde00",
           "semanticCompletion": {
             "schema": "media-server.v390-ui-action-completion.v2",
             "required": true,
@@ -257606,8 +257606,8 @@
             "localTransition": null,
             "expectedBehaviorSha256": "e18f58a271e647d2e04635b16615c8897e73b1c70812f753280d92668e282db9",
             "readback": {
-              "identity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#bd06bd99ffbeb06e22782588f5a63488ead41cae233ebe7b8f5ab91d29c47fc6",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#7c341fc302c72e6349102bab53e8e18dfc83d54401f324363d53cdab85373189",
+              "identity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#77ecef327b319b4af164c9b31629cb0ed97310ca47a397e36e0e2f27bd6cde00",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/webrtc-session.ts#deleteLiveSession#13871083de884cd4ff3fdee34ca860842fce2bb3aa3ee2606754060024ad867c",
               "expectedBehaviorSha256": "e18f58a271e647d2e04635b16615c8897e73b1c70812f753280d92668e282db9",
               "allowedObservationSources": [
                 "browser-dom",
@@ -257617,7 +257617,7 @@
               ],
               "staticLocatorIsNotRuntimePass": true
             },
-            "readbackIdentity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#bd06bd99ffbeb06e22782588f5a63488ead41cae233ebe7b8f5ab91d29c47fc6",
+            "readbackIdentity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#77ecef327b319b4af164c9b31629cb0ed97310ca47a397e36e0e2f27bd6cde00",
             "readbackExpectation": {
               "exists": true,
               "visible": true
@@ -257633,13 +257633,13 @@
           "kind": "verify-independent-readback",
           "dispatch": "playwright-native",
           "actionId": "SAFE-021:verify-independent-readback",
-          "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#7c341fc302c72e6349102bab53e8e18dfc83d54401f324363d53cdab85373189",
+          "expectedStateIdentity": "product-state:frontend/src/client-live/webrtc-session.ts#deleteLiveSession#13871083de884cd4ff3fdee34ca860842fce2bb3aa3ee2606754060024ad867c",
           "expectedBehaviorSha256": "e18f58a271e647d2e04635b16615c8897e73b1c70812f753280d92668e282db9",
-          "readbackIdentity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#bd06bd99ffbeb06e22782588f5a63488ead41cae233ebe7b8f5ab91d29c47fc6",
+          "readbackIdentity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#77ecef327b319b4af164c9b31629cb0ed97310ca47a397e36e0e2f27bd6cde00",
           "readbackLocator": {
             "file": "scripts/internal/verify_ui_blocking_dialog_policy.mjs",
             "symbol": "beforeunload-block-oracle",
-            "contextSha256": "bd06bd99ffbeb06e22782588f5a63488ead41cae233ebe7b8f5ab91d29c47fc6"
+            "contextSha256": "77ecef327b319b4af164c9b31629cb0ed97310ca47a397e36e0e2f27bd6cde00"
           },
           "verifierCommand": "verify-ui-blocking-dialog-policy",
           "runtimeEvidenceRequired": true,
@@ -257659,8 +257659,8 @@
             "localTransition": null,
             "expectedBehaviorSha256": "e18f58a271e647d2e04635b16615c8897e73b1c70812f753280d92668e282db9",
             "readback": {
-              "identity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#bd06bd99ffbeb06e22782588f5a63488ead41cae233ebe7b8f5ab91d29c47fc6",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#7c341fc302c72e6349102bab53e8e18dfc83d54401f324363d53cdab85373189",
+              "identity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#77ecef327b319b4af164c9b31629cb0ed97310ca47a397e36e0e2f27bd6cde00",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/webrtc-session.ts#deleteLiveSession#13871083de884cd4ff3fdee34ca860842fce2bb3aa3ee2606754060024ad867c",
               "expectedBehaviorSha256": "e18f58a271e647d2e04635b16615c8897e73b1c70812f753280d92668e282db9",
               "allowedObservationSources": [
                 "browser-dom",
@@ -257670,10 +257670,10 @@
               ],
               "staticLocatorIsNotRuntimePass": true
             },
-            "readbackIdentity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#bd06bd99ffbeb06e22782588f5a63488ead41cae233ebe7b8f5ab91d29c47fc6",
+            "readbackIdentity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#77ecef327b319b4af164c9b31629cb0ed97310ca47a397e36e0e2f27bd6cde00",
             "readbackExpectation": {
-              "readbackIdentity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#bd06bd99ffbeb06e22782588f5a63488ead41cae233ebe7b8f5ab91d29c47fc6",
-              "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#7c341fc302c72e6349102bab53e8e18dfc83d54401f324363d53cdab85373189",
+              "readbackIdentity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#77ecef327b319b4af164c9b31629cb0ed97310ca47a397e36e0e2f27bd6cde00",
+              "expectedStateIdentity": "product-state:frontend/src/client-live/webrtc-session.ts#deleteLiveSession#13871083de884cd4ff3fdee34ca860842fce2bb3aa3ee2606754060024ad867c",
               "expectedBehaviorSha256": "e18f58a271e647d2e04635b16615c8897e73b1c70812f753280d92668e282db9",
               "runtimeEvidenceRequired": true
             },
@@ -257741,18 +257741,18 @@
           "expectedEnabled": false,
           "reason": "reviewed feature is exercised by exact endpoint/readback rather than a direct product control",
           "sourceLocator": {
-            "file": "src/ingress/product_ui_client_scripts.cpp",
-            "symbol": "AppendClientShellScript",
-            "anchor": "for (const tile of liveTiles) {",
-            "anchorSha256": "ca60bf01494b824e3d2755d103c6d6fa51da5ade371f7b216aff98c3770caa42",
-            "contextSha256": "cfe2e88513103cc9de68833108b4e605118caae01791da152fb7c24db4bfd408"
+            "file": "frontend/src/client-live/LiveWorkspace.tsx",
+            "symbol": "LiveWorkspace",
+            "anchor": "window.addEventListener('beforeunload', onBeforeUnload);",
+            "anchorSha256": "e4246e6341341d2c053dbf463cce7b4815c6f43fa8e75c76fd069ef1d3011b67",
+            "contextSha256": "e4246e6341341d2c053dbf463cce7b4815c6f43fa8e75c76fd069ef1d3011b67"
           },
           "readbackLocator": {
             "file": "scripts/internal/verify_ui_blocking_dialog_policy.mjs",
             "symbol": "beforeunload-block-oracle",
-            "anchor": "assert(beforeUnloadBlock.includes(\"method: 'DELETE'\") && beforeUnloadBlock.includes(\"keepalive: true\"), \"beforeunload cleanup block must use non-blocking DELETE keepalive\");",
-            "anchorSha256": "0e3766d6c52ae9a00e8f77c940b70f7bb1a94bdfcf431dbdfd0c2283b6b8e12f",
-            "contextSha256": "bd06bd99ffbeb06e22782588f5a63488ead41cae233ebe7b8f5ab91d29c47fc6"
+            "anchor": "assertIncludes(deletion, [\"method: 'DELETE'\", \"keepalive: true\"], \"non-blocking session DELETE\");",
+            "anchorSha256": "77ecef327b319b4af164c9b31629cb0ed97310ca47a397e36e0e2f27bd6cde00",
+            "contextSha256": "77ecef327b319b4af164c9b31629cb0ed97310ca47a397e36e0e2f27bd6cde00"
           }
         },
         "productAction": {
@@ -257767,26 +257767,26 @@
           "localAction": null
         },
         "expectedProductState": {
-          "identity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#7c341fc302c72e6349102bab53e8e18dfc83d54401f324363d53cdab85373189",
+          "identity": "product-state:frontend/src/client-live/webrtc-session.ts#deleteLiveSession#13871083de884cd4ff3fdee34ca860842fce2bb3aa3ee2606754060024ad867c",
           "expectedBehavior": "`verify-ui-blocking-dialog-policy`가 native alert/confirm/prompt와 blocking beforeunload 금지, allowlisted read-only dialog, 제품 화면 안 2회 확인 흐름만 허용하는 정책을 확인",
           "expectedBehaviorSha256": "e18f58a271e647d2e04635b16615c8897e73b1c70812f753280d92668e282db9",
           "locator": {
-            "file": "src/ingress/product_ui_client_scripts.cpp",
-            "symbol": "AppendClientShellScript",
-            "anchor": "fetch(clientSessionUrl(tile), {method: 'DELETE', keepalive: true}).catch(() => {});",
-            "anchorSha256": "7c341fc302c72e6349102bab53e8e18dfc83d54401f324363d53cdab85373189",
-            "contextSha256": "7c341fc302c72e6349102bab53e8e18dfc83d54401f324363d53cdab85373189"
+            "file": "frontend/src/client-live/webrtc-session.ts",
+            "symbol": "deleteLiveSession",
+            "anchor": "await fetch(sessionUrl(viewId, sessionId), {\n    method: 'DELETE',",
+            "anchorSha256": "13871083de884cd4ff3fdee34ca860842fce2bb3aa3ee2606754060024ad867c",
+            "contextSha256": "13871083de884cd4ff3fdee34ca860842fce2bb3aa3ee2606754060024ad867c"
           }
         },
         "independentReadback": {
-          "identity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#bd06bd99ffbeb06e22782588f5a63488ead41cae233ebe7b8f5ab91d29c47fc6",
+          "identity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#77ecef327b319b4af164c9b31629cb0ed97310ca47a397e36e0e2f27bd6cde00",
           "kind": "reviewed-verifier-readback",
           "locator": {
             "file": "scripts/internal/verify_ui_blocking_dialog_policy.mjs",
             "symbol": "beforeunload-block-oracle",
-            "anchor": "assert(beforeUnloadBlock.includes(\"method: 'DELETE'\") && beforeUnloadBlock.includes(\"keepalive: true\"), \"beforeunload cleanup block must use non-blocking DELETE keepalive\");",
-            "anchorSha256": "0e3766d6c52ae9a00e8f77c940b70f7bb1a94bdfcf431dbdfd0c2283b6b8e12f",
-            "contextSha256": "bd06bd99ffbeb06e22782588f5a63488ead41cae233ebe7b8f5ab91d29c47fc6"
+            "anchor": "assertIncludes(deletion, [\"method: 'DELETE'\", \"keepalive: true\"], \"non-blocking session DELETE\");",
+            "anchorSha256": "77ecef327b319b4af164c9b31629cb0ed97310ca47a397e36e0e2f27bd6cde00",
+            "contextSha256": "77ecef327b319b4af164c9b31629cb0ed97310ca47a397e36e0e2f27bd6cde00"
           },
           "verifierCommand": "verify-ui-blocking-dialog-policy",
           "assertedSemanticDigest": "8ceebee012aeec3fc9f38eb6ea757094cdc8f3b2a1202c16326c164feec96cbd"
@@ -257870,7 +257870,7 @@
             "kind": "assert-product-state",
             "dispatch": "playwright-native",
             "actionId": "SAFE-021:assert-product-state",
-            "readbackIdentity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#bd06bd99ffbeb06e22782588f5a63488ead41cae233ebe7b8f5ab91d29c47fc6",
+            "readbackIdentity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#77ecef327b319b4af164c9b31629cb0ed97310ca47a397e36e0e2f27bd6cde00",
             "semanticCompletion": {
               "schema": "media-server.v390-ui-action-completion.v2",
               "required": true,
@@ -257899,8 +257899,8 @@
               "localTransition": null,
               "expectedBehaviorSha256": "e18f58a271e647d2e04635b16615c8897e73b1c70812f753280d92668e282db9",
               "readback": {
-                "identity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#bd06bd99ffbeb06e22782588f5a63488ead41cae233ebe7b8f5ab91d29c47fc6",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#7c341fc302c72e6349102bab53e8e18dfc83d54401f324363d53cdab85373189",
+                "identity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#77ecef327b319b4af164c9b31629cb0ed97310ca47a397e36e0e2f27bd6cde00",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/webrtc-session.ts#deleteLiveSession#13871083de884cd4ff3fdee34ca860842fce2bb3aa3ee2606754060024ad867c",
                 "expectedBehaviorSha256": "e18f58a271e647d2e04635b16615c8897e73b1c70812f753280d92668e282db9",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -257910,7 +257910,7 @@
                 ],
                 "staticLocatorIsNotRuntimePass": true
               },
-              "readbackIdentity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#bd06bd99ffbeb06e22782588f5a63488ead41cae233ebe7b8f5ab91d29c47fc6",
+              "readbackIdentity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#77ecef327b319b4af164c9b31629cb0ed97310ca47a397e36e0e2f27bd6cde00",
               "readbackExpectation": {
                 "exists": true,
                 "visible": true
@@ -257926,13 +257926,13 @@
             "kind": "verify-independent-readback",
             "dispatch": "playwright-native",
             "actionId": "SAFE-021:verify-independent-readback",
-            "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#7c341fc302c72e6349102bab53e8e18dfc83d54401f324363d53cdab85373189",
+            "expectedStateIdentity": "product-state:frontend/src/client-live/webrtc-session.ts#deleteLiveSession#13871083de884cd4ff3fdee34ca860842fce2bb3aa3ee2606754060024ad867c",
             "expectedBehaviorSha256": "e18f58a271e647d2e04635b16615c8897e73b1c70812f753280d92668e282db9",
-            "readbackIdentity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#bd06bd99ffbeb06e22782588f5a63488ead41cae233ebe7b8f5ab91d29c47fc6",
+            "readbackIdentity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#77ecef327b319b4af164c9b31629cb0ed97310ca47a397e36e0e2f27bd6cde00",
             "readbackLocator": {
               "file": "scripts/internal/verify_ui_blocking_dialog_policy.mjs",
               "symbol": "beforeunload-block-oracle",
-              "contextSha256": "bd06bd99ffbeb06e22782588f5a63488ead41cae233ebe7b8f5ab91d29c47fc6"
+              "contextSha256": "77ecef327b319b4af164c9b31629cb0ed97310ca47a397e36e0e2f27bd6cde00"
             },
             "verifierCommand": "verify-ui-blocking-dialog-policy",
             "runtimeEvidenceRequired": true,
@@ -257952,8 +257952,8 @@
               "localTransition": null,
               "expectedBehaviorSha256": "e18f58a271e647d2e04635b16615c8897e73b1c70812f753280d92668e282db9",
               "readback": {
-                "identity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#bd06bd99ffbeb06e22782588f5a63488ead41cae233ebe7b8f5ab91d29c47fc6",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#7c341fc302c72e6349102bab53e8e18dfc83d54401f324363d53cdab85373189",
+                "identity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#77ecef327b319b4af164c9b31629cb0ed97310ca47a397e36e0e2f27bd6cde00",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/webrtc-session.ts#deleteLiveSession#13871083de884cd4ff3fdee34ca860842fce2bb3aa3ee2606754060024ad867c",
                 "expectedBehaviorSha256": "e18f58a271e647d2e04635b16615c8897e73b1c70812f753280d92668e282db9",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -257963,10 +257963,10 @@
                 ],
                 "staticLocatorIsNotRuntimePass": true
               },
-              "readbackIdentity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#bd06bd99ffbeb06e22782588f5a63488ead41cae233ebe7b8f5ab91d29c47fc6",
+              "readbackIdentity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#77ecef327b319b4af164c9b31629cb0ed97310ca47a397e36e0e2f27bd6cde00",
               "readbackExpectation": {
-                "readbackIdentity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#bd06bd99ffbeb06e22782588f5a63488ead41cae233ebe7b8f5ab91d29c47fc6",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#7c341fc302c72e6349102bab53e8e18dfc83d54401f324363d53cdab85373189",
+                "readbackIdentity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#77ecef327b319b4af164c9b31629cb0ed97310ca47a397e36e0e2f27bd6cde00",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/webrtc-session.ts#deleteLiveSession#13871083de884cd4ff3fdee34ca860842fce2bb3aa3ee2606754060024ad867c",
                 "expectedBehaviorSha256": "e18f58a271e647d2e04635b16615c8897e73b1c70812f753280d92668e282db9",
                 "runtimeEvidenceRequired": true
               },
@@ -257986,14 +257986,14 @@
             "expectedBehaviorSha256": "e18f58a271e647d2e04635b16615c8897e73b1c70812f753280d92668e282db9",
             "endpointHints": [],
             "stateLocator": {
-              "file": "src/ingress/product_ui_client_scripts.cpp",
-              "symbol": "AppendClientShellScript",
-              "contextSha256": "7c341fc302c72e6349102bab53e8e18dfc83d54401f324363d53cdab85373189"
+              "file": "frontend/src/client-live/webrtc-session.ts",
+              "symbol": "deleteLiveSession",
+              "contextSha256": "13871083de884cd4ff3fdee34ca860842fce2bb3aa3ee2606754060024ad867c"
             },
             "readbackLocator": {
               "file": "scripts/internal/verify_ui_blocking_dialog_policy.mjs",
               "symbol": "beforeunload-block-oracle",
-              "contextSha256": "bd06bd99ffbeb06e22782588f5a63488ead41cae233ebe7b8f5ab91d29c47fc6"
+              "contextSha256": "77ecef327b319b4af164c9b31629cb0ed97310ca47a397e36e0e2f27bd6cde00"
             },
             "completion": {
               "schema": "media-server.v390-ui-action-completion.v2",
@@ -258023,8 +258023,8 @@
               "localTransition": null,
               "expectedBehaviorSha256": "e18f58a271e647d2e04635b16615c8897e73b1c70812f753280d92668e282db9",
               "readback": {
-                "identity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#bd06bd99ffbeb06e22782588f5a63488ead41cae233ebe7b8f5ab91d29c47fc6",
-                "expectedStateIdentity": "product-state:src/ingress/product_ui_client_scripts.cpp#AppendClientShellScript#7c341fc302c72e6349102bab53e8e18dfc83d54401f324363d53cdab85373189",
+                "identity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#77ecef327b319b4af164c9b31629cb0ed97310ca47a397e36e0e2f27bd6cde00",
+                "expectedStateIdentity": "product-state:frontend/src/client-live/webrtc-session.ts#deleteLiveSession#13871083de884cd4ff3fdee34ca860842fce2bb3aa3ee2606754060024ad867c",
                 "expectedBehaviorSha256": "e18f58a271e647d2e04635b16615c8897e73b1c70812f753280d92668e282db9",
                 "allowedObservationSources": [
                   "browser-dom",
@@ -258034,7 +258034,7 @@
                 ],
                 "staticLocatorIsNotRuntimePass": true
               },
-              "readbackIdentity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#bd06bd99ffbeb06e22782588f5a63488ead41cae233ebe7b8f5ab91d29c47fc6",
+              "readbackIdentity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#77ecef327b319b4af164c9b31629cb0ed97310ca47a397e36e0e2f27bd6cde00",
               "readbackExpectation": {
                 "exists": true,
                 "visible": true
@@ -258075,7 +258075,7 @@
         "primaryActionId": "SAFE-021:assert-product-state",
         "primaryActionCorrelationId": "SAFE-021:assert-product-state:completion",
         "primaryControlSelector": null,
-        "independentReadbackIdentity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#bd06bd99ffbeb06e22782588f5a63488ead41cae233ebe7b8f5ab91d29c47fc6"
+        "independentReadbackIdentity": "independent-readback:scripts/internal/verify_ui_blocking_dialog_policy.mjs#beforeunload-block-oracle#77ecef327b319b4af164c9b31629cb0ed97310ca47a397e36e0e2f27bd6cde00"
       },
       "artifacts": {
         "screenshot": true,

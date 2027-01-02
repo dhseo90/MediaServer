@@ -45,13 +45,14 @@ if (!clientShellPageHtml.includes('client-preview-redaction-strip') ||
     !clientShellPageHtml.includes('data-admin-preview-state=")')) {
   throw new Error('CLIENT-018 exact ClientShellPageHtml admin preview readback failed');
 }
+const reactLive = fs.readFileSync('frontend/src/client-live/LiveWorkspace.tsx', 'utf8');
 check(
   'Client live route marks viewer-safe review on source dock, event feed, and workspace',
-  script.includes('data-client-redaction-review="viewer-safe-no-locator-debug"') &&
-    script.includes('data-admin-preview-review="preview-aware"') &&
-    script.includes('data-viewer-redaction="source-url-hidden"') &&
-    script.includes('data-redaction="viewer-safe-events"') &&
-    script.includes('data-viewer-flow="video-first"')
+  reactLive.includes('data-client-redaction-review="viewer-safe-no-locator-debug"') &&
+    reactLive.includes('data-admin-preview-review="preview-aware"') &&
+    reactLive.includes('data-viewer-redaction="source-url-hidden"') &&
+    reactLive.includes('data-redaction="viewer-safe-events"') &&
+    reactLive.includes('data-viewer-flow="video-first"')
 );
 check(
   'Client dashboard route marks viewer-safe review and copy surfaces',

@@ -225,12 +225,15 @@ check("product translation patterns include repeated live tile labels", () => {
 
 check("client live tile a11y i18n snapshot is pinned", () => {
   const js = readText("src/ingress/product_ui_js.cpp");
-  const clientScript = readText("src/ingress/product_ui_client_scripts.cpp");
+  const clientScript = readText("frontend/src/client-live/LiveWorkspace.tsx");
   const uiSmoke = readText("scripts/internal/verify_ops_client_ui_smoke.mjs");
   const fixture = JSON.parse(readText("test/fixtures/client_live_tile_a11y_i18n_snapshot.json"));
   assert(fixture.schema === "media-server.client-live-tile-a11y-i18n-snapshot.v1", "snapshot schema mismatch");
-  assert(clientScript.includes("liveTileA11yStatus"), "client live script missing liveTileA11yStatus");
-  assert(clientScript.includes("clientDynamicText"), "client live script must render dynamic a11y copy in the current language");
+  for (const snippet of ['aria-describedby={`liveTileStatus${tile.index}`}', 'data-role="a11y-status"',
+    '상태 ${labelStatus} · 연결 ${connLabel}', 'Status ${labelStatus} · Link ${connLabel}',
+    "t('트랙', 'Tracks')", "t('이벤트', 'Events')", "t('메타', 'Meta')", "t('재시도', 'Retry')"]) {
+    assert(clientScript.includes(snippet), `React live tile status missing ${snippet}`);
+  }
   assert(uiSmoke.includes("client_live_tile_a11y_i18n_snapshot.json"), "ops/client UI smoke does not load client live a11y snapshot");
   assert(uiSmoke.includes("domExtraction.requiredKoreanParts"), "ops/client UI smoke does not use snapshot DOM extraction fields");
   assert(uiSmoke.includes("/client/live?lang=en"), "ops/client UI smoke does not verify English client live a11y DOM");

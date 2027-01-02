@@ -4,12 +4,9 @@
 import fs from "node:fs";
 import process from "node:process";
 import assert from "node:assert/strict";
-import vm from "node:vm";
 
 import { findChrome, openBrowserPage } from "./ui_visual_smoke_lib.mjs";
 
-const script = fs.readFileSync("src/ingress/product_ui_client_scripts.cpp", "utf8");
-const css = fs.readFileSync("src/ingress/product_ui_client_css.cpp", "utf8");
 const reactLive = [
   "frontend/src/client-live/LiveWorkspace.tsx",
   "frontend/src/client-live/webrtc-session.ts",
@@ -30,36 +27,6 @@ function check(name, condition) {
 }
 
 check(
-  "tile disconnect contract marker exists",
-  script.includes('data-disconnect-contract="tile-disconnect-clears-slot,workspace-disconnect-keeps-layout"') &&
-    script.includes('data-disconnect-scope="tile"'),
-);
-check(
-  "individual tile disconnect clears only the selected slot",
-  script.includes("async function disconnectLiveTile") &&
-    script.includes("clearLiveTileSlot(tile)") &&
-    script.includes("tile.viewId = ''") &&
-    script.includes("root.querySelector('[data-action=\"stop\"]')?.addEventListener('click', () => disconnectLiveTile(tile.index))") &&
-    script.includes("event.key === 'Delete'") &&
-    script.includes("disconnectLiveTile(tile.index)"),
-);
-check(
-  "workspace disconnect remains a workspace-level action",
-  script.includes('id="liveAllStop"') &&
-    script.includes("전체 연결 해제") &&
-    script.includes("async function stopAllLiveTiles()") &&
-    script.includes("Promise.all(liveTiles.map(tile => stopLiveTile(tile.index)))") &&
-    !script.includes("Promise.all(liveTiles.map(tile => disconnectLiveTile(tile.index)))"),
-);
-check(
-  "workspace action menu fits narrow client viewport",
-  css.includes("body.client-shell .workspace-actions[open]::after") &&
-    css.includes("left: 0;") &&
-    css.includes("body.client-shell .live-layout-presets,") &&
-    css.includes("body.client-shell #liveAllStop") &&
-    css.includes("max-width: calc(100vw - 20px);"),
-);
-check(
   "disconnect labels are localized",
   i18n.includes("'연결 해제': 'Disconnect'") &&
     i18n.includes("'전체 연결 해제': 'Disconnect all'") &&
@@ -69,8 +36,7 @@ check(
   "ops client UI smoke tracks tile disconnect contract",
   uiSmoke.includes('data-disconnect-contract="tile-disconnect-clears-slot,workspace-disconnect-keeps-layout"') &&
     uiSmoke.includes('data-disconnect-scope="tile"') &&
-    uiSmoke.includes("disconnectLiveTile") &&
-    uiSmoke.includes("타일 ${tile.index + 1} 연결 해제") &&
+    uiSmoke.includes('data-action="stop"') &&
     i18n.includes("'연결 해제': 'Disconnect'"),
 );
 check(
@@ -84,71 +50,67 @@ check(
     reactCss.includes("width: min(245px, calc(100vw - 20px));"),
 );
 
-// 실제 그리드 변경 핸들러와 상세 조회를 실행하고 응답 순서와 DOM 교체만 제어한다.
+// 전송 계층이 취소를 무시해도 늦은 자료가 현재 화면을 갱신할 수 없어야 한다.
 async function checkGridRequestOwnership() {
-  const section = (start, end) => {
-    const from = script.indexOf(start);
-    const to = script.indexOf(end, from + start.length);
-    assert.ok(from >= 0 && to > from, start);
-    return script.slice(from, to);
-  };
-  const calls = [], stopped = [], panels = [];
-  const redraw = () => {
-    if (panels.length) panels.at(-1).isConnected = false;
-    panels.push({ isConnected: true, innerHTML: "" });
-  };
-  redraw();
-  const noop = () => {};
-  const tiles = [0, 1, 2, 3].map(index => ({ index, viewId: String(index), sessionId: String(index) }));
-  const context = vm.createContext({
-    AbortController, activePage: "live", liveEnded: false, liveDetailRequest: null,
-    selectedLiveTile: 0, liveTileCount: 4, maxLiveTiles: 9, liveTiles: tiles, tileView: tile => tile,
-    document: {
-      querySelector: selector => selector === "#liveSelectedDetail" ? panels.at(-1) : null,
-      getElementById: () => null,
+  const { createChannelDataPoller, LiveSessionController } = await import('../../frontend/src/client-live/webrtc-session.ts');
+  const replies = [], seen = [], stopped = [];
+  const poller = createChannelDataPoller({
+    onState: snapshot => seen.push(snapshot),
+    fetchImpl: (url, { signal }) => {
+      const reply = Promise.withResolvers();
+      replies.push({ url, signal, ...reply });
+      return reply.promise;
     },
-    localStorage: { setItem: noop }, markLivePreferenceDirty: noop, updateVisibleLiveTileControls: noop,
-    cleanupClientLiveSession: (view, session) => stopped.push([view, session]),
-    renderLiveMonitor: () => { redraw(); context.pending = context.refreshSelectedTileDetail(); },
-    requestJson: (url, { signal }) => new Promise((resolve, reject) => calls.push({ url, signal, resolve, reject })),
-    updateTileDom: noop, bindClientCopyButtons: noop, clientSafeStatusSummaryHtml: data => data.marker,
-    ...Object.fromEntries("escapeHtml defaultOverlayModeForView overlayLabel statusChip tileStatusClass clientDynamicText liveTileConnectionLabel clientStatusLabel clientHealthSummaryLabel display ms".split(" ").map(key => [key, String])),
   });
-  const handler = section("document.querySelector('#liveGridSize')?.addEventListener('change', ", "await Promise.all(stopped);");
-  vm.runInContext([
-    section("async function stopLiveTile(", "async function disconnectLiveTile("),
-    section("async function refreshSelectedTileDetail()", "if (activePage === 'live') {"),
-    "this.resize = " + handler.slice(handler.indexOf("async event")) + "await Promise.all(stopped); }",
-  ].join("\n"), context);
-  const resize = value => context.resize({ target: { value } });
-  await resize(1);
-  assert.deepEqual(stopped, [["1", "1"], ["2", "2"], ["3", "3"]]);
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, "/client/api/views/0/dashboard");
-  const first = context.pending;
-  await resize(4);
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].signal.aborted, false);
-  calls[0].resolve({ marker: "current-panel" });
-  await first;
-  assert.match(panels.at(-1).innerHTML, /current-panel/);
-  assert.ok(panels.slice(0, -1).every(panel => !panel.innerHTML));
+  const original = globalThis.fetch;
+  const controller = new LiveSessionController(4, ['0','1','2','3'], {
+    onChange() {}, onMetadata() {}, getVideo: () => null, isEnglish: () => false,
+  });
+  for (const tile of controller.tiles) {
+    tile.sessionViewId = tile.viewId;
+    tile.sessionId = 'session-' + tile.index;
+  }
+  const view = viewId => ({viewId, showEvents:false, showDashboard:true});
+  globalThis.fetch = async (url, init) => {
+    stopped.push([url, init.method, init.keepalive]);
+    return new Response('{}');
+  };
+  try {
+    const first = poller.setView(view('0'));
+    await Promise.all(controller.tiles.slice(1).map(tile => controller.stopTile(tile.index)));
+    assert.deepEqual(stopped, [1,2,3].map(i => ['/client/api/views/'+i+'/webrtc/session/session-'+i,'DELETE',true]));
+    assert.equal(controller.tiles[0].sessionId, 'session-0');
+    const same = poller.setView(view('0'));
+    assert.equal(replies.length, 1);
+    assert.equal(replies[0].url, '/client/api/views/0/dashboard');
+    assert.equal(replies[0].signal.aborted, false);
+    replies[0].resolve(Response.json({view:view('0'),dashboard:{marker:'current'}}));
+    await Promise.all([first,same]);
+    assert.equal(seen.at(-1).payload.dashboard.marker, 'current');
 
-  context.selectedLiveTile = 3;
-  const obsolete = context.refreshSelectedTileDetail();
-  await resize(1);
-  assert.equal(calls.length, 3);
-  assert.equal(calls[1].signal.aborted, true);
-  assert.equal(calls[2].signal.aborted, false);
-  const replacement = context.pending;
-  calls[1].resolve({ marker: "obsolete" });
-  await obsolete;
-  assert.equal(panels.at(-1).innerHTML, "");
-  await resize(2);
-  calls[2].reject(new Error("network failure"));
-  await replacement;
-  assert.match(panels.at(-1).innerHTML, /network failure/);
-  assert.equal(context.liveDetailRequest, null);
+    const previous = poller.setView(view('3'));
+    const latest = poller.setView(view('0'));
+    assert.equal(replies.length, 3);
+    assert.equal(replies[1].signal.aborted, true);
+    assert.equal(replies[2].signal.aborted, false);
+    const count = seen.length;
+    replies[1].resolve(Response.json({view:view('3'),dashboard:{marker:'obsolete'}}));
+    await previous;
+    assert.equal(seen.length, count);
+    assert.equal(seen.at(-1).payload, null);
+    replies[2].reject(new Error('network failure'));
+    await latest;
+    assert.equal(seen.at(-1).state, 'error');
+    assert.equal(seen.at(-1).payload, null);
+    const retry = poller.refresh();
+    assert.equal(replies.length, 4);
+    replies[3].resolve(Response.json({view:view('0'),dashboard:{marker:'recovered'}}));
+    await retry;
+    assert.equal(seen.at(-1).payload.dashboard.marker, 'recovered');
+  } finally {
+    globalThis.fetch = original;
+    poller.dispose();
+  }
 }
 
 await checkGridRequestOwnership();

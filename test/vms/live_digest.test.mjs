@@ -87,6 +87,47 @@ test('SRC-028·CLIENT-018 원래의 서로 다른 권한 표시가 현재 생성
   }
 });
 
+test('시청자 라이브 사례의 조작과 결과는 실제 React 화면·세션 위치에 한 번씩 결속된다',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const {createHash}=await import('node:crypto');
+  const manifest=JSON.parse(readFileSync(new URL('../fixtures/v390_ui_native_exact_cases.json',import.meta.url)));
+  const workspace=readFileSync(new URL('../../frontend/src/client-live/LiveWorkspace.tsx',import.meta.url),'utf8');
+  const session=readFileSync(new URL('../../frontend/src/client-live/webrtc-session.ts',import.meta.url),'utf8');
+  const expected={
+    'UI-015':['client-live-workspace','data-testid="client-live-workspace"'],
+    'RULE-097':['client-live-source-tree'], 'CLIENT-002':['toggle-playback'],
+    'CLIENT-005':['liveAllStop'], 'CLIENT-009':['liveSaveLayoutPreference'],
+    'CLIENT-012':['new LiveSessionController','client-live-workspace'], 'CLIENT-015':[null,'source-url-hidden'],
+    'CLIENT-016':[null,'client-live-dock-event-feed'], 'CLIENT-017':[null,'keyboard-shortcuts'],
+    'CLIENT-019':[null,'playsInline'], 'CLIENT-020':[null,'toggle-playback'],
+    'CLIENT-021':['data-mode-action','aria-pressed'], 'CLIENT-022':[null,'a11y-status'],
+    'MEDIA-017':['data-tile','client-live-workspace'], 'SAFE-021':['beforeunload',"method: 'DELETE'"],
+  };
+  for(const [id,markers] of Object.entries(expected)){
+    const {primaryControl,expectedProductState:state,independentReadback}=manifest.cases.find(row=>row.caseId===id).workflow;
+    if (id==='CLIENT-012' || id==='SAFE-021') {
+      const readback=independentReadback.locator;
+      assert.deepEqual(primaryControl.readbackLocator,readback);
+      assert.notEqual(readback.file,state.locator.file);
+      assert.equal(readFileSync(new URL('../../'+readback.file,import.meta.url),'utf8').split(readback.anchor).length,2);
+    }
+    for(const [i,marker] of markers.entries()){
+      if(!marker)continue;
+      const loc=i?state.locator:primaryControl.sourceLocator;
+      const deletion=id==='SAFE-021' && i===1;
+      assert.equal(loc.file,'frontend/src/client-live/'+(deletion?'webrtc-session.ts':'LiveWorkspace.tsx'));
+      const source=deletion?session:workspace;
+      assert(loc.anchor.includes(marker),id);
+      assert.equal(createHash('sha256').update(loc.anchor).digest('hex'),loc.anchorSha256);
+      const unique=text=>text.split(loc.anchor).length===2;
+      assert(unique(source),id);
+      assert(!unique(source.replace(loc.anchor,'')),id);
+      assert(!unique(source+'\n'+loc.anchor),id);
+      if(i)assert.equal(state.identity,['product-state:'+loc.file,loc.symbol,loc.contextSha256].join('#'));
+    }
+  }
+});
+
 test('시청자 카드의 제목과 상태 속성에 소스 주소가 들어오면 제외한다',()=>{
   const item={...source,summaryText:'https://camera.invalid/feed',sourceStatus:'https://camera.invalid/status'};
   const card=buildViewerSummaryCards({events:{sourceStatusDigest:{digestItems:[item]}}},false)[0];
@@ -98,7 +139,6 @@ if(process.env.VMS_LIVE_DIGEST_BROWSER==='1') test('제품 라이브 DOM 결함 
   const fs=await import('node:fs');
   const {resolvePlaywrightModule}=await import('../../scripts/internal/v390_ui_native_adapter.mjs');
   const {clientStatus}=await import('../../scripts/internal/v390_ui_case_runtime.mjs');
-  const {extractNamedFunctionBlock}=await import('../../scripts/internal/source_block_assertion_utils.mjs');
   const {playwright}=resolvePlaywrightModule();
   const browser=await playwright.chromium.launch({executablePath:process.env.VMS_CHROME_EXECUTABLE || undefined});
   try{
@@ -117,6 +157,7 @@ if(process.env.VMS_LIVE_DIGEST_BROWSER==='1') test('제품 라이브 DOM 결함 
       try{
         const preference=Promise.withResolvers();
         const viewB={...view,viewId:'B',displayName:'Depot'};
+        const views=[view,viewB];
         const second=structuredClone(owned);
         second.view=viewB;
         second.events.resolutionDigest.digestItems[0].summaryText='Depot / closed';
@@ -125,12 +166,16 @@ if(process.env.VMS_LIVE_DIGEST_BROWSER==='1') test('제품 라이브 DOM 결함 
           if(url.origin!=='http://live.invalid') return route.abort();
           if(url.pathname==='/client/live')return route.fulfill({contentType:'text/html',body:
             '<!doctype html><html lang="'+lang+'"><link rel="stylesheet" href="/app.css"><body class="client-shell" data-client-active="live" data-vms-react-live="true"><main class="workspace"><div id="detail"></div></main>'+
-            '<script type="application/json" id="views-data">'+JSON.stringify({views:[view,viewB]})+'</script><script type="module" src="/app.js"></script></body></html>'});
+            '<script type="application/json" id="views-data">'+JSON.stringify({views})+'</script><script type="module" src="/app.js"></script></body></html>'});
           if(['/app.js','/app.css'].includes(url.pathname)){
             const ext=url.pathname.split('.').pop();
             const file=names.find(n=>n.startsWith('client-') && n.endsWith('.'+ext));
             return route.fulfill({contentType:ext==='js'?'application/javascript':'text/css',body:fs.readFileSync(new URL(file,assets))});
           }
+          if(url.pathname==='/auth/whoami')return route.fulfill({json:{
+            authenticated:true,username:'fixture-viewer',displayName:'Fixture',role:'viewer',
+          }});
+          if(url.pathname==='/client/api/views')return route.fulfill({json:{views}});
           if(url.pathname==='/client/api/preferences/live-layout'){
             await preference.promise;
             const preset={schema:'media-server.client-live-layout.v1',workspaceLayout:{gridSize:1},tiles:[{slot:0,viewId:'A'}]};
@@ -182,22 +227,59 @@ if(process.env.VMS_LIVE_DIGEST_BROWSER==='1') test('제품 라이브 DOM 결함 
           await runtime.readLiveDigestDisplay(screen,selector,'resolutionDigest',id,data,privateValues,['A','B']);
           await assert.rejects(runtime.readLiveDigestDisplay(screen,selector,'resolutionDigest',id,previous,privateValues,['A','B']),/scope mismatch/);
         }
+        await page.setViewportSize({width:320,height:900});
+        await page.locator('details.workspace-actions summary').click();
+        for(const selector of ['.workspace-actions-menu','#liveApplyUserLayoutPreference','#liveApplyRoleLayoutPreset']){
+          const rect=await page.locator(selector).boundingBox();
+          assert(rect && rect.x>=0 && rect.x+rect.width<=320 && rect.height>0,selector);
+        }
+        await page.locator('#liveApplyRoleLayoutPreset').click();
+        await page.locator('[data-testid="client-live-drop-grid"][data-grid-size="1"]').waitFor();
+        assert.equal(await page.locator('[data-tile="0"]').getAttribute('data-view-id'),'A');
+        views.length=0;
+        await page.reload();
+        const panel=page.locator('.live-empty-panel');
+        await panel.waitFor();
+        assert.equal(await panel.locator('h3').innerText(),lang==='ko'?'시청 가능한 채널이 없습니다':'No live channels available');
+        assert.equal(await panel.locator('p').innerText(),lang==='ko'
+          ?'라이브를 시청하려면 관리자에게 채널 접근 권한을 요청하세요.'
+          :'Request channel access from an administrator to watch live video.');
+        assert.equal(await panel.locator('a').getAttribute('href'),'/client/request-access');
+        assert.equal(await page.locator('[data-source-view],video,a[href^="/ops"]').count(),0);
       }finally{await page.close();}
     }
     const cpp=fs.readFileSync(new URL('../../src/ingress/product_ui_client_scripts.cpp',import.meta.url),'utf8');
-    const block=extractNamedFunctionBlock(cpp,'renderClientSafeSourceStatusDigest');
-    // 비어 있지 않은 신뢰된 테스트 문자열만 renderer에 전달한다.
-    const render=Function('escapeHtml',block+';return renderClientSafeSourceStatusDigest;')(String);
+    // 같은 번들과 C++ 셸에서 마운트한 카드가 내부 상태를 공개 문구로 투영하는지 확인한다.
+    const shell=cpp.split('R"CLIENTSCRIPT(')[1].split(')CLIENTSCRIPT"')[0];
+    const script=fs.readFileSync(new URL(names.find(n=>n.startsWith('client-')&&n.endsWith('.js')),assets));
+    const summary={...owned,ok:true,health:{status:'offline'}};
     for(const route of ['dashboard','events']){
       const page=await browser.newPage();
       try{
-        await page.route('**/*',r=>r.fulfill({contentType:'text/html; charset=utf-8',body:'<!doctype html><meta charset=utf-8>'+render(status)}));
-        await page.goto('http://live.invalid/client/'+route);
-        const observed=await clientStatus({page,reply:async path=>{
-          assert.equal(path,'/client/api/views/A/'+route);return owned;
+        await page.route('**/*',r=>{
+          const url=new URL(r.request().url());
+          if(url.origin!=='http://live.invalid')return r.abort();
+          if(url.pathname==='/app.js')return r.fulfill({contentType:'application/javascript',body:script});
+          if(url.pathname==='/client/api/views')return r.fulfill({json:{views:[view]}});
+          if(url.pathname==='/client/api/views/A/'+route)return r.fulfill({json:summary});
+          if(url.pathname!=='/client/'+route)return r.abort();
+          return r.fulfill({contentType:'text/html; charset=utf-8',body:
+            '<!doctype html><html lang="ko"><body data-client-active="'+route+'">'+
+            '<div id="console-toolbar-host"></div><main id="vms-main-content"><div id="detail"></div></main>'+
+            '<script>window.MediaServerUi={applyPrincipalVisibility:async()=>{}}</script>'+shell+
+            '<script type="module" src="/app.js"></script></body></html>'});
+        });
+        await page.goto('http://live.invalid/client/'+route+'#view=A');
+        const badge=page.locator(route==='dashboard'?'#detail .viewer-condition':'.client-events-head .viewer-condition');
+        await badge.filter({hasText:/^대기$/}).waitFor();
+        const read=()=>clientStatus({page,reply:async path=>{
+          assert.equal(path,'/client/api/views/A/'+route);return summary;
         }},route,'A',privateValues);
-        assert.deepEqual(observed.displayed,observed.items);
+        const observed=await read();
+        assert.deepEqual(observed.presentation,{language:'ko',label:'대기',internal:false,status:'offline',reason:null});
         assert(observed.safe && !observed.controls && !observed.forbidden);
+        await badge.evaluate(node=>{node.textContent='sourceStatus';});
+        assert.equal((await read()).presentation.internal,true);
       }finally{await page.close();}
     }
   }finally{await browser.close();}
